@@ -133,6 +133,44 @@ _TYPE_RULES = {
 }
 
 
+# Official instruction pages (the journal's own site). "*" = the general page; a type id = the page for that kind of paper.
+# Typed in by hand: a page can move, so the app says so and tells the person to search the journal's site if it does.
+LINKS = {
+    "nature": {"*": [("Nature: formatting guide", "https://www.nature.com/nature/authors/gta")],
+               "review": [("Nature Reviews: preparing your submission", "https://www.nature.com/nrm/for-authors/preparing-your-submission")],
+               "methods": [("Nature Communications: content types", "https://www.nature.com/ncomms/submit/content-types")],
+               "article": [("Nature: formatting guide", "https://www.nature.com/nature/authors/gta"), ("Nature Communications: Article", "https://www.nature.com/ncomms/submit/article")]},
+    "science": {"*": [("Science: information for authors", "https://www.science.org/content/page/science-information-authors")]},
+    "cell": {"*": [("Cell Press: information for authors", "https://www.cell.com/cell/authors")]},
+    "pnas": {"*": [("PNAS: submitting your manuscript", "https://www.pnas.org/author-center/submitting-your-manuscript")]},
+    "royalsociety": {"*": [("Royal Society: author guidelines", "https://royalsociety.org/journals/authors/author-guidelines")]},
+    "jneurosci": {"*": [("J Neurosci: information for authors", "https://www.jneurosci.org/content/information-authors")]},
+    "elife": {"*": [("eLife: author guide", "https://reviewer.elifesciences.org/author-guide/types")],
+              "short": [("eLife: Short Reports", "https://elifesciences.org/inside-elife/c168699e/elife-short-reports-high-impact-small-size")]},
+    "vancouver": {"*": [("PLOS: submission guidelines", "https://journals.plos.org/plosone/s/submission-guidelines"), ("BMC: how to publish", "https://www.biomedcentral.com/getpublished")]},
+    "apa": {"*": [("APA Style: journal article reporting standards", "https://apastyle.apa.org/jars")]},
+}
+FREE_FIRST = {
+    "nature": "Nature Communications, and other Springer Nature journals, let you upload the first submission as a single file in any format; the journal format is needed later. Check the journal you choose.",
+    "vancouver": "Many PLOS and BMC journals accept a first submission in any format and ask for the journal format only at revision. Check the journal you choose.",
+}
+
+
+def links_for(style: str, atype: str = "") -> list:
+    L = LINKS.get(style) or {}
+    return [{"label": a, "url": b} for a, b in (L.get(atype) or L.get("*") or [])]
+
+
+def free_first(style: str) -> str:
+    return FREE_FIRST.get(style, "")
+
+
+def template(title: str, style: str, atype: str, required_only: bool = True) -> str:
+    """A new manuscript: the title and an empty heading (with a note) for each section the journal and article type ask for."""
+    t = " ".join((title or "").split()) or "Title"
+    return add_missing(f"# {t}\n", style, required_only, atype)
+
+
 def types_for(style: str) -> list:
     names = TYPE_NAMES.get(style, {})
     return [{"id": i, "name": names.get(i, n)} for i, n in TYPES if i != "case" or style in ("vancouver", "")]

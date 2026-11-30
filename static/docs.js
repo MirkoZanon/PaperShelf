@@ -265,15 +265,55 @@ const Docs = (() => {
   function newDialog() {
     const m = modal(`<h3>New document</h3>
       <label class="fld"><span>Title</span><input class="input" id="dx-nt" maxlength="150" placeholder="e.g. Manuscript: effects of X on Y"></label>
-      <label class="fld"><span>Start from</span><select class="input" id="dx-ntpl"><option value="blank">Empty page</option><option value="paper">Research paper (Abstract … References)</option>
+      <label class="fld"><span>Start from</span><select class="input" id="dx-ntpl"><option value="blank">Empty page</option><option value="ms">Scientific manuscript for a journal…</option><option value="paper">Research paper (Abstract … References)</option>
         <option value="review">Literature review</option><option value="grant">Grant proposal</option><option value="minutes">Meeting minutes</option></select></label>
+      <div id="dx-ms" hidden>
+        <label class="fld"><span>Type of paper</span><select class="input" id="dx-mtype"><option value="">Not sure yet (empty page)</option></select></label>
+        <label class="fld"><span>Journal <small class="muted">(optional)</small></span><input class="input" id="dx-mj" list="dx-mjl" placeholder="e.g. Nature Communications, PLOS ONE, eLife" autocomplete="off"><datalist id="dx-mjl"></datalist></label>
+        <label class="fld"><span>Layout of</span><select class="input" id="dx-mstyle"><option value="">Standard layout (no journal)</option></select></label>
+        <label class="dx-mopt"><input type="checkbox" id="dx-mopt"> Also add the optional sections</label>
+        <div id="dx-mplan" class="dx-mplan"></div>
+      </div>
       <p class="muted small">Everyone in the group can read and edit it. Nothing leaves the group: the text travels like the rest of the group's data.</p>
       <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="dx-ncreate">Create</button></div>`);
     setTimeout(() => $('#dx-nt', m.el).focus(), 40);
+    const ms = () => $('#dx-ntpl', m.el).value === 'ms';
+    const plan = async () => {
+      const box = $('#dx-mplan', m.el), st = $('#dx-mstyle', m.el).value, ty = $('#dx-mtype', m.el).value, keep = ty;
+      try {
+        const r = await api('/api/submission/plan?style=' + encodeURIComponent(st) + '&type=' + encodeURIComponent(ty));
+        const sel = $('#dx-mtype', m.el); sel.innerHTML = '<option value="">Not sure yet (empty page)</option>' + r.types.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join(''); sel.value = r.types.some(x => x.id === keep) ? keep : (keep ? '' : '');
+        if (!sel.value) { box.innerHTML = '<p class="muted small">Choose the type of paper to see its sections. “Not sure yet” gives an empty page; you can choose the type later in the <b>Submit</b> tab.</p>'; return; }
+        box.innerHTML = `<b>${esc(r.name)}${st ? '' : ' – standard layout'}</b><ol class="dx-mseq">${r.sections.map(s => `<li class="${s.req === 'required' ? '' : 'opt'}">${esc(s.title)}${s.req === 'required' ? '' : ' <small class="muted">optional</small>'}${s.words ? ` <small class="muted">· up to ${s.words} words</small>` : ''}</li>`).join('')}</ol>
+          ${r.free ? `<p class="small dx-free">${esc(r.free)}</p>` : (st ? '<p class="muted small">Whether a first submission may be in free format is not recorded here: check the instructions.</p>' : '')}
+          ${r.links.length ? `<p class="small">Official instructions: ${r.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join(' · ')}</p>` : ''}
+          <p class="muted small">Typical requirements of this journal family and paper type, not the exact instructions: check the official page before you submit.</p>`;
+      } catch { box.innerHTML = ''; }
+    };
+    const sync = async () => {
+      $('#dx-ms', m.el).hidden = !ms();
+      if (ms()) {
+        if (!D.styles) { try { D.styles = (await api('/api/ref-styles')).styles || []; } catch { D.styles = []; } }
+        const s = $('#dx-mstyle', m.el); if (s.options.length < 2) s.innerHTML += (D.styles || []).map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+        plan();
+      }
+    };
+    $('#dx-ntpl', m.el).onchange = sync; $('#dx-mtype', m.el).onchange = plan; $('#dx-mstyle', m.el).onchange = () => { $('#dx-mj', m.el).dataset.guess = ''; plan(); };
+    $('#dx-mj', m.el).oninput = async e => {
+      const v = e.target.value.trim(); if (v.length < 3) return;
+      try { const r = await api('/api/ref-styles?journal=' + encodeURIComponent(v)); $('#dx-mjl', m.el).innerHTML = r.journals.map(x => `<option value="${esc(x.journal)}">${esc(x.name)}</option>`).join(''); if (r.guess) { $('#dx-mstyle', m.el).value = r.guess; plan(); } } catch { /* ignore */ }
+    };
     const go = async () => {
       const b = $('#dx-ncreate', m.el); setBusy(b, true, 'Creating…');
       try {
-        const r = await api(base(), {method: 'POST', body: {title: $('#dx-nt', m.el).value.trim() || 'Untitled document', text: TEMPLATES[$('#dx-ntpl', m.el).value] || ''}});
+        const title = $('#dx-nt', m.el).value.trim() || 'Untitled document', body = {title, text: TEMPLATES[$('#dx-ntpl', m.el).value] || ''};
+        if (ms()) {
+          const st = $('#dx-mstyle', m.el).value, ty = $('#dx-mtype', m.el).value;
+          if (ty) { const t = await api('/api/submission', {method: 'POST', body: {text: `# ${title}\n`, style: st, action: 'sections', required_only: !$('#dx-mopt', m.el).checked, sub: {atype: ty}}}); body.text = t.text; body.atype = ty; }
+          else body.text = '';
+          body.style = st;
+        }
+        const r = await api(base(), {method: 'POST', body});
         D.list = r.docs; m.close(); await openDoc(r.id);
       } catch (err) { toast(err.message, 'error'); setBusy(b, false); }
     };
@@ -833,6 +873,8 @@ const Docs = (() => {
       <ul class="dx-seclist">${list}</ul>
       ${W && miss ? `<div class="dx-row"><button class="btn small primary" data-sub="sections">Add ${miss} missing section${miss > 1 ? 's' : ''}</button>${reqMiss && reqMiss < miss ? `<button class="btn small" data-sub="sections-req">Only the ${reqMiss} required</button>` : ''}</div><p class="muted small">Empty headings are put in the journal’s order, each with a note on what to write.</p>` : ''}
       ${!rs.id ? '<p class="muted small">Choose a journal to see which sections it usually asks for and in which order. Without one, a general research-article layout is used.</p>' : ''}
+      ${(res?.links || []).length ? `<p class="small"><b>Official instructions</b><br>${res.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join('<br>')}</p><p class="muted small">If a page has moved, search the journal’s site for “instructions for authors”.</p>` : ''}
+      ${res?.free ? `<p class="small dx-free">${esc(res.free)}</p>` : ''}
       ${(res?.rules || []).length ? `<div class="dx-rules"><b>Usually asked by this journal</b><ul>${res.rules.map(t => `<li>${esc(t)}</li>`).join('')}</ul><p class="muted small">These are the typical requirements of the journal family, not its exact instructions. Check the current author guidelines before you submit.</p></div>` : ''}
       <div class="dx-row" style="margin-top:12px"><b>Authors and affiliations</b><span class="grow"></span>${D.can ? `<button class="btn small" data-sub="add">${ic('plus')}Author</button>` : ''}</div>
       ${D.can ? `<textarea class="input" id="dx-saff" rows="3" placeholder="Affiliations, one per line. The first line is number 1." aria-label="Affiliations">${esc((SD.affils || []).join('\n'))}</textarea>` : (SD.affils || []).map((t, i) => `<div class="small">${i + 1}. ${esc(t)}</div>`).join('')}

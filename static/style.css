@@ -2662,3 +2662,7 @@ body.pdf-window .app { display: none; } body.pdf-window { background: var(--bg);
 
 .dx-stabs { gap: 0; } .dx-stabs button { flex: 1 1 auto; min-width: 0; padding: 10px 3px; font-size: 13px; gap: 4px; }
 .dx-stabs .lab-n { margin-left: 3px; padding: 0 5px; font-size: 11px; }
+
+.dx-mplan { margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: var(--surface-2, rgba(127,127,127,.08)); max-height: 260px; overflow: auto; font-size: 13px; }
+.dx-mseq { margin: 6px 0 6px 18px; padding: 0; } .dx-mseq li.opt { color: var(--muted); } .dx-mopt { display: flex; gap: 6px; align-items: center; font-size: 13px; margin: 6px 0; }
+.dx-free { border-left: 3px solid var(--accent); padding-left: 8px; }

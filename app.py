@@ -18,6 +18,9 @@ import hashlib
 import unicodedata
 import re
 import requests
+import winquiet
+
+winquiet.install()   # Windows: no flashing console windows for git, PowerShell, pip...
 import shutil
 import socket
 import sqlite3
@@ -66,6 +69,17 @@ DB_PATH = HOME / "library.db"
 DEFAULT_PDF_DIR = HOME / "PDFs"
 PORT = int(os.environ.get("PAPERSHELF_PORT", "5055"))
 LOG_PATH = HOME / "papershelf.log"
+
+if os.name == "nt" and (sys.stdout is None or sys.__stdout__ is None):
+    # Started from the icon (pythonw, no console): every command PaperShelf runs in the background
+    # (git for sync, pip, PowerShell…) would otherwise flash a black console window over the app.
+    _popen_init = subprocess.Popen.__init__
+
+    def _no_console_window(self, *a, **k):
+        if not k.get("creationflags"):
+            k["creationflags"] = 0x08000000  # CREATE_NO_WINDOW
+        _popen_init(self, *a, **k)
+    subprocess.Popen.__init__ = _no_console_window
 
 if sys.stdout is None or sys.stderr is None:  # started without a console (Windows icon, pythonw)
     try:
@@ -4233,6 +4247,8 @@ def docs_new(sid):
     b = request.get_json(silent=True) or {}
     try:
         did = sharing.new_doc(st, author, b.get("title"))
+        if b.get("style") or b.get("atype"):
+            sharing.set_doc(st, author, did, style=b.get("style") or None, sub={"atype": b.get("atype") or "", "authors": [], "affils": []})
         text = sharing.clean_text(b.get("text"))
         if text.strip():
             sharing.doc_append(st, _opkey(author, share_identity(db)), did, 0, [{"k": "i", "c": 1, "a": None, "t": text, "at": now()}])
@@ -4257,6 +4273,17 @@ def docs_edit(sid, did):
     return _docs_list(db, sid, st)
 
 
+@app.get("/api/submission/plan")
+def submission_plan():
+    """What a manuscript of this journal family and article type usually contains. Nothing about the person is used."""
+    style = request.args.get("style") or ""
+    style = style if style in citations.STYLES else ""
+    at = request.args.get("type") or ""
+    P = submission.profile(style, at)
+    return jsonify(name=P["name"], types=submission.types_for(style), rules=P["rules"], free=submission.free_first(style), links=submission.links_for(style, at),
+                   sections=[{"title": s["title"], "req": s["req"], "words": s["words"], "note": s["note"]} for s in P["sections"]])
+
+
 @app.post("/api/submission")
 def submission_run():
     """Section check and text helpers for a manuscript. Works on the text the page sends; nothing is stored or sent elsewhere."""
@@ -4273,7 +4300,7 @@ def submission_run():
     elif act == "contrib":
         out = submission.insert_contributions(text, sub, style)
     P = submission.profile(style, sub["atype"])
-    return jsonify(text=out, changed=out != text, types=submission.types_for(style), sections=submission.check_sections(out, style, sub["atype"]), name=P["name"], rules=P["rules"],
+    return jsonify(text=out, changed=out != text, types=submission.types_for(style), sections=submission.check_sections(out, style, sub["atype"]), name=P["name"], rules=P["rules"], free=submission.free_first(style), links=submission.links_for(style, sub["atype"]),
                    styles=[{"id": k, "name": v.get("name") or k} for k, v in citations.STYLES.items()])
 
 
