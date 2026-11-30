@@ -278,10 +278,11 @@ def _table(rows: list, align: list, nhead: int = 1) -> str:
             if head:
                 runs = runs.replace("<w:r>", "<w:r><w:rPr><w:b/></w:rPr>").replace("<w:r><w:rPr><w:b/></w:rPr><w:rPr>", "<w:r><w:rPr><w:b/>")
             al = align[ci] if ci < len(align) else ""
+            jc_xml = f'<w:jc w:val="{jc[al]}"/>' if al in jc else ""
             out.append(f'<w:tc><w:tcPr><w:tcW w:w="{w * sp}" w:type="dxa"/>' + (f'<w:gridSpan w:val="{sp}"/>' if sp > 1 else "")
                        + ('<w:tcBorders><w:right w:val="single" w:sz="12" w:space="0" w:color="555555"/></w:tcBorders>' if grp else "")
                        + ('<w:shd w:val="clear" w:color="auto" w:fill="EEEEEE"/>' if head else "") + "</w:tcPr>"
-                       f'<w:p><w:pPr><w:spacing w:after="40"/>{f"<w:jc w:val=\"{jc[al]}\"/>" if al in jc else ""}</w:pPr>{runs}</w:p></w:tc>')
+                       f'<w:p><w:pPr><w:spacing w:after="40"/>{jc_xml}</w:pPr>{runs}</w:p></w:tc>')
             ci += sp
         out.append("</w:tr>")
     out.append("</w:tbl><w:p/>")
@@ -341,8 +342,9 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None) -> bytes:
     ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
     def style(sid, name, size, bold=False, italic=False, after=120, before=0, ind=0):
+        ind_xml = f'<w:ind w:left="{ind}"/>' if ind else ""
         return (f'<w:style w:type="paragraph" w:styleId="{sid}"><w:name w:val="{name}"/><w:basedOn w:val="Normal"/><w:qFormat/>'
-                f'<w:pPr><w:spacing w:before="{before}" w:after="{after}"/>{f"<w:ind w:left=\"{ind}\"/>" if ind else ""}</w:pPr>'
+                f'<w:pPr><w:spacing w:before="{before}" w:after="{after}"/>{ind_xml}</w:pPr>'
                 f'<w:rPr>{"<w:b/>" if bold else ""}{"<w:i/>" if italic else ""}<w:sz w:val="{size}"/></w:rPr></w:style>')
     styles = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles {ns}>'
               '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault>'

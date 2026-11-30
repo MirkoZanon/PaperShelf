@@ -2,6 +2,11 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 3.23 – 2026-11-30
+- **Fix: PaperShelf did not start** after 3.21 and 3.22 ("PaperShelf is not running", Start does nothing). Two files had been overwritten by mistake, so the program asked for a helper file that no longer exists. Restored: PaperShelf starts again, on Mac and Windows. Sorry for that.
+- **Fix: Word export of tables** works again on older Python versions.
+- Included from 3.21 (this note was lost): **no more blocks by antivirus on Windows**. PaperShelf now makes its icons, start at login and calendar reminders directly through Windows and never starts PowerShell. Calendar reminders on Windows appear as a small PaperShelf message on top of the other windows. When an update needs new libraries on Windows, PaperShelf opens start.bat, which installs them and starts the new version. Nothing changes on Mac.
+
 ## 3.22 – 2026-11-30
 - **Length check in the Submit tab**: a new **Length** block counts, live as you write, the **words and characters of the main text**, the **figures** (pictures), the **tables** and the **distinct references cited**. Type the limits from the journal's instructions next to each number and you see how many are left, a bar that turns orange near the limit and red over it, and a plain suggestion when you are over (shorten the longest sections, merge panels, cite fewer studies). The limits are saved with the document and shared with the group.
 - **Section limits**: where a section has a known word limit (abstract, significance statement…), the section list shows the real count against it, for example "182/150 words – 32 too many".
