@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 3.21 – 2026-11-30
+- **No more blocks by antivirus on Windows**: some work computers (Sophos, Microsoft Defender rules) stopped PaperShelf with a "malicious behaviour" or "Lockdown" warning, because it started hidden PowerShell windows to make its icons and notifications. PaperShelf now does these things directly through Windows and never starts PowerShell. Desktop and Start-menu icons, start at login and calendar reminders work as before.
+- **Calendar reminders on Windows** now appear as a small PaperShelf message on top of the other windows (when no PaperShelf window is open).
+- **Updates with new libraries on Windows**: PaperShelf no longer installs libraries by itself; when an update needs new ones it opens start.bat, which installs them (about a minute) and starts the new version. Updates without new libraries work exactly as before.
+- Nothing changes on Mac.
+
 ## 3.20 – 2026-11-27
 - **Article type in the Submit tab**: choose the kind of paper (research article, short report / letter, methods or tools paper, review, and case report for medical journals). The type names follow the journal (for example "Report" for Science and Cell, "Brief communication" for J Neurosci) and the suggested sections change with it: a review has no Results or Methods, a short report has a shorter abstract and optional Methods, a methods paper puts Methods first and asks for code availability, a case report asks for the case presentation and the patient's consent. The type is saved with the document and shared with the group.
 - **Tabs fit**: the five tabs beside the text (Comments, Cite, Pictures, Submit, History) are all visible now, also with the counters.

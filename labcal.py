@@ -135,13 +135,8 @@ def os_notify(title: str, text: str) -> bool:
             subprocess.run(["osascript", "-e", f'display notification "{q(text)}" with title "{q(title)}"'], capture_output=True, timeout=15)
             return True
         if os.name == "nt":
-            x = lambda t: str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("'", "''")
-            ps = ("[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null;"
-                  "$x = New-Object Windows.Data.Xml.Dom.XmlDocument;"
-                  f"$x.LoadXml('<toast><visual><binding template=\"ToastText02\"><text id=\"1\">{x(title)}</text><text id=\"2\">{x(text)}</text></binding></visual></toast>');"
-                  "$id='{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe';"
-                  "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show([Windows.UI.Notifications.ToastNotification]::new($x))")
-            subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True, timeout=30)
+            import winapi  # noqa: PLC0415 - Windows only
+            winapi.notify(title, text)
             return True
         if shutil.which("notify-send"):
             subprocess.run(["notify-send", "PaperShelf: " + title, text], capture_output=True, timeout=15)

@@ -20,6 +20,8 @@ import sys
 import webbrowser
 from pathlib import Path
 
+import winapi
+
 APP_DIR = Path(__file__).resolve().parent
 ICONS = APP_DIR / "static" / "icons"
 
@@ -297,10 +299,9 @@ def set_autostart(on: bool, port: int, log: Path) -> bool:
     if os.name == "nt":
         pyw = APP_DIR / ".venv" / "Scripts" / "pythonw.exe"
         target = pyw if pyw.exists() else Path(sys.executable).with_name("pythonw.exe")
-        ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut(%s);$s.TargetPath=%s;$s.Arguments=%s;"
-              "$s.WorkingDirectory=%s;$s.WindowStyle=7;$s.Save()") % (
-            _psq(path), _psq(target), _psq(f'"{APP_DIR / "app.py"}" --port {int(port)} --no-browser'), _psq(APP_DIR))
-        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True, timeout=60, check=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        winapi.make_shortcut(str(path), str(target), f'"{APP_DIR / "app.py"}" --port {int(port)} --no-browser',
+                             str(APP_DIR), show=winapi.SW_SHOWMINNOACTIVE)
         return True
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("[Desktop Entry]\nType=Application\nName=PaperShelf (background)\n"
@@ -325,22 +326,16 @@ def _win_icon() -> str:
 
 def _win_refresh_icons() -> list[str]:
     """After an update: point existing PaperShelf shortcuts at the local icon copy and ask Windows to redraw icons."""
-    icon, done = _win_icon(), []
-    for folder in ("Desktop", "Programs"):
-        ps = ("$f=[Environment]::GetFolderPath('%s');$p=Join-Path $f 'PaperShelf.lnk';"
-              "if(Test-Path $p){$w=New-Object -ComObject WScript.Shell;$s=$w.CreateShortcut($p);"
-              "if($s.IconLocation -ne %s){$s.IconLocation=%s;$s.Save();Write-Output $p}}") % (
-            folder, _psq(icon + ",0"), _psq(icon + ",0"))
+    icon, done = _win_icon() + ",0", []
+    for csidl in (winapi.CSIDL_DESKTOPDIRECTORY, winapi.CSIDL_PROGRAMS):
         try:
-            r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True, text=True, timeout=60)
-            done += [x for x in r.stdout.splitlines() if x.strip()]
-        except (OSError, subprocess.SubprocessError):
-            pass
+            p = os.path.join(winapi.folder(csidl), "PaperShelf.lnk")
+            if os.path.exists(p) and winapi.set_shortcut_icon(p, icon):
+                done.append(p)
+        except OSError:
+            continue
     if done:
-        try:
-            subprocess.run(["ie4uinit.exe", "-show"], capture_output=True, timeout=30)
-        except (OSError, subprocess.SubprocessError):
-            pass
+        winapi.refresh_icons()
     return done
 
 
@@ -350,18 +345,14 @@ def _win_shortcuts(port: int) -> list[str]:
     if not target.exists():
         target = Path(sys.executable)
     made = []
-    for folder in ("Desktop", "Programs"):
-        ps = (
-            "$f=[Environment]::GetFolderPath('%s');"
-            "$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $f 'PaperShelf.lnk'));"
-            "$s.TargetPath=%s;$s.Arguments=%s;$s.WorkingDirectory=%s;$s.IconLocation=%s;"
-            "$s.Description='PaperShelf – your library of scientific papers';$s.Save();Write-Output (Join-Path $f 'PaperShelf.lnk')"
-        ) % (folder, _psq(target), _psq(f'"{APP_DIR / "app.py"}" --port {int(port)}'), _psq(APP_DIR),
-             _psq(_win_icon() + ",0"))
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
-                           capture_output=True, text=True, timeout=60)
-        if r.returncode == 0 and r.stdout.strip():
-            made.append(r.stdout.strip().splitlines()[-1])
+    for csidl in (winapi.CSIDL_DESKTOPDIRECTORY, winapi.CSIDL_PROGRAMS):
+        try:
+            made.append(winapi.make_shortcut(
+                os.path.join(winapi.folder(csidl), "PaperShelf.lnk"), str(target),
+                f'"{APP_DIR / "app.py"}" --port {int(port)}', str(APP_DIR), _win_icon() + ",0",
+                "PaperShelf – your library of scientific papers"))
+        except OSError:
+            continue
     if not made:
         raise OSError("Windows did not allow creating the shortcuts.")
     try:
@@ -369,10 +360,6 @@ def _win_shortcuts(port: int) -> list[str]:
     except OSError:
         pass
     return made
-
-
-def _psq(s) -> str:
-    return "'" + str(s).replace("'", "''") + "'"
 
 
 def _linux_entry(port: int) -> list[str]:

@@ -29,6 +29,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from winapi import NO_WINDOW
+
 JSON_COLS = {"authors", "keywords", "refs", "related", "note_list"}
 SKIP_COLS = {"id", "pdf_path"}
 MAX_PDF_BYTES = 95 * 1024 * 1024  # GitHub refuses files over 100 MB
@@ -79,7 +81,7 @@ def _git(repo: Path, *args, token: str = "", check: bool = True, timeout: int = 
         cmd += ["-c", f"http.https://github.com/.extraheader=AUTHORIZATION: basic {basic}"]
     cmd += [str(a) for a in args]
     try:
-        r = subprocess.run(cmd, cwd=str(repo), env=env, capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(cmd, cwd=str(repo), env=env, capture_output=True, text=True, timeout=timeout, **NO_WINDOW)
     except FileNotFoundError as exc:
         raise SyncError(GIT_MISSING) from exc
     except subprocess.TimeoutExpired as exc:
@@ -430,7 +432,7 @@ def git_status() -> dict:
     if not shutil.which("git"):
         return {"ok": False, "version": "", "error": GIT_MISSING}
     try:
-        r = subprocess.run(["git", "--version"], capture_output=True, text=True, timeout=20)
+        r = subprocess.run(["git", "--version"], capture_output=True, text=True, timeout=20, **NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired):
         return {"ok": False, "version": "", "error": GIT_MISSING}
     return {"ok": r.returncode == 0, "version": r.stdout.strip(), "error": "" if r.returncode == 0 else GIT_MISSING}

@@ -36,6 +36,8 @@ from urllib.parse import urlparse
 
 import requests
 
+from winapi import NO_WINDOW
+
 APP_DIR = Path(__file__).resolve().parent
 API = "https://api.github.com"
 RAW = "https://raw.githubusercontent.com"
@@ -269,10 +271,19 @@ def _replace_files(src: Path, dst: Path) -> list[str]:
     return changed
 
 
+NEEDS_SETUP = [False]   # Windows: an update brought new libraries, to be installed by start.bat
+
+
 def _install_requirements(folder: Path, before: bytes | None) -> str:
     req = folder / "requirements.txt"
     if not req.exists() or req.read_bytes() == before:
         return ""
+    if os.name == "nt":
+        # Windows: PaperShelf itself never runs pip (security software such as Sophos blocks a program that
+        # installs and loads new code). start.bat installs the libraries before PaperShelf starts.
+        NEEDS_SETUP[0] = True
+        return ("This version needs new libraries: PaperShelf opens start.bat once to install them "
+                "(about a minute).")
     _progress("libraries")
     r = subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "-r", str(req)],
                        capture_output=True, text=True, timeout=600)
@@ -310,7 +321,8 @@ def install_git(backup_dir: Path, folder: Path = APP_DIR) -> dict:
     bk = backup(backup_dir, current, folder)
     _progress("git")
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
-    r = subprocess.run(["git", "pull", "--ff-only"], cwd=folder, capture_output=True, text=True, env=env, timeout=180)
+    r = subprocess.run(["git", "pull", "--ff-only"], cwd=folder, capture_output=True, text=True, env=env, timeout=180,
+                       **NO_WINDOW)
     if r.returncode != 0:
         msg = (r.stderr or r.stdout or "").strip()
         if "local changes" in msg or "would be overwritten" in msg or "diverg" in msg or "not possible to fast-forward" in msg:
@@ -340,6 +352,8 @@ def restart_command(argv=None, browser=False) -> list[str]:
 def spawn_detached(argv=None, browser=False) -> bool:
     """Windows: start the new version as its own process (no console, not tied to this one) that
     waits until this one has freed the port. This process can then simply exit."""
+    if NEEDS_SETUP[0]:
+        return _open_start_bat()
     cmd = restart_command(argv, browser)
     exe = Path(sys.executable)
     pyw = exe.with_name("pythonw.exe")
@@ -356,11 +370,24 @@ def spawn_detached(argv=None, browser=False) -> bool:
         return False
 
 
+def _open_start_bat() -> bool:
+    """Windows, after an update with new libraries: open start.bat (a normal window, like a double-click),
+    which installs them and starts the new version."""
+    try:
+        os.startfile(str(APP_DIR / "start.bat"))  # type: ignore[attr-defined]
+        return True
+    except (OSError, AttributeError) as exc:
+        print(f"  Open start.bat to finish the update: {exc}")
+        return False
+
+
 def relaunch(argv=None, browser=False):
     """Start the (new) app in place of this one (after the web server has stopped, or before it started)."""
     cmd = restart_command(argv, browser)
     sys.stdout.flush()
     time.sleep(0.3)
+    if os.name == "nt" and NEEDS_SETUP[0] and _open_start_bat():
+        sys.exit(0)
     if os.name == "nt":
         # keep this process (and the start.bat window waiting on it) alive while the new one runs
         sys.exit(subprocess.call(cmd))
