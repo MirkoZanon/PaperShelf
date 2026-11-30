@@ -2,6 +2,11 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 3.22 – 2026-11-30
+- **Length check in the Submit tab**: a new **Length** block counts, live as you write, the **words and characters of the main text**, the **figures** (pictures), the **tables** and the **distinct references cited**. Type the limits from the journal's instructions next to each number and you see how many are left, a bar that turns orange near the limit and red over it, and a plain suggestion when you are over (shorten the longest sections, merge panels, cite fewer studies). The limits are saved with the document and shared with the group.
+- **Section limits**: where a section has a known word limit (abstract, significance statement…), the section list shows the real count against it, for example "182/150 words – 32 too many".
+- The main text is counted without the abstract, the references, the statements at the end (funding, contributions…), picture links, citations and the placeholder notes. Journals count in slightly different ways: check how yours does.
+
 ## 3.21 – 2026-11-30
 - **New manuscript, prepared for the journal**: in **New document** choose *Scientific manuscript for a journal…*. Pick the **type of paper** (research article, short report, methods paper, review, case report) and, if you know it, the **journal** (type its name and the layout is found). You see the sections that journal family asks for with that type, and the new document starts with those headings, each with a short note on what to write. Without a journal you get the most standard layout for that type; with *Not sure yet* you get an empty page and can choose the type later.
 - **Free format?** For the journal families where it is known, a note says whether the first submission may be in any format (Nature Communications and other Springer Nature journals; many PLOS and BMC journals). For the others it says to check the instructions.

@@ -4301,6 +4301,7 @@ def submission_run():
         out = submission.insert_contributions(text, sub, style)
     P = submission.profile(style, sub["atype"])
     return jsonify(text=out, changed=out != text, types=submission.types_for(style), sections=submission.check_sections(out, style, sub["atype"]), name=P["name"], rules=P["rules"], free=submission.free_first(style), links=submission.links_for(style, sub["atype"]),
+                   counts=submission.counts(out, style, sub["atype"]),
                    styles=[{"id": k, "name": v.get("name") or k} for k, v in citations.STYLES.items()])
 
 

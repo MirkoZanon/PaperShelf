@@ -256,16 +256,79 @@ def _ordered(found) -> set:
     return {k for k, _ln in top}
 
 
+_IMG = re.compile(r"!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)")
+_CITE = re.compile(r"\[@([^\]\n]{1,200})\]")
+_FRONT_END = {"abstract", "keywords", "summary", "significance", "oneline", "highlights", "authorsummary"}
+_AFTER = {"refs", "ack", "contrib", "compete", "funding", "data", "code", "ethics", "addinfo", "authornote", "consent"}
+
+
+def words_of(t: str) -> int:
+    """Words as a journal counts them: the text itself, without the markup, the citations, the picture links, the notes in [brackets]."""
+    t = re.sub(r"<!--.*?-->", " ", t or "", flags=re.S)
+    t = _IMG.sub(" ", t)
+    t = _CITE.sub(" ", t)
+    t = re.sub(r"^\[[^\]\n]*\]\s*$", " ", t, flags=re.M)         # a placeholder note on its own line
+    t = re.sub(r"\{/?[a-z]*[^}\n]{0,12}\}", " ", t)                  # colour marks
+    t = re.sub(r"^[#>\-\*\d\.\s|]+(?=\S)", "", t, flags=re.M)
+    t = re.sub(r"[*_`|]+", " ", t)
+    return len(re.findall(r"[^\s]+", t))
+
+
+def _span(lines, heads, ln):
+    """The lines of the section whose heading is on line ln: up to the next heading of the same or a higher level."""
+    lv = next(l for i, l, _t in heads if i == ln)
+    end = len(lines)
+    for i, l, _t in heads:
+        if i > ln and l <= lv:
+            end = i
+            break
+    return ln + 1, end
+
+
+def counts(text: str, style: str, atype: str = "") -> dict:
+    """What the limits of a journal are about: words (main text, abstract…), characters, pictures, tables, references."""
+    P = profile(style, atype)
+    lines = (text or "").split("\n")
+    heads = headings(text)
+    per, main = {}, 0
+    ids = {}
+    for s in P["sections"]:
+        ln = _find(heads, s)
+        if ln is not None:
+            ids[ln] = s["id"]
+            a, b = _span(lines, heads, ln)
+            per[s["id"]] = words_of("\n".join(lines[a:b]))
+    # the main text: every section between the front matter and the back matter (also the ones the profile does not know)
+    skip = _FRONT_END | _AFTER
+    body = []
+    for i, lv, t in heads:
+        if lv != 2 and lv != 1:
+            continue
+        sid = ids.get(i)
+        if lv == 1 or sid in skip:
+            continue
+        a, b = _span(lines, heads, i)
+        body.append("\n".join(lines[a:b]))
+    main_text = "\n".join(body)
+    if not any(lv == 2 for _i, lv, _t in heads):      # no sections at all: the whole text
+        main_text = "\n".join(x for x in lines if not x.startswith("# "))
+    tables = len([1 for i, l in enumerate(lines) if l.lstrip().startswith("|") and (i == 0 or not lines[i - 1].lstrip().startswith("|")) and i + 1 < len(lines) and re.match(r"^\s*\|?[\s:\-|]+\|?\s*$", lines[i + 1])])
+    refs = {x.strip().lstrip("@") for g in _CITE.findall(text or "") for x in re.split(r"[;,]", g) if x.strip()}
+    return {"main_words": words_of(main_text), "main_chars": len(re.sub(r"\s+", " ", re.sub(r"[#*_`|]", "", main_text)).strip()), "total_words": words_of(text),
+            "figures": len(_IMG.findall(text or "")), "tables": tables, "refs": len(refs), "sections": per}
+
+
 def check_sections(text: str, style: str, atype: str = "") -> list:
     """[{id, title, req, state, words, note}]: state 'ok' | 'missing' | 'order' (found, but not where the journal has it)."""
     P = profile(style, atype)
     heads = headings(text)
     found = [(s, _find(heads, s)) for s in P["sections"]]
     keep = _ordered(found)
+    n = counts(text, style, atype)["sections"]
     out = []
     for k, (s, ln) in enumerate(found):
         state = "missing" if ln is None else ("ok" if k in keep else "order")
-        out.append({"id": s["id"], "title": s["title"], "req": s["req"], "state": state, "words": s["words"], "note": s["note"], "where": s["where"]})
+        out.append({"id": s["id"], "title": s["title"], "req": s["req"], "state": state, "words": s["words"], "note": s["note"], "where": s["where"], "n": n.get(s["id"])})
     return out
 
 
@@ -417,4 +480,12 @@ def clean_sub(raw) -> dict:
                         "orcid": orcid if re.fullmatch(r"\d{4}-\d{4}-\d{4}-\d{3}[\dX]", orcid) else "",
                         "roles": [r for r in (a.get("roles") or []) if r in CREDIT][:14]})
     at = str(raw.get("atype") or "")
-    return {"atype": at if at in dict(TYPES) else "", "authors": authors, "affils": [" ".join(str(x).split())[:300] for x in (raw.get("affils") or [])[:30]]}
+    lim = {}
+    for k in ("words", "chars", "figures", "tables", "refs"):
+        try:
+            v = int((raw.get("limits") or {}).get(k) or 0)
+        except (TypeError, ValueError):
+            v = 0
+        if 0 < v <= 10_000_000:
+            lim[k] = v
+    return {"atype": at if at in dict(TYPES) else "", "limits": lim, "authors": authors, "affils": [" ".join(str(x).split())[:300] for x in (raw.get("affils") or [])[:30]]}

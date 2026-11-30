@@ -739,6 +739,7 @@ const Docs = (() => {
     if (!D.host || !D.R) return; const el = $('#dx-count-t', D.host); if (!el) return;
     const all = countOf(docText()), sel = countOf(selectedText());
     D.lastSel = selectedText() || D.lastSel; const n = x => x.toLocaleString();
+    if (D.side === 'submit') { clearTimeout(D.subT); D.subT = setTimeout(() => { if (!document.activeElement?.dataset?.lim && D.R) { D.subKey = null; paintSide(); } }, 900); }
     el.textContent = sel.words ? `${n(sel.words)} of ${n(all.words)} words` : `${n(all.words)} word${all.words === 1 ? '' : 's'}`;
   }
   function countDialog() {
@@ -855,7 +856,7 @@ const Docs = (() => {
     const res = D.subRes, key = rs.id + '|' + (SD.atype || '') + '|' + (R.B?.text || '').length;
     if (!res || D.subKey !== key) subCheck();
     const secs = (res?.sections || []);
-    const list = secs.length ? secs.map(x => `<li class="dx-sec ${x.state}" title="${esc(x.note || '')}"><span class="dx-secic">${SUBICON[x.state]}</span><span class="grow"><b>${esc(x.title)}</b>${x.req !== 'required' ? ' <small class="muted">optional</small>' : ''}${x.state === 'order' ? '<small class="muted"> – not in the journal’s order</small>' : x.state === 'missing' ? '<small class="muted"> – missing</small>' : ''}${x.words ? `<small class="muted"> · up to ${x.words} words</small>` : ''}</span></li>`).join('') : '<li class="muted small">Checking…</li>';
+    const list = secs.length ? secs.map(x => `<li class="dx-sec ${x.state}" title="${esc(x.note || '')}"><span class="dx-secic">${SUBICON[x.state]}</span><span class="grow"><b>${esc(x.title)}</b>${x.req !== 'required' ? ' <small class="muted">optional</small>' : ''}${x.state === 'order' ? '<small class="muted"> – not in the journal’s order</small>' : x.state === 'missing' ? '<small class="muted"> – missing</small>' : ''}${x.words ? (x.n != null && x.state !== 'missing' ? `<small class="${x.n > x.words ? 'dx-over' : x.n >= x.words * .9 ? 'dx-near' : 'muted'}"> · ${x.n}/${x.words} words${x.n > x.words ? ` – ${x.n - x.words} too many` : ''}</small>` : `<small class="muted"> · up to ${x.words} words</small>`) : ''}</span></li>`).join('') : '<li class="muted small">Checking…</li>';
     const miss = secs.filter(x => x.state === 'missing').length, reqMiss = secs.filter(x => x.state === 'missing' && x.req === 'required').length;
     const roleBox = (a, i) => `<details class="dx-roles"><summary>Contributions${a.roles?.length ? ` (${a.roles.length})` : ''}</summary>${(R.credit || []).map(c => `<label><input type="checkbox" data-sr="${esc(c)}" data-i="${i}" ${(a.roles || []).includes(c) ? 'checked' : ''}> ${esc(c)}</label>`).join('')}</details>`;
     const rows = SD.authors.map((a, i) => `<div class="dx-sauth" data-i="${i}">
@@ -869,6 +870,7 @@ const Docs = (() => {
     return `<div class="dx-sub">
       <div class="dx-rstyle"><div class="dx-row"><b>Target journal</b><span class="grow"></span><small class="muted" id="dx-rshint">${esc(res?.name || '')}</small></div>${journal}</div>
       ${(res?.types || []).length ? `<div class="dx-row"><b>Article type</b><span class="grow"></span></div>${D.can ? `<select class="input" id="dx-atype" aria-label="Article type"><option value="">Research article</option>${res.types.filter(x => x.id !== 'article').map(x => `<option value="${esc(x.id)}" ${SD.atype === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : `<div class="small">${esc((res.types.find(x => x.id === (SD.atype || 'article')) || {}).name || '')}</div>`}` : ''}
+      ${lengthHtml(res)}
       <div class="dx-row"><b>Sections</b><span class="grow"></span><button class="btn small ghost" data-sub="check">${ic('refresh')}Check again</button></div>
       <ul class="dx-seclist">${list}</ul>
       ${W && miss ? `<div class="dx-row"><button class="btn small primary" data-sub="sections">Add ${miss} missing section${miss > 1 ? 's' : ''}</button>${reqMiss && reqMiss < miss ? `<button class="btn small" data-sub="sections-req">Only the ${reqMiss} required</button>` : ''}</div><p class="muted small">Empty headings are put in the journal’s order, each with a note on what to write.</p>` : ''}
@@ -882,6 +884,28 @@ const Docs = (() => {
       ${D.can && (SD.authors.length || SD.affils.length) ? `<div class="dx-row"><button class="btn small primary" data-sub="save" ${D.sdDirty ? '' : 'disabled'}>Save authors</button>${W && SD.authors.length ? `<button class="btn small" data-sub="authors" title="Writes the author line, affiliations and markers under the title">Put on title page</button>` : ''}${W && SD.authors.some(a => a.roles?.length) ? `<button class="btn small" data-sub="contrib" title="Writes the author-contributions statement from the roles above">Contributions text</button>` : ''}</div>` : ''}
       <p class="muted small">Only names, affiliations and ORCID are kept, in this document. No e-mail address is stored: the corresponding author’s address is left as a placeholder to fill in. Nothing is sent anywhere.</p></div>`;
   }
+  // ---- length: what the journal counts (words, figures, tables, references) against the limits the person types from the instructions
+  const LIMS = [['words', 'Main text', 'words', 'main_words'], ['figures', 'Figures', '', 'figures'], ['tables', 'Tables', '', 'tables'], ['refs', 'References', '', 'refs']];
+  function lengthHtml(res) {
+    const c = res?.counts; if (!c) return '';
+    const L = (D.sd?.limits) || {}, W = D.can;
+    const rows = LIMS.map(([k, lab, unit, ck]) => {
+      const n = c[ck], lim = L[k], cls = !lim ? '' : n > lim ? 'over' : n >= lim * .9 ? 'near' : 'ok';
+      const msg = !lim ? '' : n > lim ? `${(n - lim).toLocaleString()} over` : `${(lim - n).toLocaleString()} left`;
+      return `<div class="dx-lim ${cls}"><span class="dx-limlab">${lab}</span><span class="dx-limn">${n.toLocaleString()}</span>${W ? `<span class="dx-limof">of</span><input class="input dx-limin" type="number" min="0" data-lim="${k}" value="${lim || ''}" placeholder="limit" aria-label="${lab} limit">` : (lim ? `<span class="dx-limof">of ${lim.toLocaleString()}</span>` : '')}<small>${msg}</small>${lim ? `<i class="dx-limbar"><b style="width:${Math.min(100, Math.round(n / lim * 100))}%"></b></i>` : ''}</div>`;
+    }).join('');
+    const tips = [];
+    for (const [k, lab, unit, ck] of LIMS) { const lim = L[k], n = c[ck]; if (lim && n > lim) tips.push(k === 'words' ? `The main text is ${(n - lim).toLocaleString()} words over: shorten the longest sections, move details to the supplement or the Methods.` : k === 'refs' ? `${n - lim} reference${n - lim > 1 ? 's' : ''} too many: cite reviews instead of every single study, or merge overlapping ones.` : `${n - lim} ${lab.toLowerCase()} too many: combine panels into one figure or move some to the supplement.`); }
+    for (const s of (res.sections || [])) if (s.words && s.n > s.words) tips.push(`${s.title} is ${s.n - s.words} words over its ${s.words}-word limit.`);
+    return `<div class="dx-row" style="margin-top:12px"><b>Length</b><span class="grow"></span><small class="muted">${c.main_words.toLocaleString()} words, ${c.main_chars.toLocaleString()} characters in the main text</small></div>${rows}
+      ${tips.length ? `<ul class="dx-tips">${tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      <p class="muted small">Type the limits from the journal's instructions (the link is below). The main text is counted without the abstract, the references, the statements at the end, picture links and citations; check how your journal counts.</p>`;
+  }
+  function saveLimits() {
+    clearTimeout(D.limT);
+    D.limT = setTimeout(() => api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {sub: {...(D.R.sub || {authors: [], affils: []}), limits: D.sd.limits || {}}}}).then(() => pull()).catch(err => toast(err.message, 'error')), 700);
+  }
+  function subKeep() { D.subKey = null; }
   async function subCheck() {
     const rs = D.R.refstyle || {id: ''}, key = rs.id + '|' + (D.sd?.atype || '') + '|' + (D.R.B?.text || '').length; D.subKey = key;
     try { const r = await api('/api/submission', {method: 'POST', body: {text: D.R.B.text, style: rs.id, sub: D.sd}}); if (D.side === 'submit' && D.subKey === key) { D.subRes = r; paintSide(); } }
@@ -918,6 +942,7 @@ const Docs = (() => {
   }
   function subInput(e) {
     const el = e.target, SD = D.sd; if (!SD || !D.R) return;
+    if (el.dataset.lim) { SD.limits = {...(SD.limits || {}), [el.dataset.lim]: Math.max(0, parseInt(el.value, 10) || 0)}; saveLimits(); if (e.type === 'change') { D.subKey = null; paintSide(); } return; }
     if (el.id === 'dx-atype') { SD.atype = el.value; D.subKey = null; api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {sub: {...(D.R.sub || {authors: [], affils: []}), atype: el.value}}}).then(() => pull()).catch(err => toast(err.message, 'error')); paintSide(); return; }
     const i = +el.dataset.i;
     if (el.id === 'dx-saff') SD.affils = el.value.split('\n').map(x => x.trim()).filter(Boolean);
