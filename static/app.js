@@ -968,6 +968,57 @@ function openBulkAdd(prefill = '') {
     renderAll(); toast(`Added ${ok} of ${lines.length}.`, ok === lines.length ? 'ok' : 'info');
   };
 }
+
+/* ------------------------------------------------------------------ a text list of the selected papers, to paste into an e-mail */
+function paperLink(p) {
+  if (p.doi) return 'https://doi.org/' + String(p.doi).replace(/^https?:\/\/(dx\.)?doi\.org\//i, '');
+  if (p.arxiv_id) return 'https://arxiv.org/abs/' + p.arxiv_id;
+  return p.url || '';
+}
+function listLines(ids, o) {
+  const ini = g => (g || '').split(/[\s.-]+/).filter(Boolean).map(x => x[0].toUpperCase() + '.').join('');
+  return ids.map(paperById).filter(Boolean).map((p, i) => {
+    const A = (p.authors || []).filter(a => a.family).map(a => `${a.family}${a.given ? ' ' + ini(a.given) : ''}`);
+    const au = !A.length ? '' : (o.all || A.length <= 3) ? (A.length > 1 ? A.slice(0, -1).join(', ') + ' & ' + A[A.length - 1] : A[0]) : A.slice(0, 3).join(', ') + ', et al.';
+    const venue = [p.journal, p.volume ? (p.issue ? `${p.volume}(${p.issue})` : p.volume) : '', p.pages].filter(Boolean).join(', ');
+    const parts = [au && (au + (p.year ? ` (${p.year})` : '')) || (p.year ? `(${p.year})` : ''), p.title ? p.title.replace(/\.$/, '') : 'Untitled'];
+    if (o.full && venue) parts.push(venue); else if (!o.full && p.journal) parts.push(p.journal);
+    let line = (o.num ? `${i + 1}. ` : '- ') + parts.filter(Boolean).join('. ') + '.';
+    const l = o.link ? paperLink(p) : '';
+    if (l) line += `\n   ${l}`;
+    return line;
+  }).join('\n\n');
+}
+function openShareList() {
+  const ids = [...state.selected].filter(id => paperById(id));
+  if (!ids.length) { toast('Select some papers first.'); return; }
+  const m = modal(`<h3>List of ${ids.length} paper${ids.length === 1 ? '' : 's'} for an e-mail</h3>
+    <p class="muted small">Authors, year, title and a link for each paper, so the other person can find them. Nothing is sent: you copy the text or open it in your own mail program.</p>
+    <label class="fld"><span>A line above the list <small class="muted">(optional)</small></span><input class="input" id="sl-intro" placeholder="e.g. Here are the papers we talked about:"></label>
+    <div class="sl-opts"><label class="opt"><input type="checkbox" id="sl-full"><span>Full reference<small>Adds volume, issue and pages</small></span></label>
+      <label class="opt"><input type="checkbox" id="sl-link" checked><span>Link (DOI, arXiv or web page)</span></label>
+      <label class="opt"><input type="checkbox" id="sl-num" checked><span>Numbered</span></label>
+      <label class="opt"><input type="checkbox" id="sl-all"><span>All authors<small>Otherwise the first three and “et al.”</small></span></label></div>
+    <textarea class="input" id="sl-text" rows="14" spellcheck="false" aria-label="The list"></textarea>
+    <p class="muted small" id="sl-n"></p>
+    <div class="modal-actions"><button class="btn" data-close>Close</button><span class="grow"></span><button class="btn" id="sl-dl">Save as .txt</button><button class="btn" id="sl-mail">Open in e-mail</button><button class="btn primary" id="sl-copy">Copy</button></div>`, {wide: true});
+  const ta = $('#sl-text', m.el);
+  const build = () => {
+    const body = listLines(ids, {full: $('#sl-full', m.el).checked, link: $('#sl-link', m.el).checked, num: $('#sl-num', m.el).checked, all: $('#sl-all', m.el).checked});
+    const intro = $('#sl-intro', m.el).value.trim();
+    ta.value = (intro ? intro + '\n\n' : '') + body + '\n';
+    const noLink = ids.map(paperById).filter(p => !paperLink(p)).length;
+    $('#sl-n', m.el).textContent = noLink && $('#sl-link', m.el).checked ? `${noLink} paper${noLink === 1 ? ' has' : 's have'} no DOI or web link: the title is all the other person gets.` : '';
+  };
+  $$('input', m.el).forEach(i => i.addEventListener('input', build)); build();
+  $('#sl-copy', m.el).onclick = async () => { try { await navigator.clipboard.writeText(ta.value); toast('Copied. Paste it into your e-mail.', 'ok'); } catch { ta.select(); document.execCommand?.('copy'); toast('Copied.', 'ok'); } };
+  $('#sl-mail', m.el).onclick = async () => {
+    const body = ta.value;
+    if (body.length > 1800) { try { await navigator.clipboard.writeText(body); } catch { /* ignore */ } toast('The list is long for a link, so it is copied: paste it into the new e-mail.', 'ok'); window.location.href = 'mailto:?subject=' + encodeURIComponent('Papers'); return; }
+    window.location.href = 'mailto:?subject=' + encodeURIComponent('Papers') + '&body=' + encodeURIComponent(body);
+  };
+  $('#sl-dl', m.el).onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ta.value], {type: 'text/plain;charset=utf-8'})); a.download = 'papers.txt'; document.body.appendChild(a); a.click(); a.remove(); };
+}
 function openExport() {
   const vis = state.visible || []; const sel = [...state.selected].filter(id => paperById(id));
   const groupName = state.view.type === 'group' ? state.groups.find(g => g.id === state.view.id)?.name : '';
@@ -2011,6 +2062,7 @@ function bind() {
   $('#bulk-delpdf').addEventListener('click', () => deletePdfs([...state.selected]));
   $('#bulk-delete').addEventListener('click', () => deletePapers([...state.selected]));
   $('#bulk-notes').addEventListener('click', () => Notes.exportDialog([...state.selected]));
+  $('#bulk-list').addEventListener('click', openShareList);
   $('#export-btn').addEventListener('click', openExport);
   $('#settings-btn').addEventListener('click', openSettings);
   $('#sync-btn').addEventListener('click', syncNow);
