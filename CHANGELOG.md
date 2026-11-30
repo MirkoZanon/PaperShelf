@@ -2,6 +2,9 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 3.26 – 2026-11-30
+- **Choose a subset of papers in the library**: the square at the top left of the list now means *choose papers*. Click it and a box appears next to every paper, with **none ticked**: tick just the ones you want. The boxes stay visible while you tick and untick, also when you untick the last one. Next to the count there are **Select all**, **Select none** and **Done**. Before, the square ticked every paper at once and the boxes disappeared as soon as you unticked one, so a subset meant removing papers one by one. Escape also leaves the selection.
+
 ## 3.25 – 2026-11-30
 - **List for e-mail**: select some papers in the library and click **✉ List for e-mail** in the bar that appears. You get a plain-text list with the authors, year, title and a link (DOI, arXiv or web page) for each paper, so the other person can find them. Choose short or full references (volume, issue, pages), numbered or not, all authors or "et al.", add a line above the list, edit the text freely, then **Copy** it, **Open in e-mail** (your own mail program, with the list in the message) or **Save as .txt**. Nothing is sent by PaperShelf. Papers without DOI or web link are mentioned, because only the title will be there.
 

@@ -19,7 +19,7 @@ const SORTS = {
 const state = {
   papers: [], groups: [], settings: {}, dataDir: '',
   view: {type: 'reading'}, area: 'reading', search: '', keyword: null, sort: 'added_desc', includeSub: true,
-  selected: new Set(), openId: null, collapsed: new Set(), lastIndex: null,
+  selected: new Set(), selMode: false, openId: null, collapsed: new Set(), lastIndex: null,
   mode: 'list', styles: [], platform: '', tab: 'library',
 };
 const finderLabel = () => state.platform === 'darwin' ? 'Show in Finder' : 'Show in folder';
@@ -273,7 +273,7 @@ const treeOrder = (pid = null) => childrenOf(pid).flatMap(g => [g, ...treeOrder(
 const isDiscover = () => state.tab === 'library' && state.area === 'library' && state.mode === 'discover';
 const homeView = () => ({type: state.area === 'reading' ? 'reading' : 'all'});   // the whole list of the page
 function setView(view) {
-  state.view = view; state.selected.clear(); state.keyword = null; state.lastIndex = null;
+  state.view = view; state.selected.clear(); state.selMode = false; state.keyword = null; state.lastIndex = null;
   renderSidebar(); renderList(); renderMode(true);
 }
 
@@ -483,8 +483,11 @@ function renderList() {
   const n = state.selected.size;
   $('#count-label').textContent = n ? `${n} selected` : `${list.length} paper${list.length === 1 ? '' : 's'}${list.length !== total ? ` (of ${total})` : ''}`;
   const all = $('#select-all');
-  all.checked = list.length > 0 && list.every(p => state.selected.has(p.id));
-  all.indeterminate = n > 0 && !all.checked;
+  all.checked = state.selMode || n > 0;       // the square is "choose papers": boxes appear, none is ticked yet
+  all.indeterminate = false;
+  $('#sel-tools').hidden = !(state.selMode || n > 0);
+  $('#sel-all-btn').hidden = list.length > 0 && list.every(p => state.selected.has(p.id));
+  $('#sel-none-btn').hidden = n === 0;
   $('#bulk').classList.toggle('show', n > 0);
   $('#bulk-remove').style.display = state.view.type === 'group' || state.view.type === 'share' ? '' : 'none';
   $('#bulk-remove').textContent = 'Remove this label';
@@ -494,8 +497,8 @@ function renderList() {
   $('#incl-sub-wrap').style.display = state.view.type === 'group' && childrenOf(state.view.id).length ? '' : 'none';
   $('#incl-sub').checked = state.includeSub;
   const L = $('#list');
-  L.classList.toggle('with-checks', state.settings.list_checkboxes === '1' || n > 0);  // boxes appear while you select
-  $('#list-toolbar').classList.toggle('has-sel', state.settings.list_checkboxes === '1' || n > 0);
+  L.classList.toggle('with-checks', state.settings.list_checkboxes === '1' || n > 0 || state.selMode);  // boxes appear while you select
+  $('#list-toolbar').classList.toggle('has-sel', state.settings.list_checkboxes === '1' || n > 0 || state.selMode);
   $('#list-toolbar').classList.toggle('selecting', n > 0);
   L.classList.toggle('details', !!state.details);
   $('#details-toggle').checked = !!state.details;
@@ -2040,10 +2043,14 @@ function bind() {
   document.addEventListener('click', e => { if (e.target.closest('[data-focus-add]')) { e.preventDefault(); if (state.tab === 'library' && !isDiscover()) $('#add-input').focus(); else openAddPaper(); } });
   $('#view-sub').addEventListener('click', e => { if (e.target.closest('[data-gaps]')) setTab('discover', {keepView: true}); });
   $('#view-title').addEventListener('click', e => { if (e.target.closest('[data-view-clear]')) setView(homeView()); });
+  // the square at the top left switches "choose papers" on (boxes appear, nothing ticked) or off; Select all is a separate button
   $('#select-all').addEventListener('change', e => {
-    if (e.target.checked) state.visible.forEach(id => state.selected.add(id)); else state.selected.clear();
+    state.selMode = e.target.checked; if (!state.selMode) state.selected.clear();
     renderList();
   });
+  $('#sel-all-btn').addEventListener('click', () => { state.selMode = true; state.visible.forEach(id => state.selected.add(id)); renderList(); });
+  $('#sel-none-btn').addEventListener('click', () => { state.selected.clear(); renderList(); });
+  $('#sel-done-btn').addEventListener('click', () => { state.selMode = false; state.selected.clear(); renderList(); });
   $('#bulk-group').addEventListener('change', async e => {
     const v = e.target.value; e.target.value = '';
     const ids = [...state.selected];
@@ -2148,7 +2155,7 @@ function bind() {
       if (!m && Reader.isOpen()) { if (typing && document.activeElement.closest('#reader')) { document.activeElement.blur(); return; } Reader.close(); return; }
       if (m) { m.dispatchEvent(new MouseEvent('mousedown', {bubbles: true})); return; }
       if (typing) { document.activeElement.blur(); return; }
-      if (state.openId) closeDetail(); else if (state.selected.size) { state.selected.clear(); renderList(); }
+      if (state.openId) closeDetail(); else if (state.selected.size || state.selMode) { state.selected.clear(); state.selMode = false; renderList(); }
     }
     if (typing || topModal() || Reader.isOpen() || Help.isOpen() || state.tab === 'people' || state.tab === 'lab') return;
     if (e.key === '/') { e.preventDefault(); $('#search').focus(); }
