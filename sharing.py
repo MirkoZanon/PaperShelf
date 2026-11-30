@@ -1085,11 +1085,11 @@ def set_doc(st, author, did, title=None, arch=None, style=None, sub=None):
         d["sub"] = {"v": submission.clean_sub(sub), "s": tick(st, author)}
 
 
-def delete_doc(st, author, did):
+def delete_doc(st, author, did, ids=()):
     """The creator deletes the document for the group: a marker travels, the text stops being published. The other
     members keep their own copy on their computer until they remove it themselves."""
     d = doc_of(st, did)
-    if d["by"] != author:
+    if d["by"] != author and d["by"] not in ids and len(people(st)) > 1:
         raise ShareError("Only the person who created the document can delete it for the group.")
     d["gone"] = {"v": True, "s": tick(st, author)}
     d["ops"], d["cm"] = {}, {}

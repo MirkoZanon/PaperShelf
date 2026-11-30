@@ -280,6 +280,7 @@ const Write = (() => {
           <span class="wr-ic">${ic('file')}</span>
           <span class="wr-t"><b>${esc(d.title)}</b><small><span class="wr-chip">${ic('group')}${esc(d.group)}</span>Edited ${ago(d.updated)}${d.authors?.length ? ` by ${esc(d.authors.slice(0, 3).join(', '))}${d.authors.length > 3 ? '…' : ''}` : ''} · ${Number(d.words || 0).toLocaleString()} words</small></span>
           ${d.open ? `<span class="hm-badge" title="Open comments and suggestions">${ic('chat')}${d.open}</span>` : ''}
+          ${d.can_delete ? `<span class="wr-more wr-trash" role="button" tabindex="0" title="Delete document" aria-label="Delete document" data-wr="del|${esc(d.sid)}|${esc(d.id)}">${ic('trash')}</span>` : ''}
           ${d.can_write ? `<span class="wr-more" role="button" tabindex="0" title="Archive or delete" data-wr="menu|${esc(d.sid)}|${esc(d.id)}">⋯</span>` : ''}</button>`).join('')
         || `<div class="wr-empty"><div class="big">${ic('pen')}</div><h3>${wr.length && !arch ? 'Nothing matches' : arch ? 'Nothing archived' : 'No documents yet'}</h3>
            <p class="muted">${wr.length || arch ? 'Try another search or group.' : 'Start a manuscript, a proposal, a review or the minutes of a meeting. Documents live in a group – even a group of just you.'}</p>
@@ -293,9 +294,15 @@ const Write = (() => {
       if (k === 'new') return newDoc(); if (k === 'open') return open(x, y);
       if (k === 'arch') { arch = !arch; draw($('#write-main')); }
       if (k === 'menu') { e.stopPropagation(); return menu(b, x, y); }
+      if (k === 'del') { e.stopPropagation(); return removeDoc(x, y); }
     });
     document.addEventListener('click', () => $('.wr-pop')?.remove());
-    $('#write-main').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset?.wr?.startsWith('menu|')) { e.preventDefault(); e.target.click(); } });
+    $('#write-main').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && /^(menu|del)\|/.test(e.target.dataset?.wr || '')) { e.preventDefault(); e.target.click(); } });
+  }
+  async function removeDoc(sid, did) {
+    if (!await confirmBox('Delete this document for the group?', 'It stops being shared and disappears from your list. The other members keep their copy on their own computer until they remove it themselves, so nobody loses work suddenly. This cannot be undone.', {ok: 'Delete', danger: true})) return;
+    try { await api(`/api/shares/${encodeURIComponent(sid)}/docs/${encodeURIComponent(did)}`, {method: 'DELETE'}); toast('Document deleted.'); data = await api('/api/docs/recent'); draw($('#write-main')); }
+    catch (err) { toast(err.message, 'error'); }
   }
   function menu(btn, sid, did) {
     $('.wr-pop')?.remove();

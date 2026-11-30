@@ -4076,7 +4076,7 @@ def _doc_items(st) -> dict:
     return {k: e for k, e in (st.get("items") or {}).items() if sharing.present(e)}
 
 
-def _doc_row(d, did, names, me):
+def _doc_row(d, did, names, me, solo=False):
     s = sharing.doc_stats(d)
     cm = sharing._cm_view(d)["comments"]
     gone = sharing.is_gone(d)
@@ -4084,7 +4084,7 @@ def _doc_row(d, did, names, me):
             "updated": s["updated"], "words": s["words"], "chars": s["chars"], "arch": bool(d["arch"]["v"]),
             "authors": [names.get(a, a) for a in s["authors"]],
             "open": sum(1 for c in cm if c["state"] == "open" and not c.get("parent")),
-            "mine": d["by"] in me}
+            "mine": d["by"] in me, "can_delete": (d["by"] in me or solo) and not gone}
 
 
 def _docs_list(db, sid, st=None, **extra):
@@ -4095,11 +4095,12 @@ def _docs_list(db, sid, st=None, **extra):
     ident = share_identity(db)
     names, author = _doc_names(db, st, ident)
     me = {ident["user"], ident["local"]} - {""}
+    solo = len(sharing.people(st)) <= 1
     docs = []
     for did, d in (st.get("docs") or {}).items():
         if sharing.is_gone(d) and (d["by"] in me or not (d.get("ops") or d.get("cm"))):
             continue       # deleted by me, or deleted and already removed from this computer
-        docs.append(_doc_row(d, did, names, me))
+        docs.append(_doc_row(d, did, names, me, solo))
     docs.sort(key=lambda x: x["updated"] or "", reverse=True)
     return jsonify(docs=docs, can_write=bool(author), **extra)
 
@@ -4118,11 +4119,12 @@ def docs_recent():
         gname = (st.get("name") or {}).get("v") or "Group"
         names, author = _doc_names(db, st, ident)
         groups.append({"id": r["id"], "name": gname, "can_write": bool(author), "members": len(sharing.people(st))})
+        solo = len(sharing.people(st)) <= 1
         for did, d in (st.get("docs") or {}).items():
             if sharing.is_gone(d) and (d["by"] in me or not (d.get("ops") or d.get("cm"))):
                 continue
-            docs.append({**_doc_row(d, did, names, me), "sid": r["id"], "group": gname, "can_write": bool(author) and not sharing.is_gone(d),
-                         "can_delete": bool(author) and d["by"] in me and not sharing.is_gone(d)})
+            docs.append({**_doc_row(d, did, names, me, solo), "sid": r["id"], "group": gname, "can_write": bool(author) and not sharing.is_gone(d),
+                         "can_delete": bool(author) and (d["by"] in me or solo) and not sharing.is_gone(d)})
     docs.sort(key=lambda x: x["updated"] or "", reverse=True)
     return jsonify(docs=docs, groups=groups)
 
@@ -4155,7 +4157,7 @@ def _doc_payload(db, sid, did, have=None, st=None, **extra):
                       "meta": {f: (e.get("meta") or {}).get(f) for f in citations.FILLABLE}} for k, e in items.items()), key=lambda p: p["label"].lower())
     gone = sharing.is_gone(d)
     return jsonify(id=did, title=d["title"]["v"], arch=bool(d["arch"]["v"]), gone=gone, by=d["by"], by_name=who(d["by"]),
-                   can_write=bool(author) and not gone, can_delete=bool(author) and d["by"] in ({ident["user"], ident["local"]} - {""}) and not gone,
+                   can_write=bool(author) and not gone, can_delete=bool(author) and (d["by"] in ({ident["user"], ident["local"]} - {""}) or len(sharing.people(st)) <= 1) and not gone,
                    me=author or ident["user"], ok=_opkey(author, ident) or ident["user"],
                    people=[{"id": a, "name": n} for a, n in names.items()], ops=ops,
                    pres=[{"k": k, "at": p.get("at"), "a": p.get("a")} for k, p in (d.get("pres") or {}).items()
@@ -4306,7 +4308,7 @@ def doc_delete(sid, did):
             author = _my_author(st, ident)
             if not author:
                 return error("You are a reader of this group, so you can't delete its documents.", 403)
-            sharing.delete_doc(st, author, did)
+            sharing.delete_doc(st, author, did, {ident["user"], ident["local"]} - {""})
     except sharing.ShareError as exc:
         return error(str(exc), 403)
     _doc_saved(db, sid, st)

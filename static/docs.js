@@ -233,11 +233,11 @@ const Docs = (() => {
     catch (err) { D.list = []; toast(err.message, 'error'); }
   }
   function cardHtml(d) {
-    return `<button class="dx-card" data-dx-open="${esc(d.id)}">
+    return `<div class="dx-cardw">${d.can_delete && D.can ? `<button class="dx-cdel" data-dx-del="${esc(d.id)}" title="Delete document" aria-label="Delete document">${ic('trash')}</button>` : ''}<button class="dx-card" data-dx-open="${esc(d.id)}">
           <span class="dx-card-t">${esc(d.title)}</span>
           <span class="dx-card-m">${num(d.words)} word${d.words === 1 ? '' : 's'}${d.updated ? ` · edited ${esc(ago(d.updated))}` : ''}</span>
           <span class="dx-card-f"><span class="dx-who">${(d.authors.length ? d.authors : [d.by_name]).slice(0, 5).map(n => av(n, n, 20)).join('')}</span>
-            ${d.open ? `<span class="dx-badge" title="Open comments and suggestions">${ic('chat')}${d.open}</span>` : ''}</span></button>`;
+            ${d.open ? `<span class="dx-badge" title="Open comments and suggestions">${ic('chat')}${d.open}</span>` : ''}</span></button></div>`;
   }
   function listHtml() {
     const all = D.list || [], live = all.filter(d => !d.gone), gone = all.filter(d => d.gone);
@@ -689,11 +689,13 @@ const Docs = (() => {
     const el = $('#dx-side', D.host); if (!el || !D.R) return;
     const R = D.R, openN = R.comments.filter(c => !c.parent && c.state === 'open').length;
     const keep = $('.dx-sbody', el)?.scrollTop || 0, draft = $('#dx-cnew', el)?.value, foc = document.activeElement?.id === 'dx-cnew';
+    const fa = document.activeElement, fk = fa && el.contains(fa) && fa.matches?.('input,textarea') && !fa.matches('#dx-cnew,[data-rbox]') ? (fa.id ? '#' + fa.id : ['data-sa', 'data-sf', 'data-sr', 'data-lim'].map(k => fa.hasAttribute(k) ? `[${k}="${fa.getAttribute(k)}"][data-i="${fa.dataset.i ?? ''}"]`.replace('[data-i=""]', '') : '').find(Boolean)) : '', fsel = fk ? [fa.selectionStart, fa.selectionEnd] : null;
     const rb = document.activeElement?.matches?.('[data-rbox]') ? document.activeElement : null, rbSel = rb ? [rb.selectionStart, rb.selectionEnd] : null;
     el.innerHTML = `<div class="dx-stabs">${sideTab('comments', 'Comments', openN)}${sideTab('cite', 'Cite', '')}${sideTab('media', 'Pictures', (R.images || []).length)}${sideTab('submit', 'Submit', '')}${sideTab('history', 'History', '')}</div>
       <div class="dx-sbody">${D.side === 'submit' ? submitHtml() : D.side === 'cite' ? citeHtml() : D.side === 'history' ? historyHtml() : D.side === 'media' ? mediaHtml() : commentsHtml()}</div>`;
     const sb = $('.dx-sbody', el); if (sb) sb.scrollTop = keep;
     if (draft != null && $('#dx-cnew', el)) { $('#dx-cnew', el).value = draft; if (foc) $('#dx-cnew', el).focus(); }
+    if (fk) { const nf = $(fk, el); if (nf) { nf.focus({preventScroll: true}); try { nf.setSelectionRange(fsel[0], fsel[1]); } catch { /* checkbox */ } } }
     if (rbSel) { const nb = $('[data-rbox]', el); if (nb) { nb.focus({preventScroll: true}); nb.setSelectionRange(rbSel[0], rbSel[1]); } }
     remoteSoon();
   }
@@ -861,7 +863,7 @@ const Docs = (() => {
     const roleBox = (a, i) => `<details class="dx-roles"><summary>Contributions${a.roles?.length ? ` (${a.roles.length})` : ''}</summary>${(R.credit || []).map(c => `<label><input type="checkbox" data-sr="${esc(c)}" data-i="${i}" ${(a.roles || []).includes(c) ? 'checked' : ''}> ${esc(c)}</label>`).join('')}</details>`;
     const rows = SD.authors.map((a, i) => `<div class="dx-sauth" data-i="${i}">
         <div class="dx-row"><input class="input" data-sa="given" data-i="${i}" placeholder="Given name" value="${esc(a.given)}" aria-label="Given name"><input class="input" data-sa="family" data-i="${i}" placeholder="Family name" value="${esc(a.family)}" aria-label="Family name"></div>
-        <div class="dx-row"><input class="input" data-sa="aff" data-i="${i}" placeholder="Affiliations, e.g. 1,2" value="${esc((a.aff || []).join(','))}" aria-label="Affiliation numbers"><input class="input" data-sa="orcid" data-i="${i}" placeholder="ORCID 0000-0000-0000-0000" value="${esc(a.orcid)}" aria-label="ORCID"></div>
+        <div class="dx-row"><input class="input" data-sa="aff" data-i="${i}" placeholder="Affiliations, e.g. 1,2" value="${esc(a.affRaw ?? (a.aff || []).join(','))}" aria-label="Affiliation numbers"><input class="input" data-sa="orcid" data-i="${i}" placeholder="ORCID 0000-0000-0000-0000" value="${esc(a.orcid)}" aria-label="ORCID"></div>
         <div class="dx-row dx-flags"><label><input type="checkbox" data-sf="corr" data-i="${i}" ${a.corr ? 'checked' : ''}> Corresponding</label><label><input type="checkbox" data-sf="equal" data-i="${i}" ${a.equal ? 'checked' : ''}> Equal contribution</label><label><input type="checkbox" data-sf="lead" data-i="${i}" ${a.lead ? 'checked' : ''}> Lead contact</label>
           <span class="grow"></span><button class="btn small ghost" data-sub="up" data-i="${i}" title="Move up" ${i ? '' : 'disabled'}>↑</button><button class="btn small ghost" data-sub="down" data-i="${i}" title="Move down" ${i < SD.authors.length - 1 ? '' : 'disabled'}>↓</button><button class="btn small ghost" data-sub="del" data-i="${i}" title="Remove author">✕</button></div>
         ${roleBox(a, i)}</div>`).join('');
@@ -879,7 +881,7 @@ const Docs = (() => {
       ${res?.free ? `<p class="small dx-free">${esc(res.free)}</p>` : ''}
       ${(res?.rules || []).length ? `<div class="dx-rules"><b>Usually asked by this journal</b><ul>${res.rules.map(t => `<li>${esc(t)}</li>`).join('')}</ul><p class="muted small">These are the typical requirements of the journal family, not its exact instructions. Check the current author guidelines before you submit.</p></div>` : ''}
       <div class="dx-row" style="margin-top:12px"><b>Authors and affiliations</b><span class="grow"></span>${D.can ? `<button class="btn small" data-sub="add">${ic('plus')}Author</button>` : ''}</div>
-      ${D.can ? `<textarea class="input" id="dx-saff" rows="3" placeholder="Affiliations, one per line. The first line is number 1." aria-label="Affiliations">${esc((SD.affils || []).join('\n'))}</textarea>` : (SD.affils || []).map((t, i) => `<div class="small">${i + 1}. ${esc(t)}</div>`).join('')}
+      ${D.can ? `<textarea class="input" id="dx-saff" rows="3" placeholder="Affiliations, one per line. The first line is number 1." aria-label="Affiliations">${esc(SD.affRaw ?? (SD.affils || []).join('\n'))}</textarea>` : (SD.affils || []).map((t, i) => `<div class="small">${i + 1}. ${esc(t)}</div>`).join('')}
       ${D.can ? rows : SD.authors.map(a => `<div class="small">${esc(a.given)} ${esc(a.family)}</div>`).join('')}
       ${D.can && (SD.authors.length || SD.affils.length) ? `<div class="dx-row"><button class="btn small primary" data-sub="save" ${D.sdDirty ? '' : 'disabled'}>Save authors</button>${W && SD.authors.length ? `<button class="btn small" data-sub="authors" title="Writes the author line, affiliations and markers under the title">Put on title page</button>` : ''}${W && SD.authors.some(a => a.roles?.length) ? `<button class="btn small" data-sub="contrib" title="Writes the author-contributions statement from the roles above">Contributions text</button>` : ''}</div>` : ''}
       <p class="muted small">Only names, affiliations and ORCID are kept, in this document. No e-mail address is stored: the corresponding author’s address is left as a placeholder to fill in. Nothing is sent anywhere.</p></div>`;
@@ -945,8 +947,8 @@ const Docs = (() => {
     if (el.dataset.lim) { SD.limits = {...(SD.limits || {}), [el.dataset.lim]: Math.max(0, parseInt(el.value, 10) || 0)}; saveLimits(); if (e.type === 'change') { D.subKey = null; paintSide(); } return; }
     if (el.id === 'dx-atype') { SD.atype = el.value; D.subKey = null; api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {sub: {...(D.R.sub || {authors: [], affils: []}), atype: el.value}}}).then(() => pull()).catch(err => toast(err.message, 'error')); paintSide(); return; }
     const i = +el.dataset.i;
-    if (el.id === 'dx-saff') SD.affils = el.value.split('\n').map(x => x.trim()).filter(Boolean);
-    else if (el.dataset.sa) { const a = SD.authors[i]; if (!a) return; a[el.dataset.sa] = el.dataset.sa === 'aff' ? el.value.split(/[,\s]+/).map(Number).filter(n => n > 0) : el.value; }
+    if (el.id === 'dx-saff') { SD.affRaw = el.value; SD.affils = el.value.split('\n').map(x => x.trim()).filter(Boolean); }
+    else if (el.dataset.sa) { const a = SD.authors[i]; if (!a) return; if (el.dataset.sa === 'aff') { a.affRaw = el.value; a.aff = el.value.split(/[,\s]+/).map(Number).filter(n => n > 0); } else a[el.dataset.sa] = el.value; }
     else if (el.dataset.sf) SD.authors[i][el.dataset.sf] = el.checked;
     else if (el.dataset.sr) { const r = SD.authors[i].roles = SD.authors[i].roles || []; const k = r.indexOf(el.dataset.sr); if (el.checked && k < 0) r.push(el.dataset.sr); else if (!el.checked && k >= 0) r.splice(k, 1); }
     else return;
@@ -1446,6 +1448,10 @@ const Docs = (() => {
     pop.innerHTML = `${D.can ? '<button data-dx-mode="marks">Show who wrote what…</button>' : ''}${D.can ? `<button data-dx="archive">${R.arch ? 'Move back to documents' : 'Archive'}</button>` : ''}${R.canDelete ? '<button class="danger" data-dx="delete">Delete document…</button>' : ''}`;
     btn.parentElement.appendChild(pop); setTimeout(() => document.addEventListener('click', () => pop.remove(), {once: true}), 0);
   }
+  async function deleteDocId(id) {
+    if (!await confirmBox('Delete this document for the group?', 'It stops being shared and disappears from your list. The other members keep their copy on their own computer until they remove it themselves, so nobody loses work suddenly. This cannot be undone.', {ok: 'Delete', danger: true})) return;
+    try { const r = await api(`${base()}/${q(id)}`, {method: 'DELETE'}); D.list = r.docs; paintList(); toast('Document deleted.'); } catch (err) { toast(err.message, 'error'); }
+  }
   async function deleteDoc() {
     if (!await confirmBox('Delete this document for the group?', 'It stops being shared and disappears from your list. The other members keep their copy on their own computer until they remove it themselves, so nobody loses work suddenly. This cannot be undone.', {ok: 'Delete', danger: true})) return;
     try { await flushAll(); const r = await api(`${base()}/${q(D.id)}`, {method: 'DELETE'}); D.list = r.docs; stopPoll(); D.id = null; D.R = null; paintList(); toast('Document deleted.'); } catch (err) { toast(err.message, 'error'); }
@@ -1608,6 +1614,7 @@ const Docs = (() => {
     });
     host.addEventListener('click', async e => {
       const t = e.target;
+      const ddel = t.closest('[data-dx-del]'); if (ddel) { e.stopPropagation(); return deleteDocId(ddel.dataset.dxDel); }
       const open = t.closest('[data-dx-open]'); if (open) { await openDoc(open.dataset.dxOpen); return; }
       const dx = t.closest('[data-dx]')?.dataset.dx;
       if (dx === 'fab') return togglePreview();

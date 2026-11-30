@@ -2671,3 +2671,8 @@ body.pdf-window .app { display: none; } body.pdf-window { background: var(--bg);
 .dx-limin { width: 76px; padding: 3px 6px; } .dx-lim small { color: var(--muted); } .dx-lim.over small, .dx-over { color: var(--danger, #c0392b); font-weight: 600; } .dx-lim.near small, .dx-near { color: var(--warn, #c77700); }
 .dx-limbar { flex-basis: 100%; height: 4px; border-radius: 4px; background: var(--border-soft); overflow: hidden; } .dx-limbar b { display: block; height: 100%; background: var(--accent); } .dx-lim.near .dx-limbar b { background: var(--warn, #c77700); } .dx-lim.over .dx-limbar b { background: var(--danger, #c0392b); }
 .dx-tips { margin: 6px 0 6px 16px; padding: 0; font-size: 12.5px; color: var(--danger, #c0392b); }
+
+.dx-cardw { position: relative; display: flex; } .dx-cardw .dx-card { flex: 1; }
+.dx-cdel { position: absolute; top: 8px; right: 8px; z-index: 2; width: 30px; height: 30px; border-radius: 9px; border: 0; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; opacity: .7; }
+.dx-cdel:hover, .wr-trash:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); opacity: 1; }
+.wr-more { opacity: .55; } .wr-trash svg { width: 16px; height: 16px; }

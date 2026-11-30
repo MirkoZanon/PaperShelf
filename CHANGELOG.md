@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 3.24 – 2026-11-30
+- **Fix: typing in the Submit tab**: the affiliation box and the author fields no longer lose the cursor after one letter. You can write a whole line, a comma or a new line without clicking again.
+- **Delete documents from the list**: in **Write** every document you can delete has a visible bin button (next to the ⋯ menu, which is now always visible), and the documents of a group have one too. The creator can always delete; in a group where you are the only member, you can delete any document. In a shared group, other members' documents can only be deleted by their creator, as before; everybody can archive.
+
 ## 3.23 – 2026-11-30
 - **Fix: PaperShelf did not start** after 3.21 and 3.22 ("PaperShelf is not running", Start does nothing). Two files had been overwritten by mistake, so the program asked for a helper file that no longer exists. Restored: PaperShelf starts again, on Mac and Windows. Sorry for that.
 - **Fix: Word export of tables** works again on older Python versions.
