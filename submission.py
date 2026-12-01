@@ -252,6 +252,11 @@ def family(style: str, journal: str = "", sub=None) -> str:
 _LIMITS = {("nature", "article"): {"words": 3000, "refs": 50}, ("science", "article"): {"words": 4500}, ("science", "short"): {"words": 2500, "figures": 4, "refs": 30}}
 
 
+def no_limit(journal: str) -> bool:
+    """Journals that state they have no length limit (PLOS ONE: 'no length limit' in its guidelines)."""
+    return bool(re.match(r"^\s*plos\s*one\b", journal or "", re.I))
+
+
 def limits_for(style: str, atype: str = "") -> dict:
     """The typical limits of the article type, where a journal family states them (the person can overwrite them)."""
     if style in CUSTOM:
@@ -672,4 +677,4 @@ def clean_sub(raw) -> dict:
     cu = clean_custom(raw.get("custom"))
     ok = {i for i, _n in TYPES} | {t["id"] for t in FRONTIERS_TYPES} | {t["id"] for t in cu.get("types", [])}
     jn = " ".join(str(raw.get("journal") or "").split())[:120]
-    return {"atype": at if at in ok else "", "journal": jn, "limits": lim, "custom": cu, "authors": authors, "affils": [" ".join(str(x).split())[:300] for x in (raw.get("affils") or [])[:30]]}
+    return {"atype": at if at in ok else "", "journal": jn, "limits": lim, "nolimit": bool(raw.get("nolimit")), "custom": cu, "authors": authors, "affils": [" ".join(str(x).split())[:300] for x in (raw.get("affils") or [])[:30]]}

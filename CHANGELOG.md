@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 3.33 – 2026-12-01
+- **Research desk, "need a look"**: the warning now opens the flagged paper itself (or the **Needs attention** list when several papers are flagged) instead of What's new. It also counts only papers that still need a look (badges you have hidden are not counted), and says why: retracted, corrected, or preprint now published.
+- **Journals without a limit**: tick **This journal sets no length limit** in the Length block and the limit boxes go away (counts stay as information). It is already set for PLOS ONE, which states it has no length limit.
+
 ## 3.32 – 2026-12-01
 - **Add one section at a time**: every missing section in the Submit tab has a **+** button that adds just that section, in the journal's order. "Add missing sections" still adds them all.
 - **Typical limits are filled in** for the article type where the journal states a fixed number (Nature, Science), and for types you saved with **Find article types online**. Where no number is known, the Length block now says so and points to the online finder instead of asking you to look it up.

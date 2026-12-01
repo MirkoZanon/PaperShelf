@@ -4320,7 +4320,7 @@ def submission_run():
         out = submission.insert_contributions(text, sub, fam)
     P = submission.profile(fam, sub["atype"])
     return jsonify(text=out, changed=out != text, types=submission.types_for(fam), sections=submission.check_sections(out, fam, sub["atype"]), name=P["name"], rules=P["rules"],
-                   free=submission.free_first(fam), links=submission.links_for(fam, sub["atype"], sub["journal"]), limits=submission.limits_for(fam, sub["atype"]), family=fam,
+                   free=submission.free_first(fam), links=submission.links_for(fam, sub["atype"], sub["journal"]), limits=submission.limits_for(fam, sub["atype"]), family=fam, nolimit=submission.no_limit(sub["journal"]),
                    counts=submission.counts(out, fam, sub["atype"]),
                    styles=[{"id": k, "name": v.get("name") or k} for k, v in citations.STYLES.items()])
 

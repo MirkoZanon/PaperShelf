@@ -900,7 +900,7 @@ const Docs = (() => {
   const LIMS = [['words', 'Main text', 'words', 'main_words'], ['figures', 'Figures', '', 'figures'], ['tables', 'Tables', '', 'tables'], ['refs', 'References', '', 'refs']];
   function lengthHtml(res) {
     const c = res?.counts; if (!c) return '';
-    const U = (D.sd?.limits) || {}, DEF = res.limits || {}, L = {...DEF, ...U}, W = D.can;
+    const NL = !!(D.sd?.nolimit || res.nolimit), U = (D.sd?.limits) || {}, DEF = NL ? {} : (res.limits || {}), L = NL ? {} : {...DEF, ...U}, W = D.can && !NL;
     const rows = LIMS.map(([k, lab, unit, ck]) => {
       const n = c[ck], lim = L[k], cls = !lim ? '' : n > lim ? 'over' : n >= lim * .9 ? 'near' : 'ok';
       const msg = !lim ? '' : n > lim ? `${(n - lim).toLocaleString()} over` : `${(lim - n).toLocaleString()} left`;
@@ -911,7 +911,8 @@ const Docs = (() => {
     for (const s of (res.sections || [])) if (s.words && s.n > s.words) tips.push(`${s.title} is ${s.n - s.words} words over its ${s.words}-word limit.`);
     return `<div class="dx-row" style="margin-top:12px"><b>Length</b><span class="grow"></span><small class="muted">${c.main_words.toLocaleString()} words, ${c.main_chars.toLocaleString()} characters in the main text</small></div>${rows}
       ${tips.length ? `<ul class="dx-tips">${tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-      <p class="muted small">${Object.keys(DEF).length ? 'The grey numbers are typical for this article type: type the exact ones if your journal differs (the link is below).' : 'No typical limits are known for this journal and type: type them from the journal’s instructions, or use <b>Find article types online</b> above to fetch them.'} The main text is counted without the abstract, the references, the statements at the end, picture links and citations; check how your journal counts.</p>`;
+      ${D.can && !res.nolimit ? `<label class="dx-mopt"><input type="checkbox" data-nolim ${NL ? 'checked' : ''}> This journal sets no length limit</label>` : ''}
+      <p class="muted small">${NL ? (res.nolimit ? 'This journal states that it has no length limit; the counts are for your information.' : 'No limit: the counts are for your information.') : Object.keys(DEF).length ? 'The grey numbers are typical for this article type: type the exact ones if your journal differs (the link is below).' : 'No typical limits are known for this journal and type: type them from the journal’s instructions, or use <b>Find article types online</b> above to fetch them.'} The main text is counted without the abstract, the references, the statements at the end, picture links and citations; check how your journal counts.</p>`;
   }
   function saveLimits() {
     clearTimeout(D.limT);
@@ -1022,6 +1023,7 @@ const Docs = (() => {
   }
   function subInput(e) {
     const el = e.target, SD = D.sd; if (!SD || !D.R) return;
+    if (el.dataset.nolim != null && e.type === 'change') { SD.nolimit = el.checked; api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {sub: {...(D.R.sub || {authors: [], affils: []}), nolimit: el.checked}}}).then(() => pull()).catch(err => toast(err.message, 'error')); D.subKey = null; paintSide(); return; }
     if (el.dataset.lim) { if (e.type === 'change') el.blur(); SD.limits = {...(SD.limits || {}), [el.dataset.lim]: Math.max(0, parseInt(el.value, 10) || 0)}; saveLimits(); if (e.type === 'change') { D.subKey = null; paintSide(); } return; }
     if (el.id === 'dx-atype') { el.blur(); SD.atype = el.value; D.subKey = null; api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {sub: {...(D.R.sub || {authors: [], affils: []}), atype: el.value}}}).then(() => pull()).catch(err => toast(err.message, 'error')); paintSide(); return; }
     const i = +el.dataset.i;

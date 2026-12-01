@@ -69,7 +69,7 @@ const Home = (() => {
     const reading = P.filter(p => p.status === 'reading').sort((a, b) => String(b.read_at || b.updated_at || '').localeCompare(String(a.read_at || a.updated_at || ''))).slice(0, 4);
     const waiting = P.filter(p => p.status === 'to_read').length;
     const withPdf = P.filter(p => p.pdf_exists).length;
-    const alerts = P.filter(p => p.alerts).length;
+    const need = P.filter(p => Smart.attention(p)), alerts = need.length;
     const loading = !docs || !over;
     const D = (docs?.docs || []).filter(d => !d.arch && !d.gone);
     const G = over?.groups || [];
@@ -83,7 +83,8 @@ const Home = (() => {
       const late = d.due && d.due < (over.today || '');
       att.push({k: late ? 0 : 2, icon: 'pen', text: d.text, sub: `${d.due ? (late ? 'Overdue' : 'Due ' + d.due) : 'Assigned to you'} · in “${esc(d.doc_title)}” · ${esc(d.group_name)}`, tone: late ? 'bad' : 'warn', go: `doc|${d.group}|${d.doc}|${d.cid}`});
     }
-    if (alerts) att.push({k: 1, icon: 'alert', text: `${alerts} paper${alerts > 1 ? 's' : ''} in your library need a look`, sub: 'Retractions or published versions', tone: 'bad', go: 'feed'});
+    if (alerts) { const one = alerts === 1 ? need[0] : null, why = p => Smart.alertOn(p) ? (p.alerts.level === 'retracted' ? 'Retracted' : p.alerts.level === 'concern' ? 'Expression of concern' : 'Corrected') : 'Preprint now published in a journal';
+      att.push({k: 1, icon: 'alert', text: one ? `“${one.title}” needs a look` : `${alerts} papers in your library need a look`, sub: one ? esc(why(one)) : 'Retracted or corrected papers, preprints now published', tone: 'bad', go: one ? `paperd|${one.id}` : 'attn'}); }
     for (const d of D.filter(d => d.open > 0).slice(0, 3)) att.push({k: 2, icon: 'chat', text: `${d.open} open comment${d.open > 1 ? 's' : ''} in “${d.title}”`, sub: esc(d.group), tone: 'warn', go: `doc|${d.sid}|${d.id}`});
     for (const f of (over?.for_me || []).slice(0, 3)) att.push({k: 4, icon: 'chat', text: `${f.name} → you: ${f.title}`, sub: `${esc(f.group_name)} · ${ago(f.created)}`, tone: '', go: `post|${f.group}`});
     att.sort((a, b) => a.k - b.k);
@@ -160,6 +161,8 @@ const Home = (() => {
       case 'stats': return Stats.open();
       case 'export': return openExport();
       case 'feed': return Feed.open();
+      case 'attn': setTab('library'); return setTimeout(() => setView({type: 'attention'}), 60);
+      case 'paperd': setTab('reading'); return setTimeout(() => openDetail(+x), 80);
       case 'storage': return openStorage();
       case 'guide': return Help.open('start');
       case 'settings': return openSettings();
