@@ -4236,7 +4236,7 @@ def docs_new(sid):
     try:
         did = sharing.new_doc(st, author, b.get("title"))
         if b.get("style") or b.get("atype"):
-            sharing.set_doc(st, author, did, style=b.get("style") or None, sub={"atype": b.get("atype") or "", "authors": [], "affils": []})
+            sharing.set_doc(st, author, did, style=b.get("style") or None, sub={"atype": b.get("atype") or "", "journal": b.get("journal") or "", "authors": [], "affils": []})
         text = sharing.clean_text(b.get("text"))
         if text.strip():
             sharing.doc_append(st, _opkey(author, share_identity(db)), did, 0, [{"k": "i", "c": 1, "a": None, "t": text, "at": now()}])
@@ -4263,12 +4263,15 @@ def docs_edit(sid, did):
 
 @app.get("/api/submission/plan")
 def submission_plan():
-    """What a manuscript of this journal family and article type usually contains. Nothing about the person is used."""
+    """What a manuscript of this journal family and article type usually contains. Only the journal name and the type are used."""
     style = request.args.get("style") or ""
     style = style if style in citations.STYLES else ""
+    journal = " ".join((request.args.get("journal") or "").split())[:120]
+    fam = submission.family(style, journal)
     at = request.args.get("type") or ""
-    P = submission.profile(style, at)
-    return jsonify(name=P["name"], types=submission.types_for(style), rules=P["rules"], free=submission.free_first(style), links=submission.links_for(style, at),
+    P = submission.profile(fam, at)
+    return jsonify(name=P["name"], types=submission.types_for(fam), rules=P["rules"], free=submission.free_first(fam), links=submission.links_for(fam, at, journal),
+                   limits=submission.limits_for(fam, at), family=fam,
                    sections=[{"title": s["title"], "req": s["req"], "words": s["words"], "note": s["note"]} for s in P["sections"]])
 
 
@@ -4279,17 +4282,19 @@ def submission_run():
     text, style = str(b.get("text") or "")[:2_000_000], str(b.get("style") or "")
     style = style if style in citations.STYLES else ""
     sub = submission.clean_sub(b.get("sub"))
+    fam = submission.family(style, sub["journal"])
     act = b.get("action") or "check"
     out = text
     if act == "sections":
-        out = submission.add_missing(text, style, bool(b.get("required_only")), sub["atype"])
+        out = submission.add_missing(text, fam, bool(b.get("required_only")), sub["atype"])
     elif act == "authors":
         out = submission.insert_authors(text, sub, style)
     elif act == "contrib":
-        out = submission.insert_contributions(text, sub, style)
-    P = submission.profile(style, sub["atype"])
-    return jsonify(text=out, changed=out != text, types=submission.types_for(style), sections=submission.check_sections(out, style, sub["atype"]), name=P["name"], rules=P["rules"], free=submission.free_first(style), links=submission.links_for(style, sub["atype"]),
-                   counts=submission.counts(out, style, sub["atype"]),
+        out = submission.insert_contributions(text, sub, fam)
+    P = submission.profile(fam, sub["atype"])
+    return jsonify(text=out, changed=out != text, types=submission.types_for(fam), sections=submission.check_sections(out, fam, sub["atype"]), name=P["name"], rules=P["rules"],
+                   free=submission.free_first(fam), links=submission.links_for(fam, sub["atype"], sub["journal"]), limits=submission.limits_for(fam, sub["atype"]), family=fam,
+                   counts=submission.counts(out, fam, sub["atype"]),
                    styles=[{"id": k, "name": v.get("name") or k} for k, v in citations.STYLES.items()])
 
 

@@ -114,7 +114,8 @@ PROFILES = {
 }
 
 
-TYPES = [("article", "Research article"), ("short", "Short report / letter"), ("methods", "Methods / tools paper"), ("review", "Review"), ("case", "Case report")]
+TYPES = [("article", "Research article"), ("short", "Short report / letter"), ("methods", "Methods / tools paper"), ("review", "Review"), ("minireview", "Short review / mini-review"),
+         ("case", "Case report"), ("perspective", "Perspective / opinion"), ("editorial", "Editorial / commentary")]
 TYPE_NAMES = {
     "nature": {"article": "Article", "short": "Letter / brief communication", "review": "Review article", "methods": "Technical report / resource"},
     "science": {"article": "Research article", "short": "Report", "review": "Review", "methods": "Resource / technical comment"},
@@ -126,6 +127,9 @@ TYPE_NAMES = {
     "apa": {"article": "Empirical article", "short": "Brief report", "review": "Review / meta-analysis", "methods": "Methodological article"},
 }
 _TYPE_RULES = {
+    "minireview": "A short review is much shorter than a full review (often 3,000–5,000 words, 1–3 figures and fewer references): check the limits of the journal and type them in Length below.",
+    "perspective": "Perspectives and opinion pieces are short, argued texts without Results or Methods; many journals ask for a short or no abstract and cap the references.",
+    "editorial": "Editorials and commentaries are very short (often 1,000–2,000 words) and usually need no abstract; check whether the journal accepts uninvited ones.",
     "short": "Short reports are limited in length (often 2,500–4,000 words and 3–4 figures); Methods may be brief or go to the supplement.",
     "review": "Reviews are organised in thematic sections of your choice, with no Results or Methods; many journals only accept reviews they commission, so check first.",
     "methods": "Methods or tools papers put the Methods first and ask for code, software or data availability.",
@@ -156,7 +160,9 @@ FREE_FIRST = {
 }
 
 
-def links_for(style: str, atype: str = "") -> list:
+def links_for(style: str, atype: str = "", journal: str = "") -> list:
+    if style == "frontiers":
+        return frontiers_links(journal, atype)
     L = LINKS.get(style) or {}
     return [{"label": a, "url": b} for a, b in (L.get(atype) or L.get("*") or [])]
 
@@ -172,8 +178,25 @@ def template(title: str, style: str, atype: str, required_only: bool = True) -> 
 
 
 def types_for(style: str) -> list:
+    if style == "frontiers":
+        return [{"id": t["id"], "name": t["name"]} for t in FRONTIERS_TYPES]
     names = TYPE_NAMES.get(style, {})
     return [{"id": i, "name": names.get(i, n)} for i, n in TYPES if i != "case" or style in ("vancouver", "")]
+
+
+def family(style: str, journal: str = "") -> str:
+    """The section profile to use: the reference style, except for journal families that have their own article types."""
+    if re.match(r"^\s*frontiers\b", journal or "", re.I):
+        return "frontiers"
+    return style
+
+
+def limits_for(style: str, atype: str = "") -> dict:
+    """The typical limits of the article type, where a journal family states them (the person can overwrite them)."""
+    if style == "frontiers":
+        t = next((x for x in FRONTIERS_TYPES if x["id"] == atype), FRONTIERS_TYPES[0])
+        return {k: v for k, v in (("words", t["words"]), ("figures", t["figs"])) if v}
+    return {}
 
 
 def _set(secs, sid, **kw):
@@ -182,9 +205,86 @@ def _set(secs, sid, **kw):
             s.update(kw)
 
 
+
+
+# ---- Frontiers journals: the article types and their limits, as stated on the "Article types" page of a Frontiers journal
+# (frontiersin.org/journals/<journal>/for-authors/article-types; the limits can differ between journals, so the page is linked).
+FRONTIERS_TYPES = [
+    {"id": "original", "name": "Original Research", "body": ["intro", "methods", "results", "discussion"], "abs": True, "words": 12000, "figs": 0},
+    {"id": "brief", "name": "Brief Research Report", "body": ["intro", "methods", "results", "discussion"], "abs": True, "words": 4000, "figs": 4},
+    {"id": "review", "name": "Review", "body": ["intro", "discussion"], "abs": True, "words": 12000, "figs": 0},
+    {"id": "minireview", "name": "Mini Review", "body": ["intro", "discussion"], "abs": True, "words": 3000, "figs": 2},
+    {"id": "systematic", "name": "Systematic Review", "body": ["intro", "methods", "results", "discussion"], "abs": True, "words": 12000, "figs": 0},
+    {"id": "policy", "name": "Policy and Practice Review", "body": ["intro", "recs", "discussion"], "abs": True, "words": 12000, "figs": 0},
+    {"id": "hypothesis", "name": "Hypothesis and Theory", "body": ["intro", "discussion"], "abs": True, "words": 12000, "figs": 0},
+    {"id": "concept", "name": "Conceptual Analysis", "body": ["intro", "discussion"], "abs": True, "words": 8000, "figs": 10},
+    {"id": "perspective", "name": "Perspective", "body": ["intro", "discussion"], "abs": True, "words": 3000, "figs": 2},
+    {"id": "opinion", "name": "Opinion", "body": ["intro", "discussion"], "abs": False, "words": 2000, "figs": 1},
+    {"id": "commentary", "name": "General Commentary", "body": ["intro", "discussion"], "abs": False, "words": 1000, "figs": 1, "short": True,
+     "note": "The title must begin with “Commentary:”."},
+    {"id": "editorial", "name": "Editorial", "body": [], "abs": False, "words": 1000, "figs": 1, "short": True,
+     "note": "The title must be “Editorial: ” followed by the Research Topic title; the limit grows with the number of articles in the topic."},
+    {"id": "clinical", "name": "Clinical Trial", "body": ["intro", "methods", "results", "discussion"], "abs": True, "words": 12000, "figs": 0,
+     "note": "The abstract must include the trial registry number."},
+    {"id": "case", "name": "Case Report", "body": ["intro", "casedesc", "discussion", "patient"], "abs": True, "words": 3000, "figs": 4},
+    {"id": "data", "name": "Data Report", "body": ["intro", "methods"], "abs": False, "words": 3000, "figs": 2, "short": True,
+     "note": "No Results or Discussion section."},
+    {"id": "protocol", "name": "Study Protocol", "body": ["intro", "methods", "discussion", "ethicsdiss"], "abs": True, "words": 12000, "figs": 0,
+     "note": "Clinical studies: the abstract must include the registry number."},
+    {"id": "regreport1", "name": "Registered Report, Stage 1", "body": ["intro", "methods"], "abs": True, "words": 3000, "figs": 2},
+    {"id": "regreport2", "name": "Registered Report, Stage 2", "body": ["intro", "methods", "results", "discussion"], "abs": True, "words": 12000, "figs": 15},
+]
+_FR_BODY = {
+    "intro": lambda: _INTRO(),
+    "methods": lambda: _METHODS("Materials and Methods"),
+    "results": lambda: _RESULTS(),
+    "discussion": lambda: _DISC(),
+    "recs": lambda: _S("recs", "Actionable recommendations", "required", ["actionable recommendations", "recommendations"], "body"),
+    "casedesc": lambda: _S("casedesc", "Case description", "required", ["case description", "case presentation", "case report"], "body", None,
+                           "With a timeline (figure or table), the diagnostic assessment, treatment, follow-up and outcomes."),
+    "patient": lambda: _S("patient", "Patient perspective", "required", ["patient perspective", "patient consent", "informed consent"], "end", None,
+                          "The patient's view of the care, and the statement of written consent to publish."),
+    "ethicsdiss": lambda: _S("ethicsdiss", "Ethics and dissemination", "required", ["ethics and dissemination", "ethics", "dissemination"], "end"),
+}
+
+
+def _frontiers(atype: str) -> dict:
+    t = next((x for x in FRONTIERS_TYPES if x["id"] == atype), FRONTIERS_TYPES[0])
+    secs = []
+    if t["abs"]:
+        secs += [_ABSTRACT(None), _KEYWORDS("recommended")]
+    secs += [_FR_BODY[b]() for b in t["body"]]
+    if not t.get("short"):
+        secs += [_DATA("Data availability statement"), _ETHICS("recommended")]
+    secs += [_CONTRIB(), _FUND(), _COMPETE("Conflict of interest")]
+    if not t.get("short"):
+        secs += [_ACK()]
+    secs += [_REFS()]
+    rules = [f"{t['name']}: up to {t['words']:,} words" + (f" and {t['figs']} figure{'s' if t['figs'] != 1 else ''}/display items" if t["figs"] else "") +
+             ", as stated on a Frontiers journal's Article types page. The limits and the types offered can differ between Frontiers journals: check yours (the link is above).",
+             "Frontiers asks for the Data availability, Author contributions, Funding and Conflict of interest statements; human or animal studies need an Ethics statement."]
+    if t.get("note"):
+        rules.append(t["note"])
+    return {"name": "Frontiers journals", "sections": secs, "contrib_title": "Author contributions", "rules": rules}
+
+
+def frontiers_links(journal: str, atype: str = "") -> list:
+    """The journal's own Article types page, built from its name (Frontiers in Psychology -> /journals/psychology/...)."""
+    m = re.match(r"^\s*frontiers in\s+(.+)$", journal or "", re.I)
+    out = []
+    if m:
+        slug = re.sub(r"[^a-z0-9]+", "-", m.group(1).lower()).strip("-")
+        if slug:
+            out.append({"label": f"Frontiers in {m.group(1).strip()}: article types", "url": f"https://www.frontiersin.org/journals/{slug}/for-authors/article-types"})
+    out.append({"label": "Frontiers: author guidelines", "url": "https://www.frontiersin.org/guidelines/author-guidelines"})
+    return out
+
+
 def profile(style: str, atype: str = "") -> dict:
     """The sections a journal family asks for, adapted to the type of article."""
     base = PROFILES.get(style) or _GENERIC
+    if style == "frontiers":
+        return _frontiers(atype)
     if atype not in dict(TYPES) or atype == "article" or (atype == "case" and style not in ("vancouver", "")):
         return base
     secs = [dict(s) for s in base["sections"]]
@@ -197,7 +297,15 @@ def profile(style: str, atype: str = "") -> dict:
         _set(secs, "keywords", req="recommended")
         _set(secs, "methods", req="recommended", note="Brief, or in the supplement.")
         secs = [s for s in secs if s["id"] not in ("limits", "authorsummary")]
-    elif atype == "review":
+    elif atype in ("perspective", "editorial"):
+        keep = ("abstract", "intro", "discussion", "ack", "contrib", "funding", "compete", "refs")
+        secs = [s for s in secs if s["id"] in keep]
+        _set(secs, "abstract", req="recommended" if atype == "perspective" else "optional", note="Short, or none: check the journal.")
+        _set(secs, "intro", req="required" if atype == "perspective" else "recommended")
+        _set(secs, "discussion", title="Conclusions", syn=["conclusions", "conclusion", "outlook", "discussion", "perspectives"])
+        if atype == "editorial":
+            secs = [s for s in secs if s["id"] != "abstract"]
+    elif atype in ("review", "minireview"):
         secs = drop("results", "methods", "limits", "highlights", "ethics", "code")
         _set(secs, "discussion", title="Conclusions and outlook", syn=["conclusions and outlook", "conclusions", "conclusion", "outlook", "perspectives", "future directions", "discussion"])
         _set(secs, "data", req="recommended")
@@ -488,4 +596,6 @@ def clean_sub(raw) -> dict:
             v = 0
         if 0 < v <= 10_000_000:
             lim[k] = v
-    return {"atype": at if at in dict(TYPES) else "", "limits": lim, "authors": authors, "affils": [" ".join(str(x).split())[:300] for x in (raw.get("affils") or [])[:30]]}
+    ok = {i for i, _n in TYPES} | {t["id"] for t in FRONTIERS_TYPES}
+    jn = " ".join(str(raw.get("journal") or "").split())[:120]
+    return {"atype": at if at in ok else "", "journal": jn, "limits": lim, "authors": authors, "affils": [" ".join(str(x).split())[:300] for x in (raw.get("affils") or [])[:30]]}

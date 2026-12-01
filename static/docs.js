@@ -281,12 +281,14 @@ const Docs = (() => {
     const plan = async () => {
       const box = $('#dx-mplan', m.el), st = $('#dx-mstyle', m.el).value, ty = $('#dx-mtype', m.el).value, keep = ty;
       try {
-        const r = await api('/api/submission/plan?style=' + encodeURIComponent(st) + '&type=' + encodeURIComponent(ty));
+        const jn = $('#dx-mj', m.el).value.trim(), r = await api('/api/submission/plan?style=' + encodeURIComponent(st) + '&type=' + encodeURIComponent(ty) + '&journal=' + encodeURIComponent(jn));
         const sel = $('#dx-mtype', m.el); sel.innerHTML = '<option value="">Not sure yet (empty page)</option>' + r.types.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join(''); sel.value = r.types.some(x => x.id === keep) ? keep : (keep ? '' : '');
         if (!sel.value) { box.innerHTML = '<p class="muted small">Choose the type of paper to see its sections. “Not sure yet” gives an empty page; you can choose the type later in the <b>Submit</b> tab.</p>'; return; }
-        box.innerHTML = `<b>${esc(r.name)}${st ? '' : ' – standard layout'}</b><ol class="dx-mseq">${r.sections.map(s => `<li class="${s.req === 'required' ? '' : 'opt'}">${esc(s.title)}${s.req === 'required' ? '' : ' <small class="muted">optional</small>'}${s.words ? ` <small class="muted">· up to ${s.words} words</small>` : ''}</li>`).join('')}</ol>
+        box.innerHTML = `<b>${esc(r.name)}${st ? '' : ' – standard layout'}</b><ol class="dx-mseq">${r.sections.map(s => `<li class="${s.req === 'required' ? '' : 'dx-optsec'}">${esc(s.title)}${s.req === 'required' ? '' : ' <small class="muted">optional</small>'}${s.words ? ` <small class="muted">· up to ${s.words} words</small>` : ''}</li>`).join('')}</ol>
           ${r.free ? `<p class="small dx-free">${esc(r.free)}</p>` : (st ? '<p class="muted small">Whether a first submission may be in free format is not recorded here: check the instructions.</p>' : '')}
           ${r.links.length ? `<p class="small">Official instructions: ${r.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join(' · ')}</p>` : ''}
+          ${jn ? `<p class="small">${searchLink(jn)}</p>` : ''}
+          ${r.limits && (r.limits.words || r.limits.figures) ? `<p class="small">Typical limits: ${[r.limits.words ? r.limits.words.toLocaleString() + ' words' : '', r.limits.figures ? r.limits.figures + ' figures' : ''].filter(Boolean).join(', ')} (type them in <b>Length</b> to track them).</p>` : ''}
           <p class="muted small">Typical requirements of this journal family and paper type, not the exact instructions: check the official page before you submit.</p>`;
       } catch { box.innerHTML = ''; }
     };
@@ -300,7 +302,7 @@ const Docs = (() => {
     };
     $('#dx-ntpl', m.el).onchange = sync; $('#dx-mtype', m.el).onchange = plan; $('#dx-mstyle', m.el).onchange = () => { $('#dx-mj', m.el).dataset.guess = ''; plan(); };
     $('#dx-mj', m.el).oninput = async e => {
-      const v = e.target.value.trim(); if (v.length < 3) return;
+      const v = e.target.value.trim(); clearTimeout(m.pt); m.pt = setTimeout(plan, 500); if (v.length < 3) return;
       try { const r = await api('/api/ref-styles?journal=' + encodeURIComponent(v)); $('#dx-mjl', m.el).innerHTML = r.journals.map(x => `<option value="${esc(x.journal)}">${esc(x.name)}</option>`).join(''); if (r.guess) { $('#dx-mstyle', m.el).value = r.guess; plan(); } } catch { /* ignore */ }
     };
     const go = async () => {
@@ -309,8 +311,9 @@ const Docs = (() => {
         const title = $('#dx-nt', m.el).value.trim() || 'Untitled document', body = {title, text: TEMPLATES[$('#dx-ntpl', m.el).value] || ''};
         if (ms()) {
           const st = $('#dx-mstyle', m.el).value, ty = $('#dx-mtype', m.el).value;
-          if (ty) { const t = await api('/api/submission', {method: 'POST', body: {text: `# ${title}\n`, style: st, action: 'sections', required_only: !$('#dx-mopt', m.el).checked, sub: {atype: ty}}}); body.text = t.text; body.atype = ty; }
+          if (ty) { const t = await api('/api/submission', {method: 'POST', body: {text: `# ${title}\n`, style: st, action: 'sections', required_only: !$('#dx-mopt', m.el).checked, sub: {atype: ty, journal: $('#dx-mj', m.el).value.trim()}}}); body.text = t.text; body.atype = ty; }
           else body.text = '';
+          body.journal = $('#dx-mj', m.el).value.trim();
           body.style = st;
         }
         const r = await api(base(), {method: 'POST', body});
@@ -832,7 +835,7 @@ const Docs = (() => {
     const rs = D.R.refstyle || {id: ''}, ST = D.styles || [];
     const styleBox = `<div class="dx-rstyle"><div class="dx-row"><b>Reference style</b><span class="grow"></span><small class="muted" id="dx-rshint">${rs.id ? (rs.numbered ? 'Numbered citations' : 'Author, year') : 'Author, year (default)'}</small></div>
       ${D.can ? `<select class="input" id="dx-rs" aria-label="Reference style"><option value="">Default – author, year</option>${ST.map(x => `<option value="${esc(x.id)}" ${rs.id === x.id ? 'selected' : ''}>${esc(x.name)}${x.numbered ? ' (numbered)' : ''}</option>`).join('')}</select>
-        <input class="input" id="dx-rsj" list="dx-rsjl" placeholder="…or type the journal you write for" autocomplete="off" aria-label="Journal" value="${esc(D.rsjText || '')}"><datalist id="dx-rsjl"></datalist>` : `<div class="small">${esc(ST.find(x => x.id === rs.id)?.name || 'Default')}</div>`}</div>`;
+        <input class="input" id="dx-rsj" list="dx-rsjl" placeholder="…or type the journal you write for" autocomplete="off" aria-label="Journal" value="${esc((D.rsjFor === D.id && D.rsjText != null) ? D.rsjText : (SD.journal || ''))}"><datalist id="dx-rsjl"></datalist>` : `<div class="small">${esc(ST.find(x => x.id === rs.id)?.name || 'Default')}</div>`}</div>`;
     return `${styleBox}${checkHtml()}${D.can ? `<div class="dx-sugrefs"><div class="dx-row"><b>Fits what you are writing</b><span class="grow"></span><button class="btn small" data-dx="refs" title="Find papers that fit the paragraph you are in">${ic('refresh')}Suggest</button></div><div id="dx-sugrefs">${D.refsHtml || '<p class="muted small">Put the cursor in a paragraph and press <b>Suggest</b>, or type <code>[@</code> in the text. Matching is done on this computer.</p>'}</div></div>` : ''}<p class="muted small">Click a paper to put its citation in the text. The reference list is written for you in Preview and when you export.</p>
       <input class="input" id="dx-cq" type="search" placeholder="Search by title, author, year or DOI" aria-label="Search papers" style="margin:8px 0" value="${esc(D.cq || '')}">
       <div id="dx-qres">${D.cqHtml || ''}</div>
@@ -851,6 +854,7 @@ const Docs = (() => {
     }
     return out.reverse().slice(0, 40);
   }
+  function searchLink(jn) { return `<a href="https://duckduckgo.com/?q=${encodeURIComponent(jn + ' article types instructions for authors')}" target="_blank" rel="noopener noreferrer">Search the web for the article types of ${esc(jn)}</a> <small class="muted">(opens your browser; PaperShelf sends nothing)</small>`; }
   // ---- getting the manuscript ready for a journal: authors with affiliations, section check, missing sections ----
   const SUBICON = {ok: '✓', missing: '＋', order: '↕'};
   function subDraft() {
@@ -872,15 +876,16 @@ const Docs = (() => {
           <span class="grow"></span><button class="btn small ghost" data-sub="up" data-i="${i}" title="Move up" ${i ? '' : 'disabled'}>↑</button><button class="btn small ghost" data-sub="down" data-i="${i}" title="Move down" ${i < SD.authors.length - 1 ? '' : 'disabled'}>↓</button><button class="btn small ghost" data-sub="del" data-i="${i}" title="Remove author">✕</button></div>
         ${roleBox(a, i)}</div>`).join('');
     const journal = D.can ? `<select class="input" id="dx-rs" aria-label="Target journal style"><option value="">No journal chosen</option>${ST.map(x => `<option value="${esc(x.id)}" ${rs.id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
-        <input class="input" id="dx-rsj" list="dx-rsjl" placeholder="…or type the journal you write for" autocomplete="off" aria-label="Journal" value="${esc(D.rsjText || '')}"><datalist id="dx-rsjl"></datalist>` : `<div class="small">${esc(ST.find(x => x.id === rs.id)?.name || 'No journal chosen')}</div>`;
+        <input class="input" id="dx-rsj" list="dx-rsjl" placeholder="…or type the journal you write for" autocomplete="off" aria-label="Journal" value="${esc((D.rsjFor === D.id && D.rsjText != null) ? D.rsjText : (SD.journal || ''))}"><datalist id="dx-rsjl"></datalist>` : `<div class="small">${esc(ST.find(x => x.id === rs.id)?.name || 'No journal chosen')}</div>`;
     return `<div class="dx-sub">
       <div class="dx-rstyle"><div class="dx-row"><b>Target journal</b><span class="grow"></span><small class="muted" id="dx-rshint">${esc(res?.name || '')}</small></div>${journal}</div>
-      ${(res?.types || []).length ? `<div class="dx-row"><b>Article type</b><span class="grow"></span></div>${D.can ? `<select class="input" id="dx-atype" aria-label="Article type"><option value="">Research article</option>${res.types.filter(x => x.id !== 'article').map(x => `<option value="${esc(x.id)}" ${SD.atype === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : `<div class="small">${esc((res.types.find(x => x.id === (SD.atype || 'article')) || {}).name || '')}</div>`}` : ''}
+      ${(res?.types || []).length ? `<div class="dx-row"><b>Article type</b><span class="grow"></span></div>${D.can ? `<select class="input" id="dx-atype" aria-label="Article type"><option value="">${esc(res.types[0].name)}</option>${res.types.slice(1).map(x => `<option value="${esc(x.id)}" ${SD.atype === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : `<div class="small">${esc((res.types.find(x => x.id === (SD.atype || res.types[0].id)) || {}).name || '')}</div>`}` : ''}
       ${lengthHtml(res)}
       <div class="dx-row"><b>Sections</b><span class="grow"></span><button class="btn small ghost" data-sub="check">${ic('refresh')}Check again</button></div>
       <ul class="dx-seclist">${list}</ul>
       ${W && miss ? `<div class="dx-row"><button class="btn small primary" data-sub="sections">Add ${miss} missing section${miss > 1 ? 's' : ''}</button>${reqMiss && reqMiss < miss ? `<button class="btn small" data-sub="sections-req">Only the ${reqMiss} required</button>` : ''}</div><p class="muted small">Empty headings are put in the journal’s order, each with a note on what to write.</p>` : ''}
       ${!rs.id ? '<p class="muted small">Choose a journal to see which sections it usually asks for and in which order. Without one, a general research-article layout is used.</p>' : ''}
+      ${SD.journal ? `<p class="small">${searchLink(SD.journal)}</p>` : ''}
       ${(res?.links || []).length ? `<p class="small"><b>Official instructions</b><br>${res.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join('<br>')}</p><p class="muted small">If a page has moved, search the journal’s site for “instructions for authors”.</p>` : ''}
       ${res?.free ? `<p class="small dx-free">${esc(res.free)}</p>` : ''}
       ${(res?.rules || []).length ? `<div class="dx-rules"><b>Usually asked by this journal</b><ul>${res.rules.map(t => `<li>${esc(t)}</li>`).join('')}</ul><p class="muted small">These are the typical requirements of the journal family, not its exact instructions. Check the current author guidelines before you submit.</p></div>` : ''}
@@ -894,11 +899,11 @@ const Docs = (() => {
   const LIMS = [['words', 'Main text', 'words', 'main_words'], ['figures', 'Figures', '', 'figures'], ['tables', 'Tables', '', 'tables'], ['refs', 'References', '', 'refs']];
   function lengthHtml(res) {
     const c = res?.counts; if (!c) return '';
-    const L = (D.sd?.limits) || {}, W = D.can;
+    const U = (D.sd?.limits) || {}, DEF = res.limits || {}, L = {...DEF, ...U}, W = D.can;
     const rows = LIMS.map(([k, lab, unit, ck]) => {
       const n = c[ck], lim = L[k], cls = !lim ? '' : n > lim ? 'over' : n >= lim * .9 ? 'near' : 'ok';
       const msg = !lim ? '' : n > lim ? `${(n - lim).toLocaleString()} over` : `${(lim - n).toLocaleString()} left`;
-      return `<div class="dx-lim ${cls}"><span class="dx-limlab">${lab}</span><span class="dx-limn">${n.toLocaleString()}</span>${W ? `<span class="dx-limof">of</span><input class="input dx-limin" type="number" min="0" data-lim="${k}" value="${lim || ''}" placeholder="limit" aria-label="${lab} limit">` : (lim ? `<span class="dx-limof">of ${lim.toLocaleString()}</span>` : '')}<small>${msg}</small>${lim ? `<i class="dx-limbar"><b style="width:${Math.min(100, Math.round(n / lim * 100))}%"></b></i>` : ''}</div>`;
+      return `<div class="dx-lim ${cls}"><span class="dx-limlab">${lab}</span><span class="dx-limn">${n.toLocaleString()}</span>${W ? `<span class="dx-limof">of</span><input class="input dx-limin" type="number" min="0" data-lim="${k}" value="${U[k] || ''}" placeholder="${DEF[k] || 'limit'}" aria-label="${lab} limit">` : (lim ? `<span class="dx-limof">of ${lim.toLocaleString()}</span>` : '')}<small>${msg}${lim && !U[k] && DEF[k] ? ' · typical for this type' : ''}</small>${lim ? `<i class="dx-limbar"><b style="width:${Math.min(100, Math.round(n / lim * 100))}%"></b></i>` : ''}</div>`;
     }).join('');
     const tips = [];
     for (const [k, lab, unit, ck] of LIMS) { const lim = L[k], n = c[ck]; if (lim && n > lim) tips.push(k === 'words' ? `The main text is ${(n - lim).toLocaleString()} words over: shorten the longest sections, move details to the supplement or the Methods.` : k === 'refs' ? `${n - lim} reference${n - lim > 1 ? 's' : ''} too many: cite reviews instead of every single study, or merge overlapping ones.` : `${n - lim} ${lab.toLowerCase()} too many: combine panels into one figure or move some to the supplement.`); }
@@ -1576,7 +1581,7 @@ const Docs = (() => {
     host.addEventListener('input', async e => {      // the journal field: complete the name while typing
       if (e.target.dataset?.dxRf) { (D.rcDraft = D.rcDraft || {})[e.target.dataset.dxRf] = e.target.value; return; }
       if (e.target.id !== 'dx-rsj') return;
-      D.rsjText = e.target.value;
+      D.rsjText = e.target.value; D.rsjFor = D.id;
       const v = e.target.value.trim(); if (v.length < 2) return;
       try { const r = await api('/api/ref-styles?journal=' + encodeURIComponent(v)); const dl = $('#dx-rsjl', D.host); if (dl) dl.innerHTML = r.journals.map(j => `<option value="${esc(j.journal)}">${esc(j.name)}</option>`).join(''); } catch { /* ignore */ }
     });
@@ -1585,10 +1590,12 @@ const Docs = (() => {
       if (D.host.contains(e.target) && e.target.closest('#dx-side') && e.target.matches('select, #dx-rsj')) e.target.blur();
       if (e.target.id === 'dx-rs' && D.can) { await setRefStyle(e.target.value); return; }
       if (e.target.id === 'dx-rsj' && D.can) {
-        const v = e.target.value.trim(); if (!v) return;
+        const v = e.target.value.trim();
+        try { await api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {sub: {...(D.R.sub || {authors: [], affils: []}), journal: v}}}); if (D.sd) D.sd.journal = v; D.subKey = null; } catch (err) { toast(err.message, 'error'); }
+        if (!v) { await pull(); paintSide(); return; }
         try {
           const r = await api('/api/ref-styles?journal=' + encodeURIComponent(v)), hint = $('#dx-rshint', D.host);
-          if (r.guess) { D.rsjText = ''; await setRefStyle(r.guess); toast(`${v}: ${(D.styles || []).find(x => x.id === r.guess)?.name || r.guess} style.`, 'ok'); }
+          if (r.guess) { await setRefStyle(r.guess); toast(`${v}: ${(D.styles || []).find(x => x.id === r.guess)?.name || r.guess} style.`, 'ok'); }
           else if (hint) hint.textContent = `No built-in style for “${v}”: choose the closest in the list.`;
         } catch (err) { toast(err.message, 'error'); }
         return;

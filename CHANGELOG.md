@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 3.30 – 2026-12-01
+- **Many more article types, with real limits**: for **Frontiers** journals (type the journal name, e.g. *Frontiers in Psychology*) PaperShelf now offers the types of the Frontiers "Article types" page: Original Research, Brief Research Report, Review, **Mini Review**, Systematic Review, Policy and Practice Review, Hypothesis and Theory, Conceptual Analysis, **Perspective**, **Opinion**, General Commentary, **Editorial**, Clinical Trial, Case Report, Data Report, Study Protocol and Registered Reports. Each type has its own sections (for example no abstract for an Opinion, no Results in a Data Report) and its **typical word and figure limits** (Mini Review 3,000 words and 2 figures, Perspective 3,000 and 2, Brief Research Report 4,000 and 4…). Limits can differ between Frontiers journals, so the link to that journal's own Article types page is shown.
+- **Limits filled in for you**: the Length block uses the typical limit of the type until you type the exact one from the journal's page.
+- **Other journals**: all journal families now also offer **Short review / mini-review**, **Perspective / opinion** and **Editorial / commentary**, with their shorter structure (the limits of these differ a lot between journals: type the ones from the journal's instructions).
+- **The target journal is saved with the document** (just the journal name) and gives the article types, the links and the layout. **Search the web for the article types of this journal** opens your browser; PaperShelf itself sends nothing.
+
 ## 3.29 – 2026-12-01
 - **GitHub login refused (error 401)**: when the GitHub token saved on a computer has expired or was revoked, groups are still **read** (a secret group can be read without the token), so you see the others' work and the solved comments. Publishing your own changes is the only thing that fails, and the message now says it plainly: create a new token on GitHub and paste it in Settings → Groups → Connect. Before, the whole update stopped with "GitHub answered 401".
 
