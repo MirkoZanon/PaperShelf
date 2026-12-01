@@ -2,6 +2,9 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 3.27 – 2026-12-01
+- **Fix: the side panel no longer rebuilds itself while you write in it**. In the **Submit** tab, typing the journal name (or the affiliations, an author, a limit) or opening a menu such as the article type could be interrupted: the panel was redrawn in the background, the text you typed disappeared and the menu closed. Now it waits until you leave the field or choose an option, and the typed journal name is kept in between.
+
 ## 3.26 – 2026-11-30
 - **Choose a subset of papers in the library**: the square at the top left of the list now means *choose papers*. Click it and a box appears next to every paper, with **none ticked**: tick just the ones you want. The boxes stay visible while you tick and untick, also when you untick the last one. Next to the count there are **Select all**, **Select none** and **Done**. Before, the square ticked every paper at once and the boxes disappeared as soon as you unticked one, so a subset meant removing papers one by one. Escape also leaves the selection.
 

@@ -687,6 +687,10 @@ const Docs = (() => {
   const sideTab = (id, label, n) => `<button data-dx-side="${id}" class="${D.side === id ? 'on' : ''}">${label}${n ? `<span class="lab-n">${n}</span>` : ''}</button>`;
   function paintSide() {
     const el = $('#dx-side', D.host); if (!el || !D.R) return;
+    // while someone types in a field of the side panel (journal, affiliations, limits…) or has a menu open, do not rebuild it under their hands
+    const ae = document.activeElement;
+    if (ae && el.contains(ae) && ae.matches('select, #dx-rsj, #dx-saff, [data-sa], [data-lim], #dx-mj, #dx-asg-due, [data-dx-rf]')) { D.sideLate = true; return; }
+    D.sideLate = false;
     const R = D.R, openN = R.comments.filter(c => !c.parent && c.state === 'open').length;
     const keep = $('.dx-sbody', el)?.scrollTop || 0, draft = $('#dx-cnew', el)?.value, foc = document.activeElement?.id === 'dx-cnew';
     const fa = document.activeElement, fk = fa && el.contains(fa) && fa.matches?.('input,textarea') && !fa.matches('#dx-cnew,[data-rbox]') ? (fa.id ? '#' + fa.id : ['data-sa', 'data-sf', 'data-sr', 'data-lim'].map(k => fa.hasAttribute(k) ? `[${k}="${fa.getAttribute(k)}"][data-i="${fa.dataset.i ?? ''}"]`.replace('[data-i=""]', '') : '').find(Boolean)) : '', fsel = fk ? [fa.selectionStart, fa.selectionEnd] : null;
@@ -828,7 +832,7 @@ const Docs = (() => {
     const rs = D.R.refstyle || {id: ''}, ST = D.styles || [];
     const styleBox = `<div class="dx-rstyle"><div class="dx-row"><b>Reference style</b><span class="grow"></span><small class="muted" id="dx-rshint">${rs.id ? (rs.numbered ? 'Numbered citations' : 'Author, year') : 'Author, year (default)'}</small></div>
       ${D.can ? `<select class="input" id="dx-rs" aria-label="Reference style"><option value="">Default – author, year</option>${ST.map(x => `<option value="${esc(x.id)}" ${rs.id === x.id ? 'selected' : ''}>${esc(x.name)}${x.numbered ? ' (numbered)' : ''}</option>`).join('')}</select>
-        <input class="input" id="dx-rsj" list="dx-rsjl" placeholder="…or type the journal you write for" autocomplete="off" aria-label="Journal"><datalist id="dx-rsjl"></datalist>` : `<div class="small">${esc(ST.find(x => x.id === rs.id)?.name || 'Default')}</div>`}</div>`;
+        <input class="input" id="dx-rsj" list="dx-rsjl" placeholder="…or type the journal you write for" autocomplete="off" aria-label="Journal" value="${esc(D.rsjText || '')}"><datalist id="dx-rsjl"></datalist>` : `<div class="small">${esc(ST.find(x => x.id === rs.id)?.name || 'Default')}</div>`}</div>`;
     return `${styleBox}${checkHtml()}${D.can ? `<div class="dx-sugrefs"><div class="dx-row"><b>Fits what you are writing</b><span class="grow"></span><button class="btn small" data-dx="refs" title="Find papers that fit the paragraph you are in">${ic('refresh')}Suggest</button></div><div id="dx-sugrefs">${D.refsHtml || '<p class="muted small">Put the cursor in a paragraph and press <b>Suggest</b>, or type <code>[@</code> in the text. Matching is done on this computer.</p>'}</div></div>` : ''}<p class="muted small">Click a paper to put its citation in the text. The reference list is written for you in Preview and when you export.</p>
       <input class="input" id="dx-cq" type="search" placeholder="Search by title, author, year or DOI" aria-label="Search papers" style="margin:8px 0" value="${esc(D.cq || '')}">
       <div id="dx-qres">${D.cqHtml || ''}</div>
@@ -868,7 +872,7 @@ const Docs = (() => {
           <span class="grow"></span><button class="btn small ghost" data-sub="up" data-i="${i}" title="Move up" ${i ? '' : 'disabled'}>↑</button><button class="btn small ghost" data-sub="down" data-i="${i}" title="Move down" ${i < SD.authors.length - 1 ? '' : 'disabled'}>↓</button><button class="btn small ghost" data-sub="del" data-i="${i}" title="Remove author">✕</button></div>
         ${roleBox(a, i)}</div>`).join('');
     const journal = D.can ? `<select class="input" id="dx-rs" aria-label="Target journal style"><option value="">No journal chosen</option>${ST.map(x => `<option value="${esc(x.id)}" ${rs.id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
-        <input class="input" id="dx-rsj" list="dx-rsjl" placeholder="…or type the journal you write for" autocomplete="off" aria-label="Journal"><datalist id="dx-rsjl"></datalist>` : `<div class="small">${esc(ST.find(x => x.id === rs.id)?.name || 'No journal chosen')}</div>`;
+        <input class="input" id="dx-rsj" list="dx-rsjl" placeholder="…or type the journal you write for" autocomplete="off" aria-label="Journal" value="${esc(D.rsjText || '')}"><datalist id="dx-rsjl"></datalist>` : `<div class="small">${esc(ST.find(x => x.id === rs.id)?.name || 'No journal chosen')}</div>`;
     return `<div class="dx-sub">
       <div class="dx-rstyle"><div class="dx-row"><b>Target journal</b><span class="grow"></span><small class="muted" id="dx-rshint">${esc(res?.name || '')}</small></div>${journal}</div>
       ${(res?.types || []).length ? `<div class="dx-row"><b>Article type</b><span class="grow"></span></div>${D.can ? `<select class="input" id="dx-atype" aria-label="Article type"><option value="">Research article</option>${res.types.filter(x => x.id !== 'article').map(x => `<option value="${esc(x.id)}" ${SD.atype === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : `<div class="small">${esc((res.types.find(x => x.id === (SD.atype || 'article')) || {}).name || '')}</div>`}` : ''}
@@ -944,8 +948,8 @@ const Docs = (() => {
   }
   function subInput(e) {
     const el = e.target, SD = D.sd; if (!SD || !D.R) return;
-    if (el.dataset.lim) { SD.limits = {...(SD.limits || {}), [el.dataset.lim]: Math.max(0, parseInt(el.value, 10) || 0)}; saveLimits(); if (e.type === 'change') { D.subKey = null; paintSide(); } return; }
-    if (el.id === 'dx-atype') { SD.atype = el.value; D.subKey = null; api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {sub: {...(D.R.sub || {authors: [], affils: []}), atype: el.value}}}).then(() => pull()).catch(err => toast(err.message, 'error')); paintSide(); return; }
+    if (el.dataset.lim) { if (e.type === 'change') el.blur(); SD.limits = {...(SD.limits || {}), [el.dataset.lim]: Math.max(0, parseInt(el.value, 10) || 0)}; saveLimits(); if (e.type === 'change') { D.subKey = null; paintSide(); } return; }
+    if (el.id === 'dx-atype') { el.blur(); SD.atype = el.value; D.subKey = null; api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {sub: {...(D.R.sub || {authors: [], affils: []}), atype: el.value}}}).then(() => pull()).catch(err => toast(err.message, 'error')); paintSide(); return; }
     const i = +el.dataset.i;
     if (el.id === 'dx-saff') { SD.affRaw = el.value; SD.affils = el.value.split('\n').map(x => x.trim()).filter(Boolean); }
     else if (el.dataset.sa) { const a = SD.authors[i]; if (!a) return; if (el.dataset.sa === 'aff') { a.affRaw = el.value; a.aff = el.value.split(/[,\s]+/).map(Number).filter(n => n > 0); } else a[el.dataset.sa] = el.value; }
@@ -1572,16 +1576,19 @@ const Docs = (() => {
     host.addEventListener('input', async e => {      // the journal field: complete the name while typing
       if (e.target.dataset?.dxRf) { (D.rcDraft = D.rcDraft || {})[e.target.dataset.dxRf] = e.target.value; return; }
       if (e.target.id !== 'dx-rsj') return;
+      D.rsjText = e.target.value;
       const v = e.target.value.trim(); if (v.length < 2) return;
       try { const r = await api('/api/ref-styles?journal=' + encodeURIComponent(v)); const dl = $('#dx-rsjl', D.host); if (dl) dl.innerHTML = r.journals.map(j => `<option value="${esc(j.journal)}">${esc(j.name)}</option>`).join(''); } catch { /* ignore */ }
     });
+    host.addEventListener('focusout', () => { if (D.sideLate) setTimeout(() => { if (D.sideLate && D.R && D.host) paintSide(); }, 450); });
     host.addEventListener('change', async e => {
+      if (D.host.contains(e.target) && e.target.closest('#dx-side') && e.target.matches('select, #dx-rsj')) e.target.blur();
       if (e.target.id === 'dx-rs' && D.can) { await setRefStyle(e.target.value); return; }
       if (e.target.id === 'dx-rsj' && D.can) {
         const v = e.target.value.trim(); if (!v) return;
         try {
           const r = await api('/api/ref-styles?journal=' + encodeURIComponent(v)), hint = $('#dx-rshint', D.host);
-          if (r.guess) { await setRefStyle(r.guess); toast(`${v}: ${(D.styles || []).find(x => x.id === r.guess)?.name || r.guess} style.`, 'ok'); }
+          if (r.guess) { D.rsjText = ''; await setRefStyle(r.guess); toast(`${v}: ${(D.styles || []).find(x => x.id === r.guess)?.name || r.guess} style.`, 'ok'); }
           else if (hint) hint.textContent = `No built-in style for “${v}”: choose the closest in the list.`;
         } catch (err) { toast(err.message, 'error'); }
         return;
