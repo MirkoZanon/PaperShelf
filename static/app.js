@@ -1687,7 +1687,11 @@ async function syncNow() {
       const L = Object.values(d.result.lists || {});
       const added = L.reduce((n, r) => n + (r.added || 0), 0);
       done.push(`groups updated${added ? ` (${added} new paper${added > 1 ? 's' : ''})` : ''}`);
-      if (L.some(r => r.error || (r.errors || []).length)) problems.push('some people in a group could not be read (see the group)');
+      const bad = Object.entries(d.result.lists || {}).filter(([, r]) => r.error || (r.errors || []).length);
+      if (bad.length) {
+        const [sid, r] = bad[0], nm = (state.shares || []).find(x => x.id === sid)?.name || 'a group', why = String(r.error || (r.errors || [])[0] || '').slice(0, 160);
+        problems.push(`group “${nm}”: ${why}${bad.length > 1 ? ` (and ${bad.length - 1} more group${bad.length > 2 ? 's' : ''})` : ''}`);
+      }
     } catch (err) { problems.push('groups: ' + err.message); }
   }
   const fd = Feed.data;

@@ -2,6 +2,9 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 3.28 – 2026-12-01
+- **Sync problems now say why**: when updating the groups finds a problem, the message shows the group's name and the real reason (for example that a person's list could not be read, or what GitHub answered), instead of "some people in a group could not be read". The same text is shown in the group's page.
+
 ## 3.27 – 2026-12-01
 - **Fix: the side panel no longer rebuilds itself while you write in it**. In the **Submit** tab, typing the journal name (or the affiliations, an author, a limit) or opening a menu such as the article type could be interrupted: the panel was redrawn in the background, the text you typed disappeared and the menu closed. Now it waits until you leave the field or choose an option, and the typed journal name is kept in between.
 
