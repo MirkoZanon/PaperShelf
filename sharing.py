@@ -1780,6 +1780,11 @@ class GitHub:
         if gid in self._gists and not fresh:
             return self._gists[gid]
         r = self._req("GET", f"{API}/gists/{gid}", headers=self._headers())
+        if r.status_code == 401 and self.token:      # the saved token is refused: a secret gist can still be read without it
+            self.token_refused = True
+            r = self._req("GET", f"{API}/gists/{gid}", headers=self._headers(auth=False))
+            if r.status_code == 401:
+                raise ShareError(TOKEN_REFUSED)
         if r.status_code == 404:
             self._gists[gid] = None
             return None
@@ -1830,7 +1835,9 @@ class GitHub:
         if r.status_code in (200, 201):
             self._gists.pop(gid, None)
             return True
-        if r.status_code in (401, 403):
+        if r.status_code == 401:
+            raise ShareError(TOKEN_REFUSED)
+        if r.status_code == 403:
             raise ShareError(NEEDS_GISTS)
         if r.status_code == 404:
             raise ShareError("Your groups gist was not found – in Settings → Groups click Disconnect, then connect again.")
@@ -1878,6 +1885,9 @@ class GitHub:
         return self._json(r.content, path)
 
 
+TOKEN_REFUSED = ("GitHub refused the login saved on this computer (401: the token expired or was revoked). On GitHub create a new token "
+                 "(Settings → Developer settings → Personal access tokens), then paste it in PaperShelf → Settings → Groups and click Connect. "
+                 "Groups can still be read meanwhile, but your changes are not sent.")
 NEEDS_GISTS = ("Your GitHub token can't use gists. Edit the token on GitHub (Settings → Developer settings → "
                "Personal access tokens → Fine-grained tokens → your token → Edit) and under Account permissions set "
                "“Gists” to Read and write, then click Update – no new token needed. See the guide (Groups).")

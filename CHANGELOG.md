@@ -2,6 +2,9 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 3.29 – 2026-12-01
+- **GitHub login refused (error 401)**: when the GitHub token saved on a computer has expired or was revoked, groups are still **read** (a secret group can be read without the token), so you see the others' work and the solved comments. Publishing your own changes is the only thing that fails, and the message now says it plainly: create a new token on GitHub and paste it in Settings → Groups → Connect. Before, the whole update stopped with "GitHub answered 401".
+
 ## 3.28 – 2026-12-01
 - **Sync problems now say why**: when updating the groups finds a problem, the message shows the group's name and the real reason (for example that a person's list could not be read, or what GitHub answered), instead of "some people in a group could not be read". The same text is shown in the group's page.
 
