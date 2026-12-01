@@ -4313,7 +4313,7 @@ def submission_run():
     act = b.get("action") or "check"
     out = text
     if act == "sections":
-        out = submission.add_missing(text, fam, bool(b.get("required_only")), sub["atype"])
+        out = submission.add_missing(text, fam, bool(b.get("required_only")), sub["atype"], str(b.get("only") or ""))
     elif act == "authors":
         out = submission.insert_authors(text, sub, style)
     elif act == "contrib":

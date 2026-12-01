@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 3.32 – 2026-12-01
+- **Add one section at a time**: every missing section in the Submit tab has a **+** button that adds just that section, in the journal's order. "Add missing sections" still adds them all.
+- **Typical limits are filled in** for the article type where the journal states a fixed number (Nature, Science), and for types you saved with **Find article types online**. Where no number is known, the Length block now says so and points to the online finder instead of asking you to look it up.
+
 ## 3.31 – 2026-12-01
 - **Article types for (almost) any journal**: in the **Submit** tab, **Find article types online…** looks the journal up in the public OpenAlex catalogue, finds the pages of the journal's own site that describe its article types (or you paste that page's address) and **proposes the types with their limits** (words, figures, tables, references, abstract). You check and edit the table, add what is missing, choose which section layout each type gets (research article, short report, review, mini-review, perspective, editorial…), and save it **with the document**. The article-type list, the sections check and the Length counters then follow that journal.
 - It is a proposal: pages differ a lot, so always compare with the journal's page (the link is kept). If a site cannot be read by a program, add the types by hand in the same table.

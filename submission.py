@@ -248,6 +248,10 @@ def family(style: str, journal: str = "", sub=None) -> str:
     return style
 
 
+# limits that these journals state for the type (main text words, figures, references); other families have no fixed number here
+_LIMITS = {("nature", "article"): {"words": 3000, "refs": 50}, ("science", "article"): {"words": 4500}, ("science", "short"): {"words": 2500, "figures": 4, "refs": 30}}
+
+
 def limits_for(style: str, atype: str = "") -> dict:
     """The typical limits of the article type, where a journal family states them (the person can overwrite them)."""
     if style in CUSTOM:
@@ -256,7 +260,7 @@ def limits_for(style: str, atype: str = "") -> dict:
     if style == "frontiers":
         t = next((x for x in FRONTIERS_TYPES if x["id"] == atype), FRONTIERS_TYPES[0])
         return {k: v for k, v in (("words", t["words"]), ("figures", t["figs"])) if v}
-    return {}
+    return dict(_LIMITS.get((style, atype or "article")) or {})
 
 
 def _set(secs, sid, **kw):
@@ -509,11 +513,11 @@ def check_sections(text: str, style: str, atype: str = "") -> list:
     return out
 
 
-def add_missing(text: str, style: str, only_required: bool = False, atype: str = "") -> str:
+def add_missing(text: str, style: str, only_required: bool = False, atype: str = "", only: str = "") -> str:
     """The text with an empty heading for each missing section, put after the section that precedes it in the journal's order."""
     P = profile(style, atype)
     text = text or ""
-    todo = [s for s in P["sections"] if (s["req"] == "required" or not only_required)]
+    todo = [s for s in P["sections"] if (s["id"] == only if only else (s["req"] == "required" or not only_required))]
     for k, s in enumerate(P["sections"]):
         if s not in todo or _find(headings(text), s) is not None:
             continue

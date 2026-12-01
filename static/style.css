@@ -2686,3 +2686,5 @@ body.pdf-window .app { display: none; } body.pdf-window { background: var(--bg);
 .dx-trow { display: grid; grid-template-columns: minmax(130px, 2fr) minmax(120px, 1.3fr) minmax(78px, .9fr) repeat(4, minmax(56px, .6fr)) 30px; gap: 4px; align-items: center; }
 .dx-trow .input { padding: 4px 6px; min-width: 0; } .dx-thead { font-size: 12px; color: var(--muted); position: sticky; top: 0; background: var(--panel, var(--bg)); }
 @media (max-width: 720px) { .dx-trow { grid-template-columns: 1fr 1fr 1fr 1fr 30px; } .dx-thead { display: none; } }
+
+.dx-secadd { width: 22px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--panel, transparent); color: var(--accent); font-weight: 700; line-height: 1; cursor: pointer; flex: none; } .dx-secadd:hover { background: var(--accent); color: #fff; }

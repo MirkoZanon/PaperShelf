@@ -866,7 +866,7 @@ const Docs = (() => {
     const res = D.subRes, key = rs.id + '|' + (SD.atype || '') + '|' + (R.B?.text || '').length;
     if (!res || D.subKey !== key) subCheck();
     const secs = (res?.sections || []);
-    const list = secs.length ? secs.map(x => `<li class="dx-sec ${x.state}" title="${esc(x.note || '')}"><span class="dx-secic">${SUBICON[x.state]}</span><span class="grow"><b>${esc(x.title)}</b>${x.req !== 'required' ? ' <small class="muted">optional</small>' : ''}${x.state === 'order' ? '<small class="muted"> – not in the journal’s order</small>' : x.state === 'missing' ? '<small class="muted"> – missing</small>' : ''}${x.words ? (x.n != null && x.state !== 'missing' ? `<small class="${x.n > x.words ? 'dx-over' : x.n >= x.words * .9 ? 'dx-near' : 'muted'}"> · ${x.n}/${x.words} words${x.n > x.words ? ` – ${x.n - x.words} too many` : ''}</small>` : `<small class="muted"> · up to ${x.words} words</small>`) : ''}</span></li>`).join('') : '<li class="muted small">Checking…</li>';
+    const list = secs.length ? secs.map(x => `<li class="dx-sec ${x.state}" title="${esc(x.note || '')}">${W && x.state === 'missing' ? `<button class="dx-secadd" data-sub="sec1" data-id="${esc(x.id)}" title="Add the ${esc(x.title)} section in its place">+</button>` : `<span class="dx-secic">${SUBICON[x.state]}</span>`}<span class="grow"><b>${esc(x.title)}</b>${x.req !== 'required' ? ' <small class="muted">optional</small>' : ''}${x.state === 'order' ? '<small class="muted"> – not in the journal’s order</small>' : x.state === 'missing' ? '<small class="muted"> – missing</small>' : ''}${x.words ? (x.n != null && x.state !== 'missing' ? `<small class="${x.n > x.words ? 'dx-over' : x.n >= x.words * .9 ? 'dx-near' : 'muted'}"> · ${x.n}/${x.words} words${x.n > x.words ? ` – ${x.n - x.words} too many` : ''}</small>` : `<small class="muted"> · up to ${x.words} words</small>`) : ''}</span></li>`).join('') : '<li class="muted small">Checking…</li>';
     const miss = secs.filter(x => x.state === 'missing').length, reqMiss = secs.filter(x => x.state === 'missing' && x.req === 'required').length;
     const roleBox = (a, i) => `<details class="dx-roles"><summary>Contributions${a.roles?.length ? ` (${a.roles.length})` : ''}</summary>${(R.credit || []).map(c => `<label><input type="checkbox" data-sr="${esc(c)}" data-i="${i}" ${(a.roles || []).includes(c) ? 'checked' : ''}> ${esc(c)}</label>`).join('')}</details>`;
     const rows = SD.authors.map((a, i) => `<div class="dx-sauth" data-i="${i}">
@@ -911,7 +911,7 @@ const Docs = (() => {
     for (const s of (res.sections || [])) if (s.words && s.n > s.words) tips.push(`${s.title} is ${s.n - s.words} words over its ${s.words}-word limit.`);
     return `<div class="dx-row" style="margin-top:12px"><b>Length</b><span class="grow"></span><small class="muted">${c.main_words.toLocaleString()} words, ${c.main_chars.toLocaleString()} characters in the main text</small></div>${rows}
       ${tips.length ? `<ul class="dx-tips">${tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-      <p class="muted small">Type the limits from the journal's instructions (the link is below). The main text is counted without the abstract, the references, the statements at the end, picture links and citations; check how your journal counts.</p>`;
+      <p class="muted small">${Object.keys(DEF).length ? 'The grey numbers are typical for this article type: type the exact ones if your journal differs (the link is below).' : 'No typical limits are known for this journal and type: type them from the journal’s instructions, or use <b>Find article types online</b> above to fetch them.'} The main text is counted without the abstract, the references, the statements at the end, picture links and citations; check how your journal counts.</p>`;
   }
   function saveLimits() {
     clearTimeout(D.limT);
@@ -927,7 +927,7 @@ const Docs = (() => {
     const rs = D.R.refstyle || {id: ''};
     try {
       const r = await api('/api/submission', {method: 'POST', body: {text: D.R.B.text, style: rs.id, sub: D.sd, action, ...extra}});
-      if (r.changed) { const ta = $('#dx-text', D.host); if (ta) ta.value = r.text; editTo(r.text); if (ta) { autosize(ta); paintMirror(); } paintNow(); toast(action === 'sections' ? 'Missing sections added.' : action === 'authors' ? 'Authors put under the title.' : 'Contributions written.', 'ok'); }
+      if (r.changed) { const ta = $('#dx-text', D.host); if (ta) ta.value = r.text; editTo(r.text); if (ta) { autosize(ta); paintMirror(); } paintNow(); toast(action === 'sections' ? (extra.only ? 'Section added.' : 'Missing sections added.') : action === 'authors' ? 'Authors put under the title.' : 'Contributions written.', 'ok'); }
       else toast(action === 'contrib' ? 'Nothing to write: give the authors some contribution roles first.' : 'Nothing to change.');
       D.subKey = null; paintSide();
     } catch (err) { toast(err.message, 'error'); }
@@ -940,6 +940,7 @@ const Docs = (() => {
     const b = t.closest('[data-sub]'); if (!b) return false;
     const a = b.dataset.sub, i = +b.dataset.i, SD = subDraft(), A = SD.authors;
     if (a === 'check') { D.subKey = null; paintSide(); }
+    else if (a === 'sec1') subAct('sections', {only: b.dataset.id});
     else if (a === 'sections' || a === 'sections-req') subAct('sections', {required_only: a === 'sections-req'});
     else if (a === 'authors' || a === 'contrib') subAct(a);
     else if (a === 'save') subSave();
