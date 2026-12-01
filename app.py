@@ -4275,6 +4275,33 @@ def submission_plan():
                    sections=[{"title": s["title"], "req": s["req"], "words": s["words"], "note": s["note"]} for s in P["sections"]])
 
 
+@app.get("/api/journal-types/find")
+def journal_types_find():
+    """Journals with this name (OpenAlex) and the pages of each journal's own site that may list its article types. Only the typed name leaves the computer."""
+    import journaltypes
+    name = " ".join((request.args.get("journal") or "").split())[:120]
+    home = (request.args.get("url") or "").strip()
+    try:
+        if home:
+            return jsonify(pages=journaltypes.candidate_pages(home))
+        return jsonify(journals=journaltypes.find_sources(name))
+    except journaltypes.JournalError as exc:
+        return error(str(exc), 502)
+
+
+@app.post("/api/journal-types/read")
+def journal_types_read():
+    """Reads one public page and proposes the article types and limits it states. Nothing is saved: the person checks the proposal first."""
+    import journaltypes
+    url = str((request.get_json(silent=True) or {}).get("url") or "").strip()
+    try:
+        html, final = journaltypes.fetch(url)
+    except journaltypes.JournalError as exc:
+        return error(str(exc), 502)
+    text, _links = journaltypes.page_text(html, final)
+    return jsonify(url=final, types=journaltypes.parse_types(text))
+
+
 @app.post("/api/submission")
 def submission_run():
     """Section check and text helpers for a manuscript. Works on the text the page sends; nothing is stored or sent elsewhere."""
@@ -4282,7 +4309,7 @@ def submission_run():
     text, style = str(b.get("text") or "")[:2_000_000], str(b.get("style") or "")
     style = style if style in citations.STYLES else ""
     sub = submission.clean_sub(b.get("sub"))
-    fam = submission.family(style, sub["journal"])
+    fam = submission.family(style, sub["journal"], sub)
     act = b.get("action") or "check"
     out = text
     if act == "sections":

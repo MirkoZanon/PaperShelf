@@ -2,6 +2,11 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 3.31 – 2026-12-01
+- **Article types for (almost) any journal**: in the **Submit** tab, **Find article types online…** looks the journal up in the public OpenAlex catalogue, finds the pages of the journal's own site that describe its article types (or you paste that page's address) and **proposes the types with their limits** (words, figures, tables, references, abstract). You check and edit the table, add what is missing, choose which section layout each type gets (research article, short report, review, mini-review, perspective, editorial…), and save it **with the document**. The article-type list, the sections check and the Length counters then follow that journal.
+- It is a proposal: pages differ a lot, so always compare with the journal's page (the link is kept). If a site cannot be read by a program, add the types by hand in the same table.
+- **Privacy**: only the journal name you type is sent (to OpenAlex) and one public page of the journal's site is read, like a browser would. Nothing about you or your document leaves the computer.
+
 ## 3.30 – 2026-12-01
 - **Many more article types, with real limits**: for **Frontiers** journals (type the journal name, e.g. *Frontiers in Psychology*) PaperShelf now offers the types of the Frontiers "Article types" page: Original Research, Brief Research Report, Review, **Mini Review**, Systematic Review, Policy and Practice Review, Hypothesis and Theory, Conceptual Analysis, **Perspective**, **Opinion**, General Commentary, **Editorial**, Clinical Trial, Case Report, Data Report, Study Protocol and Registered Reports. Each type has its own sections (for example no abstract for an Opinion, no Results in a Data Report) and its **typical word and figure limits** (Mini Review 3,000 words and 2 figures, Perspective 3,000 and 2, Brief Research Report 4,000 and 4…). Limits can differ between Frontiers journals, so the link to that journal's own Article types page is shown.
 - **Limits filled in for you**: the Length block uses the typical limit of the type until you type the exact one from the journal's page.

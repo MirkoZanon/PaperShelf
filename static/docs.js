@@ -880,6 +880,7 @@ const Docs = (() => {
     return `<div class="dx-sub">
       <div class="dx-rstyle"><div class="dx-row"><b>Target journal</b><span class="grow"></span><small class="muted" id="dx-rshint">${esc(res?.name || '')}</small></div>${journal}</div>
       ${(res?.types || []).length ? `<div class="dx-row"><b>Article type</b><span class="grow"></span></div>${D.can ? `<select class="input" id="dx-atype" aria-label="Article type"><option value="">${esc(res.types[0].name)}</option>${res.types.slice(1).map(x => `<option value="${esc(x.id)}" ${SD.atype === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : `<div class="small">${esc((res.types.find(x => x.id === (SD.atype || res.types[0].id)) || {}).name || '')}</div>`}` : ''}
+      ${D.can ? `<div class="dx-row dx-tfind"><button class="btn small" data-sub="types">${ic('search')}${SD.custom?.types?.length ? 'Article types of this journal…' : 'Find article types online…'}</button>${SD.custom?.types?.length ? '<button class="btn small ghost" data-sub="untypes" title="Go back to the built-in types">Remove</button>' : ''}</div>${SD.custom?.types?.length ? `<p class="muted small">Types ${SD.custom.name ? 'of ' + esc(SD.custom.name) + ' ' : ''}saved by you${SD.custom.url ? ' from <a href="' + esc(SD.custom.url) + '" target="_blank" rel="noopener noreferrer">this page</a>' : ''}.</p>` : ''}` : ''}
       ${lengthHtml(res)}
       <div class="dx-row"><b>Sections</b><span class="grow"></span><button class="btn small ghost" data-sub="check">${ic('refresh')}Check again</button></div>
       <ul class="dx-seclist">${list}</ul>
@@ -942,6 +943,8 @@ const Docs = (() => {
     else if (a === 'sections' || a === 'sections-req') subAct('sections', {required_only: a === 'sections-req'});
     else if (a === 'authors' || a === 'contrib') subAct(a);
     else if (a === 'save') subSave();
+    else if (a === 'types') typesDialog();
+    else if (a === 'untypes') saveCustom(null);
     else {
       if (a === 'add') A.push({given: '', family: '', aff: [], corr: false, equal: false, lead: false, orcid: '', roles: []});
       else if (a === 'del') A.splice(i, 1);
@@ -950,6 +953,71 @@ const Docs = (() => {
       D.sdDirty = true; paintSide();
     }
     return true;
+  }
+  async function saveCustom(c) {
+    try {
+      const sub = {...(D.R.sub || {authors: [], affils: []})}; if (c) sub.custom = c; else delete sub.custom;
+      await api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {sub: {...sub, atype: ''}}});
+      D.sd = null; D.subKey = null; D.subRes = null; await pull(); paintSide(); toast(c ? 'Article types saved for this document.' : 'Built-in article types again.', 'ok');
+    } catch (err) { toast(err.message, 'error'); }
+  }
+  const TBASE = [['article', 'Research article'], ['short', 'Short report'], ['methods', 'Methods / tools'], ['review', 'Review'], ['minireview', 'Short review'], ['case', 'Case report'], ['perspective', 'Perspective / opinion'], ['editorial', 'Editorial / commentary']];
+  // find the article types of any journal: the journal name goes to OpenAlex, the page is read from the journal's own site; the person checks the result
+  function typesDialog() {
+    const SD = subDraft(), cur = SD.custom || {};
+    let rows = (cur.types || []).map(t => ({...t})), src = {name: cur.name || SD.journal || '', url: cur.url || ''};
+    const m = modal(`<h3>Article types of a journal</h3>
+      <p class="muted small">PaperShelf looks the journal up in a public catalogue (OpenAlex) and reads the journal’s own “article types” page, as your browser would. Only the journal name you type is sent; nothing about you or your document. The result is a proposal: check it against the journal’s page, then edit it.</p>
+      <div class="dx-row"><input class="input grow" id="tf-j" placeholder="Journal, e.g. Frontiers in Psychology" value="${esc(src.name)}"><button class="btn" id="tf-go">Search</button></div>
+      <div class="dx-row"><input class="input grow" id="tf-u" placeholder="…or paste the web address of its article-types page" value="${esc(src.url)}"><button class="btn" id="tf-read">Read page</button></div>
+      <div id="tf-msg" class="muted small" role="status"></div><div id="tf-list"></div><div id="tf-tab"></div>
+      <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="tf-save" disabled>Use these types</button></div>`, {wide: true});
+    const msg = (t, err) => { const e = $('#tf-msg', m.el); e.textContent = t || ''; e.classList.toggle('dx-over', !!err); };
+    const paintRows = () => {
+      $('#tf-tab', m.el).innerHTML = `<div class="dx-trows"><div class="dx-trow dx-thead"><span>Type</span><span>Layout</span><span>Words</span><span>Fig.</span><span>Tab.</span><span>Refs</span><span>Abstr.</span><span></span></div>${rows.map((t, i) => `<div class="dx-trow" data-i="${i}">
+        <input class="input" data-f="name" value="${esc(t.name || '')}" maxlength="70" aria-label="Type name"><select class="input" data-f="base" aria-label="Layout">${TBASE.map(([v, n]) => `<option value="${v}" ${t.base === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        ${['words', 'figs', 'tabs', 'refs', 'abs'].map(k => `<input class="input" type="number" min="0" data-f="${k}" value="${t[k] || ''}" aria-label="${k}">`).join('')}<button class="btn small ghost" data-del="${i}" title="Remove this type">✕</button></div>`).join('')}</div>
+        <div class="dx-row"><button class="btn small" id="tf-add">${ic('plus')}Add a type</button><span class="grow"></span><small class="muted">Layout = which sections it gets. Empty = no limit.</small></div>`;
+      $('#tf-save', m.el).disabled = !rows.some(t => (t.name || '').trim());
+    };
+    paintRows();
+    $('#tf-tab', m.el).addEventListener('input', e => { const r = e.target.closest('[data-i]'), f = e.target.dataset.f; if (!r || !f) return; const t = rows[+r.dataset.i]; t[f] = ['name', 'base'].includes(f) ? e.target.value : (parseInt(e.target.value, 10) || 0); $('#tf-save', m.el).disabled = !rows.some(x => (x.name || '').trim()); });
+    $('#tf-tab', m.el).addEventListener('click', e => { const d = e.target.closest('[data-del]'); if (d) { rows.splice(+d.dataset.del, 1); paintRows(); } if (e.target.closest('#tf-add')) { rows.push({name: '', base: 'article'}); paintRows(); } });
+    const readPage = async url => {
+      msg('Reading the page…'); $('#tf-list', m.el).innerHTML = '';
+      try {
+        const r = await api('/api/journal-types/read', {method: 'POST', body: {url}}); src.url = r.url; $('#tf-u', m.el).value = r.url;
+        if (r.types.length) { rows = r.types; msg(`${r.types.length} article type${r.types.length > 1 ? 's' : ''} found. Check each against the page, correct what is wrong, add what is missing.`); }
+        else msg('No article types with limits could be recognised on this page (many sites show them in a way a program cannot read). Open it in your browser and add the types below by hand.', true);
+        paintRows();
+      } catch (err) { msg(err.message, true); }
+    };
+    $('#tf-read', m.el).onclick = () => { const u = $('#tf-u', m.el).value.trim(); if (u) readPage(u); else msg('Paste the web address first.', true); };
+    $('#tf-go', m.el).onclick = async () => {
+      const j = $('#tf-j', m.el).value.trim(); if (j.length < 3) return msg('Type the journal name first.', true);
+      src.name = j; msg('Searching…'); $('#tf-list', m.el).innerHTML = '';
+      try {
+        const r = await api('/api/journal-types/find?journal=' + encodeURIComponent(j));
+        if (!r.journals.length) return msg('No journal with this name was found. Paste the address of its article-types page instead.', true);
+        msg('Which journal is it?');
+        $('#tf-list', m.el).innerHTML = r.journals.map((x, i) => `<button class="dx-ver" data-j="${i}"><span><b>${esc(x.name)}</b><small>${esc(x.publisher)}${x.issn ? ' · ISSN ' + esc(x.issn) : ''}${x.url ? '' : ' · no web address known'}</small></span></button>`).join('');
+        $('#tf-list', m.el).onclick = async e => {
+          const b = e.target.closest('[data-j]'), p = e.target.closest('[data-p]');
+          if (p) return readPage(p.dataset.p);
+          if (!b) return; const x = r.journals[+b.dataset.j]; src.name = x.name; if (!x.url) return msg('This journal has no known web address: paste the address of its article-types page above.', true);
+          msg('Looking for the article-types page on the journal’s site…');
+          try {
+            const c = await api('/api/journal-types/find?url=' + encodeURIComponent(x.url));
+            if (!c.pages.length) return msg('No article-types page was found on the journal’s home page. Open the journal site, find “article types” or “instructions for authors”, and paste that address above.', true);
+            msg('Choose the page that lists the article types:');
+            $('#tf-list', m.el).innerHTML = c.pages.map(pg => `<button class="dx-ver" data-p="${esc(pg.url)}"><span><b>${esc(pg.title)}</b><small>${esc(pg.url)}</small></span></button>`).join('');
+          } catch (err) { msg(err.message + ' You can paste the address of the page above.', true); }
+        };
+      } catch (err) { msg(err.message, true); }
+    };
+    $('#tf-j', m.el).addEventListener('keydown', e => { if (e.key === 'Enter') $('#tf-go', m.el).click(); });
+    $('#tf-u', m.el).addEventListener('keydown', e => { if (e.key === 'Enter') $('#tf-read', m.el).click(); });
+    $('#tf-save', m.el).onclick = () => { const types = rows.filter(t => (t.name || '').trim()); m.close(true); saveCustom({name: src.name, url: src.url, types}); };
   }
   function subInput(e) {
     const el = e.target, SD = D.sd; if (!SD || !D.R) return;

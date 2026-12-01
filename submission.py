@@ -161,6 +161,9 @@ FREE_FIRST = {
 
 
 def links_for(style: str, atype: str = "", journal: str = "") -> list:
+    if style in CUSTOM:
+        u = CUSTOM[style]["url"]
+        return [{"label": "Article types of this journal (page you used)", "url": u}] if u else []
     if style == "frontiers":
         return frontiers_links(journal, atype)
     L = LINKS.get(style) or {}
@@ -168,6 +171,8 @@ def links_for(style: str, atype: str = "", journal: str = "") -> list:
 
 
 def free_first(style: str) -> str:
+    if style in CUSTOM:
+        return ""
     return FREE_FIRST.get(style, "")
 
 
@@ -178,14 +183,66 @@ def template(title: str, style: str, atype: str, required_only: bool = True) -> 
 
 
 def types_for(style: str) -> list:
+    if style in CUSTOM:
+        return [{"id": t["id"], "name": t["name"]} for t in CUSTOM[style]["types"]]
     if style == "frontiers":
         return [{"id": t["id"], "name": t["name"]} for t in FRONTIERS_TYPES]
     names = TYPE_NAMES.get(style, {})
     return [{"id": i, "name": names.get(i, n)} for i, n in TYPES if i != "case" or style in ("vancouver", "")]
 
 
-def family(style: str, journal: str = "") -> str:
+CUSTOM = {}          # key -> {"style", "name", "url", "types"}: article types the person found online (or typed) for a journal
+_BASES = {"article", "short", "methods", "review", "minireview", "case", "perspective", "editorial"}
+
+
+def clean_custom(raw) -> dict:
+    """Article types of a journal as stored: a name, a layout (one of ours) and optional limits, all bounded."""
+    raw = raw if isinstance(raw, dict) else {}
+    types = []
+    for t in (raw.get("types") or [])[:40]:
+        if not isinstance(t, dict):
+            continue
+        name = " ".join(str(t.get("name") or "").split())[:70]
+        if not name:
+            continue
+        d = {"id": f"c{len(types) + 1}", "name": name, "base": t.get("base") if t.get("base") in _BASES else "article"}
+        for k, hi in (("words", 10_000_000), ("figs", 500), ("tabs", 500), ("refs", 5000), ("abs", 5000)):
+            try:
+                v = int(t.get(k) or 0)
+            except (TypeError, ValueError):
+                v = 0
+            if 0 < v <= hi:
+                d[k] = v
+        types.append(d)
+    if not types:
+        return {}
+    url = str(raw.get("url") or "").strip()
+    return {"name": " ".join(str(raw.get("name") or "").split())[:120], "url": url[:500] if re.match(r"^https?://", url) else "", "types": types}
+
+
+def use_custom(sub, style: str = ""):
+    """The key of the person's own article types for this manuscript's journal, if there are any (they come before built-in families)."""
+    c = (sub or {}).get("custom") if isinstance(sub, dict) else None
+    if not c or not c.get("types"):
+        return None
+    import hashlib, json
+    key = "custom-" + hashlib.sha1(json.dumps([style, c], sort_keys=True).encode()).hexdigest()[:10]
+    CUSTOM[key] = {**c, "style": style}
+    if len(CUSTOM) > 200:
+        CUSTOM.pop(next(iter(CUSTOM)))
+    return key
+
+
+def _ctype(key: str, atype: str):
+    c = CUSTOM[key]
+    return c, next((t for t in c["types"] if t["id"] == atype), c["types"][0])
+
+
+def family(style: str, journal: str = "", sub=None) -> str:
     """The section profile to use: the reference style, except for journal families that have their own article types."""
+    k = use_custom(sub, style)
+    if k:
+        return k
     if re.match(r"^\s*frontiers\b", journal or "", re.I):
         return "frontiers"
     return style
@@ -193,6 +250,9 @@ def family(style: str, journal: str = "") -> str:
 
 def limits_for(style: str, atype: str = "") -> dict:
     """The typical limits of the article type, where a journal family states them (the person can overwrite them)."""
+    if style in CUSTOM:
+        t = _ctype(style, atype)[1]
+        return {k: t[a] for k, a in (("words", "words"), ("figures", "figs"), ("tables", "tabs"), ("refs", "refs")) if t.get(a)}
     if style == "frontiers":
         t = next((x for x in FRONTIERS_TYPES if x["id"] == atype), FRONTIERS_TYPES[0])
         return {k: v for k, v in (("words", t["words"]), ("figures", t["figs"])) if v}
@@ -282,6 +342,15 @@ def frontiers_links(journal: str, atype: str = "") -> list:
 
 def profile(style: str, atype: str = "") -> dict:
     """The sections a journal family asks for, adapted to the type of article."""
+    if style in CUSTOM:
+        c, t = _ctype(style, atype)
+        P = profile(c["style"], t["base"])
+        secs = [dict(x) for x in P["sections"]]
+        if t.get("abs"):
+            for x in secs:
+                if x["id"] == "abstract":
+                    x["words"] = t["abs"]
+        return {**P, "name": (c["name"] + ": " if c["name"] else "") + t["name"], "sections": secs}
     base = PROFILES.get(style) or _GENERIC
     if style == "frontiers":
         return _frontiers(atype)
@@ -596,6 +665,7 @@ def clean_sub(raw) -> dict:
             v = 0
         if 0 < v <= 10_000_000:
             lim[k] = v
-    ok = {i for i, _n in TYPES} | {t["id"] for t in FRONTIERS_TYPES}
+    cu = clean_custom(raw.get("custom"))
+    ok = {i for i, _n in TYPES} | {t["id"] for t in FRONTIERS_TYPES} | {t["id"] for t in cu.get("types", [])}
     jn = " ".join(str(raw.get("journal") or "").split())[:120]
-    return {"atype": at if at in ok else "", "journal": jn, "limits": lim, "authors": authors, "affils": [" ".join(str(x).split())[:300] for x in (raw.get("affils") or [])[:30]]}
+    return {"atype": at if at in ok else "", "journal": jn, "limits": lim, "custom": cu, "authors": authors, "affils": [" ".join(str(x).split())[:300] for x in (raw.get("affils") or [])[:30]]}
