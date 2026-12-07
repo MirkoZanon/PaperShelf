@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 3.34 – 2026-12-07
+- **PDF highlights can be taken off**: select the highlighted text again and
+  - click the **same color** to remove the highlight,
+  - click **another color** to change it (it no longer adds a second layer on top),
+  - or press **✕ Remove highlight** in the small bar. Clicking a highlight and pressing 🗑 still works too.
+
 ## 3.33 – 2026-12-01
 - **Research desk, "need a look"**: the warning now opens the flagged paper itself (or the **Needs attention** list when several papers are flagged) instead of What's new. It also counts only papers that still need a look (badges you have hidden are not counted), and says why: retracted, corrected, or preprint now published.
 - **Journals without a limit**: tick **This journal sets no length limit** in the Length block and the limit boxes go away (counts stay as information). It is already set for PLOS ONE, which states it has no length limit.

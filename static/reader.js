@@ -261,18 +261,32 @@ const Reader = (() => {
   }
   function hidePop() { const p = $('#r-pop'); if (p) p.style.display = 'none'; }
 
+  // the highlights already under a selection (so a new color changes them instead of adding another layer on top)
+  const rectOver = (a, b) => { const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]); return w > 0 && h > 0 ? w * h / Math.max(1, Math.min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))) : 0; };
+  const annsUnder = s => anns.filter(a => (s.byPage.get(a.page) || []).some(r => (a.rects || []).some(q => rectOver(r, q) > 0.4)));
   function selectionPopup() {
     const s = selectionRects();
     if (!s) return false;
-    const pop = popAt(s.last, `<div class="r-pop-row">${Object.entries(COLORS).map(([k, v]) => `<button class="r-color ${k === color ? 'on' : ''}" data-new="${k}" style="background:${v}" title="Highlight (${k})"></button>`).join('')}
-      <button class="btn small" data-newnote>🖍 + note</button><button class="btn small" data-copysel title="Copy text">⧉</button></div>`);
+    const under = annsUnder(s), cols = new Set(under.map(a => a.color));
+    const pop = popAt(s.last, `<div class="r-pop-row">${Object.entries(COLORS).map(([k, v]) => `<button class="r-color ${k === color ? 'on' : ''}" data-new="${k}" style="background:${v}" title="${under.length && cols.size === 1 && cols.has(k) ? 'Click again to remove this highlight' : under.length ? 'Change to this color' : 'Highlight (' + k + ')'}"></button>`).join('')}
+      <button class="btn small" data-newnote>🖍 + note</button><button class="btn small" data-copysel title="Copy text">⧉</button>${under.length ? '<button class="btn small danger" data-unhl title="Remove the highlight under the selection">✕ Remove highlight</button>' : ''}</div>`);
     pop.onclick = async e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.copysel !== undefined) { navigator.clipboard?.writeText(s.text); hidePop(); return; }
+      const done = () => { window.getSelection().removeAllRanges(); hidePop(); };
+      if (b.dataset.unhl !== undefined) { for (const a of under) await remove(a); done(); return; }
       const c = b.dataset.new || color;
       if (b.dataset.new) setColor(c);
+      if (under.length && b.dataset.newnote === undefined) {
+        if (cols.size === 1 && cols.has(c)) { for (const a of under) await remove(a); done(); return; }   // same color again: take it off
+        for (const a of under) if (a.color !== c) await update(a, {color: c});                          // other color: change it, no second layer
+        const rest = new Map();                                                                            // only the part not highlighted yet is new
+        for (const [pg, rs] of s.byPage) { const free = rs.filter(r => !anns.some(a => a.page === pg && (a.rects || []).some(q => rectOver(r, q) > 0.4))); if (free.length) rest.set(pg, free); }
+        if (rest.size) await create({...s, byPage: rest}, c);
+        done(); return;
+      }
       const created = await create(s, c);
-      window.getSelection().removeAllRanges(); hidePop();
+      done();
       if (b.dataset.newnote !== undefined && created) editPopup(created);
     };
     return true;
