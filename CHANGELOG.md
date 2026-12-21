@@ -2,6 +2,16 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.0 – 2026-12-21
+PaperShelf 4 brings together everything added since 3.37: it is no longer only a library of papers but a desk for writing your **CV** and your **grant proposals** with your group.
+- **Scientific CV** built from your profile (ORCID, OpenAlex, GitHub), kept up to date with suggestions, importable from PDF, Word, LaTeX, Europass and more, in several styles, exported to PDF, Word, LaTeX (also in your own template) and more. Publications are chosen by you, divided by type, with suggestions for hand-typed lists. CVs and profiles sync between your computers.
+- **Grant proposals written to the funder's template** (MSCA, ERC, Horizon Europe, NSF, NIH and a generic layout): sections with guidance, the **Grant tab** with page limits per part estimated in the funder's format, missing sections and suggestions from the evaluation criteria, page view and Word export in the funder's format, starting from an existing draft.
+- **Tabs in documents**, as in Google Docs: one tab per part or per person, with comments, undo and word count per tab; export puts the tabs together (or only the current one). A proposal can have one tab for each part.
+- **Privacy and sharing**: *New document ▸ Who can see it* (a group, or *Only me*), and a **Share** button in every document that says who can see it, invites someone to the group or shares only this document.
+- **New app icon**: books on a shelf in colour. Icons already created in the Dock, on the Desktop or in the Start menu take the new look after the update (Settings ▸ App icon to create one again).
+- **Clearer Grant tab**: each part has its own row with its pages, the limit and a bar, and long names and notes no longer push the boxes onto the next line.
+- Fix: the 3.43 changes (Who can see it, Share) were published without a new version number, so the Update button didn't offer them. From now on every change has its own version.
+
 ## 3.43 – 2026-12-21
 - **Tabs in documents**, as in Google Docs: **+ Tab** adds a separate page to the same document, for a section, a part of a grant proposal or the contribution of one person. Click a tab to write in it; double-click it (or ⋯) to rename, move or delete it. Each tab shows how many open comments it has and who of the group is working in it.
 - Comments and suggestions stay with their tab; in the Comments panel those of other tabs carry the tab's name: click it to jump there. Undo works tab by tab, and the word count shows the tab (the Word count window also the whole document).
