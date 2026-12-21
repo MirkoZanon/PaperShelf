@@ -8,6 +8,7 @@ Each section's text is used as the release notes shown in the app's Update windo
 - **Export puts the tabs together**: Word starts each tab on a new page (you can turn it off, write the tab names as headings, or export only the current tab); PDF does the same. **Preview ▸ All tabs** shows every tab one after the other, also in the page view.
 - **Grant proposals, one tab per part**: when creating a proposal you can put each part in its own tab (Part B-1 and Part B-2 for MSCA; Part I, CV and Track Record, Part II for ERC; Specific Aims, Research Strategy… for NIH), and the Grant tab offers *One tab for each part* for an existing proposal. Page limits, the section check and the funder's format keep counting the parts as before, and a section never runs on into the next tab.
 - **New document ▸ Who can see it**: choose the group, or *Only me* for a private document (a group with you as its only member). The dialog says plainly whether the document is private or seen by the members of the group.
+- **Share** button in every document: it says who can see it (*Private* or the members of its group) and lets you invite someone to the group, or **share only this document** (a copy with its tabs and pictures in a new group, where you invite only the people who should see it).
 - Older copies of PaperShelf in the group see the tabs as a line `<!-- tab: Name -->` in the text: nothing is lost.
 
 ## 3.42 – 2026-12-21

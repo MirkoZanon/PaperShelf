@@ -495,6 +495,7 @@ const Docs = (() => {
           ${W ? '' : `<button data-dx-mode="marks" class="${D.mode === 'marks' ? 'on' : ''}" title="Read with comments and suggestions in the text">Review</button>`}
           <button data-dx-mode="preview" class="${D.mode === 'preview' ? 'on' : ''}" title="The formatted document with citations and references">Preview</button></div>
         ${D.standalone ? '' : `<button class="btn small dx-ibtn ${D.split ? 'on' : ''}" data-dx="split" title="Show your library next to the document">${ic('books')}<span>Library</span></button><button class="btn small dx-ibtn" data-dx="window" title="Open this document in its own window, to keep the library in the main one">${ic('export')}<span>New window</span></button>`}
+        ${D.standalone || typeof Shares === 'undefined' ? '' : `<button class="btn small" data-dx="share" title="Who can see this document, and how to share it with someone">${ic((R.people || []).length > 1 ? 'users' : 'user')}<span>${(R.people || []).length > 1 ? `Shared · ${(R.people || []).length}` : 'Private · Share'}</span></button>`}
         <span class="dx-menu"><button class="btn small" data-dx="export-menu">${ic('download')}Export</button></span>
         ${W || R.canDelete ? `<span class="dx-menu"><button class="btn small" data-dx="more-menu" title="More">⋯</button></span>` : ''}
       </div>
@@ -1916,6 +1917,40 @@ const Docs = (() => {
     if (D.R) paint();
   }
 
+  /* ------------------------------------------------------------- sharing: a document is seen by the members of its group */
+  async function shareDialog() {
+    const R = D.R; await flushAll();
+    const g = (state.shares || []).find(x => x.id === D.sid) || {name: 'this group'}, ppl = R.people || [], solo = ppl.length <= 1;
+    const m = modal(`<h3>${solo ? 'Share this document' : 'Who can see this document'}</h3>
+      <p>${solo ? `It is <b>private</b>: it is in “${esc(g.name)}”, a group with you as its only member.` : `Everyone in “${esc(g.name)}” can read and edit it:`}</p>
+      ${solo ? '' : `<div class="dx-who" style="margin:4px 0 12px;gap:6px;flex-wrap:wrap">${ppl.map(p => `<span class="dx-row">${av(p.id, p.name, 22)}<span>${esc(p.id === R.me ? p.name + ' (you)' : p.name)}</span></span>`).join('')}</div>`}
+      <div class="dx-row" style="flex-direction:column;align-items:stretch;gap:10px">
+        <button class="btn primary" id="sh-inv">${ic('plus')}Invite someone to “${esc(g.name)}”</button>
+        <small class="muted">They will see <b>every</b> document and paper of this group, and write in them as you do.</small>
+        <button class="btn" id="sh-copy">Share only this document…</button>
+        <small class="muted">Makes a copy of it (text, tabs and pictures, without the comments and the history) in a new group, where you invite only the people who should see it.</small>
+      </div>
+      <div class="modal-actions"><button class="btn" data-close>Close</button></div>`);
+    $('#sh-inv', m.el).onclick = () => { m.close(); Shares.inviteDialog(D.sid); };
+    $('#sh-copy', m.el).onclick = async () => {
+      const name = await window.askText('Share only this document', {label: 'A new group is made for it: name it for the people who will write in it.', value: R.title, ok: 'Make the group'});
+      if (!name) return; m.close();
+      try {
+        const ng = (await api('/api/shares', {method: 'POST', body: {name}})).share.id;
+        const r = await api(`/api/shares/${q(ng)}/docs`, {method: 'POST', body: {title: R.title, text: R.F.text}});
+        for (const im of R.images || []) {      // the pictures go along (same picture = same id, so the text finds them)
+          if (!R.F.text.includes(`img:${im.id}`)) continue;
+          try { const raw = await (await fetch(`${base()}/${q(D.id)}/images/${im.id}`)).arrayBuffer();
+            await fetch(`/api/shares/${q(ng)}/docs/${q(r.id)}/images?name=${q(im.name || 'picture')}`, {method: 'POST', body: raw}); } catch (e) { /* the picture stays out */ }
+        }
+        if (typeof loadLibrary === 'function') await loadLibrary();
+        stopPoll(); D.sid = ng; D.id = null; D.R = null; D.list = r.docs; await openDoc(r.id);
+        toast('Copy made in its own group. Now invite the people who should see it.', 'ok', 7000);
+        Shares.inviteDialog(ng);
+      } catch (err) { toast(err.message, 'error'); }
+    };
+  }
+
   /* ------------------------------------------------------------- export */
   function exportMenu(btn) {
     $('.dx-pop')?.remove();
@@ -2097,6 +2132,7 @@ const Docs = (() => {
       const tabk = t.closest('[data-dx-tab]')?.dataset.dxTab;
       if (tabk != null) { e.preventDefault(); if (tabk !== curTab()?.key || D.view) { if (D.mode === 'suggest') await flushAll(); selectTab(tabk); } const cm = t.closest('[data-dx-tabcm]')?.dataset.dxTabcm; if (cm) gotoComment(cm); return; }
       if (dx === 'tab-add') return addTab();
+      if (dx === 'share') return shareDialog();
       if (dx === 'tab-menu') { e.stopPropagation(); return tabMenu(t.closest('button')); }
       const top = t.closest('[data-dx-tabop]'); if (top) { $('.dx-pop')?.remove(); const i = +top.dataset.i, op = top.dataset.dxTabop; if (op === 'rename') return renameTab(i); if (op === 'delete') return deleteTab(i); return moveTab(i, op === 'left' ? -1 : 1); }
       if (dx === 'fab') return togglePreview();
