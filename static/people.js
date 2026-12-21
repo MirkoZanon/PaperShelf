@@ -43,7 +43,17 @@ const People = (() => {
     catch (err) { toast(err.message, 'error'); }
     S.loadingProfile = false; draw(); side();
   }
+  async function cvBadge(announce) {   // suggested CV updates for your own profile (new affiliation, papers…)
+    if (!S.person?.is_me) { S.cvUpdates = 0; return; }
+    try {
+      const n = (await api(`/api/cv?person=${S.person.id}`)).cvs.reduce((a, c) => a + c.updates, 0);
+      const was = S.cvUpdates; S.cvUpdates = n;
+      if (announce && n) toast(`Your CV: ${n} suggested update${n > 1 ? 's' : ''} from the profile (CV tab).`, 'info', 8000);
+      if (was !== n && S.ptab !== 'cv') draw();
+    } catch (e) { /* ignore */ }
+  }
   function setPerson(p) {
+    S.cvUpdates = 0; setTimeout(() => cvBadge(false), 400);
     S.person = p; S.selected.clear(); S.jm = null; S.f = newFilters();
     if (!(p.profile?.works || []).some(w => PAPER_CATS.includes(cat(w)))) S.f.cats = null;  // no papers: show everything
     setTimeout(loadJournalMetrics, 0);
@@ -625,7 +635,7 @@ const People = (() => {
           <button class="btn small danger" id="p-remove">Remove</button>
         </div>
       </div>
-      <div class="seg ptabs"><button data-ptab="overview" class="${S.ptab === 'overview' ? 'on' : ''}">Overview</button><button data-ptab="pubs" class="${S.ptab === 'pubs' ? 'on' : ''}">Publications <span class="cnt">${visibleWorks().length}</span></button></div>`;
+      <div class="seg ptabs"><button data-ptab="overview" class="${S.ptab === 'overview' ? 'on' : ''}">Overview</button><button data-ptab="pubs" class="${S.ptab === 'pubs' ? 'on' : ''}">Publications <span class="cnt">${visibleWorks().length}</span></button>${P.is_me ? `<button data-ptab="cv" class="${S.ptab === 'cv' ? 'on' : ''}" title="Your scientific CV, kept up to date from this profile">CV${S.cvUpdates ? ` <span class="cnt hot">${S.cvUpdates}</span>` : ''}</button>` : ''}</div>`;
   }
 
   function overviewView() {
@@ -746,6 +756,7 @@ const People = (() => {
   }
 
   function profileView() {
+    if (S.ptab === 'cv' && S.person.is_me) return heroHtml() + `<div id="cv-root" data-pid="${S.person.id}"></div>`;
     return heroHtml() + (S.ptab === 'pubs' ? pubsView() : overviewView());
   }
 
@@ -753,9 +764,12 @@ const People = (() => {
     const el = $('#people-main'); if (!el) return;
     if (S.loadingProfile) { el.innerHTML = `<div class="empty"><div class="spin big-spin"></div><p>Collecting the profile from ORCID, OpenAlex and PubMed… (a researcher with many papers can take ~30 seconds)</p></div>`; return; }
     if (S.view === 'search' || !S.person) { el.innerHTML = searchView(); setTimeout(() => $('#p-q')?.focus(), 30); return; }
+    // the CV editor is not rebuilt by background updates of the profile page (you may be typing in it)
+    if (S.ptab === 'cv' && S.person.is_me && $('#cv-root')?.dataset.pid === String(S.person.id)) return;
     const scroll = el.scrollTop;
     const focus = document.activeElement?.id;
     el.innerHTML = profileView();
+    if ($('#cv-root')) { CV.show($('#cv-root'), S.person); return; }
     if ($('#p-role')) { $('#p-role').value = S.f.role; $('#p-sort').value = S.f.sort; }
     el.scrollTop = scroll;
     if (focus === 'p-fq') { const f = $('#p-fq'); f?.focus(); f?.setSelectionRange(f.value.length, f.value.length); }
@@ -866,10 +880,10 @@ const People = (() => {
         if (k === 'cit') { $('.charts')?.scrollIntoView({behavior: 'smooth', block: 'start'}); return; }
         return;
       }
-      if (pt) { S.ptab = pt.dataset.ptab; try { localStorage.setItem('papershelf-ptab', S.ptab); } catch (x) { /* ignore */ } draw(); $('#people-main').scrollTop = 0; return; }
+      if (pt) { await CV.flush(); S.ptab = pt.dataset.ptab; try { localStorage.setItem('papershelf-ptab', S.ptab); } catch (x) { /* ignore */ } draw(); $('#people-main').scrollTop = 0; return; }
       if (id === 'p-refresh') {
         S.loadingProfile = true; draw();
-        try { setPerson((await api(`/api/people/${S.person.id}/refresh`, {method: 'POST'})).person); toast('Profile updated.', 'ok'); }
+        try { setPerson((await api(`/api/people/${S.person.id}/refresh`, {method: 'POST'})).person); toast('Profile updated.', 'ok'); await cvBadge(true); }
         catch (err) { toast(err.message, 'error'); }
         S.loadingProfile = false; draw(); loadList(); return;
       }
@@ -880,7 +894,7 @@ const People = (() => {
       if (id === 'p-deep') { S.deep ? (S.deep.stop = true) : deepCheck(true); return; }
       if (id === 'p-sjr-guide') { sjrGuide(); return; }
       if (id === 'p-goyear') { S.ptab = 'pubs'; S.f.thisYear = true; draw(); return; }
-      if (id === 'p-me') { await save({is_me: !S.person.is_me}); draw(); loadList(); return; }
+      if (id === 'p-me') { await save({is_me: !S.person.is_me}); if (!S.person.is_me && S.ptab === 'cv') S.ptab = 'overview'; draw(); loadList(); cvBadge(false); return; }
       if (id === 'p-remove') {
         const ok = await confirmBox(`Remove ${S.person.name}?`, 'The saved profile is removed from PaperShelf. Papers you added to your library stay.', {ok: 'Remove', danger: true});
         if (ok) { await api(`/api/people/${S.person.id}`, {method: 'DELETE'}); S.person = null; S.view = 'search'; S.results = null; await loadList(); draw(); }

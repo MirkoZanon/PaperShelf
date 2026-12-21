@@ -2,6 +2,14 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 3.37 – 2026-12-21
+- **Scientific CV** (Researchers ▸ your profile marked “me” ▸ **CV**): a clean CV built from your profile (positions, education, funding, awards and publications from ORCID and OpenAlex, your GitHub picture as photo), with the sections a scientific CV usually has: research profile, interests, positions, education, training, grants, awards, bibliometrics, publications, talks, teaching, supervision, service, collaborations, outreach, skills, languages, references.
+- **Kept up to date**: when a profile refresh brings a new affiliation, a position that ended, a new grant or award, or new papers, the CV shows them as suggestions to apply one by one (or all at once); it also points out the usual sections that are missing or empty. A red number on the CV tab tells you how many updates are waiting.
+- **Import an existing CV** from PDF, Word (.docx), OpenDocument, LaTeX (moderncv and similar), Europass (XML, or the data inside Europass PDFs), JSON Resume, Markdown or text. PaperShelf recognises the sections, dates, contacts and publications (fixed rules, no AI, nothing sent anywhere) and asks whether to keep it consistent with the file (your headings, order and wording, closest layout) or convert it to the PaperShelf style. The original file stays attached.
+- **Several copies, several styles**: PaperShelf (default), Classic, Two columns, Europass layout and Compact, with accent colour, font, round or square photo (GitHub, profile photo, your own picture, or none). Duplicate a CV to keep, for example, a short version with selected papers.
+- **Publications** straight from the profile and always current (grouped by type, numbered, your name in bold, * for first/co-first authorship, any citation style, only selected papers if you want), or typed by hand.
+- **Export**: a PDF ready to share (made by the Chrome, Edge or Brave already on the computer; otherwise through the print window), Word (.docx), plain text, Markdown, LaTeX, web page and a JSON backup that can be imported again.
+
 ## 3.36 – 2026-12-21
 - **Page view** (Preview mode ▸ *Page view (A4)*): the document on A4 pages with 2.5 cm margins and 12 pt text, with dashed page breaks, an estimate of the number of pages and a line-spacing choice (single, 1.5, double). It is an approximation of how Word prints it.
 - **Word export options**: page numbers, line numbers (for journal review copies) and double spacing. PDF printing now carries page numbers too.

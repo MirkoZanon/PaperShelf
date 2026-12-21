@@ -15,6 +15,7 @@ import logging
 import mimetypes
 import os
 import hashlib
+import io
 import unicodedata
 import re
 import requests
@@ -144,6 +145,10 @@ CREATE TABLE IF NOT EXISTS people (
     id INTEGER PRIMARY KEY AUTOINCREMENT, orcid TEXT, openalex_id TEXT, name TEXT NOT NULL DEFAULT '',
     data TEXT NOT NULL DEFAULT '{}', overrides TEXT NOT NULL DEFAULT '{}', excluded TEXT NOT NULL DEFAULT '[]',
     is_me INTEGER NOT NULL DEFAULT 0, fetched_at TEXT NOT NULL DEFAULT '', added_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS cvs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, person_id INTEGER NOT NULL, name TEXT NOT NULL DEFAULT '',
+    data TEXT NOT NULL DEFAULT '{}', file_name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS activity (
     id INTEGER PRIMARY KEY AUTOINCREMENT, ref TEXT UNIQUE, share_id TEXT NOT NULL, kind TEXT NOT NULL,
@@ -1823,6 +1828,313 @@ def scholar_remove(pid):
     db.execute("UPDATE people SET scholar='' WHERE id=?", (pid,))
     db.commit()
     return jsonify(ok=True)
+
+
+# --------------------------------------------------------------------------- #
+# Scientific CV (Researchers tab, your own profile): see cv.py
+# --------------------------------------------------------------------------- #
+import cv as cvmod  # noqa: E402
+
+CV_FILES = HOME / "cv-files"
+_CV_IMPORTS: dict = {}   # token -> parsed file, kept until the CV is created (this run only)
+
+
+def _cv_person(db, pid):
+    row = db.execute("SELECT * FROM people WHERE id=?", (pid,)).fetchone() if pid else None
+    if row is None:
+        return None, None, []
+    prof = person_data(row)
+    works = cvmod.visible_works(prof, json.loads(row["excluded"] or "[]"), json.loads(row["overrides"] or "{}"))
+    return row, prof, works
+
+
+def _cv_row(db, cid):
+    return db.execute("SELECT * FROM cvs WHERE id=?", (cid,)).fetchone()
+
+
+def _cv_github_user(db) -> str:
+    u = (get_settings(db).get("share_user") or "").strip()
+    return u if re.fullmatch(r"[A-Za-z0-9-]{1,39}", u) else ""
+
+
+def _cv_github_photo(user: str) -> str:
+    """Your GitHub profile picture (large), fetched once and kept on this computer."""
+    if not user:
+        return ""
+    f = HOME / f"avatar-{user.lower()}-cv.img"
+    try:
+        if not f.exists():
+            r = requests.get(f"https://github.com/{user}.png?size=460", timeout=15, headers={"User-Agent": "PaperShelf-cv"})
+            if r.status_code != 200 or not r.headers.get("Content-Type", "").startswith("image/") or len(r.content) > 2_000_000:
+                return ""
+            f.write_bytes(r.content)
+            f.with_suffix(".type").write_text(r.headers["Content-Type"].split(";")[0])
+        ctype = f.with_suffix(".type").read_text().strip() or "image/png"
+        return f"data:{ctype};base64," + base64.b64encode(f.read_bytes()).decode()
+    except (requests.exceptions.RequestException, OSError):
+        return ""
+
+
+def _cv_photo_for(db, source: str, prof) -> str:
+    if source == "github":
+        return _cv_github_photo(_cv_github_user(db))
+    if source == "profile":
+        return ((prof or {}).get("photo") or {}).get("data") or ""
+    return ""
+
+
+def _cv_out(db, row, cv=None):
+    cv = cv or json.loads(row["data"])
+    _, prof, works = _cv_person(db, row["person_id"])
+    sug = cvmod.suggestions(cv, prof, works if prof else None, github_photo=bool(_cv_github_user(db)))
+    return {"id": row["id"], "person_id": row["person_id"], "cv": cv, "suggestions": sug,
+            "has_original": bool(row["file_name"]), "file_name": row["file_name"],
+            "github": _cv_github_user(db), "profile_photo": bool(((prof or {}).get("photo") or {}).get("data")),
+            "works": [{"key": w.get("key"), "title": w.get("title"), "year": w.get("year"), "venue": w.get("venue"),
+                       "category": w.get("category"), "role": w.get("role")} for w in works],
+            "metrics": (prof or {}).get("metrics") or {}}
+
+
+def _cv_save(db, cid, cv):
+    db.execute("UPDATE cvs SET name=?, data=?, updated_at=? WHERE id=?", (cv.get("name") or "CV", json.dumps(cv, ensure_ascii=False), now(), cid))
+    db.commit()
+
+
+def _cv_insert(db, pid, cv, file_name="", raw=b""):
+    ts = now()
+    cur = db.execute("INSERT INTO cvs (person_id, name, data, file_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                     (pid, cv.get("name") or "CV", json.dumps(cv, ensure_ascii=False), file_name or "", ts, ts))
+    db.commit()
+    if raw and file_name:
+        d = CV_FILES / str(cur.lastrowid)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / cvmod.safe_name(file_name)).write_bytes(raw)
+    return cur.lastrowid
+
+
+@app.get("/api/cv/meta")
+def cv_meta():
+    return jsonify(styles=cvmod.STYLES, accents=cvmod.ACCENTS, pub_labels=cvmod.PUB_LABELS,
+                   types=[{"id": t, **{k: v for k, v in cvmod.SECTION_TYPES[t].items()}} for t in cvmod.ORDER],
+                   cite_styles=citations.style_list(), formats=cvmod.FORMAT_NAMES)
+
+
+@app.get("/api/cv")
+def cv_list():
+    db = get_db()
+    pid = request.args.get("person", type=int)
+    if db.execute("SELECT 1 FROM people WHERE id=? AND is_me=1", (pid,)).fetchone():
+        # CVs of a profile that was removed (e.g. added again) go to your current profile
+        if db.execute("UPDATE cvs SET person_id=? WHERE person_id NOT IN (SELECT id FROM people)", (pid,)).rowcount:
+            db.commit()
+    rows = db.execute("SELECT * FROM cvs WHERE person_id=? ORDER BY updated_at DESC", (pid,)).fetchall()
+    _, prof, works = _cv_person(db, pid)
+    out = []
+    for r in rows:
+        d = json.loads(r["data"])
+        sug = cvmod.suggestions(d, prof, works if prof else None, github_photo=bool(_cv_github_user(db)))
+        out.append({"id": r["id"], "name": r["name"], "style": d.get("style"), "updated": r["updated_at"],
+                    "updates": len(sug["updates"]), "origin": (d.get("origin") or {}).get("format")})
+    return jsonify(cvs=out)
+
+
+@app.post("/api/cv")
+def cv_create():
+    db = get_db()
+    b = request.get_json(force=True) or {}
+    row, prof, works = _cv_person(db, b.get("person"))
+    if row is None:
+        return error("Profile not found.", 404)
+    how = b.get("from") or "profile"
+    if how == "copy":
+        src = _cv_row(db, b.get("copy_of"))
+        if src is None:
+            return error("CV not found.", 404)
+        cv = json.loads(src["data"])
+        cv["name"] = (b.get("name") or f"{cv.get('name') or 'CV'} (copy)")[:120]
+        if b.get("style") in cvmod.STYLE_IDS:
+            cv["style"] = b["style"]
+        cv["created"] = cv["updated"] = now()
+        return jsonify(_cv_out(db, db.execute("SELECT * FROM cvs WHERE id=?", (_cv_insert(db, row["id"], cv),)).fetchone()))
+    if how == "blank":
+        cv = cvmod.blank(b.get("name") or "My CV")
+        cv["header"]["name"] = prof.get("name") or ""
+        for t in ("summary", "positions", "education", "publications"):
+            cv["sections"].append(cvmod.section(t))
+        cv["pubs_known"] = [w["key"] for w in works if w.get("key")]
+    else:
+        gh = _cv_github_user(db)
+        photo, src = _cv_github_photo(gh), "github"
+        if not photo:
+            photo, src = ((prof.get("photo") or {}).get("data") or ""), "profile"
+        cv = cvmod.new_from_profile(prof, {"github": gh, "photo": photo, "photo_source": src, "works": works})
+    if b.get("name"):
+        cv["name"] = b["name"][:120]
+    cid = _cv_insert(db, row["id"], cv)
+    return jsonify(_cv_out(db, _cv_row(db, cid)))
+
+
+@app.get("/api/cv/<int:cid>")
+def cv_get(cid):
+    db = get_db()
+    row = _cv_row(db, cid)
+    if row is None:
+        return error("CV not found.", 404)
+    return jsonify(_cv_out(db, row))
+
+
+@app.put("/api/cv/<int:cid>")
+def cv_put(cid):
+    db = get_db()
+    row = _cv_row(db, cid)
+    if row is None:
+        return error("CV not found.", 404)
+    cv = cvmod.clean_cv((request.get_json(force=True) or {}).get("cv") or {})
+    _cv_save(db, cid, cv)
+    return jsonify(_cv_out(db, _cv_row(db, cid), cv))
+
+
+@app.delete("/api/cv/<int:cid>")
+def cv_delete(cid):
+    db = get_db()
+    db.execute("DELETE FROM cvs WHERE id=?", (cid,))
+    db.commit()
+    shutil.rmtree(CV_FILES / str(cid), ignore_errors=True)
+    return jsonify(ok=True)
+
+
+@app.post("/api/cv/<int:cid>/apply")
+def cv_apply(cid):
+    """Apply one or more suggestions (or a photo change): {'ops': [...]} or {'dismiss': id}."""
+    db = get_db()
+    row = _cv_row(db, cid)
+    if row is None:
+        return error("CV not found.", 404)
+    b = request.get_json(force=True) or {}
+    cv = json.loads(row["data"])
+    _, prof, works = _cv_person(db, row["person_id"])
+    if b.get("dismiss"):
+        cv["dismissed"] = list(dict.fromkeys((cv.get("dismissed") or []) + [str(b["dismiss"])]))
+    for op in b.get("ops") or []:
+        if op.get("op") == "photo":
+            src = op.get("source")
+            if src == "none":
+                cv["photo"] = {"source": "none", "data": ""}
+                continue
+            photo = op.get("data") if src == "custom" and str(op.get("data") or "").startswith("data:image/") and len(op["data"]) < 3_000_000 else _cv_photo_for(db, src, prof)
+            if not photo and len(b.get("ops") or []) > 1:
+                continue   # "apply all": the other updates still go in
+            if not photo:
+                return error("GitHub didn't send the picture (are you signed in with GitHub in Settings, and online?)." if src == "github"
+                             else "No photo available from this source.", 422)
+            cvmod.apply(cv, op, prof, photo)
+        else:
+            cvmod.apply(cv, op, prof)
+    cv["updated"] = now()
+    _cv_save(db, cid, cv)
+    return jsonify(_cv_out(db, _cv_row(db, cid), cv))
+
+
+def _cv_render_args(db, row):
+    cv = json.loads(row["data"])
+    _, prof, works = _cv_person(db, row["person_id"])
+    return cv, prof or {}, works
+
+
+@app.get("/api/cv/<int:cid>/preview")
+def cv_preview(cid):
+    db = get_db()
+    row = _cv_row(db, cid)
+    if row is None:
+        return "Not found", 404
+    cv, prof, works = _cv_render_args(db, row)
+    html_doc = cvmod.render_html(cv, prof, works)
+    if request.args.get("print"):
+        html_doc = html_doc.replace("</body>", "<script>window.addEventListener('load',()=>setTimeout(()=>print(),300))</script></body>")
+    return Response(html_doc, mimetype="text/html", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/cv/<int:cid>/export/<fmt>")
+def cv_export(cid, fmt):
+    db = get_db()
+    row = _cv_row(db, cid)
+    if row is None:
+        return error("CV not found.", 404)
+    cv, prof, works = _cv_render_args(db, row)
+    base = cvmod.safe_name(f"CV_{cvmod._plain_name(cv['header'].get('name') or '')}_{datetime.now().strftime('%B%Y')}")
+    if fmt == "pdf":
+        try:
+            raw = cvmod.pdf_bytes(cvmod.render_html(cv, prof, works, for_print=True))
+        except cvmod.PdfError as exc:
+            return error(str(exc) + " Use Print → Save as PDF instead.", 409, fallback=True)
+        if request.args.get("check"):
+            return jsonify(pages=cvmod.pdf_pages(raw))
+        resp = send_file(io.BytesIO(raw), mimetype="application/pdf", as_attachment=not request.args.get("view"), download_name=base + ".pdf")
+        resp.headers["X-Pages"] = str(cvmod.pdf_pages(raw))
+        return resp
+    makers = {
+        "docx": (lambda: cvmod.docx_bytes(cv, prof, works), "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        "txt": (lambda: cvmod.render_text(cv, prof, works).encode("utf-8"), "text/plain; charset=utf-8"),
+        "md": (lambda: cvmod.render_markdown(cv, prof, works).encode("utf-8"), "text/markdown; charset=utf-8"),
+        "tex": (lambda: cvmod.render_latex(cv, prof, works).encode("utf-8"), "application/x-tex"),
+        "html": (lambda: cvmod.render_html(cv, prof, works, for_print=True).encode("utf-8"), "text/html; charset=utf-8"),
+        "json": (lambda: cvmod.export_json(cv).encode("utf-8"), "application/json"),
+    }
+    if fmt not in makers:
+        return error("Unknown format.", 404)
+    fn, mt = makers[fmt]
+    return send_file(io.BytesIO(fn()), mimetype=mt, as_attachment=True, download_name=f"{base}.{fmt}")
+
+
+@app.get("/api/cv/<int:cid>/original")
+def cv_original(cid):
+    db = get_db()
+    row = _cv_row(db, cid)
+    if row is None or not row["file_name"]:
+        return error("No original file.", 404)
+    f = CV_FILES / str(cid) / cvmod.safe_name(row["file_name"])
+    if not f.exists():
+        return error("The original file is no longer on this computer.", 404)
+    return send_file(f, as_attachment=True, download_name=row["file_name"])
+
+
+@app.post("/api/cv/import/parse")
+def cv_import_parse():
+    f = request.files.get("file")
+    if not f:
+        return error("No file.")
+    raw = f.read()
+    if len(raw) > 25 * 1024 * 1024:
+        return error("The file is too large (25 MB at most).")
+    try:
+        parsed = cvmod.parse_file(f.filename or "cv", raw)
+    except cvmod.ImportError_ as exc:
+        return error(str(exc), 422)
+    token = uuid.uuid4().hex
+    _CV_IMPORTS.clear()   # one import at a time is enough
+    _CV_IMPORTS[token] = {"parsed": parsed, "name": f.filename or "cv", "raw": raw}
+    return jsonify(token=token, summary=cvmod.summary_of(parsed))
+
+
+@app.post("/api/cv/import/create")
+def cv_import_create():
+    db = get_db()
+    b = request.get_json(force=True) or {}
+    imp = _CV_IMPORTS.get(b.get("token") or "")
+    if not imp:
+        return error("The file is no longer in memory: choose it again.", 410)
+    row, prof, works = _cv_person(db, b.get("person"))
+    if row is None:
+        return error("Profile not found.", 404)
+    mode = "faithful" if b.get("mode") == "faithful" else "papershelf"
+    cv = cvmod.from_parsed(json.loads(json.dumps(imp["parsed"])), mode, imp["name"], prof, works,
+                           use_profile_pubs=bool(b.get("profile_pubs")), fill_from_profile=bool(b.get("fill")))
+    if (cv.get("photo") or {}).get("source") in (None, "", "none") and b.get("photo") in ("github", "profile"):
+        ph = _cv_photo_for(db, b["photo"], prof)
+        if ph:
+            cv["photo"] = {"source": b["photo"], "data": ph}
+    cid = _cv_insert(db, row["id"], cv, imp["name"], imp["raw"])
+    return jsonify(_cv_out(db, _cv_row(db, cid)))
 
 
 # --------------------------------------------------------------------------- #
