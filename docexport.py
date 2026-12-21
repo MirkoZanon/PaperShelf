@@ -180,6 +180,42 @@ TEXT_COLORS = {"red": "D64545", "orange": "D9822B", "green": "2F9E44", "blue": "
 COLOR_RE = re.compile(r"\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{/\}")
 
 
+# ---- tabs: a document can have several tabs (pages), each starting with a line "<!-- tab: Name -->" (see docs.js)
+TAB_LINE = re.compile(r"^<!-- tab: (.*?) -->$")
+PAGE_BREAK = "\x0c"          # a line with only this is a page break in the Word export (typed text never has it: sharing.clean_text)
+
+
+def split_tabs(text: str) -> list:
+    """[(name, body)]: the text before the first tab line is the first tab (name '')."""
+    out = []
+    for line in (text or "").split("\n"):
+        m = TAB_LINE.match(line)
+        if m:
+            out.append([m.group(1).strip(), []])
+        else:
+            if not out:
+                out.append(["", []])
+            out[-1][1].append(line)
+    return [(n, "\n".join(b)) for n, b in out] or [("", "")]
+
+
+def tabs_text(text: str, only: int | None = None, heads: bool = False, breaks: bool = False) -> str:
+    """The text to export: every tab (or only one), with the tab names as headings if asked, a page break between tabs if asked."""
+    parts = split_tabs(text)
+    if len(parts) == 1 and not TAB_LINE.match((text or "").split("\n", 1)[0]):
+        return text or ""
+    if only is not None and 0 <= only < len(parts):
+        parts = [parts[only]]
+    chunks = []
+    for name, body in parts:
+        body = body.strip("\n")
+        if heads and name:
+            body = f"# {name}\n\n{body}"
+        chunks.append(body)
+    sep = f"\n\n{PAGE_BREAK}\n\n" if breaks else "\n\n"
+    return sep.join(c for c in chunks if c.strip()) + "\n"
+
+
 def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", images: dict | None = None, inline_images: bool = False, style: str = "", word: dict | None = None) -> str:
     """word: a dict that is filled for the Word export (citation tokens, the cited keys); the text then carries tokens that docx_bytes turns into links or fields."""
     groups = [] if word is not None else None
@@ -209,6 +245,7 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
 
 
 def plain(md: str) -> str:
+    md = "\n".join(l for l in md.split("\n") if l != PAGE_BREAK)
     s = IMG_RE.sub(lambda m: f"[picture: {m.group(1)}]" if m.group(1) else "[picture]", md)
     s = COLOR_RE.sub(lambda m: m.group(2), s)
     s = re.sub(r"^#{1,6}\s*", "", s, flags=re.M)
@@ -464,6 +501,10 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             nhead = 1 + sum(1 for k, l in enumerate(tl) if k < last_mid and not _MID_RE.match(l))
             i = j
             body.append(_table(rows, al, nhead))
+            continue
+        if ln == PAGE_BREAK:             # a new tab on a new page
+            body.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
+            i += 1
             continue
         m = IMG_RE.fullmatch(ln.strip())
         if m and m.group(2) in images:

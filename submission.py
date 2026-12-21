@@ -461,6 +461,13 @@ def words_of(t: str) -> int:
     return len(re.findall(r"[^\s]+", t))
 
 
+_TAB = re.compile(r"^<!-- tab: .*? -->$")      # the first line of a tab (docs.js): a section never goes on into the next tab
+
+
+def _tab_end(lines, ln, end):
+    return next((i for i in range(ln + 1, end) if _TAB.match(lines[i])), end)
+
+
 def _span(lines, heads, ln):
     """The lines of the section whose heading is on line ln: up to the next heading of the same or a higher level."""
     lv = next(l for i, l, _t in heads if i == ln)
@@ -469,7 +476,7 @@ def _span(lines, heads, ln):
         if i > ln and l <= lv:
             end = i
             break
-    return ln + 1, end
+    return ln + 1, _tab_end(lines, ln, end)
 
 
 def counts(text: str, style: str, atype: str = "") -> dict:
@@ -543,6 +550,8 @@ def add_missing(text: str, style: str, only_required: bool = False, atype: str =
         if at is None:     # before everything but the title
             first = next((i for i, lv, _t in heads if lv == 1), None)
             idx = (first + 1) if first is not None else 0
+            while idx < len(lines) and _TAB.match(lines[idx]):      # never above the line that starts a tab
+                idx += 1
             for j in range(idx, len(lines)):       # after the authors block, if there is one
                 if lines[j].strip() == "<!-- /authors -->":
                     idx = j + 1

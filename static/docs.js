@@ -56,8 +56,61 @@ const Docs = (() => {
   function offToIdx(B, o) { let lo = 0, hi = B.off.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (B.off[m] < o) lo = m + 1; else hi = m; } return lo; }
   // the position of a (maybe deleted) character as a visible index: how many visible characters come before it
   function visBefore(B, id) { const i = B.idx.get(id[0] + '|' + id[1]); if (i == null) return null; return B.pref[i] - (B.nodes[i].dead ? 0 : 1); }
-  function visAfter(B, id) { const i = B.idx.get(id[0] + '|' + id[1]); return i == null ? null : B.pref[i]; }
+  function visAfter(B, id) { const k = id[0] + '|' + id[1], i = B.idx.get(k); return i == null ? (B.headKey === k ? 0 : null) : B.pref[i]; }
   const textOf = (B, a, b) => B.text.slice(B.off[a], B.off[b]);
+
+  /* ------------------------------------------------------------- tabs: separate pages of one document, as in Google Docs
+     A tab begins with a line of its own, <!-- tab: Name -->, inside the one shared text: typing together, merging, comments,
+     versions and the copies of members with an older PaperShelf keep working as before. The text before the first such
+     line is the first tab. The editor shows one tab at a time: R.F is the whole text, R.B the tab on screen (the same
+     fields as build(), with the offsets of the tab). */
+  const TAB_RE = /^<!-- tab: (.*?) -->$/;
+  const tabName = s => String(s || '').replace(/<!--|-->/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const tabLine = name => `<!-- tab: ${tabName(name) || 'Untitled tab'} -->`;
+  // [{key, name, m: where its line starts (-1: the first tab, without a line), le: where that line ends, s/e: the tab's own text, bad: its line has no text line after it}]
+  function parseTabs(F) {
+    const text = F.text, out = []; let ls = 0;
+    for (;;) {
+      let le = text.indexOf('\n', ls); if (le < 0) le = text.length;
+      if (text.charCodeAt(ls) === 60) { const m = TAB_RE.exec(text.slice(ls, le)); if (m) { const v = F.vis[offToIdx(F, ls)]; out.push({key: v.c + '|' + v.a, name: m[1].trim(), m: ls, le, s: Math.min(le + 1, text.length)}); } }
+      if (le >= text.length) break; ls = le + 1;
+    }
+    if (!out.length || out[0].m > 0) out.unshift({key: 'main', name: '', m: -1, le: -1, s: 0});
+    out.forEach((t, i) => { const nx = out[i + 1]; t.e = nx ? nx.m - 1 : text.length; t.bad = t.m >= 0 && (t.le >= text.length || t.s > t.e); if (t.s > t.e) t.e = t.s; });
+    return out;
+  }
+  const hasTabs = R => !!(R && R.tabs && (R.tabs.length > 1 || R.tabs[0].m >= 0));
+  const tabLabel = t => t.name || (t.m < 0 ? 'Main' : 'Untitled tab');
+  // one tab out of the whole text; head: the character just before the tab (text typed at the very start of the tab hangs on it)
+  function sliceB(F, t) {
+    const vs = offToIdx(F, t.s), ve = t.bad ? vs : offToIdx(F, t.e), key = n => n.c + '|' + n.a;
+    const ns = vs > 0 ? F.idx.get(key(F.vis[vs - 1])) + 1 : 0, ne = ve < F.vis.length ? F.idx.get(key(F.vis[ve])) : F.nodes.length;
+    const nodes = F.nodes.slice(ns, Math.max(ns, ne)), vis = [], pref = new Array(nodes.length), idx = new Map(), off = [0];
+    let text = '';
+    nodes.forEach((n, i) => { idx.set(key(n), i); if (!n.dead) { vis.push(n); text += n.ch; off.push(text.length); } pref[i] = vis.length; });
+    const h = vs > 0 ? F.vis[vs - 1] : null;
+    return {nodes, vis, pref, idx, off, text, head: h ? [h.c, h.a] : null, headKey: h ? key(h) : null, tab: t.key, bad: t.bad};
+  }
+  // the tab on screen: the one I was on (found again by where it was, if its line was rewritten), else the first
+  function viewOf(F, remember = true) {
+    const R = D.R, tabs = parseTabs(F); R.tabs = tabs;
+    let t = tabs.find(x => x.key === D.tab);
+    if (!t && D.tab && D.tab !== 'main' && D.tabAt != null) t = tabs.find(x => x.m >= 0 && Math.abs(x.m - D.tabAt) < 3);
+    t = t || tabs[0]; if (remember) { D.tab = t.key; D.tabAt = t.m; }
+    return hasTabs(R) ? sliceB(F, t) : F;
+  }
+  const curTab = () => { const ts = D.R?.tabs || []; return ts.find(t => t.key === D.tab) || ts[0]; };
+  const tabAtOff = (tabs, o) => { let r = tabs[0]; for (const t of tabs) if (t.m >= 0 && t.m <= o) r = t; return r; };
+  // the tab a comment is in (null: its text is gone)
+  function cmTab(c) {
+    const R = D.R, F = R.F; if (!hasTabs(R)) return R.tabs?.[0]?.key || 'main';
+    if (!c.anchor) return R.tabs[0].key;
+    const p = c.ins ? visAfter(F, c.anchor[1]) : visBefore(F, c.anchor[0]); if (p == null) return null;
+    return tabAtOff(R.tabs, F.off[Math.min(p, F.vis.length)]).key;
+  }
+  const inTab = c => !hasTabs(D.R) || cmTab(c) === curTab().key;
+  // the whole text without the tab lines (to count words)
+  const stripTabs = t => String(t || '').split('\n').filter(l => !TAB_RE.test(l)).join('\n');
 
   /* ------------------------------------------------------------- local editing */
   const nowIso = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
@@ -90,7 +143,7 @@ const Docs = (() => {
       for (let i = i0; i < i1; i++) { const x = B.vis[i], l = r[r.length - 1]; if (l && l[1] === x.a && l[0] + l[2] === x.c) l[2]++; else r.push([x.c, x.a, 1]); }
       entry.del = r.slice(0, 399); pushOp({k: 'd', c: R.max + 1, r: entry.del, at: nowIso()});
     }
-    if (ins) { const a = i0 ? [B.vis[i0 - 1].c, B.vis[i0 - 1].a] : null; entry.ins.push({c: R.max + 1, a: R.ok, n: Array.from(ins).length}); pushOp({k: 'i', c: R.max + 1, a, t: ins, at: nowIso(), ...(pasted && ins.length >= 20 ? {p: 1} : {})}); }
+    if (ins) { const a = i0 ? [B.vis[i0 - 1].c, B.vis[i0 - 1].a] : (B.head || null); entry.ins.push({c: R.max + 1, a: R.ok, n: Array.from(ins).length}); pushOp({k: 'i', c: R.max + 1, a, t: ins, at: nowIso(), ...(pasted && ins.length >= 20 ? {p: 1} : {})}); }
     rebuild(); schedule(); if (!D.histBusy) recordHist(entry); return true;
   }
   /* ---- Undo / Redo of MY changes (by character, so other people's changes in between stay) */
@@ -120,7 +173,7 @@ const Docs = (() => {
       const ids = runs.map(run => run.map(i => ({c: B0.nodes[i].c, a: B0.nodes[i].a, ch: B0.nodes[i].ch})));
       for (const run of ids) {
         const B = R.B; let k = B.idx.get(run[0].c + '|' + run[0].a) - 1; while (k >= 0 && B.nodes[k].dead) k--;
-        const anchor = k >= 0 ? [B.nodes[k].c, B.nodes[k].a] : null, text = run.map(x => x.ch).join(''), c = R.max + 1;
+        const anchor = k >= 0 ? [B.nodes[k].c, B.nodes[k].a] : (B.head || null), text = run.map(x => x.ch).join(''), c = R.max + 1;
         pushOp({k: 'i', c, a: anchor, t: text, at: nowIso()}); rebuild();
         const n = Array.from(text).length; inv.ins.push({c, a: R.ok, n}); caret = R.B.off[visAfter(R.B, [c + n - 1, R.ok]) ?? 0];
       }
@@ -139,7 +192,9 @@ const Docs = (() => {
     schedule(); ta.value = R.B.text; autosize(ta); if (caret != null) ta.setSelectionRange(caret, caret); ta.focus({preventScroll: true});
     paintSide(); remoteSoon(); updUndoBtns(); D.sel = selection();
   }
-  function rebuild(upto) { const R = D.R; R.B = build(R.ops, upto); R.max = Math.max(R.max || 0, maxCtr(R.ops)); if (D.auth) paintMirror(); }
+  function rebuild(upto) { const R = D.R; R.F = build(R.ops, upto); R.B = viewOf(R.F); R.max = Math.max(R.max || 0, maxCtr(R.ops)); if (D.auth) paintMirror(); }
+  // a change to the whole text (all the tabs): grant and journal sections, restoring a version, adding or moving tabs
+  function editFull(next, pasted) { const R = D.R; R.B = R.F; const ok = editTo(next, pasted); if (!ok) R.B = viewOf(R.F); return ok; }
 
   /* ------------------------------------------------------------- talking to the server */
   const setStatus = s => { D.status = s; const el = $('#dx-status', D.host); if (el) { el.textContent = {saved: 'Saved', saving: 'Saving…', offline: 'Not saved yet, retrying…', read: 'Read only'}[s] || ''; el.className = 'dx-status ' + s; } };
@@ -271,6 +326,7 @@ const Docs = (() => {
         <label class="fld"><span>Funding scheme</span><select class="input" id="dx-gsel"></select></label>
         <label class="fld"><span>Start from <small class="muted">(optional)</small></span><span class="dx-row"><input type="file" id="dx-gfile" accept=".docx,.dotx,.pdf,.odt,.txt,.md"><small class="muted">an existing draft (Word, PDF, OpenDocument, text): its text is put under the scheme’s headings</small></span></label>
         <label class="dx-mopt"><input type="checkbox" id="dx-gopt" checked> Also add the sections that are only recommended or needed in some cases</label>
+        <label class="dx-mopt" id="dx-gtabsl" hidden><input type="checkbox" id="dx-gtabs" checked> <span>One tab for each part <span class="muted small" id="dx-gtabsn"></span><br><small class="muted">Each part on its own page of the document; Word and PDF put them together, each part on a new page.</small></span></label>
         <div id="dx-gplan" class="dx-mplan"></div>
       </div>
       <div id="dx-ms" hidden>
@@ -288,6 +344,8 @@ const Docs = (() => {
       const box = $('#dx-gplan', m.el);
       try {
         const r = await api('/api/grants/plan?scheme=' + encodeURIComponent($('#dx-gsel', m.el).value));
+        const pn = [...new Set(r.sections.map(x => x.part).filter(Boolean))];
+        $('#dx-gtabsl', m.el).hidden = pn.length < 2; $('#dx-gtabsn', m.el).textContent = pn.length > 1 ? `(${pn.length} tabs)` : '';
         const lim = r.parts.filter(p => p.pages).map(p => `${esc(p.name)}: ${p.pages} page${p.pages > 1 ? 's' : ''}`).join(' · ');
         box.innerHTML = `<b>${esc(r.name)}</b>${r.funder ? ` <small class="muted">${esc(r.funder)}</small>` : ''}
           <ol class="dx-mseq dx-gseq">${r.sections.map(x => `<li class="${x.req === 'required' ? '' : 'dx-optsec'} dx-gl${x.lvl}">${esc(x.title)}${x.req === 'required' ? '' : ' <small class="muted">' + (x.req === 'optional' ? 'only if needed' : 'recommended') + '</small>'}${x.pages ? ` <small class="muted">· about ${x.pages} p.</small>` : ''}</li>`).join('')}</ol>
@@ -338,7 +396,7 @@ const Docs = (() => {
             if (!$('#dx-nt', m.el).value.trim()) body.title = (text.match(/^# (.+)$/m) || [])[1] || title; else text = text.replace(/^# .*$/m, `# ${title}`);
             toast(`${f.name}: ${r.found} of the ${r.total} sections recognised. Missing ones were added as empty headings.`, 'ok', 7000);
           }
-          const t = await api('/api/grants', {method: 'POST', body: {text, scheme: sc, action: 'sections', required_only: !$('#dx-gopt', m.el).checked}});
+          const t = await api('/api/grants', {method: 'POST', body: {text, scheme: sc, action: 'sections', required_only: !$('#dx-gopt', m.el).checked, tabs: !$('#dx-gtabsl', m.el).hidden && $('#dx-gtabs', m.el).checked}});
           body.text = t.text; body.grant = sc;
         }
         if (ms()) {
@@ -361,6 +419,7 @@ const Docs = (() => {
     stopPoll(); clearTimeout(D.flushT);
     try {
       const r = await api(`${base()}/${q(id)}`);
+      if (!keep || id !== D.id) { D.tab = null; D.tabAt = null; D.tabState = {}; D.allTabs = false; }
       D.id = id; D.gRes = null; D.gKey = null; D.gOpen = null; D.can = r.can_write; D.sq = new Map(); D.mode = keep ? D.mode : 'write'; D.view = null; D.selCm = null;
       D.hist = {undo: [], redo: []};
       D.R = {me: r.me, ok: r.ok || r.me, ops: {}, have: {}, sent: 0, max: 0, B: null, title: r.title, arch: r.arch, gone: r.gone, canDelete: r.can_delete, byName: r.by_name, comments: [], snaps: [], papers: [], people: [], text0: ''};
@@ -391,9 +450,9 @@ const Docs = (() => {
     return out;
   }
   // where somebody is (cursor) or wrote last: a visible index in the text
-  function lastSpot(a) {
-    const B = D.R.B, log = D.R.ops[a] || [], op = log[log.length - 1], p = presOf(a);
-    if (p && (!op || Date.parse(p.at) >= Date.parse(op.at))) return p.a ? (visAfter(B, p.a) ?? 0) : 0;
+  function lastSpot(a, B = D.R.B) {
+    const log = D.R.ops[a] || [], op = log[log.length - 1], p = presOf(a);
+    if (p && (!op || Date.parse(p.at) >= Date.parse(op.at))) return p.a ? (visAfter(B, p.a) ?? (B.tab ? null : 0)) : (B.head ? null : 0);   // in a tab: only when they are in that tab
     if (!op) return null;
     if (op.k === 'i') { const n = Array.from(op.t).length; return visAfter(B, [op.c + n - 1, a]); }
     return op.r.length ? visBefore(B, [op.r[0][0], op.r[0][1]]) : null;
@@ -430,10 +489,88 @@ const Docs = (() => {
         <button data-fmt="cite" title="Cite a paper of the group">${ic('book')}Cite</button>
         <button data-fmt="comment" title="Comment on the selected text (${MOD}+Alt+M)">${ic('chat')}Comment</button>
         <button data-fmt="suggest" title="Suggest a change to the selected text">${ic('pen')}Suggest</button>
-      ` : ''}<span class="grow"></span><button class="dx-count dx-authbtn ${D.auth ? 'on' : ''}" id="dx-authbtn" data-dx="authors" title="Show who wrote what: each person's text in their own color">${ic('users')}<span>Authors</span></button><button class="dx-count" data-dx="count" title="Words and characters of the document, and of the text you have selected">${ic('note')}<span id="dx-count-t">– words</span></button></div><div class="dx-leg" id="dx-leg" hidden></div></div>
+      ` : ''}<span class="grow"></span>${W && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="Add a tab: a separate page of this document, for a section, a part of a proposal or someone's contribution, as in Google Docs. Word and PDF put the tabs together, each on a new page.">${ic('plus')}<span>Tab</span></button>` : ''}<button class="dx-count dx-authbtn ${D.auth ? 'on' : ''}" id="dx-authbtn" data-dx="authors" title="Show who wrote what: each person's text in their own color">${ic('users')}<span>Authors</span></button><button class="dx-count" data-dx="count" title="Words and characters of the document, and of the text you have selected">${ic('note')}<span id="dx-count-t">– words</span></button></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
       <div class="dx-main"><div class="dx-page" id="dx-page"></div><aside class="dx-side" id="dx-side"></aside></div>
       <div class="dx-float" id="dx-float"></div></div>`;
     paintPage(); paintSide(); paintNow(); fitStick(); countSoon();
+  }
+  /* ---- the tab bar: one page per section, contribution or part, all in the same document */
+  function tabsBarHtml() {
+    const R = D.R, W = D.can && !R.gone, multi = hasTabs(R);
+    if (!multi) return '';
+    const cur = curTab(), open = new Map(), here = new Map();
+    if (multi) {
+      for (const c of R.comments) if (!c.parent && c.state === 'open') { const k = cmTab(c); if (k) open.set(k, (open.get(k) || 0) + 1); }
+      for (const a of activeAuthors(90000)) { const sp = lastSpot(a, R.F); if (sp == null) continue; const k = tabAtOff(R.tabs, R.F.off[Math.min(sp, R.F.vis.length)]).key; (here.get(k) || here.set(k, []).get(k)).push(a); }
+    }
+    return `<div class="dx-tabs${multi ? '' : ' solo'}" role="tablist" aria-label="Tabs of this document">${multi ? R.tabs.map((t, i) => {
+      const on = t.key === cur.key, n = open.get(t.key), ppl = here.get(t.key) || [];
+      return `<span class="dx-tab ${on ? 'on' : ''}"><button role="tab" aria-selected="${on}" data-dx-tab="${esc(t.key)}" title="${on && W ? 'Double-click to rename' : esc(tabLabel(t))}">${esc(tabLabel(t))}${n ? `<span class="lab-n" title="${n} open comment${n > 1 ? 's' : ''}">${n}</span>` : ''}${ppl.slice(0, 3).map(a => `<i class="dx-tabwho" style="--c:${auHue(a)}" title="${esc(peopleName(a))} is in this tab"></i>`).join('')}</button>${on && W ? `<button class="dx-tabmore" data-dx="tab-menu" data-i="${i}" title="Rename, move or delete this tab" aria-label="Tab options">⋯</button>` : ''}</span>`;
+    }).join('') : ''}${W ? `<button class="dx-tabadd" data-dx="tab-add" title="Add a tab: a separate page of this document">+</button>` : ''}</div>`;
+  }
+  function paintTabs() { const el = $('#dx-tabsbar', D.host); if (el && D.R) { el.innerHTML = tabsBarHtml(); fitStick(); } }
+  // the tabs as one text again: the first tab may have no line of its own; every tab line is followed by a line break
+  const joinTabs = parts => parts.map((p, i) => (p.line != null ? p.line + '\n' : (i ? tabLine('Main') + '\n' : '')) + p.body).join('\n');
+  const tabParts = () => { const R = D.R, F = R.F; return R.tabs.map(t => ({key: t.key, line: t.m >= 0 ? F.text.slice(t.m, t.le) : null, body: F.text.slice(t.s, t.e)})); };
+  function selectTab(key, {focus = true} = {}) {
+    const R = D.R; if (!R) return;
+    const ta = $('#dx-text', D.host);
+    (D.tabState || (D.tabState = {}))[D.tab] = {sel: ta ? [ta.selectionStart, ta.selectionEnd] : null, top: scroller().scrollTop, hist: D.hist};
+    D.tab = key; D.tabAt = null; R.B = viewOf(R.F); D.selCm = null; D.sel = null; D.view = null; hideBubble(); closePop();
+    const st = D.tabState[R.B.tab || D.tab] || {}; D.hist = st.hist || {undo: [], redo: []};
+    if (R.B.bad && D.can && !R.gone) repairTab();
+    paint();
+    const t2 = $('#dx-text', D.host);
+    if (t2 && st.sel) { try { t2.setSelectionRange(Math.min(st.sel[0], t2.value.length), Math.min(st.sel[1], t2.value.length)); } catch (e) { /* ignore */ } }
+    if (t2 && focus && D.can) t2.focus({preventScroll: true});
+    scroller().scrollTop = st.top || 0; presSoon();
+  }
+  // a tab line with no line after it (someone typed right after it, or an older copy merged it so): give it its line break back
+  function repairTab() { const R = D.R, t = curTab(); if (!t || !t.bad) return; editFull(R.F.text.slice(0, t.le) + '\n' + R.F.text.slice(t.le)); }
+  async function addTab() {
+    const R = D.R; if (!R || !D.can) return;
+    const name = tabName(await window.askText('New tab', {label: 'A separate page of this document: a section, a part of a proposal, or the contribution of one person. In Word and PDF each tab starts on a new page.', placeholder: 'Name of the tab', value: `Tab ${R.tabs.length + 1}`, ok: 'Add tab'}));
+    if (!name) return;
+    if (D.mode === 'suggest') await flushAll();
+    const parts = tabParts();
+    if (!hasTabs(R) && !parts[0].body.trim()) parts.splice(0, 1);       // an empty document: the new tab is the first one
+    parts.push({line: tabLine(name), body: '', isNew: true});            // at the end, as in Google Docs (Move left puts it elsewhere)
+    const k = parts.findIndex(p => p.isNew); editFull(joinTabs(parts));
+    selectTab((R.tabs[k] || R.tabs[R.tabs.length - 1]).key); toast(`Tab “${name}” added.`);
+  }
+  async function renameTab(i) {
+    const R = D.R, t = R.tabs[i]; if (!t || !D.can) return;
+    const name = tabName(await window.askText('Rename tab', {value: tabLabel(t), ok: 'Rename'})); if (!name || name === t.name) return;
+    const F = R.F, was = D.tab === t.key;
+    if (t.m < 0) { editFull(tabLine(name) + '\n' + F.text); if (was) { D.tab = R.tabs[0].key; R.B = viewOf(R.F); } }
+    else editFull(F.text.slice(0, t.m) + tabLine(name) + F.text.slice(t.le));
+    paint();
+  }
+  async function deleteTab(i) {
+    const R = D.R, t = R.tabs[i]; if (!t || !D.can || R.tabs.length < 2) return;
+    const words = countOf(R.F.text.slice(t.s, t.e)).words;
+    if (words && !await confirmBox(`Delete the tab “${tabLabel(t)}”?`, `Its text (${words.toLocaleString()} word${words === 1 ? '' : 's'}) is removed for everybody. It stays in the History: a saved version can bring it back.`, {ok: 'Delete tab', danger: true})) return;
+    const parts = tabParts(); parts.splice(i, 1);
+    editFull(joinTabs(parts)); selectTab(R.tabs[Math.max(0, i - 1)].key); toast('Tab deleted.');
+  }
+  // moving a tab: the shorter of the two tabs is taken out and written again on the other side (its comments lose their place)
+  async function moveTab(i, dir) {
+    const R = D.R, j = i + dir; if (!D.can || j < 0 || j >= R.tabs.length) return;
+    const parts = tabParts(), lo = Math.min(i, j), hi = Math.max(i, j);
+    if (parts[lo].line == null) parts[lo].line = tabLine('Main');
+    const mv = parts[lo].body.length + 40 < parts[hi].body.length ? lo : hi, key = R.tabs[i].key, cms = R.comments.filter(c => !c.parent && c.state === 'open' && cmTab(c) === R.tabs[mv].key).length;
+    if (cms && !await confirmBox('Move the tab?', `To move it, the text of “${tabLabel(R.tabs[mv])}” is written again in its new place: its ${cms} open comment${cms > 1 ? 's' : ''} will no longer point to the text.`, {ok: 'Move'})) return;
+    const rest = parts.slice(), [x] = rest.splice(mv, 1);
+    editFull(joinTabs(rest));
+    const back = tabParts(); back.splice(mv === lo ? lo + 1 : lo, 0, x);
+    editFull(joinTabs(back));
+    const nk = R.tabs.find(t => t.key === key) ? key : R.tabs[j].key; selectTab(nk, {focus: false});
+  }
+  function tabMenu(btn) {
+    $('.dx-pop')?.remove(); const i = +btn.dataset.i, R = D.R, n = R.tabs.length;
+    const pop = document.createElement('div'); pop.className = 'dx-pop dx-tabpop';
+    pop.innerHTML = `<button data-dx-tabop="rename" data-i="${i}">Rename…</button>${i > 0 ? `<button data-dx-tabop="left" data-i="${i}">Move left</button>` : ''}${i < n - 1 ? `<button data-dx-tabop="right" data-i="${i}">Move right</button>` : ''}${n > 1 ? `<button class="danger" data-dx-tabop="delete" data-i="${i}">Delete tab…</button>` : ''}`;
+    btn.parentElement.appendChild(pop); setTimeout(() => document.addEventListener('click', () => pop.remove(), {once: true}), 0);
   }
   function paintNow() {
     const el = $('#dx-now', D.host); if (!el || !D.R) return;
@@ -442,6 +579,7 @@ const Docs = (() => {
       const typing = typingNow(a), sp = lastSpot(a), sec = sp == null ? '' : sectionAt(sp);
       return `<span class="dx-live ${typing ? 'typing' : ''}" title="${esc(peopleName(a))}${typing ? ' is writing' : ' was here a moment ago'}">${av(a, peopleName(a), 22)}<span class="dx-live-t"><b>${esc(peopleName(a).split(' ')[0])}</b>${typing ? ' is writing' : ' is here'}${sec ? ` · ${esc(sec)}` : ''}</span></span>`;
     }).join('') + (act.length > 3 ? `<span class="muted small">+${act.length - 3}</span>` : '');
+    if (!$('.dx-tabpop', D.host)) paintTabs();
     paintFloat();
   }
   /* ---- always at hand, bottom of the page: who is working where (warns when it is your paragraph) and the Preview switch */
@@ -550,7 +688,7 @@ const Docs = (() => {
   function presSend() {
     if (!D.R || !D.can || D.R.gone || D.view || document.visibilityState !== 'visible') return;
     const B = D.R.B, S = selection(); let a = null;
-    if (S && S.a > 0 && S.a <= B.vis.length) a = [B.vis[S.a - 1].c, B.vis[S.a - 1].a];
+    if (S && S.a > 0 && S.a <= B.vis.length) a = [B.vis[S.a - 1].c, B.vis[S.a - 1].a]; else if (B.head) a = B.head;
     const key = JSON.stringify(a), now = Date.now();
     if (key === D.presKey && now - D.presAt < 25000) return;
     if (now - D.presAt < 3000) { presSoon(); return; }
@@ -583,18 +721,39 @@ const Docs = (() => {
     return {text: out, used};
   }
   const mdHtml = t => (typeof Notes !== 'undefined' && Notes.md) ? Notes.md(t) : esc(t).replace(/\n/g, '<br>');
-  function previewHtml(B, title) {
+  // a text cut at its tab lines: [{name, body}] (the same tabs as parseTabs)
+  function splitTabsText(text) {
+    const lines = String(text).split('\n'), out = [];
+    let cur = null;
+    for (const l of lines) { const m = TAB_RE.exec(l); if (m) { if (cur) out.push(cur); cur = {name: m[1].trim(), line: true, body: []}; } else { if (!cur) cur = {name: '', line: false, body: []}; cur.body.push(l); } }
+    if (cur) out.push(cur);
+    return out.map(p => ({name: p.name, body: p.body.join('\n')}));
+  }
+  // the formatted text: the tab on screen, or (all) every tab one after the other. Citations are numbered over the whole document.
+  function previewHtml(B, title, {all = false, heads = true} = {}) {
+    const R = D.R, multi = hasTabs(R) && B !== D.view?.B;
+    if (multi) {
+      const res = resolveCites(R.F.text), parts = splitTabsText(res.text), i = Math.max(0, R.tabs.findIndex(t => t.key === curTab().key));
+      const tabH = (p, k) => heads && (p.name || k) ? `<div class="dx-tabh">${esc(p.name || 'Main')}</div>` : '';
+      const body = all ? parts.map((p, k) => `<section class="dx-tabpart">${tabH(p, k)}${mdHtml(p.body)}</section>`).join('') : mdHtml((parts[i] || parts[0]).body);
+      return prevWrap(title, body, res.used);
+    }
     const {text, used} = resolveCites(B.text);
+    return prevWrap(title, mdHtml(text), used);
+  }
+  function prevWrap(title, bodyHtml, used) {
     const refs = D.R.refstyle?.numbered ? used.slice() : used.slice().sort((a, b) => a.ref.toLowerCase().localeCompare(b.ref.toLowerCase()));
     const withImgs = h => h.replace(/<img class="dx-img" data-img="([0-9a-f]{16})"/g, (_m, id) => `<img class="dx-img" src="${location.origin}${base()}/${q(D.id)}/images/${id}" data-img="${id}"`);
-    return `<article class="dx-prev"><h1>${esc(title)}</h1>${withImgs(mdHtml(text))}${refs.length ? `<h2>References</h2><ol class="dx-refs">${refs.map(p => `<li>${esc(p.ref)}${(p.issues || []).length ? ` <span class="dx-rwarn small" title="${esc(p.issues.map(i => i.msg).join('; '))}">check: ${esc(p.issues.filter(i => i.sev === 'miss').map(i => (RC_LABEL[i.f] || i.f).toLowerCase()).join(', ') || 'details')}</span>` : ''}</li>`).join('')}</ol>` : ''}</article>`;
+    return `<article class="dx-prev"><h1>${esc(title)}</h1>${withImgs(bodyHtml)}${refs.length ? `<h2>References</h2><ol class="dx-refs">${refs.map(p => `<li>${esc(p.ref)}${(p.issues || []).length ? ` <span class="dx-rwarn small" title="${esc(p.issues.map(i => i.msg).join('; '))}">check: ${esc(p.issues.filter(i => i.sev === 'miss').map(i => (RC_LABEL[i.f] || i.f).toLowerCase()).join(', ') || 'details')}</span>` : ''}</li>`).join('')}</ol>` : ''}</article>`;
   }
   // comment highlights, suggestions (old text struck out, new text inserted), flags where others wrote
   function reviewItems(B) {
     const n = B.vis.length, hi = [], sug = [], ins = new Map();
+    const multi = hasTabs(D.R), here = multi ? curTab().key : null;
     for (const c of D.R.comments) {
       if (c.parent) continue;
       const open = c.state === 'open'; if (!open && !(D.filter === 'all' && c.state !== 'rejected')) continue;
+      if (multi && cmTab(c) !== here) continue;
       const isSug = c.rep != null;
       if (isSug && !open) continue;
       if (c.ins) {   // an insertion: the new text appears after the character it was written next to
@@ -682,7 +841,7 @@ const Docs = (() => {
       const B = D.view.B;
       pg.innerHTML = `<div class="dx-viewbar"><span>${ic('clock')} You are looking at <b>${esc(D.view.label)}</b>. Nothing was changed.</span><span class="grow"></span>
         ${W ? '<button class="btn small primary" data-dx="restore">Restore this version</button>' : ''}<button class="btn small" data-dx="leave-view">Back to the current text</button></div>
-        <div class="dx-src dx-readonly">${esc(B.text) || '<span class="muted">Empty at that point.</span>'}</div>`;
+        <div class="dx-src dx-readonly">${esc(B.text).replace(/^&lt;!-- tab: (.*?) --&gt;$/gm, '<span class="dx-tabsep">$1</span>') || '<span class="muted">Empty at that point.</span>'}</div>`;
       return;
     }
     if (D.mode === 'write') {
@@ -697,10 +856,10 @@ const Docs = (() => {
       const pv = pageView(), spc = D.spacing || (() => { try { return localStorage.getItem('papershelf-spacing') || '1.5'; } catch (e) { return '1.5'; } })();
       const SF = sheetFormat(), sheetStyle = SF ? `--spc:1;width:${SF.w}mm;padding:${SF.t}mm ${SF.r}mm ${SF.b}mm ${SF.l}mm;font-family:${SF.font.replace(/"/g, "'")};font-size:${SF.pt}pt` : `--spc:${spc}`;
       if (isGrant() && !D.gRes) grantCheck('pv');
-      pg.innerHTML = `<div class="dx-pvbar"><label class="dx-chk" title="Show the document on pages, to see about how long it is when printed"><input type="checkbox" id="dx-pv" ${pv ? 'checked' : ''}> Page view (${SF ? 'funder’s format' : 'A4'})</label>
+      pg.innerHTML = `<div class="dx-pvbar">${hasTabs(R) ? `<label class="dx-chk" title="Show every tab, one after the other, as the exported document has them"><input type="checkbox" id="dx-alltabs" ${D.allTabs ? 'checked' : ''}> All tabs</label>` : ''}<label class="dx-chk" title="Show the document on pages, to see about how long it is when printed"><input type="checkbox" id="dx-pv" ${pv ? 'checked' : ''}> Page view (${SF ? 'funder’s format' : 'A4'})</label>
         ${pv && SF ? `<span class="dx-pgn muted small" id="dx-pgn" aria-live="polite"></span><span class="muted small">${esc(SF.text)}. An estimate: Word or LaTeX may break a line earlier or later.</span>` : ''}
         ${pv && !SF ? `<label class="dx-chk">Line spacing <select id="dx-spc" class="input"><option value="1" ${spc === '1' ? 'selected' : ''}>Single</option><option value="1.5" ${spc === '1.5' ? 'selected' : ''}>1.5</option><option value="2" ${spc === '2' ? 'selected' : ''}>Double</option></select></label><span class="dx-pgn muted small" id="dx-pgn" aria-live="polite"></span><span class="muted small">A4, 2.5 cm margins, 12 pt: about as Word prints it.</span>` : ''}</div>
-        ${pv ? `<div class="dx-sheetwrap"><div class="dx-sheet${SF ? ' dx-gsheet' : ''}" id="dx-sheet" style="${sheetStyle}">${previewHtml(R.B, R.title)}</div></div>` : previewHtml(R.B, R.title)}`;
+        ${pv ? `<div class="dx-sheetwrap"><div class="dx-sheet${SF ? ' dx-gsheet' : ''}" id="dx-sheet" style="${sheetStyle}">${previewHtml(R.B, R.title, {all: D.allTabs})}</div></div>` : previewHtml(R.B, R.title, {all: D.allTabs})}`;
       if (pv) markPages();
     }
     paintLegend();
@@ -812,14 +971,15 @@ const Docs = (() => {
     D.lastSel = selectedText() || D.lastSel; const n = x => x.toLocaleString();
     if (D.side === 'grant') { clearTimeout(D.gT); D.gT = setTimeout(() => { if (!document.activeElement?.dataset?.glim && D.R) { D.gKey = null; paintSide(); } }, 900); }
     if (D.side === 'submit') { clearTimeout(D.subT); D.subT = setTimeout(() => { if (!document.activeElement?.dataset?.lim && D.R) { D.subKey = null; paintSide(); } }, 900); }
-    el.textContent = sel.words ? `${n(sel.words)} of ${n(all.words)} words` : `${n(all.words)} word${all.words === 1 ? '' : 's'}`;
+    el.textContent = (sel.words ? `${n(sel.words)} of ${n(all.words)} words` : `${n(all.words)} word${all.words === 1 ? '' : 's'}`) + (hasTabs(D.R) ? ' in this tab' : '');
   }
   function countDialog() {
     const all = countOf(docText()), txt = selectedText(), sel = countOf(txt), n = x => x.toLocaleString();
     const col = (c, h) => `<div class="dx-cc"><h4>${h}</h4><dl>
       <dt>Words</dt><dd>${n(c.words)}</dd><dt>Characters</dt><dd>${n(c.chars)}</dd><dt>Characters without spaces</dt><dd>${n(c.noSp)}</dd>
       <dt>Sentences</dt><dd>${n(c.sentences)}</dd><dt>Paragraphs</dt><dd>${n(c.paras)}</dd><dt>Reading time</dt><dd>${c.read ? '~' + c.read + ' min' : '–'}</dd></dl></div>`;
-    modal(`<h3>Word count</h3><div class="dx-cols">${col(all, 'Whole document')}${sel.words || sel.chars ? col(sel, 'Selected text') : '<div class="dx-cc dim"><h4>Selected text</h4><p class="muted small">Select some text in the document to count it separately. You can keep the dialog open only for one count at a time.</p></div>'}</div>
+    const multi = hasTabs(D.R);
+    modal(`<h3>Word count</h3><div class="dx-cols">${multi ? col(countOf(stripTabs(D.R.F.text)), 'Whole document (all tabs)') + col(all, 'This tab: ' + esc(tabLabel(curTab()))) : col(all, 'Whole document')}${sel.words || sel.chars ? col(sel, 'Selected text') : '<div class="dx-cc dim"><h4>Selected text</h4><p class="muted small">Select some text in the document to count it separately. You can keep the dialog open only for one count at a time.</p></div>'}</div>
       <p class="muted small">Citations like [@key] and formatting marks are not counted as words. Characters include spaces.</p><div class="modal-actions"><button class="btn primary" data-close>Close</button></div>`);
   }
   function fitStick() {   // the side panel sticks right under the two bars
@@ -831,11 +991,13 @@ const Docs = (() => {
     const top = R.comments.filter(c => !c.parent), kids = id => R.comments.filter(c => c.parent === id);
     const shown = top.filter(c => D.filter === 'all' || c.state === 'open');
     const nDone = top.length - top.filter(c => c.state === 'open').length;
+    const multi = hasTabs(R), here = multi ? curTab().key : null;
     const card = c => {
-      const a = c.anchor ? visBefore(B, c.anchor[0]) : null, b = c.anchor ? visAfter(B, c.anchor[1]) : null, gone = c.ins ? (c.anchor && b == null) : c.anchor && (a == null || b == null || b <= a);
-      const now = !gone && c.anchor ? textOf(B, a, b) : '', sug = c.rep != null;
+      const tk = multi ? cmTab(c) : null, other = multi && tk && tk !== here, BB = multi ? R.F : B, tb = other ? R.tabs.find(t => t.key === tk) : null;
+      const a = c.anchor ? visBefore(BB, c.anchor[0]) : null, b = c.anchor ? visAfter(BB, c.anchor[1]) : null, gone = c.ins ? (c.anchor && b == null) : c.anchor && (a == null || b == null || b <= a);
+      const now = !gone && c.anchor ? textOf(BB, a, b) : '', sug = c.rep != null;
       return `<div class="dx-c ${c.state} ${D.selCm === c.id ? 'sel' : ''}" data-cm="${esc(c.id)}">
-        <div class="dx-c-h">${av(c.by, c.name, 22)}<b>${esc(c.name)}</b><span class="muted small">${esc(ago(c.created))}</span>${sug ? '<span class="dx-tag">suggestion</span>' : ''}${c.state !== 'open' ? `<span class="dx-tag ${c.state}">${c.state}</span>` : ''}</div>
+        <div class="dx-c-h">${av(c.by, c.name, 22)}<b>${esc(c.name)}</b><span class="muted small">${esc(ago(c.created))}</span>${sug ? '<span class="dx-tag">suggestion</span>' : ''}${c.state !== 'open' ? `<span class="dx-tag ${c.state}">${c.state}</span>` : ''}${tb ? `<button class="dx-tag dx-tabtag" data-dx-tab="${esc(tb.key)}" data-dx-tabcm="${esc(c.id)}" title="Open the tab with this comment">${ic('note')}${esc(truncate(tabLabel(tb), 24))}</button>` : ''}</div>
         ${sug ? `<button class="dx-sugline ${gone ? 'gone' : ''}" data-dx-goto="${esc(c.id)}" title="Show in the text">${c.ins ? `<span class="muted small">Insert</span> <ins>${esc(truncate(c.rep, 300))}</ins>`
             : `<span class="muted small">${c.rep ? 'Replace' : 'Delete'}</span> <del>${esc(truncate(gone ? c.quote : now, 160))}</del>${c.rep ? ` <span class="muted small">with</span> <ins>${esc(truncate(c.rep, 300))}</ins>` : ''}`}</button>`
           : c.anchor ? `<button class="dx-quote ${gone ? 'gone' : ''}" data-dx-goto="${esc(c.id)}" title="${gone ? 'The text was deleted' : 'Show in the text'}">${gone ? `<i>${esc(c.quote || 'Text deleted')}</i>` : esc(truncate(now, 140))}</button>` : ''}
@@ -854,14 +1016,14 @@ const Docs = (() => {
         <div class="dx-asg"><label class="opt small"><input type="checkbox" data-dx-asgon ${D.asg.on ? 'checked' : ''}> Make it a task <span class="muted">(for someone, with a deadline, in the calendar)</span></label>
           ${D.asg.on ? `<div class="dx-row dx-asg-f"><select class="input" id="dx-asg-to" aria-label="Who is it for">${asgOptions(D.asg.to)}</select><input type="date" class="input" id="dx-asg-due" aria-label="Deadline" value="${esc(D.asg.due)}"></div>` : ''}</div></div>` : ''}
       <div class="dx-cfilter"><span class="muted small">${shown.length} shown</span><span class="grow"></span>${nDone ? `<button class="dx-link" data-dx="toggle-filter">${D.filter === 'all' ? 'Hide' : 'Show'} ${nDone} done</button>` : ''}</div>
-      ${shown.length ? shown.map(card).join('') : `<p class="muted small dx-none">${top.length ? 'Nothing open. Everything is resolved.' : 'No comments yet. Select a piece of text and write what you think.'}</p>`}`;
+      ${shown.length ? (multi ? [...shown.filter(c => cmTab(c) === here), ...shown.filter(c => cmTab(c) !== here)] : shown).map(card).join('') : `<p class="muted small dx-none">${top.length ? 'Nothing open. Everything is resolved.' : 'No comments yet. Select a piece of text and write what you think.'}</p>`}`;
   }
   /* ------------------------------------------------------------- reference check: what a copy-editor would query */
   const RC_FILL = new Set(['year', 'title', 'journal', 'volume', 'issue', 'pages', 'publisher', 'doi']);
   const RC_LABEL = {year: 'Year', title: 'Title', journal: 'Journal', volume: 'Volume', issue: 'Issue', pages: 'Pages', publisher: 'Publisher', doi: 'DOI'};
   function checkHtml() {
     const rs = D.R.refstyle || {}; if (!rs.id) return '';
-    const sn = (D.styles || []).find(x => x.id === rs.id)?.name || 'this style', used = resolveCites(D.R.B.text).used, bad = used.filter(p => (p.issues || []).length);
+    const sn = (D.styles || []).find(x => x.id === rs.id)?.name || 'this style', used = resolveCites(D.R.F.text).used, bad = used.filter(p => (p.issues || []).length);
     D.rcOpen = D.rcOpen || new Set(); D.rcDraft = D.rcDraft || {}; D.sugg = D.sugg || {};
     if (!used.length) return `<div class="dx-rcheck"><div class="dx-row"><b>Reference check</b></div><p class="muted small">Cite a paper and it is checked for what ${esc(sn)} asks: year, volume, pages…</p></div>`;
     const row = p => {
@@ -879,7 +1041,7 @@ const Docs = (() => {
       ${bad.map(row).join('')}</div>`;
   }
   async function checkOnline() {
-    const used = resolveCites(D.R.B.text).used.filter(p => (p.issues || []).length); if (!used.length) return;
+    const used = resolveCites(D.R.F.text).used.filter(p => (p.issues || []).length); if (!used.length) return;
     const btn = $('[data-dx="refcheck-online"]', D.host); if (btn) { btn.disabled = true; btn.textContent = 'Looking…'; }
     try {
       const r = await api(`${base()}/${q(D.id)}/refs/online`, {method: 'POST', body: {keys: used.map(p => p.key)}});
@@ -987,14 +1149,14 @@ const Docs = (() => {
   function subKeep() { D.subKey = null; }
   async function subCheck() {
     const rs = D.R.refstyle || {id: ''}, key = rs.id + '|' + (D.sd?.atype || '') + '|' + (D.R.B?.text || '').length; D.subKey = key;
-    try { const r = await api('/api/submission', {method: 'POST', body: {text: D.R.B.text, style: rs.id, sub: D.sd}}); if (D.side === 'submit' && D.subKey === key) { D.subRes = r; paintSide(); } }
+    try { const r = await api('/api/submission', {method: 'POST', body: {text: D.R.F.text, style: rs.id, sub: D.sd}}); if (D.side === 'submit' && D.subKey === key) { D.subRes = r; paintSide(); } }
     catch (err) { D.subKey = null; }
   }
   async function subAct(action, extra = {}) {
     const rs = D.R.refstyle || {id: ''};
     try {
-      const r = await api('/api/submission', {method: 'POST', body: {text: D.R.B.text, style: rs.id, sub: D.sd, action, ...extra}});
-      if (r.changed) { const ta = $('#dx-text', D.host); if (ta) ta.value = r.text; editTo(r.text); if (ta) { autosize(ta); paintMirror(); } paintNow(); toast(action === 'sections' ? (extra.only ? 'Section added.' : 'Missing sections added.') : action === 'authors' ? 'Authors put under the title.' : 'Contributions written.', 'ok'); }
+      const r = await api('/api/submission', {method: 'POST', body: {text: D.R.F.text, style: rs.id, sub: D.sd, action, ...extra}});
+      if (r.changed) { const ta = $('#dx-text', D.host); editFull(r.text); if (ta) { ta.value = D.R.B.text; autosize(ta); paintMirror(); } paintTabs(); paintNow(); toast(action === 'sections' ? (extra.only ? 'Section added.' : 'Missing sections added.') : action === 'authors' ? 'Authors put under the title.' : 'Contributions written.', 'ok'); }
       else toast(action === 'contrib' ? 'Nothing to write: give the authors some contribution roles first.' : 'Nothing to change.');
       D.subKey = null; paintSide();
     } catch (err) { toast(err.message, 'error'); }
@@ -1114,7 +1276,7 @@ const Docs = (() => {
   const pg = n => n == null ? '' : (n < 0.95 ? n.toFixed(1) : n.toFixed(1).replace(/\.0$/, ''));
   function grantHtml() {
     const R = D.R, g = R.sub?.grant || {}, res = D.gRes, W = D.can && D.mode === 'write' && !D.view;
-    const key = g.scheme + '|' + JSON.stringify(g.pages || {}) + '|' + (R.B?.text || '').length;
+    const key = g.scheme + '|' + JSON.stringify(g.pages || {}) + '|' + (R.F?.text || '').length;
     if (!D.gs) grantSchemes().then(() => paintSide());
     if (!res || D.gKey !== key) grantCheck(key);
     if (!res) return '<p class="muted small">Checking…</p>';
@@ -1151,17 +1313,18 @@ const Docs = (() => {
       ${(S.rules || []).length ? `<div class="dx-rules"><b>Good to know</b><ul>${S.rules.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
       ${(S.links || []).length ? `<p class="small"><b>Official pages and templates</b><br>${S.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join('<br>')}</p>` : ''}
       <p class="muted small">Sections, limits and criteria as stated in the official templates and guides checked in ${esc(S.checked)}. Calls change every year: compare with the documents of your call before you submit. Nothing about your text is sent anywhere.</p>
+      ${W && !hasTabs(R) && new Set(secs.filter(x => x.state !== 'missing' && x.part).map(x => x.part)).size > 1 ? '<div class="dx-row"><button class="btn small" data-gr="tabs" title="Each part of the proposal on its own page of the document (a tab). Word and PDF put them together, each part on a new page.">One tab for each part</button></div>' : ''}
       ${D.can ? '<div class="dx-row"><button class="btn small ghost" data-gr="off">Not a grant proposal: back to the journal tools</button></div>' : ''}</div>`;
   }
   async function grantCheck(key) {
     D.gKey = key;
-    try { const r = await api('/api/grants', {method: 'POST', body: {text: D.R.B.text, sub: D.R.sub}}); if (D.gKey === key) { const was = JSON.stringify(D.gRes?.scheme?.format || null); D.gRes = r; if (D.side === 'grant') paintSide(); if (pageView() && D.mode === 'preview' && was !== JSON.stringify(r.scheme.format)) paintPage(); } }
+    try { const r = await api('/api/grants', {method: 'POST', body: {text: D.R.F.text, sub: D.R.sub}}); if (D.gKey === key) { const was = JSON.stringify(D.gRes?.scheme?.format || null); D.gRes = r; if (D.side === 'grant') paintSide(); if (pageView() && D.mode === 'preview' && was !== JSON.stringify(r.scheme.format)) paintPage(); } }
     catch (err) { D.gKey = null; }
   }
   async function grantAct(extra = {}) {
     try {
-      const r = await api('/api/grants', {method: 'POST', body: {text: D.R.B.text, sub: D.R.sub, action: 'sections', ...extra}});
-      if (r.changed) { const ta = $('#dx-text', D.host); if (ta) ta.value = r.text; editTo(r.text); if (ta) { autosize(ta); paintMirror(); } paintNow(); toast(extra.only ? 'Section added.' : 'Missing sections added.', 'ok'); }
+      const r = await api('/api/grants', {method: 'POST', body: {text: D.R.F.text, sub: D.R.sub, action: 'sections', ...extra}});
+      if (r.changed) { const ta = $('#dx-text', D.host); editFull(r.text); if (extra.action === 'tabs') { paint(); toast(`${D.R.tabs.length} tabs, one for each part.`, 'ok'); } else { if (ta) { ta.value = D.R.B.text; autosize(ta); paintMirror(); } paintTabs(); paintNow(); toast(extra.only ? 'Section added.' : 'Missing sections added.', 'ok'); } }
       else toast('Nothing to change.');
       D.gKey = null; paintSide();
     } catch (err) { toast(err.message, 'error'); }
@@ -1182,6 +1345,7 @@ const Docs = (() => {
     else if (a === 'open') { D.gOpen = D.gOpen === b.dataset.id ? null : b.dataset.id; paintSide(); }
     else if (a === 'pv') { try { localStorage.setItem('papershelf-pageview', '1'); } catch (e) { /* ignore */ } gotoMode('preview'); }
     else if (a === 'off') setGrant(null);
+    else if (a === 'tabs') grantAct({action: 'tabs'});
     else if (a === 'on') grantSchemes().then(() => setGrant({scheme: $('#dx-gon', D.host)?.value || 'generic', pages: {}}));
     return true;
   }
@@ -1334,21 +1498,21 @@ const Docs = (() => {
     i.onchange = () => i.files[0] && insertImage(i.files[0]); i.click();
   }
   function mediaHtml() {
-    const R = D.R, used = id => R.B.text.includes(`img:${id}`);
+    const R = D.R, used = id => R.F.text.includes(`img:${id}`);
     return `<p class="muted small">Pictures are stored inside the document, so everybody in the group sees them (12 pictures, 2 MB at most). Use <b>Picture</b> in the toolbar, or paste or drop an image into the text.</p>
       ${(R.images || []).map(i => `<div class="dx-media"><img src="${base()}/${q(D.id)}/images/${i.id}" alt=""><div><b>${esc(i.name || 'picture')}</b><small>${Math.round(i.n / 1024)} KB${used(i.id) ? ' · used in the text' : ' · not used in the text'}</small>
         <div class="dx-row">${D.can && D.mode === 'write' ? `<button class="btn small" data-dx-imgins="${i.id}|${esc(i.name || 'picture')}">Insert again</button>` : ''}${D.can ? `<button class="btn small" data-dx-imgdel="${i.id}" title="Delete this picture${used(i.id) ? ' (it is also removed from the text)' : ''}">${ic('trash')}Delete</button>` : ''}</div></div></div>`).join('') || '<p class="muted small dx-none">No pictures yet.</p>'}`;
   }
   async function deletePicture(id) {
-    const ta = $('#dx-text', D.host), re = new RegExp(`!\\[[^\\]\\n]*\\]\\(img:${id}\\)\\n{0,2}`, 'g'), inUse = D.R.B.text.includes(`img:${id}`);
+    const ta = $('#dx-text', D.host), re = new RegExp(`!\\[[^\\]\\n]*\\]\\(img:${id}\\)\\n{0,2}`, 'g'), inUse = D.R.F.text.includes(`img:${id}`);
     if (inUse && (!ta || D.mode !== 'write')) { toast('This picture is used in the text. Switch to Edit to delete it: it is removed from the text too.', 'info', 6000); return; }
     const ok = await confirmBox(inUse ? 'Delete this picture?' : 'Delete this picture?',
       inUse ? 'This picture is used in the text. If you delete it, it is also removed from the text.' : 'It disappears from the group\'s copy of the document. Nothing in the text shows it.', {ok: 'Delete', danger: true});
     if (!ok) return;
     try {
       if (inUse && ta) {      // take the picture out of the text first (one edit, can be undone)
-        const v = ta.value; let out = v.replace(re, '').replace(/\n{3,}/g, '\n\n');
-        if (out !== v) { ta.value = out; editTo(out); autosize(ta); paintMirror(); }
+        const v = D.R.F.text; let out = v.replace(re, '').replace(/\n{3,}/g, '\n\n');
+        if (out !== v) { editFull(out); ta.value = D.R.B.text; autosize(ta); paintMirror(); }
       }
       absorb(await api(`${base()}/${q(D.id)}/images/${id}`, {method: 'DELETE'})); paintSide(); paintMirror();
     } catch (err) { toast(err.message, 'error'); }
@@ -1440,7 +1604,7 @@ const Docs = (() => {
   }
   async function createComment({a, b, body = '', rep = null, ins = false, to = [], due = ''}) {
     const R = D.R, B = R.B; let anchor = null, quote = '';
-    if (ins) { if (a > 0) { anchor = [[B.vis[a - 1].c, B.vis[a - 1].a], [B.vis[a - 1].c, B.vis[a - 1].a]]; quote = B.vis[a - 1].ch; } }
+    if (ins) { if (a > 0) { anchor = [[B.vis[a - 1].c, B.vis[a - 1].a], [B.vis[a - 1].c, B.vis[a - 1].a]]; quote = B.vis[a - 1].ch; } else if (B.head) anchor = [B.head, B.head]; }
     else if (b > a) { anchor = anchorFor(B, a, b); quote = selText({a, b}).slice(0, 300); }
     try {
       const r = await api(`${base()}/${q(D.id)}/comments`, {method: 'POST', body: {body, anchor, quote, rep, ins, to, due}});
@@ -1476,12 +1640,13 @@ const Docs = (() => {
     catch (err) { toast(err.message, 'error'); return null; }
   }
   // put a new text in the document (as one edit by me), wherever the person is looking
-  function applyNewText(next) {
-    editTo(next);
+  function applyNewText(next, full = false) {
+    if (full) editFull(next); else editTo(next);
     const ta = $('#dx-text', D.host); if (ta) { ta.value = D.R.B.text; autosize(ta); } else paintPage();
   }
   async function acceptSuggestion(id) {
     const c = D.R.comments.find(x => x.id === id); if (!c || !D.can) return;
+    if (!inTab(c) && cmTab(c)) selectTab(cmTab(c), {focus: false});
     const B = D.R.B; let a, b;
     if (c.ins) { a = b = c.anchor ? visAfter(B, c.anchor[1]) : 0; if (a == null) { toast('The text next to this insertion was deleted.'); return; } }
     else {
@@ -1494,6 +1659,7 @@ const Docs = (() => {
   }
   function gotoComment(id) {
     const c = D.R.comments.find(x => x.id === id); if (!c || !c.anchor && !c.ins) return;
+    if (!inTab(c) && cmTab(c)) selectTab(cmTab(c), {focus: false});
     const B = D.R.B, a = c.anchor ? visBefore(B, c.anchor[0]) : 0, b = c.anchor ? visAfter(B, c.anchor[1]) : 0; if (!c.ins && (a == null || b == null || b <= a)) return;
     D.selCm = id;
     if (D.mode === 'preview') { D.mode = D.can ? 'write' : 'marks'; paint(); }
@@ -1513,7 +1679,7 @@ const Docs = (() => {
     const v = D.view; if (!v || !D.can) return;
     if (!await confirmBox('Restore this version?', `The document will go back to "${v.label}". It is saved as a new edit, so the current text stays in the history.`, {ok: 'Restore'})) return;
     const text = v.B.text; D.view = null; D.mode = 'write'; paint();
-    applyNewText(text); toast('Version restored.');
+    applyNewText(text, true); paint(); toast('Version restored.');
   }
 
   /* ------------------------------------------------------------- Suggest mode: keep writing, every change becomes a suggestion */
@@ -1521,7 +1687,7 @@ const Docs = (() => {
   const itemLen = it => it.kind === 'base' ? D.R.B.off[it.b] - D.R.B.off[it.a] : it.text.length;
   const cmpPos = (x, y) => (x.i - y.i) || (x.off - y.off);
   const sugOf = id => D.R.comments.find(c => c.id === id);
-  const mineSug = () => D.R.comments.filter(c => c.mine && !c.parent && c.rep != null && c.state === 'open');
+  const mineSug = () => D.R.comments.filter(c => c.mine && !c.parent && c.rep != null && c.state === 'open' && inTab(c));
   const rangeOf = c => (c.anchor && !c.ins) ? [visBefore(D.R.B, c.anchor[0]), visAfter(D.R.B, c.anchor[1])] : [null, null];
   const insAt = c => c.anchor ? visAfter(D.R.B, c.anchor[1]) : 0;
   function posOf(node, off) {      // a point in the page -> {item, offset in the item's text}
@@ -1546,7 +1712,7 @@ const Docs = (() => {
   function newSug({a, b, rep, ins}) {
     const R = D.R, B = R.B, id = hex16();
     const c = {id, body: '', by: R.me, name: peopleName(R.me), mine: true, created: nowIso(), at: nowIso(), parent: null, state: 'open', rep, ins: !!ins,
-               anchor: ins ? (a > 0 ? [[B.vis[a - 1].c, B.vis[a - 1].a], [B.vis[a - 1].c, B.vis[a - 1].a]] : null) : anchorFor(B, a, b),
+               anchor: ins ? (a > 0 ? [[B.vis[a - 1].c, B.vis[a - 1].a], [B.vis[a - 1].c, B.vis[a - 1].a]] : (B.head ? [B.head, B.head] : null)) : anchorFor(B, a, b),
                quote: ins ? (a > 0 ? B.vis[a - 1].ch : '') : selText({a, b}).slice(0, 300)};
     R.comments.push(c); D.sq.set(id, {created: false, dirty: true, del: false}); schedSug(); return c;
   }
@@ -1743,13 +1909,15 @@ const Docs = (() => {
     await flushAll();
     if (kind === 'pdf') {
       const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups for PaperShelf to print.', 'error'); return; }
-      const html = previewHtml(D.R.B, D.R.title);
+      let P = {}; try { P = JSON.parse(localStorage.getItem('papershelf-wordopts') || '{}'); } catch (e) { /* ignore */ }
+      const html = previewHtml(D.R.B, D.R.title, {all: true, heads: !!P.tabhead});
       const SF = sheetFormat(), gcss = SF ? `@page{size:${SF.w}mm ${SF.h}mm;margin:${SF.t}mm ${SF.r}mm ${SF.b}mm ${SF.l}mm}body{font:${SF.pt}pt/1.15 ${SF.font} !important;max-width:none !important;margin:0 !important;padding:0 !important}h1{font-size:${SF.pt + 5}pt !important}h2{font-size:${SF.pt + 2}pt !important;margin-top:.9em !important}h3{font-size:${SF.pt + 1}pt !important}p{margin:0 0 .35em}` : '';
-      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>@page{size:A4;margin:25mm;@bottom-center{content:counter(page)}}table{border-collapse:collapse;margin:.8em 0}td,th{border:1px solid #888;padding:4px 9px;vertical-align:top}th{background:#eee}img{max-width:100%;height:auto}body{font:12pt/1.5 Georgia,'Times New Roman',serif;max-width:700px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:22pt}h2{font-size:16pt;margin-top:1.4em}h3{font-size:13pt}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:14px;color:#444}code{background:#f2f2f2;padding:0 3px}.dx-refs li{margin:.3em 0}${gcss}</style>${html}<script>setTimeout(()=>print(),300)<\/script>`);
+      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>@page{size:A4;margin:25mm;@bottom-center{content:counter(page)}}table{border-collapse:collapse;margin:.8em 0}td,th{border:1px solid #888;padding:4px 9px;vertical-align:top}th{background:#eee}img{max-width:100%;height:auto}body{font:12pt/1.5 Georgia,'Times New Roman',serif;max-width:700px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:22pt}h2{font-size:16pt;margin-top:1.4em}h3{font-size:13pt}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:14px;color:#444}code{background:#f2f2f2;padding:0 3px}.dx-refs li{margin:.3em 0}.dx-tabpart+.dx-tabpart{break-before:page}.dx-tabh{font-size:1.5em;font-weight:bold;margin:.2em 0 .6em}${gcss}</style>${html}<script>setTimeout(()=>print(),300)<\/script>`);
       w.document.close(); return;
     }
     if (kind === 'docx') return wordDialog();
-    download(`${base()}/${q(D.id)}/export?format=${kind}`);
+    let P = {}; try { P = JSON.parse(localStorage.getItem('papershelf-wordopts') || '{}'); } catch (e) { /* ignore */ }
+    download(`${base()}/${q(D.id)}/export?format=${kind}${hasTabs(D.R) && P.tabhead ? '&tabhead=1' : ''}`);
   }
   const download = url => { const a = document.createElement('a'); a.href = url; document.body.appendChild(a); a.click(); a.remove(); };
   function wordDialog() {
@@ -1758,6 +1926,12 @@ const Docs = (() => {
       <label class="dx-mopt"><input type="checkbox" id="wd-pages" ${P.pages ? 'checked' : ''}> Page numbers (bottom centre)</label>
       <label class="dx-mopt"><input type="checkbox" id="wd-lines" ${P.lines ? 'checked' : ''}> Line numbers (as many journals ask for review)</label>
       <label class="dx-mopt"><input type="checkbox" id="wd-double" ${P.double ? 'checked' : ''}> Double line spacing</label>
+      ${hasTabs(D.R) ? `<div class="dx-row"><b>Tabs</b></div>
+      <label class="dx-mopt"><input type="radio" name="wd-tabs" value="all" checked> <span>All ${D.R.tabs.length} tabs, one after the other</span></label>
+      <label class="dx-mopt"><input type="radio" name="wd-tabs" value="one"> <span>Only this tab <span class="muted small">(${esc(tabLabel(curTab()))})</span></span></label>
+      <label class="dx-mopt"><input type="checkbox" id="wd-tabbreak" ${P.tabbreak !== false ? 'checked' : ''}> Each tab starts on a new page</label>
+      <label class="dx-mopt"><input type="checkbox" id="wd-tabhead" ${P.tabhead ? 'checked' : ''}> <span>Tab names as headings <span class="muted small">(leave it off when the tabs already begin with their own heading)</span></span></label>
+      <div class="dx-row"><b>Page</b></div>` : ''}
       ${isGrant() ? `<label class="dx-mopt"><input type="checkbox" id="wd-grant" ${P.grant !== false ? 'checked' : ''}> <span>Funder’s page format <span class="muted small">(${esc(D.gRes?.scheme?.format?.text || 'paper, margins, font and size of the funding scheme')})</span></span></label>` : ''}
       <div class="dx-row"><b>Citations</b></div>
       <label class="dx-mopt"><input type="radio" name="wd-cites" value="link" ${!P.cites || P.cites === 'link' ? 'checked' : ''}> <span>Links: each citation jumps to its reference <span class="muted small">(works in Word and, after upload, in Google Docs)</span></span></label>
@@ -1766,9 +1940,12 @@ const Docs = (() => {
       <p class="muted small">The citations are written in the reference style of this document. For Mendeley, EndNote or Pandoc use the “References package” (BibTeX, RIS, CSL-JSON with the same keys as the text).</p>
       <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="wd-go">Download</button></div>`);
     $('#wd-go', m.el).onclick = () => {
-      const o = {pages: $('#wd-pages', m.el).checked, lines: $('#wd-lines', m.el).checked, double: $('#wd-double', m.el).checked, cites: $('input[name=wd-cites]:checked', m.el).value, grant: $('#wd-grant', m.el) ? $('#wd-grant', m.el).checked : P.grant};
+      const o = {pages: $('#wd-pages', m.el).checked, lines: $('#wd-lines', m.el).checked, double: $('#wd-double', m.el).checked, cites: $('input[name=wd-cites]:checked', m.el).value, grant: $('#wd-grant', m.el) ? $('#wd-grant', m.el).checked : P.grant,
+                 tabbreak: $('#wd-tabbreak', m.el) ? $('#wd-tabbreak', m.el).checked : P.tabbreak, tabhead: $('#wd-tabhead', m.el) ? $('#wd-tabhead', m.el).checked : P.tabhead};
+      const one = $('input[name=wd-tabs]:checked', m.el)?.value === 'one', ti = D.R.tabs.findIndex(t => t.key === curTab().key);
+      const tabq = hasTabs(D.R) ? `${one ? '&tab=' + ti : ''}${o.tabhead ? '&tabhead=1' : ''}${o.tabbreak === false ? '&tabbreak=0' : ''}` : '';
       try { localStorage.setItem('papershelf-wordopts', JSON.stringify(o)); } catch (e) { /* ignore */ }
-      m.close(true); download(`${base()}/${q(D.id)}/export?format=docx&cites=${o.cites}${o.pages ? '&pages=1' : ''}${o.lines ? '&lines=1' : ''}${o.double ? '&double=1' : ''}${isGrant() && o.grant !== false ? '&grantfmt=1' : ''}`);
+      m.close(true); download(`${base()}/${q(D.id)}/export?format=docx&cites=${o.cites}${o.pages ? '&pages=1' : ''}${o.lines ? '&lines=1' : ''}${o.double ? '&double=1' : ''}${isGrant() && o.grant !== false ? '&grantfmt=1' : ''}${tabq}`);
     };
   }
 
@@ -1801,6 +1978,7 @@ const Docs = (() => {
     host.addEventListener('input', e => { if (e.target.id === 'dx-text') { document.getElementById('dx-selhl')?.remove(); remoteSoon(); } if (e.target.matches?.('[data-rbox]')) D.repDraft = e.target.value; });
     host.addEventListener('keydown', e => { if (e.target.matches?.('[data-rbox]') && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('[data-dx-rsend]', host)?.click(); } });
     host.addEventListener('mousedown', e => { if (e.target.closest('#dx-count')) e.preventDefault(); });   // keep the selection
+    host.addEventListener('dblclick', e => { const b = e.target.closest('.dx-tab.on [data-dx-tab]'); if (b && D.can && D.R && !D.R.gone) { e.preventDefault(); renameTab(D.R.tabs.findIndex(t => t.key === b.dataset.dxTab)); } });
     document.addEventListener('selectionchange', () => { if (D.host && document.contains(D.host)) countSoon(); });
     host.addEventListener('input', subInput); host.addEventListener('change', subInput);
     host.addEventListener('input', e => { countSoon(); if (e.target.id === 'dx-text') { const w = e.target.parentNode; if (w.classList.contains('rich') || e.target.value.includes('{/}')) paintMirror(); } });
@@ -1837,6 +2015,7 @@ const Docs = (() => {
     document.addEventListener('mousedown', e => { if (!e.target.closest('.dx-bubble, .dx-comp') && !e.target.closest('#dx-src')) hideBubble(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') hideBubble(); });
     host.addEventListener('change', e => {
+      if (e.target.id === 'dx-alltabs') { D.allTabs = e.target.checked; paintPage(); return; }
       if (e.target.id === 'dx-pv') { try { localStorage.setItem('papershelf-pageview', e.target.checked ? '1' : '0'); } catch (err) { /* ignore */ } paintPage(); return; }
       if (e.target.id === 'dx-spc') { D.spacing = e.target.value; try { localStorage.setItem('papershelf-spacing', e.target.value); } catch (err) { /* ignore */ } paintPage(); return; }
       if (e.target.matches('[data-dx-auth]')) { D.auth = e.target.checked; paintPage(); paintLegend(); } if (e.target.matches('[data-dx-paste]')) { D.pasted = e.target.checked; paintPage(); } });
@@ -1896,6 +2075,11 @@ const Docs = (() => {
       const ddel = t.closest('[data-dx-del]'); if (ddel) { e.stopPropagation(); return deleteDocId(ddel.dataset.dxDel); }
       const open = t.closest('[data-dx-open]'); if (open) { await openDoc(open.dataset.dxOpen); return; }
       const dx = t.closest('[data-dx]')?.dataset.dx;
+      const tabk = t.closest('[data-dx-tab]')?.dataset.dxTab;
+      if (tabk != null) { e.preventDefault(); if (tabk !== curTab()?.key || D.view) { if (D.mode === 'suggest') await flushAll(); selectTab(tabk); } const cm = t.closest('[data-dx-tabcm]')?.dataset.dxTabcm; if (cm) gotoComment(cm); return; }
+      if (dx === 'tab-add') return addTab();
+      if (dx === 'tab-menu') { e.stopPropagation(); return tabMenu(t.closest('button')); }
+      const top = t.closest('[data-dx-tabop]'); if (top) { $('.dx-pop')?.remove(); const i = +top.dataset.i, op = top.dataset.dxTabop; if (op === 'rename') return renameTab(i); if (op === 'delete') return deleteTab(i); return moveTab(i, op === 'left' ? -1 : 1); }
       if (dx === 'fab') return togglePreview();
       if (dx === 'tc-menu') { e.stopPropagation(); return tcMenu(t.closest('button')); }
       if (dx === 'hl-menu') { e.stopPropagation(); return hlMenu(t.closest('button')); }

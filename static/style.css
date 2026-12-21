@@ -2541,7 +2541,7 @@ body.look-glass.dark .dx-pr.warn, :root[data-theme="dark"] .dx-pr.warn { backgro
 .dx-stick .dx-bar { margin-bottom: 8px; } .dx-stick .dx-tools { position: static; margin-bottom: 4px; box-shadow: none; }
 .dx-side { top: calc(var(--dx-sh, 110px) + 8px); max-height: calc(100vh - var(--dx-sh, 110px) - 24px); }
 .dx-count .i { width: 15px; height: 15px; } .dx-count span { font-variant-numeric: tabular-nums; }
-.dx-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 10px 0; } .dx-cc h4 { margin: 0 0 6px; font-size: 13px; }
+.dx-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; margin: 10px 0; } .dx-cc h4 { margin: 0 0 6px; font-size: 13px; }
 .dx-cc dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0; font-size: 13px; } .dx-cc dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; } .dx-cc dt { color: var(--muted); }
 .dx-cc.dim { opacity: .85; } @media (max-width: 560px) { .dx-cols { grid-template-columns: 1fr; } }
 
@@ -2896,3 +2896,30 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .dx-sheet.dx-gsheet .dx-prev h4 { font-size: 1.12em; margin: .8em 0 .3em; } .dx-sheet.dx-gsheet .dx-prev h5, .dx-sheet.dx-gsheet .dx-prev h6 { font-size: 1.02em; margin: .6em 0 .25em; }
 .dx-sheet.dx-gsheet .dx-prev p, .dx-sheet.dx-gsheet .dx-prev li { margin: 0 0 .35em; }
 .dx-mseq.dx-gseq { list-style: none; padding-left: 4px; }
+
+/* tabs of a document (3.43): separate pages of one document, as in Google Docs */
+.dx-tabs { display: flex; align-items: flex-end; gap: 2px; flex-wrap: wrap; padding: 4px 4px 0; border-bottom: 1px solid var(--border-soft); margin-bottom: 4px; }
+.dx-tabs.solo { border-bottom: 0; padding-top: 0; margin-bottom: 2px; }
+.dx-tab { position: relative; display: inline-flex; align-items: center; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; margin-bottom: -1px; }
+.dx-tab > button[data-dx-tab] { border: 0; background: none; cursor: pointer; padding: 6px 12px; font-size: 13px; color: var(--muted); max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; gap: 6px; border-radius: 9px 9px 0 0; }
+.dx-tab > button[data-dx-tab]:hover { color: var(--text); background: var(--hover); }
+.dx-tab.on { background: var(--panel); border-color: var(--border-soft); box-shadow: inset 0 2px 0 var(--accent); }
+.dx-tab.on > button[data-dx-tab] { color: var(--text); font-weight: 600; }
+.dx-tab.on > button[data-dx-tab]:hover { background: none; }
+.dx-tab .lab-n { min-width: 16px; line-height: 16px; padding: 0 5px; font-size: 10.5px; }
+.dx-tabwho { width: 8px; height: 8px; border-radius: 50%; background: hsl(var(--c) 62% 50%); flex: none; box-shadow: 0 0 0 2px var(--panel); }
+.dx-tabmore { border: 0; background: none; cursor: pointer; color: var(--muted); padding: 2px 8px 2px 0; font-size: 14px; line-height: 1; }
+.dx-tabmore:hover { color: var(--text); }
+.dx-tab .dx-pop { left: 0; right: auto; min-width: 170px; }
+.dx-tabadd { border: 1px dashed var(--border); background: none; cursor: pointer; color: var(--muted); border-radius: 8px; padding: 3px 10px; font-size: 13px; margin: 0 0 5px 6px; }
+.dx-tabadd:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.dx-tabs.solo .dx-tabadd { margin: 0; padding: 2px 9px; font-size: 12px; border-color: transparent; }
+.dx-tabs.solo .dx-tabadd:hover { border-color: var(--accent); }
+.dx-tabtag { border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; margin-left: auto; }
+.dx-tabtag .i { width: 11px; height: 11px; } .dx-tabtag:hover { color: var(--accent); background: var(--accent-soft); }
+.dx-tabsep { display: block; margin: 14px 0 8px; padding: 3px 10px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font: 600 12px/1.6 system-ui, sans-serif; }
+.dx-tabsep::before { content: 'Tab · '; opacity: .7; }
+.dx-tabpart + .dx-tabpart { margin-top: 28px; padding-top: 18px; border-top: 2px dashed var(--border-soft); }
+.dx-tabh { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); margin: 0 0 6px; }
+.dx-sheet .dx-tabpart + .dx-tabpart { border-top-style: dotted; }
+@media print { .dx-tabpart + .dx-tabpart { break-before: page; border: 0; } }

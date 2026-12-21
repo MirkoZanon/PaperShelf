@@ -4883,6 +4883,10 @@ def grant_run():
     out = text
     if (b.get("action") or "check") == "sections":
         out = grants.add_missing(text, g["scheme"], bool(b.get("required_only")), str(b.get("only") or ""))
+        if b.get("tabs"):          # a new proposal with one tab for each part
+            out = grants.part_tabs(out, g["scheme"])
+    elif b.get("action") == "tabs":     # an existing proposal: one tab for each part
+        out = grants.part_tabs(text, g["scheme"])
     r = grants.check(out, g["scheme"], g.get("pages"))
     return jsonify(text=out, changed=out != text, **r)
 
@@ -5296,7 +5300,7 @@ def doc_snap(sid, did):
 def _doc_package(d, st, title, fname, items, upto):
     """A zip for reference managers and Pandoc: the text with [@keys], the references as BibTeX, RIS and CSL-JSON (the same keys everywhere)."""
     import io, zipfile
-    text = sharing.doc_text(d, upto if upto else None)
+    text = docexport.tabs_text(sharing.doc_text(d, upto if upto else None), heads=request.args.get("tabhead") == "1")
     lab = docexport.labels(items)
     keys = [k for k in dict.fromkeys(m for g in re.findall(r"@([A-Za-z0-9]+)", text) for m in [g]) if k in {v for v in lab.values()}]
     inv = {v: k for k, v in lab.items()}
@@ -5337,7 +5341,10 @@ def doc_export(sid, did):
     items_ = _doc_items(st)
     word = {} if fmt == "docx" else None
     plain_head = fmt == "docx" and request.args.get("grantfmt") == "1"     # a grant proposal in the funder's format: no byline, it takes room
-    md = docexport.markdown(title, sharing.doc_text(d, upto if upto else None), items_,
+    tab = request.args.get("tab")
+    text = docexport.tabs_text(sharing.doc_text(d, upto if upto else None), only=_int(tab) if tab not in (None, "") else None,
+                               heads=request.args.get("tabhead") == "1", breaks=fmt == "docx" and request.args.get("tabbreak") != "0")
+    md = docexport.markdown(title, text, items_,
                             "" if plain_head else ", ".join(names.get(a, a) for a in sharing.doc_stats(d)["authors"]), "" if plain_head else date.today().isoformat(),
                             images={k: (i["mime"], base64.b64decode(i["b64"])) for k, i in sharing.live_images(d).items()}, inline_images=fmt == "md",
                             style=(lambda v: v if v in citations.STYLES else "")((d.get("rs") or {}).get("v") or ""), word=word)

@@ -506,6 +506,13 @@ def locate(text: str, s: dict) -> dict:
     return out
 
 
+_TAB = re.compile(r"^<!-- tab: .*? -->$")      # the first line of a tab (docs.js): a section never goes on into the next tab
+
+
+def _tab_end(lines, ln, end):
+    return next((i for i in range(ln + 1, end) if _TAB.match(lines[i])), end)
+
+
 def _span(lines, heads, ln):
     lv = next(l for i, l, _t in heads if i == ln)
     end = len(lines)
@@ -513,7 +520,7 @@ def _span(lines, heads, ln):
         if i > ln and l <= lv:
             end = i
             break
-    return ln + 1, end
+    return ln + 1, _tab_end(lines, ln, end)
 
 
 def _own(lines, heads, ln):
@@ -523,7 +530,7 @@ def _own(lines, heads, ln):
         if i > ln:
             end = i
             break
-    return ln + 1, end
+    return ln + 1, _tab_end(lines, ln, end)
 
 
 # ---------------------------------------------------------------- how much room the text takes, in the scheme's format
@@ -747,6 +754,34 @@ def add_missing(text: str, sid: str, only_required: bool = False, only: str = ""
         lines[idx:idx] = block
         text = "\n".join(lines)
     return re.sub(r"\n{3,}", "\n\n", text).strip("\n") + "\n"
+
+
+def part_tabs(text: str, sid: str) -> str:
+    """The text with a tab (a separate page in the editor, a new page in the Word export) for each part of the proposal:
+    a tab line before the first heading of every part. Nothing changes when the text already has tabs or one part only."""
+    s = get(sid)
+    text = text or ""
+    if any(_TAB.match(l) for l in text.split("\n")):
+        return text
+    names = {p["id"]: p["name"] for p in s["parts"]}
+    names.update({k: f"Part B-{k[1]}" for k in ("b1", "b2", "b3") if k not in names and any(x["part"] == k for x in s["sections"])})
+    found = locate(text, s)
+    by_line = sorted((ln, sec) for sec in s["sections"] for k, ln in found.items() if k == sec["id"])
+    starts, last = [], None
+    for ln, sec in by_line:
+        part = sec["part"] or ""
+        if part and part != last:
+            starts.append((ln, names.get(part) or re.sub(r"^\s*[0-9.]+\s*", "", sec["title"])))
+            last = part
+    if len({n for _ln, n in starts}) < 2:
+        return text
+    lines = text.split("\n")
+    for k, (ln, name) in enumerate(reversed(starts)):
+        at = 0 if k == len(starts) - 1 else ln          # the first part takes the title with it
+        clean_name = " ".join(name.replace("<!--", "").replace("-->", "").split())[:80]
+        lines[at:at] = [f"<!-- tab: {clean_name} -->"] if at == 0 else ["", f"<!-- tab: {clean_name} -->"]
+    out = "\n".join(lines)
+    return re.sub(r"\n{3,}(?=<!-- tab: )", "\n\n", out)
 
 
 def template(title: str, sid: str, required_only: bool = False) -> str:
