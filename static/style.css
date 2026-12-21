@@ -2688,3 +2688,13 @@ body.pdf-window .app { display: none; } body.pdf-window { background: var(--bg);
 @media (max-width: 720px) { .dx-trow { grid-template-columns: 1fr 1fr 1fr 1fr 30px; } .dx-thead { display: none; } }
 
 .dx-secadd { width: 22px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--panel, transparent); color: var(--accent); font-weight: 700; line-height: 1; cursor: pointer; flex: none; } .dx-secadd:hover { background: var(--accent); color: #fff; }
+
+.rc-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; } .rc-list { max-height: 48vh; overflow: auto; display: grid; gap: 6px; margin-top: 8px; }
+.rc-item { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; } .rc-fix, .rc-iss { font-size: 13px; margin-top: 3px; } .rc-fix s { color: var(--muted); }
+.rc-tag { display: inline-block; padding: 1px 7px; margin: 0 4px 2px 0; border-radius: 10px; background: color-mix(in srgb, var(--warn, #d9822b) 18%, transparent); font-size: 12px; }
+
+.dx-pvbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 10px; font-size: 13px; }
+.dx-sheetwrap { overflow-x: auto; padding: 4px 2px 30px; background: color-mix(in srgb, currentColor 6%, transparent); border-radius: 8px; }
+.dx-sheet { position: relative; box-sizing: border-box; width: 210mm; margin: 14px auto; padding: 25mm; background: #fff; color: #111; box-shadow: 0 1px 8px rgba(0,0,0,.25); font: 12pt/calc(1.2 * var(--spc, 1.5)) Georgia, "Times New Roman", serif; }
+.dx-sheet .dx-prev { max-width: none; font: inherit; } .dx-sheet .dx-prev h1 { font-size: 20pt; } .dx-sheet .dx-prev h2 { font-size: 15pt; } .dx-sheet .dx-prev p, .dx-sheet .dx-prev li { margin: 0 0 .5em; }
+.dx-pbrk { position: absolute; left: 0; right: 0; border-top: 1px dashed #b5b5b5; pointer-events: none; } .dx-pbrk span { position: absolute; right: 8px; top: 3px; font: 10px system-ui, sans-serif; color: #888; }

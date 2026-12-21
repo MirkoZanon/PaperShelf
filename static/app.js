@@ -2075,6 +2075,7 @@ function bind() {
   $('#bulk-notes').addEventListener('click', () => Notes.exportDialog([...state.selected]));
   $('#bulk-list').addEventListener('click', openShareList);
   $('#export-btn').addEventListener('click', openExport);
+  $('#refcheck-btn').addEventListener('click', () => RefCheck.open());
   $('#settings-btn').addEventListener('click', openSettings);
   $('#sync-btn').addEventListener('click', syncNow);
   $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab === 'library' ? (state.libScope === 'library' ? 'library' : 'reading') : b.dataset.tab); });

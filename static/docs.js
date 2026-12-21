@@ -528,17 +528,26 @@ const Docs = (() => {
 
   // ---- the page itself: textarea (write), coloured source (review) or formatted text (preview)
   const rangeTxt = nums => { const n = [...new Set(nums)].sort((x, y) => x - y), out = []; for (let i = 0; i < n.length;) { let j = i; while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++; out.push(j === i ? String(n[i]) : j === i + 1 ? `${n[i]}, ${n[j]}` : `${n[i]}\u2013${n[j]}`); i = j + 1; } return out.join(', '); };
+  // [@a], [@a; @b], [see @a, p. 4], [-@a] and a bare @a in the text: same rules as the server export (docexport.py)
+  function citeSegs(g) {
+    return g.split(/;|,(?=\s*-?@)/).map(x => x.trim()).filter(Boolean).map(seg => { const m = /^([^@]*?)(-?)@([A-Za-z0-9]+)(?:[ \t]*,?[ \t]*([^@]*))?$/.exec(seg); return m ? {pre: m[1].trim(), neg: !!m[2], key: m[3], loc: (m[4] || '').trim().replace(/^[,;\s]+|[,;\s]+$/g, '')} : {pre: seg, key: null}; });
+  }
   function resolveCites(text) {
     const by = new Map((D.R.papers || []).map(p => [p.label, p])), used = [], rs = D.R.refstyle || {}, br = rs.br || ['[', ']'];
-    const out = text.replace(/<!-- \/?authors -->[ \t]*\n?/g, '').replace(/\][ \t]*[;,]?[ \t]*\[@/g, '; @').replace(/\[@([^\]\n]{1,200})\]/g, (_m, g) => {
-      const ls = g.split(/[;,]/).map(x => x.trim().replace(/^@/, '')).filter(Boolean);
+    const num = p => { if (!used.includes(p)) used.push(p); return used.indexOf(p) + 1; };
+    const yr = p => p.cite.slice(p.cite.lastIndexOf(', ') + 2), au = p => p.cite.slice(0, p.cite.lastIndexOf(', '));
+    let out = text.replace(/<!-- \/?authors -->[ \t]*\n?/g, '').replace(/\][ \t]*[;,]?[ \t]*\[@/g, '; @').replace(/\[([^\]\n]{0,60}?-?@[^\]\n]{1,200})\](?!\()/g, (m, g) => {
+      const segs = citeSegs(g);
+      if (!/^\s*-?@/.test(g) && !segs.some(s => s.key && by.has(s.key))) return m;
       if (rs.numbered) {
-        const nums = [], bad = [];
-        for (const l of ls) { const p = by.get(l); if (!p) { bad.push(l + '?'); continue; } if (!used.includes(p)) used.push(p); nums.push(used.indexOf(p) + 1); }
-        return br[0] + [...(nums.length ? [rangeTxt(nums)] : []), ...bad].join(', ') + br[1];
+        const items = [], bad = []; let plain = true;
+        for (const s of segs) { const p = s.key && by.get(s.key); if (!p) { bad.push(s.key ? (s.pre || s.key) + '?' : s.pre); continue; } if (s.pre || s.loc) plain = false; items.push({n: num(p), pre: s.pre, loc: s.loc}); }
+        const body = plain ? [...(items.length ? [rangeTxt(items.map(i => i.n))] : []), ...bad] : [...items.map(i => [i.pre, i.n + (i.loc ? ', ' + i.loc : '')].filter(Boolean).join(' ')), ...bad];
+        return br[0] + body.join(', ') + br[1];
       }
-      return '(' + ls.map(l => { const p = by.get(l); if (!p) return l + '?'; if (!used.includes(p)) used.push(p); return p.cite; }).join('; ') + ')';
+      return '(' + segs.map(s => { const p = s.key && by.get(s.key); if (!p) return s.key ? (s.pre || s.key) + '?' : s.pre; if (!used.includes(p)) used.push(p); return (s.pre ? s.pre + ' ' : '') + (s.neg ? yr(p) : p.cite) + (s.loc ? ', ' + s.loc : ''); }).join('; ') + ')';
     });
+    out = out.replace(/(^|[^\w@.\-\/])@([A-Za-z][A-Za-z0-9]*)(?![\w@])/g, (m, pre, key) => { const p = by.get(key); if (!p) return m; if (rs.numbered) return pre + au(p) + ' ' + br[0] + num(p) + br[1]; if (!used.includes(p)) used.push(p); return pre + au(p) + ' (' + yr(p) + ')'; });
     return {text: out, used};
   }
   const mdHtml = t => (typeof Notes !== 'undefined' && Notes.md) ? Notes.md(t) : esc(t).replace(/\n/g, '<br>');
@@ -653,9 +662,26 @@ const Docs = (() => {
     } else if (D.mode === 'marks') {
       pg.innerHTML = `<div class="dx-revbar">${W ? '<span class="muted small">Select some text to comment on it or suggest a change.</span>' : ''}<span class="grow"></span><label class="dx-chk" title="Text that came in by pasting or dropping, as reported by each writer's own PaperShelf"><input type="checkbox" data-dx-paste ${D.pasted ? 'checked' : ''}> Show pasted text</label><label class="dx-chk"><input type="checkbox" data-dx-auth ${D.auth ? 'checked' : ''}> Colour by writer</label></div>${D.auth || D.pasted ? legendHtml() : ''}<div class="dx-src" id="dx-src">${marksHtml(R.B)}</div>`;
     } else {
-      pg.innerHTML = previewHtml(R.B, R.title);
+      const pv = pageView(), spc = D.spacing || (() => { try { return localStorage.getItem('papershelf-spacing') || '1.5'; } catch (e) { return '1.5'; } })();
+      pg.innerHTML = `<div class="dx-pvbar"><label class="dx-chk" title="Show the document on A4 pages, to see about how long it is when printed"><input type="checkbox" id="dx-pv" ${pv ? 'checked' : ''}> Page view (A4)</label>
+        ${pv ? `<label class="dx-chk">Line spacing <select id="dx-spc" class="input"><option value="1" ${spc === '1' ? 'selected' : ''}>Single</option><option value="1.5" ${spc === '1.5' ? 'selected' : ''}>1.5</option><option value="2" ${spc === '2' ? 'selected' : ''}>Double</option></select></label><span class="dx-pgn muted small" id="dx-pgn" aria-live="polite"></span><span class="muted small">A4, 2.5 cm margins, 12 pt: about as Word prints it.</span>` : ''}</div>
+        ${pv ? `<div class="dx-sheetwrap"><div class="dx-sheet" id="dx-sheet" style="--spc:${spc}">${previewHtml(R.B, R.title)}</div></div>` : previewHtml(R.B, R.title)}`;
+      if (pv) markPages();
     }
     paintLegend();
+  }
+  const pageView = () => { try { return localStorage.getItem('papershelf-pageview') === '1'; } catch (e) { return false; } };
+  // page breaks on the sheet: every 24.7 cm of text, as an A4 page with 2.5 cm margins holds (an estimate: Word may break a paragraph a line earlier or later)
+  function markPages() {
+    const sh = $('#dx-sheet', D.host); if (!sh) return;
+    const mm = 96 / 25.4, per = 247 * mm, pad = 25 * mm;
+    const run = () => {
+      sh.querySelectorAll('.dx-pbrk').forEach(e => e.remove());
+      const inner = Math.max(1, sh.scrollHeight - 2 * pad), n = Math.max(1, Math.ceil((inner - 4) / per));
+      for (let k = 1; k < n; k++) { const b = document.createElement('div'); b.className = 'dx-pbrk'; b.style.top = (pad + k * per) + 'px'; b.innerHTML = `<span>page ${k + 1}</span>`; sh.appendChild(b); }
+      const lab = $('#dx-pgn', D.host); if (lab) lab.textContent = `≈ ${n} page${n === 1 ? '' : 's'}`;
+    };
+    run(); if (window.ResizeObserver) { D.pvRo?.disconnect(); D.pvRo = new ResizeObserver(() => { clearTimeout(D.pvT); D.pvT = setTimeout(() => { D.pvRo.disconnect(); run(); D.pvRo.observe(sh); }, 120); }); D.pvRo.observe(sh); }
   }
   const autosize = ta => {      // the box is collapsed to measure it: keep the scroll position or the page jumps while typing
     const sc = scroller(), top = sc.scrollTop;
@@ -1566,7 +1592,7 @@ const Docs = (() => {
   function exportMenu(btn) {
     $('.dx-pop')?.remove();
     const pop = document.createElement('div'); pop.className = 'dx-pop';
-    pop.innerHTML = [['docx', 'Word document (.docx)'], ['md', 'Markdown (.md)'], ['txt', 'Plain text (.txt)'], ['pdf', 'PDF (print…)']].map(([k, l]) => `<button data-dx-exp="${k}">${l}</button>`).join('');
+    pop.innerHTML = [['docx', 'Word document (.docx)…'], ['pdf', 'PDF (print…)'], ['md', 'Markdown (.md)'], ['txt', 'Plain text (.txt)'], ['package', 'References package (.zip: text + BibTeX, RIS, CSL-JSON)']].map(([k, l]) => `<button data-dx-exp="${k}">${l}</button>`).join('');
     btn.parentElement.appendChild(pop);
     setTimeout(() => document.addEventListener('click', () => pop.remove(), {once: true}), 0);
   }
@@ -1575,10 +1601,30 @@ const Docs = (() => {
     if (kind === 'pdf') {
       const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups for PaperShelf to print.', 'error'); return; }
       const html = previewHtml(D.R.B, D.R.title);
-      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>table{border-collapse:collapse;margin:.8em 0}td,th{border:1px solid #888;padding:4px 9px;vertical-align:top}th{background:#eee}img{max-width:100%;height:auto}body{font:12pt/1.5 Georgia,'Times New Roman',serif;max-width:700px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:22pt}h2{font-size:16pt;margin-top:1.4em}h3{font-size:13pt}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:14px;color:#444}code{background:#f2f2f2;padding:0 3px}.dx-refs li{margin:.3em 0}</style>${html}<script>setTimeout(()=>print(),300)<\/script>`);
+      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>@page{size:A4;margin:25mm;@bottom-center{content:counter(page)}}table{border-collapse:collapse;margin:.8em 0}td,th{border:1px solid #888;padding:4px 9px;vertical-align:top}th{background:#eee}img{max-width:100%;height:auto}body{font:12pt/1.5 Georgia,'Times New Roman',serif;max-width:700px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:22pt}h2{font-size:16pt;margin-top:1.4em}h3{font-size:13pt}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:14px;color:#444}code{background:#f2f2f2;padding:0 3px}.dx-refs li{margin:.3em 0}</style>${html}<script>setTimeout(()=>print(),300)<\/script>`);
       w.document.close(); return;
     }
-    const a = document.createElement('a'); a.href = `${base()}/${q(D.id)}/export?format=${kind}`; document.body.appendChild(a); a.click(); a.remove();
+    if (kind === 'docx') return wordDialog();
+    download(`${base()}/${q(D.id)}/export?format=${kind}`);
+  }
+  const download = url => { const a = document.createElement('a'); a.href = url; document.body.appendChild(a); a.click(); a.remove(); };
+  function wordDialog() {
+    let P = {}; try { P = JSON.parse(localStorage.getItem('papershelf-wordopts') || '{}'); } catch (e) { /* ignore */ }
+    const m = modal(`<h3>Word document</h3>
+      <label class="dx-mopt"><input type="checkbox" id="wd-pages" ${P.pages ? 'checked' : ''}> Page numbers (bottom centre)</label>
+      <label class="dx-mopt"><input type="checkbox" id="wd-lines" ${P.lines ? 'checked' : ''}> Line numbers (as many journals ask for review)</label>
+      <label class="dx-mopt"><input type="checkbox" id="wd-double" ${P.double ? 'checked' : ''}> Double line spacing</label>
+      <div class="dx-row"><b>Citations</b></div>
+      <label class="dx-mopt"><input type="radio" name="wd-cites" value="link" ${!P.cites || P.cites === 'link' ? 'checked' : ''}> <span>Links: each citation jumps to its reference <span class="muted small">(works in Word and, after upload, in Google Docs)</span></span></label>
+      <label class="dx-mopt"><input type="radio" name="wd-cites" value="zotero" ${P.cites === 'zotero' ? 'checked' : ''}> <span>Zotero fields <span class="muted small">(experimental: with Zotero installed, use Zotero ▸ Refresh in Word; items not in your Zotero library must be re-selected; import the “References package” first)</span></span></label>
+      <label class="dx-mopt"><input type="radio" name="wd-cites" value="text" ${P.cites === 'text' ? 'checked' : ''}> <span>Plain text</span></label>
+      <p class="muted small">The citations are written in the reference style of this document. For Mendeley, EndNote or Pandoc use the “References package” (BibTeX, RIS, CSL-JSON with the same keys as the text).</p>
+      <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="wd-go">Download</button></div>`);
+    $('#wd-go', m.el).onclick = () => {
+      const o = {pages: $('#wd-pages', m.el).checked, lines: $('#wd-lines', m.el).checked, double: $('#wd-double', m.el).checked, cites: $('input[name=wd-cites]:checked', m.el).value};
+      try { localStorage.setItem('papershelf-wordopts', JSON.stringify(o)); } catch (e) { /* ignore */ }
+      m.close(true); download(`${base()}/${q(D.id)}/export?format=docx&cites=${o.cites}${o.pages ? '&pages=1' : ''}${o.lines ? '&lines=1' : ''}${o.double ? '&double=1' : ''}`);
+    };
   }
 
   /* ------------------------------------------------------------- events */
@@ -1645,7 +1691,10 @@ const Docs = (() => {
     host.addEventListener('keyup', e => { if ((D.mode === 'marks' || D.mode === 'suggest') && e.shiftKey && e.target.closest?.('#dx-src, body')) setTimeout(showBubble, 10); });
     document.addEventListener('mousedown', e => { if (!e.target.closest('.dx-bubble, .dx-comp') && !e.target.closest('#dx-src')) hideBubble(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') hideBubble(); });
-    host.addEventListener('change', e => { if (e.target.matches('[data-dx-auth]')) { D.auth = e.target.checked; paintPage(); paintLegend(); } if (e.target.matches('[data-dx-paste]')) { D.pasted = e.target.checked; paintPage(); } });
+    host.addEventListener('change', e => {
+      if (e.target.id === 'dx-pv') { try { localStorage.setItem('papershelf-pageview', e.target.checked ? '1' : '0'); } catch (err) { /* ignore */ } paintPage(); return; }
+      if (e.target.id === 'dx-spc') { D.spacing = e.target.value; try { localStorage.setItem('papershelf-spacing', e.target.value); } catch (err) { /* ignore */ } paintPage(); return; }
+      if (e.target.matches('[data-dx-auth]')) { D.auth = e.target.checked; paintPage(); paintLegend(); } if (e.target.matches('[data-dx-paste]')) { D.pasted = e.target.checked; paintPage(); } });
     host.addEventListener('select', e => { if (e.target.id === 'dx-text') D.sel = selection(); });
     host.addEventListener('keyup', e => { if (e.target.id === 'dx-text') D.sel = selection(); });
     host.addEventListener('mouseup', e => { if (e.target.id === 'dx-text') D.sel = selection(); });

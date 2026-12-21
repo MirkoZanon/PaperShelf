@@ -35,6 +35,7 @@ from urllib.parse import urlencode
 from flask import Flask, Response, g, jsonify, redirect, request, send_file
 
 import citations
+import refcheck
 import submission
 import coauth
 import fulltext
@@ -448,6 +449,7 @@ def insert_paper(db, meta, group_id=None):
     if dup:
         pid, duplicate = dup, True
     else:
+        meta = {**meta, **refcheck.tidy(meta)}      # imported records in ALL CAPS get normal capitals
         ts = now()
         vals = {f: str(meta.get(f) or "") for f in TEXT_FIELDS}
         vals["type"] = vals["type"] or "article"
@@ -896,6 +898,72 @@ def _resync_shared_meta(db, pids):
     db.commit()
     for sid in touched:
         publish_soon(sid)
+
+
+def _names(au) -> str:
+    return "; ".join((f"{x.get('family', '')}, {x.get('given', '')}".strip(", ") if isinstance(x, dict) else str(x)) for x in (au or [])[:4]) + (" …" if len(au or []) > 4 else "")
+
+
+@app.get("/api/library/refcheck")
+def library_refcheck():
+    """What is wrong or missing in the references of the library (all on this computer): ALL-CAPS text, and what a copy-editor would query."""
+    db = get_db()
+    ids = [r["id"] for r in db.execute("SELECT id FROM papers ORDER BY id")]
+    out = []
+    for p in load_papers(db, ids):
+        fx = refcheck.tidy(p)
+        iss = [i for i in citations.check_meta(p, "") if i["sev"] == "miss"]
+        if fx or iss:
+            out.append({"id": p["id"], "title": p["title"], "label": refcheck.label(p), "type": p.get("type") or "article", "doi": bool(p.get("doi")),
+                        "fixes": [{"f": f, "old": _names(p.get("authors")) if f == "authors" else p.get(f), "new": _names(v) if f == "authors" else v} for f, v in fx.items()],
+                        "issues": [{"f": i["f"], "msg": i["msg"]} for i in iss]})
+    return jsonify(total=len(ids), papers=out)
+
+
+@app.post("/api/library/refcheck/apply")
+def library_refcheck_apply():
+    """Writes the capital-letter fixes (all papers, or the ids given)."""
+    body = request.get_json(silent=True) or {}
+    db = get_db()
+    only = {int(i) for i in body.get("ids") or []}
+    done = []
+    for p in load_papers(db, [r["id"] for r in db.execute("SELECT id FROM papers")]):
+        if only and p["id"] not in only:
+            continue
+        fx = refcheck.tidy(p)
+        if fx:
+            apply_changes(db, p["id"], fx)
+            done.append(p["id"])
+    db.commit()
+    _resync_shared_meta(db, done)
+    return jsonify(fixed=len(done))
+
+
+@app.post("/api/library/refcheck/fill")
+def library_refcheck_fill():
+    """Fills empty volume, issue, pages, publisher, journal and year from the public record of the paper's DOI (only the DOI is sent), never overwriting what is there."""
+    body = request.get_json(silent=True) or {}
+    db = get_db()
+    email = get_settings(db)["email"]
+    ids = [int(i) for i in (body.get("ids") or [])][:12]
+    filled, failed = [], 0
+    for p in load_papers(db, ids):
+        miss = {i["f"] for i in citations.check_meta(p, "") if i["sev"] == "miss"}
+        want = [f for f in ("volume", "issue", "pages", "publisher", "journal", "year") if (f in miss or (f == "issue" and not p.get(f))) and not p.get(f)]
+        if not (p.get("doi") and want):
+            continue
+        try:
+            meta = metadata.from_doi(p["doi"], email)
+        except metadata.MetadataError:
+            failed += 1
+            continue
+        got = {f: meta[f] for f in want if meta.get(f)}
+        if got:
+            apply_changes(db, p["id"], {**got, **refcheck.tidy({**p, **got})})
+            filled.append({"id": p["id"], "fields": sorted(got)})
+    db.commit()
+    _resync_shared_meta(db, [x["id"] for x in filled])
+    return jsonify(filled=filled, failed=failed)
 
 
 @app.put("/api/papers/<int:pid>")
@@ -4690,6 +4758,35 @@ def doc_snap(sid, did):
     return _doc_cm_call(sid, did, lambda db, st, au, b: sharing.add_snap(st, au, _display_name(db), did, b.get("label")))
 
 
+def _doc_package(d, st, title, fname, items, upto):
+    """A zip for reference managers and Pandoc: the text with [@keys], the references as BibTeX, RIS and CSL-JSON (the same keys everywhere)."""
+    import io, zipfile
+    text = sharing.doc_text(d, upto if upto else None)
+    lab = docexport.labels(items)
+    keys = [k for k in dict.fromkeys(m for g in re.findall(r"@([A-Za-z0-9]+)", text) for m in [g]) if k in {v for v in lab.values()}]
+    inv = {v: k for k, v in lab.items()}
+    papers = []
+    for lbl in keys:
+        meta = items[inv[lbl]].get("meta") or {}
+        papers.append({**citations.paper_of_meta(meta), "id": lbl, "uid": lbl})
+    bib = []
+    for p in papers:
+        e = citations.bibtex_entry(p, set())
+        bib.append(re.sub(r"^(@\w+\{)[^,]+,", lambda m: m.group(1) + p["id"] + ",", e.strip(), count=1))
+    readme = ("This folder was exported from PaperShelf.\n\n"
+              "document.md   the text; citations are [@Key] (Pandoc style: pandoc document.md --citeproc --bibliography=references.bib -o document.docx)\n"
+              "references.bib / references.ris / references.json   the cited references (import them into Zotero, Mendeley or EndNote);\n"
+              "                the keys in the .bib and .json are the same as in the text.\n")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("document.md", f"# {title}\n\n{text.strip()}\n")
+        z.writestr("references.bib", "\n\n".join(bib) + "\n")
+        z.writestr("references.ris", citations.ris(papers))
+        z.writestr("references.json", citations.csl_json(papers))
+        z.writestr("README.txt", readme)
+    return Response(buf.getvalue(), mimetype="application/zip", headers={"Content-Disposition": f'attachment; filename="{fname}-references.zip"'})
+
+
 @app.get("/api/shares/<sid>/docs/<did>/export")
 def doc_export(sid, did):
     """The document as Markdown, plain text or Word, with the citations written out and a list of references."""
@@ -4702,13 +4799,19 @@ def doc_export(sid, did):
     upto = _int(request.args.get("upto"))
     names, _ = _doc_names(db, st, share_identity(db))
     title = d["title"]["v"]
-    md = docexport.markdown(title, sharing.doc_text(d, upto if upto else None), _doc_items(st),
+    items_ = _doc_items(st)
+    word = {} if fmt == "docx" else None
+    md = docexport.markdown(title, sharing.doc_text(d, upto if upto else None), items_,
                             ", ".join(names.get(a, a) for a in sharing.doc_stats(d)["authors"]), date.today().isoformat(),
                             images={k: (i["mime"], base64.b64decode(i["b64"])) for k, i in sharing.live_images(d).items()}, inline_images=fmt == "md",
-                            style=(lambda v: v if v in citations.STYLES else "")((d.get("rs") or {}).get("v") or ""))
+                            style=(lambda v: v if v in citations.STYLES else "")((d.get("rs") or {}).get("v") or ""), word=word)
     fname = re.sub(r"[^\w.-]+", "_", title).strip("_")[:60] or "document"
+    if fmt == "package":
+        return _doc_package(d, st, title, fname, items_, upto)
     if fmt == "docx":
-        return Response(docexport.docx_bytes(md, title, {k: (i["mime"], base64.b64decode(i["b64"])) for k, i in sharing.live_images(d).items()}), mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        opts = {"cites": request.args.get("cites") if request.args.get("cites") in ("link", "zotero", "text") else "link", "pages": request.args.get("pages") == "1",
+                "lines": request.args.get("lines") == "1", "double": request.args.get("double") == "1"}
+        return Response(docexport.docx_bytes(md, title, {k: (i["mime"], base64.b64decode(i["b64"])) for k, i in sharing.live_images(d).items()}, word, opts), mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                         headers={"Content-Disposition": f'attachment; filename="{fname}.docx"'})
     if fmt == "txt":
         return Response(docexport.plain(md), mimetype="text/plain; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{fname}.txt"'})

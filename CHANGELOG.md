@@ -2,6 +2,17 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 3.36 – 2026-12-21
+- **Page view** (Preview mode ▸ *Page view (A4)*): the document on A4 pages with 2.5 cm margins and 12 pt text, with dashed page breaks, an estimate of the number of pages and a line-spacing choice (single, 1.5, double). It is an approximation of how Word prints it.
+- **Word export options**: page numbers, line numbers (for journal review copies) and double spacing. PDF printing now carries page numbers too.
+- **Clickable citations in Word**: every citation in the exported .docx jumps to its entry in the reference list (the links also survive uploading the file to Google Docs). Optional **Zotero fields** (experimental) make the citations and the bibliography refreshable with the Zotero plug-in in Word.
+- **References package (.zip)** in the Export menu: the text with `[@keys]` (Pandoc style) plus the cited references as BibTeX, RIS and CSL-JSON using the same keys, to import into Zotero, Mendeley or EndNote, or to build the final document with Pandoc.
+
+## 3.35 – 2026-12-21
+- **Citations in every form**: besides `[@Smith2020]` and `[@a; @b]`, the text now understands `[see @Smith2020, p. 4]`, `[-@Smith2020]` (year only) and a bare `@Smith2020` in a sentence (written as *Smith (2020)*, or *Smith [1]* in numbered styles). They no longer stay as raw `@xxx` in the preview and the exported files, and they count as references and are not counted as words.
+- **Check references** (button in the Library bar): finds titles, authors and journal names written in CAPITAL LETTERS and the details a journal would query (volume, pages, publisher, journal…). **Fix capital letters** corrects them in one step (acronyms such as DNA or fMRI are kept); **Fill missing details from DOI** completes empty fields from the DOI's public record (only the DOI is sent; nothing already filled is overwritten).
+- **Import**: records that arrive in ALL CAPS are tidied automatically.
+
 ## 3.34 – 2026-12-07
 - **PDF highlights can be taken off**: select the highlighted text again and
   - click the **same color** to remove the highlight,

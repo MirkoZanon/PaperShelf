@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
+import json
 import re
 import struct
 import zipfile
 from xml.sax.saxutils import escape
 import citations
 
-CITE_RE = re.compile(r"\[@([^\]\n]{1,200})\]")
+CITE_RE = re.compile(r"\[([^\]\n]{0,60}?-?@[^\]\n]{1,200})\](?!\()")
 
 
 def _family(a) -> str:
@@ -71,42 +73,103 @@ def _ranges(nums):
     return ", ".join(out)
 
 
-def resolve(text: str, items: dict, style: str = ""):
-    """Replace [@Smith2020; @Lee2019] with (Smith, 2020; Lee et al., 2019) – or, for a numbered style, with [1, 2] in order of
-    first appearance. Returns (text, ordered list of cited item keys)."""
+_SEG = re.compile(r"^(?P<pre>[^@]*?)(?P<neg>-?)@(?P<key>[A-Za-z0-9]+)(?:[ \t]*,?[ \t]*(?P<loc>[^@]*))?$")
+_BARE = re.compile(r"(?<![\w@.\-/])@([A-Za-z][A-Za-z0-9]*)(?![\w@])")
+
+
+def _segments(g: str):
+    """'@a; see @b, p. 4; @c' -> [(prefix, suppress_author, key, locator)]; text that is not a citation comes back as (text, False, None, '')."""
+    out = []
+    for seg in re.split(r";|,(?=\s*-?@)", g):
+        seg = seg.strip()
+        if not seg:
+            continue
+        m = _SEG.match(seg)
+        out.append((m.group("pre").strip(), bool(m.group("neg")), m.group("key"), (m.group("loc") or "").strip().strip(",;")) if m else (seg, False, None, ""))
+    return out
+
+
+def _author_part(meta: dict) -> str:
+    return short_cite(meta).rsplit(", ", 1)[0]
+
+
+def _mark(groups, text, parts, open_="", close="", sep=""):
+    """For Word: the citation is kept as a token \u2063n\u2063 whose pieces (which reference each part points to) wait in `groups`."""
+    groups.append({"text": text, "parts": parts, "open": open_, "close": close, "sep": sep})
+    return f"\u2063{len(groups) - 1}\u2063"
+
+
+def resolve(text: str, items: dict, style: str = "", groups: list | None = None):
+    """Replace [@Smith2020; @Lee2019, p. 4] with (Smith, 2020; Lee et al., 2019, p. 4) – or, for a numbered style, with [1, 2] in order of
+    first appearance; a bare @Smith2020 becomes Smith (2020) (or Smith [1]). Returns (text, ordered list of cited item keys)."""
     text = re.sub(r"<!-- /?authors -->[ \t]*\n?", "", text or "")      # the markers around the author block (submission.py)
     by_label = {v: k for k, v in labels(items).items()}
     cited = []
     numbered = bool(style and citations.STYLES.get(style, {}).get("numbered"))
     br = citations.INLINE_BRACKETS.get(style, ("[", "]"))
 
+    def num_of(k):
+        if k not in cited:
+            cited.append(k)
+        return cited.index(k) + 1
+
+    def known(m):
+        g = m.group(1)
+        return g.lstrip().startswith(("@", "-@")) or any(key in by_label for _p, _n, key, _l in _segments(g) if key)
+
     def sub_num(m):
-        parts = [p.strip().lstrip("@").strip() for p in re.split(r"[;,]", m.group(1)) if p.strip()]
-        nums, bad = [], []
-        for p in parts:
-            k = by_label.get(p)
+        if not known(m):
+            return m.group(0)
+        nums, other, plain, ks = [], [], True, []
+        for pre, _neg, key, loc in _segments(m.group(1)):
+            k = by_label.get(key) if key else None
             if not k:
-                bad.append(f"{p}?")
+                other.append(f"{pre or key}?" if key else pre)
                 continue
-            if k not in cited:
-                cited.append(k)
-            nums.append(cited.index(k) + 1)
-        return br[0] + ", ".join(([_ranges(nums)] if nums else []) + bad) + br[1]
+            n = num_of(k)
+            ks.append(k)
+            if pre or loc:
+                plain = False
+            nums.append((n, pre, loc))
+        if plain:
+            body = ([_ranges([n for n, _p, _l in nums])] if nums else []) + other
+        else:
+            body = [" ".join(x for x in (p, str(n) + (", " + l if l else "")) if x) for n, p, l in nums] + other
+        res = br[0] + ", ".join(body) + br[1]
+        return _mark(groups, res, [(k, None) for k in ks]) if groups is not None and ks else res
 
     def sub(m):
-        parts = [p.strip().lstrip("@").strip() for p in re.split(r"[;,]", m.group(1)) if p.strip()]
-        out = []
-        for p in parts:
-            k = by_label.get(p)
+        if not known(m):
+            return m.group(0)
+        out, parts = [], []
+        for pre, neg, key, loc in _segments(m.group(1)):
+            k = by_label.get(key) if key else None
             if not k:
-                out.append(f"{p}?")
+                out.append(f"{pre or key}?" if key else pre)
                 continue
             if k not in cited:
                 cited.append(k)
-            out.append(short_cite(items[k].get("meta") or {}))
-        return "(" + "; ".join(out) + ")"
+            meta = items[k].get("meta") or {}
+            t = (short_cite(meta).rsplit(", ", 1)[1] if neg else short_cite(meta)) + (", " + loc if loc else "")
+            out.append((pre + " " if pre else "") + t)
+            parts.append((k, out[-1]))
+        return _mark(groups, "(" + "; ".join(out) + ")", parts, "(", ")", "; ") if groups is not None and parts else "(" + "; ".join(out) + ")"
+
+    def bare(m):
+        k = by_label.get(m.group(1))
+        if not k:
+            return m.group(0)
+        meta = items[k].get("meta") or {}
+        if numbered:
+            res = f"{_author_part(meta)} {br[0]}{num_of(k)}{br[1]}"
+        else:
+            if k not in cited:
+                cited.append(k)
+            res = f"{_author_part(meta)} ({meta.get('year') or 'n.d.'})"
+        return _mark(groups, res, [(k, None)]) if groups is not None else res
     text = re.sub(r"\][ \t]*[;,]?[ \t]*\[@", "; @", text)      # [@a] [@b] and [@a], [@b] are one group: (A, 2020; B, 2019)
-    return CITE_RE.sub(sub_num if numbered else sub, text), cited
+    text = CITE_RE.sub(sub_num if numbered else sub, text)
+    return _BARE.sub(bare, text), cited
 
 
 IMG_RE = re.compile(r"!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)")
@@ -117,8 +180,12 @@ TEXT_COLORS = {"red": "D64545", "orange": "D9822B", "green": "2F9E44", "blue": "
 COLOR_RE = re.compile(r"\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{/\}")
 
 
-def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", images: dict | None = None, inline_images: bool = False, style: str = "") -> str:
-    body, cited = resolve(text, items, style)
+def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", images: dict | None = None, inline_images: bool = False, style: str = "", word: dict | None = None) -> str:
+    """word: a dict that is filled for the Word export (citation tokens, the cited keys); the text then carries tokens that docx_bytes turns into links or fields."""
+    groups = [] if word is not None else None
+    body, cited = resolve(text, items, style, groups)
+    if word is not None:
+        word.update(groups=groups, cited=cited, items=items)
     if inline_images:     # a stand-alone Markdown file carries its pictures inside
         body = IMG_RE.sub(lambda m: (f"![{m.group(1)}](data:{images[m.group(2)][0]};base64,{base64.b64encode(images[m.group(2)][1]).decode()})"
                                      if images and m.group(2) in images else f"[picture: {m.group(1)}]"), body)
@@ -128,11 +195,16 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
         L += [f"_{' · '.join(x for x in (by, date) if x)}_", ""]
     L += [body.rstrip(), ""]
     if cited:
+        tok = (lambda k: f"\u2064{cited.index(k)}\u2064") if word is not None else (lambda k: "")
         if style and citations.STYLES.get(style, {}).get("numbered"):          # in order of appearance, numbered like the citations
-            L += ["## References", ""] + [f"{i}. {reference(items[k].get('meta') or {}, style)}" for i, k in enumerate(cited, 1)] + [""]
+            lines = [f"{i}. {tok(k)}{reference(items[k].get('meta') or {}, style)}" for i, k in enumerate(cited, 1)]
         else:
             refs = sorted(cited, key=lambda k: reference(items[k].get("meta") or {}, style).lower())
-            L += ["## References", ""] + [f"- {reference(items[k].get('meta') or {}, style)}" for k in refs] + [""]
+            lines = [f"- {tok(k)}{reference(items[k].get('meta') or {}, style)}" for k in refs]
+        if word is not None and lines:
+            lines[0] = re.sub(r"^(\d+\. |- )", lambda m: m.group(1) + "\u2065B\u2065", lines[0], count=1)
+            lines[-1] += "\u2065E\u2065"
+        L += ["## References", ""] + lines + [""]
     return "\n".join(L)
 
 
@@ -146,7 +218,67 @@ def plain(md: str) -> str:
 
 
 # ---- Word (.docx) written by hand: a zip of a few XML files
+_W: dict = {}          # the Word export being built: groups, mode ("link" | "zotero" | "text"), items, cited
+_TOK = re.compile("\u2063(\\d+)\u2063|\u2064(\\d+)\u2064|\u2065([BE])\u2065")
+
+
+def _fld(instr: str, result_xml: str) -> str:
+    return ('<w:r><w:fldChar w:fldCharType="begin"/></w:r>' f'<w:r><w:instrText xml:space="preserve"> {escape(instr)} </w:instrText></w:r>'
+            '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' + result_xml + '<w:r><w:fldChar w:fldCharType="end"/></w:r>')
+
+
+def _csl_item(k: str):
+    m = (_W.get("items") or {}).get(k, {}).get("meta") or {}
+    it = json.loads(citations.csl_json([citations.paper_of_meta(m)]))[0]
+    it["id"] = k
+    return it
+
+
+def _uri(k: str) -> str:
+    return "http://zotero.org/users/local/papershelf/items/" + hashlib.sha1(k.encode()).hexdigest()[:8].upper()
+
+
+def _cite_xml(g: dict) -> str:
+    mode, cited = _W.get("mode", "link"), _W.get("cited") or []
+    run = lambda t: f'<w:r><w:t xml:space="preserve">{escape(t)}</w:t></w:r>'
+    if mode == "zotero":
+        data = {"citationID": hashlib.sha1(g["text"].encode()).hexdigest()[:8], "properties": {"formattedCitation": g["text"], "plainCitation": g["text"], "noteIndex": 0},
+                "citationItems": [{"id": k, "uris": [_uri(k)], "itemData": _csl_item(k)} for k, _t in g["parts"]],
+                "schema": "https://github.com/citation-style-language/schema/raw/master/csl-citation.json"}
+        return _fld("ADDIN ZOTERO_ITEM CSL_CITATION " + json.dumps(data, ensure_ascii=False, separators=(",", ":")), run(g["text"]))
+    if mode == "link":
+        link = lambda k, t: f'<w:hyperlink w:anchor="ref{cited.index(k)}" w:history="1">{run(t)}</w:hyperlink>' if k in cited else run(t)
+        if all(t is None for _k, t in g["parts"]):
+            return link(g["parts"][0][0], g["text"])
+        return run(g["open"]) + run(g["sep"]).join(link(k, t) for k, t in g["parts"]).replace("</w:r><w:r>", "</w:r><w:r>") + run(g["close"])
+    return run(g["text"])
+
+
 def _runs(s: str) -> str:
+    if not _TOK.search(s):
+        return _runs_plain(s)
+    out, pos = [], 0
+    for m in _TOK.finditer(s):
+        if m.start() > pos:
+            out.append(_runs_plain(s[pos:m.start()]))
+        pos = m.end()
+        if m.group(1) is not None:
+            out.append(_cite_xml(_W["groups"][int(m.group(1))]))
+        elif m.group(2) is not None:
+            n = int(m.group(2))
+            out.append(f'<w:bookmarkStart w:id="{n + 1}" w:name="ref{n}"/><w:bookmarkEnd w:id="{n + 1}"/>' if _W.get("mode") != "text" else "")
+        elif _W.get("mode") == "zotero":
+            if m.group(3) == "B":
+                out.append('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ADDIN ZOTERO_BIBL {"uncited":[],"omitted":[],"custom":[]} CSL_BIBLIOGRAPHY </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>')
+            else:
+                out.append('<w:r><w:fldChar w:fldCharType="end"/></w:r>')
+    if pos < len(s):
+        out.append(_runs_plain(s[pos:]))
+    return "".join(out)
+
+
+def _runs_plain(s: str) -> str:
+    s = _TOK.sub(lambda m: _W["groups"][int(m.group(1))]["text"] if m.group(1) is not None and _W.get("groups") else "", s)      # a token where links cannot go: the plain text
     out = []
     for part in re.split(r"(\{(?:red|orange|green|blue|purple|grey|gray)\}.+?\{/\}|==(?:\{\w+\})?.+?==|\*\*.+?\*\*|(?<![\w*])\*(?!\s).+?(?<!\s)\*(?![\w*])|`[^`]+`)", s):
         if not part:
@@ -303,8 +435,12 @@ def _picture(n: int, rid: str, alt: str, raw: bytes) -> str:
             '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>')
 
 
-def docx_bytes(md: str, title: str = "", images: dict | None = None) -> bytes:
+def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict | None = None, opts: dict | None = None) -> bytes:
+    """opts: cites 'link' (each citation jumps to its reference) | 'zotero' (Zotero fields) | 'text'; pages (page numbers), lines (line numbers), double (double spacing)."""
     images = images or {}
+    opts = opts or {}
+    _W.clear()
+    _W.update(word or {}, mode=opts.get("cites") or "link")
     lines = md.split("\n")
     if lines and lines[0].startswith("# "):
         lines = lines[1:]
@@ -337,8 +473,10 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None) -> bytes:
         i += 1
     ns = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
           'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"')
-    doc = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {ns}><w:body>{"".join(body)}'
-           '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1304" w:bottom="1440" w:left="1304" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>')
+    sect = ('<w:sectPr>' + ('<w:footerReference w:type="default" r:id="rIdFtr"/>' if opts.get("pages") else '') + '<w:pgSz w:w="11906" w:h="16838"/>'
+            '<w:pgMar w:top="1440" w:right="1304" w:bottom="1440" w:left="1304" w:header="708" w:footer="708" w:gutter="0"/>'
+            + ('<w:lnNumType w:countBy="1" w:restart="continuous"/>' if opts.get("lines") else '') + '</w:sectPr>')
+    doc = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {ns}><w:body>{"".join(body)}{sect}</w:body></w:document>')
     ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
     def style(sid, name, size, bold=False, italic=False, after=120, before=0, ind=0):
@@ -348,7 +486,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None) -> bytes:
                 f'<w:rPr>{"<w:b/>" if bold else ""}{"<w:i/>" if italic else ""}<w:sz w:val="{size}"/></w:rPr></w:style>')
     styles = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles {ns}>'
               '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault>'
-              '<w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
+              '<w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="' + ("480" if opts.get("double") else "276") + '" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
               '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>'
               + style("Title", "Title", 44, True, after=240) + style("Heading1", "heading 1", 32, True, before=280)
               + style("Heading2", "heading 2", 28, True, before=220) + style("Heading3", "heading 3", 24, True, before=160)
@@ -357,11 +495,13 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None) -> bytes:
           '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
           '<Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Default Extension="gif" ContentType="image/gif"/><Default Extension="webp" ContentType="image/webp"/>'
           '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
-          '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>')
+          '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
+          + ('<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' if opts.get("pages") else '') + '</Types>')
     rels = ('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
     drels = ('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
              '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+             + ('<Relationship Id="rIdFtr" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' if opts.get("pages") else '')
              + "".join(f'<Relationship Id="rIdImg{k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/img{k}.{mt.split("/")[1].replace("jpeg", "jpeg")}"/>' for k, (mt, _) in enumerate(media, 1))
              + '</Relationships>')
     buf = io.BytesIO()
@@ -370,6 +510,10 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None) -> bytes:
         z.writestr("_rels/.rels", rels)
         z.writestr("word/document.xml", doc)
         z.writestr("word/styles.xml", styles)
+        if opts.get("pages"):
+            z.writestr("word/footer1.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ' + ns + '><w:p><w:pPr><w:jc w:val="center"/></w:pPr>'
+                       '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+                       '<w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>')
         z.writestr("word/_rels/document.xml.rels", drels)
         for k, (mt, raw) in enumerate(media, 1):
             z.writestr(f"word/media/img{k}.{mt.split('/')[1]}", raw)
