@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 3.41 – 2026-12-21
+- **Keywords editor**: research interests are now one chip each (all visible, not only the first): Enter or comma adds one (a pasted list is split), ✕ removes, drag to reorder, double-click to change.
+- **Clearer CV sections**: every field of an entry has its label, worded for the section (Position / Institution in positions, Degree / University in education, Grant / Funder, Award / Awarded by, Name and title / Contact in references…); dates are hidden where they make no sense (collaborations, references) and single for awards and talks. Long titles and details wrap and grow instead of being cut, and each section says how many entries it has (or that it is empty).
+
 ## 3.40 – 2026-12-21
 - **Publications editor, clearer**: with *Chosen by me* the CV section shows the actual list of contributions in the CV, divided by type and numbered as in the PDF; change the type of one or take it out right there. *Add or remove contributions…* opens the full list of your profile.
 - **Hand-typed publication lists, entry by entry**: each reference has its own box, numbered as in the PDF, with move up/down and delete; *Paste a list…* splits a pasted list into entries (numbers and bullets removed); *Sort by year*.

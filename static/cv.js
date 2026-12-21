@@ -102,7 +102,7 @@ const CV = (() => {
           <iframe id="cv-frame" title="CV preview"></iframe>
         </div>
       </div></div>`;
-    S.el.querySelectorAll('[data-pi]').forEach(autosize);
+    S.el.querySelectorAll('[data-pi],[data-one],[data-grow],.cv-sec-body textarea.wide').forEach(autosize);
     const ed = S.el.querySelector('.cv-ed'); if (ed) ed.scrollTop = scroll;
     refreshPreview();
   }
@@ -233,7 +233,7 @@ const CV = (() => {
       <div class="cv-sec-head">
         <button class="iconbtn" data-cvtoggle="${esc(s.id)}" title="${on ? 'Close' : 'Edit'}">${on ? '▾' : '▸'}</button>
         <input class="input cv-sec-title" data-b="sections.${i}.title" value="${esc(s.title)}" title="Section heading (as it appears in the CV)">
-        <span class="muted small cv-sec-kind" title="Kind of section">${s.title !== TYPE(s.type).title ? esc(TYPE(s.type).title) : ''}${n !== '' ? `${s.title !== TYPE(s.type).title ? ' · ' : ''}${n}` : ''}</span>
+        <span class="muted small cv-sec-kind" title="Kind of section">${s.title !== TYPE(s.type).title ? esc(TYPE(s.type).title) : ''}${n !== '' ? `${s.title !== TYPE(s.type).title ? ' · ' : ''}${n === 0 ? 'empty' : n === '✓' ? 'filled' : `${n} entr${n === 1 ? 'y' : 'ies'}`}` : ''}</span>
         <span style="flex:1"></span>
         <button class="iconbtn" data-secmove="-1" title="Move up">↑</button><button class="iconbtn" data-secmove="1" title="Move down">↓</button>
         <button class="iconbtn" data-sechide title="${s.hidden ? 'Show in the CV' : 'Hide from the CV (kept here)'}">${s.hidden ? '◌' : '◉'}</button>
@@ -244,7 +244,7 @@ const CV = (() => {
   }
   function bodyHtml(s, i, k) {
     if (k === 'text') return `<textarea class="input wide" rows="6" data-b="sections.${i}.text">${esc(s.text)}</textarea><div class="muted small">**bold**, *italic*; lines starting with “• ” become a list.</div>`;
-    if (k === 'tags') return `<input class="input wide" data-b="sections.${i}.text" value="${esc(s.text)}" placeholder="numerical cognition, calcium imaging, zebrafish">`;
+    if (k === 'tags') return tagsHtml(s, i);
     if (k === 'metrics') {
       const m = S.cur.metrics || {};
       const L = [['works_count', 'Publications'], ['cited_by_count', 'Citations'], ['h_index', 'h-index'], ['i10_index', 'i10-index']];
@@ -253,22 +253,51 @@ const CV = (() => {
     }
     if (k === 'pubs') return pubsHtml(s, i);
     const label = ['skills', 'languages'].includes(s.type);
+    const F = FIELDS[s.type] || FIELDS.custom;
+    const ta = (path, v, ph, cls = '') => `<textarea class="input one ${cls}" rows="1" data-b="${path}" data-one placeholder="${esc(ph)}">${esc(v)}</textarea>`;
     return `<div class="cv-items">${s.items.map((it, j) => label ? `<div class="cv-item kv" data-item="${j}">
-        <input class="input" data-b="sections.${i}.items.${j}.title" value="${esc(it.title)}" placeholder="${s.type === 'languages' ? 'Language' : 'Group (e.g. Programming)'}">
-        <input class="input" data-b="sections.${i}.items.${j}.description" value="${esc(it.description)}" placeholder="${s.type === 'languages' ? 'Level (native, C1…)' : 'Python, MATLAB, R'}">
+        <label class="fl"><span>${s.type === 'languages' ? 'Language' : 'Group'}</span>${ta(`sections.${i}.items.${j}.title`, it.title, s.type === 'languages' ? 'Italian' : 'Programming')}</label>
+        <label class="fl grow"><span>${s.type === 'languages' ? 'Level' : 'Skills'}</span>${ta(`sections.${i}.items.${j}.description`, it.description, s.type === 'languages' ? 'native, C1, B2…' : 'Python, MATLAB, R')}</label>
         <span class="cv-item-act"><button class="iconbtn" data-itmove="-1" title="Up">↑</button><button class="iconbtn" data-itmove="1" title="Down">↓</button><button class="iconbtn" data-itdel title="Delete">✕</button></span></div>`
       : `<div class="cv-item" data-item="${j}">
-        <div class="cv-item-row"><input class="input dt" data-b="sections.${i}.items.${j}.start" value="${esc(it.start)}" placeholder="from (2020-06)" title="Start: 2020, 2020-06 or any text">
-          <input class="input dt" data-b="sections.${i}.items.${j}.end" value="${esc(it.end)}" placeholder="to / present" title="End: a date, “present”, or empty">
-          <input class="input grow" data-b="sections.${i}.items.${j}.title" value="${esc(it.title)}" placeholder="Title / role / degree">
+        <div class="cv-item-row">
+          ${F.dates || it.start || it.end ? `<label class="fl dt"><span>${F.dates === 1 ? 'Date' : 'From'}</span><input class="input" data-b="sections.${i}.items.${j}.start" value="${esc(it.start)}" placeholder="2020-06" title="2020, 2020-06 or any text"></label>
+          ${F.dates !== 1 || it.end ? `<label class="fl dt"><span>To</span><input class="input" data-b="sections.${i}.items.${j}.end" value="${esc(it.end)}" placeholder="present" title="A date, “present”, or empty"></label>` : ''}` : ''}
+          <label class="fl grow"><span>${F.t}</span>${ta(`sections.${i}.items.${j}.title`, it.title, F.tp, 'b')}</label>
           <span class="cv-item-act"><button class="iconbtn" data-itmove="-1" title="Up">↑</button><button class="iconbtn" data-itmove="1" title="Down">↓</button><button class="iconbtn" data-itdel title="Delete">✕</button></span></div>
-        <div class="cv-item-row"><input class="input grow" data-b="sections.${i}.items.${j}.org" value="${esc(it.org)}" placeholder="Institution / organisation">
-          <input class="input" style="width:30%" data-b="sections.${i}.items.${j}.location" value="${esc(it.location)}" placeholder="City, country"></div>
-        <textarea class="input wide" rows="${Math.min(8, Math.max(1, Math.ceil((it.description || '').length / 70) + (it.description || '').split('\n').length - 1))}" data-b="sections.${i}.items.${j}.description" placeholder="Details (optional)">${esc(it.description)}</textarea>
+        <div class="cv-item-row"><label class="fl grow"><span>${F.o}</span>${ta(`sections.${i}.items.${j}.org`, it.org, F.op)}</label>
+          ${F.loc === false && !it.location ? '' : `<label class="fl loc"><span>Place</span><input class="input" data-b="sections.${i}.items.${j}.location" value="${esc(it.location)}" placeholder="City, country"></label>`}</div>
+        <label class="fl"><span>${F.d}</span><textarea class="input wide" rows="1" data-b="sections.${i}.items.${j}.description" data-grow placeholder="${esc(F.dp)}">${esc(it.description)}</textarea></label>
       </div>`).join('')}</div>
       <button class="btn small" data-itadd>＋ Add ${label ? 'a line' : 'an entry'}</button>
-      ${s.items.length > 1 && !label ? '<button class="btn small" data-itsort title="Most recent first">Sort by date</button>' : ''}`;
+      ${s.items.length > 1 && !label && F.dates ? '<button class="btn small" data-itsort title="Most recent first">Sort by date</button>' : ''}`;
   }
+  /* what each field means, per kind of section */
+  const FIELDS = {
+    positions: {dates: 2, t: 'Position', tp: 'Postdoctoral researcher', o: 'Institution', op: 'University, department, lab', d: 'Details', dp: 'Group leader, project, main results (optional)'},
+    education: {dates: 2, t: 'Degree', tp: 'PhD in Physics', o: 'University', op: 'University and department', d: 'Details', dp: 'Thesis title, supervisor, final mark (optional)'},
+    grants: {dates: 2, t: 'Grant / fellowship', tp: 'MSCA Postdoctoral Fellowship – project title', o: 'Funder', op: 'European Commission', loc: false, d: 'Details', dp: 'Amount, your role (PI, co-PI), grant number (optional)'},
+    awards: {dates: 1, t: 'Award', tp: 'Best poster award', o: 'Awarded by', op: 'Society, conference, institution', loc: false, d: 'Details', dp: 'Why, amount (optional)'},
+    talks: {dates: 1, t: 'Title of the talk / poster', tp: 'Invited talk: …', o: 'Event', op: 'Conference, seminar series, institution', d: 'Details', dp: 'Invited / oral / poster (optional)'},
+    teaching: {dates: 2, t: 'Course', tp: 'Neuroscience methods (24 h)', o: 'Institution', op: 'University, programme', d: 'Details', dp: 'Level, hours, your role (optional)'},
+    supervision: {dates: 2, t: 'Student', tp: 'Name – MSc thesis', o: 'Institution', op: 'University', loc: false, d: 'Details', dp: 'Thesis title, co-supervisors (optional)'},
+    service: {dates: 2, t: 'Role', tp: 'Reviewer / editorial board / organiser', o: 'Journal or organisation', op: 'Journals, committee, meeting', loc: false, d: 'Details', dp: 'Optional'},
+    collaborations: {dates: 0, t: 'Collaborator / group', tp: 'Prof. Name — topic', o: 'Institution', op: 'University', d: 'Details', dp: 'What you do together (optional)'},
+    training: {dates: 2, t: 'Course / school', tp: 'Summer school on …', o: 'Organised by', op: 'School, institution', d: 'Details', dp: 'Optional'},
+    memberships: {dates: 2, t: 'Society / network', tp: 'Society for Neuroscience', o: 'Role', op: 'Member, board…', loc: false, d: 'Details', dp: 'Optional'},
+    outreach: {dates: 2, t: 'Activity', tp: 'Science festival, interview, podcast…', o: 'Where / with whom', op: 'Event, outlet', d: 'Details', dp: 'Optional (lines starting with • become a list)'},
+    references: {dates: 0, t: 'Name and title', tp: 'Prof. Name Surname', o: 'Institution', op: 'University, department', loc: false, d: 'Contact', dp: 'E-mail, phone, relation (e.g. PhD supervisor)'},
+    custom: {dates: 2, t: 'Title', tp: 'Title', o: 'Organisation', op: 'Institution / organisation', d: 'Details', dp: 'Optional'},
+  };
+  /* keywords: one chip each, easy to remove, reorder or add */
+  const tagList = s => (s.text || '').split(/\s*[,;\n]\s*/).map(x => x.trim()).filter(Boolean);
+  function tagsHtml(s, i) {
+    const tags = tagList(s);
+    return `<div class="cv-tagsed">${tags.map((t, j) => `<span class="cv-tag" draggable="true" data-tag="${i}:${j}">${esc(t)}<button class="iconbtn" data-tagdel="${i}:${j}" title="Remove">✕</button></span>`).join('')}
+        <input class="input cv-tag-in" data-tagin="${i}" placeholder="${tags.length ? 'Add…' : 'Type a keyword and press Enter'}"></div>
+      <div class="muted small">${tags.length} keyword${tags.length === 1 ? '' : 's'}. Enter or comma adds one (you can paste a whole list); drag a keyword to move it; double-click to change it.</div>`;
+  }
+  function setTags(i, tags) { cv().sections[i].text = tags.join(', '); }
   function pubsHtml(s, i) {
     const p = s.pubs, works = S.cur.works || [];
     if (p.source === 'curated') return curatedHtml(s, i);
@@ -629,7 +658,9 @@ const CV = (() => {
     el.addEventListener('input', e => {
       const t = e.target;
       if (t.dataset.b !== undefined) {
+        if (t.tagName === 'TEXTAREA') autosize(t);
         let v = t.type === 'checkbox' ? t.checked : t.type === 'number' ? (t.value ? +t.value : 0) : t.value;
+        if (t.dataset.one !== undefined && /\n/.test(v)) { v = v.replace(/\s*\n\s*/g, ' '); t.value = v; }
         setPath(t.dataset.b, v); scheduleSave(t.tagName === 'SELECT' || t.type === 'checkbox' ? 50 : 650); return;
       }
       if (t.dataset.pi !== undefined) {
@@ -638,6 +669,44 @@ const CV = (() => {
         autosize(t); scheduleSave(); return;
       }
       if (t.id === 'cv-acc-any') { cv().accent = t.value; scheduleSave(200); }
+    });
+    el.addEventListener('keydown', async e => {
+      const t = e.target;
+      if (t.dataset.one !== undefined && e.key === 'Enter') { e.preventDefault(); return; }
+      if (t.dataset.tagin === undefined) return;
+      const i = +t.dataset.tagin, tags = tagList(cv().sections[i]);
+      if ((e.key === 'Enter' || e.key === ',') && t.value.trim()) {
+        e.preventDefault();
+        for (const x of t.value.split(/\s*[,;\n]\s*/).map(y => y.trim()).filter(Boolean)) if (!tags.some(y => y.toLowerCase() === x.toLowerCase())) tags.push(x);
+        t.value = ''; setTags(i, tags); await saveNow(); S.el.querySelector(`[data-tagin="${i}"]`)?.focus();
+      } else if (e.key === 'Backspace' && !t.value && tags.length) { tags.pop(); setTags(i, tags); await saveNow(); S.el.querySelector(`[data-tagin="${i}"]`)?.focus(); }
+    });
+    el.addEventListener('focusout', async e => {   // a keyword typed and left without Enter is kept
+      const t = e.target;
+      if (t.dataset.tagin === undefined || !t.value.trim()) return;
+      const i = +t.dataset.tagin, tags = tagList(cv().sections[i]);
+      for (const x of t.value.split(/\s*[,;\n]\s*/).map(y => y.trim()).filter(Boolean)) if (!tags.some(y => y.toLowerCase() === x.toLowerCase())) tags.push(x);
+      setTags(i, tags); t.value = ''; scheduleSave(100);
+      setTimeout(() => { if (!S.el.querySelector('[data-tagin]:focus')) draw(); }, 150);
+    });
+    el.addEventListener('dblclick', async e => {
+      const c = e.target.closest('[data-tag]'); if (!c) return;
+      const [i, j] = c.dataset.tag.split(':').map(Number), tags = tagList(cv().sections[i]);
+      const v = await askText('Change the keyword', {value: tags[j], ok: 'Save'});
+      if (v === null) return;
+      if (v) tags[j] = v; else tags.splice(j, 1);
+      setTags(i, tags); await saveNow();
+    });
+    let dragTag = null;
+    el.addEventListener('dragstart', e => { const c = e.target.closest?.('[data-tag]'); if (c) { dragTag = c.dataset.tag; e.dataTransfer.effectAllowed = 'move'; } });
+    el.addEventListener('dragover', e => { if (dragTag && e.target.closest('[data-tag]')) e.preventDefault(); });
+    el.addEventListener('drop', async e => {
+      const c = e.target.closest('[data-tag]'); if (!dragTag || !c) return;
+      e.preventDefault();
+      const [i, a] = dragTag.split(':').map(Number), [i2, b] = c.dataset.tag.split(':').map(Number); dragTag = null;
+      if (i !== i2 || a === b) return;
+      const tags = tagList(cv().sections[i]); const [x] = tags.splice(a, 1); tags.splice(b, 0, x);
+      setTags(i, tags); await saveNow();
     });
     el.addEventListener('change', async e => {
       const t = e.target;
@@ -711,6 +780,8 @@ const CV = (() => {
         cv().sections.splice(i, 1); await saveNow(); return;
       }
       if (t.closest('[data-pubpick]')) { pickPapers(i); return; }
+      const td = t.closest('[data-tagdel]');
+      if (td) { const [i, j] = td.dataset.tagdel.split(':').map(Number), tags = tagList(cv().sections[i]); tags.splice(j, 1); setTags(i, tags); await saveNow(); return; }
       const pb = t.closest('[data-pimove],[data-pidel],[data-piadd],[data-pipaste],[data-pisort],[data-pubaddrec],[data-pubadd],[data-missopen],[data-pubrm]');
       if (pb) { await pubButton(pb); return; }
       const rvb = t.closest('[data-pubreview]'); if (rvb) { if (S.timer) await save(); reviewPubs(rvb.dataset.pubreview); return; }
