@@ -349,7 +349,7 @@ const Docs = (() => {
         : `Everyone in “${g ? g.name : 'the group'}”${g ? ` (${g.members} members)` : ''} can read and edit it. Nothing leaves the group: the text travels like the rest of the group's data.`;
     };
     api('/api/docs/recent').then(r => {
-      groups = (r.groups || []).filter(x => x.can_write); const solo = groups.some(x => x.members <= 1);
+      groups = (r.groups || []).filter(x => x.can_write && x.kind !== 'doc'); const solo = groups.some(x => x.members <= 1);
       const sel = $('#dx-nwho', m.el); if (!sel) return;
       sel.innerHTML = groups.sort((a, b) => (a.members <= 1) - (b.members <= 1)).map(x => `<option value="${esc(x.id)}" ${x.id === D.sid ? 'selected' : ''}>${x.members <= 1 ? 'Only me' + (x.name !== 'My writing' ? ` (${esc(x.name)})` : '') : `${esc(x.name)} (${x.members} members)`}</option>`).join('') + (solo ? '' : '<option value="__me">Only me (private)</option>');
       whyWho();
@@ -495,7 +495,7 @@ const Docs = (() => {
           ${W ? '' : `<button data-dx-mode="marks" class="${D.mode === 'marks' ? 'on' : ''}" title="Read with comments and suggestions in the text">Review</button>`}
           <button data-dx-mode="preview" class="${D.mode === 'preview' ? 'on' : ''}" title="The formatted document with citations and references">Preview</button></div>
         ${D.standalone ? '' : `<button class="btn small dx-ibtn ${D.split ? 'on' : ''}" data-dx="split" title="Show your library next to the document">${ic('books')}<span>Library</span></button><button class="btn small dx-ibtn" data-dx="window" title="Open this document in its own window, to keep the library in the main one">${ic('export')}<span>New window</span></button>`}
-        ${D.standalone || typeof Shares === 'undefined' ? '' : `<button class="btn small" data-dx="share" title="Who can see this document, and how to share it with someone">${ic((R.people || []).length > 1 ? 'users' : 'user')}<span>${(R.people || []).length > 1 ? `Shared · ${(R.people || []).length}` : 'Private · Share'}</span></button>`}
+        ${D.standalone || typeof Shares === 'undefined' ? '' : `<button class="btn small" data-dx="share" title="Who can see this document, and how to share it with someone">${ic((R.people || []).length > 1 ? 'users' : 'user')}<span>${(R.people || []).length > 1 ? (ownShare() ? `Shared with ${(R.people || []).length - 1}` : `Group · ${(R.people || []).length}`) : 'Private · Share'}</span></button>`}
         <span class="dx-menu"><button class="btn small" data-dx="export-menu">${ic('download')}Export</button></span>
         ${W || R.canDelete ? `<span class="dx-menu"><button class="btn small" data-dx="more-menu" title="More">⋯</button></span>` : ''}
       </div>
@@ -1918,35 +1918,35 @@ const Docs = (() => {
   }
 
   /* ------------------------------------------------------------- sharing: a document is seen by the members of its group */
+  const ownShare = () => (state.docShares || []).find(x => x.id === D.sid);
   async function shareDialog() {
     const R = D.R; await flushAll();
-    const g = (state.shares || []).find(x => x.id === D.sid) || {name: 'this group'}, ppl = R.people || [], solo = ppl.length <= 1;
-    const m = modal(`<h3>${solo ? 'Share this document' : 'Who can see this document'}</h3>
-      <p>${solo ? `It is <b>private</b>: it is in “${esc(g.name)}”, a group with you as its only member.` : `Everyone in “${esc(g.name)}” can read and edit it:`}</p>
-      ${solo ? '' : `<div class="dx-who" style="margin:4px 0 12px;gap:6px;flex-wrap:wrap">${ppl.map(p => `<span class="dx-row">${av(p.id, p.name, 22)}<span>${esc(p.id === R.me ? p.name + ' (you)' : p.name)}</span></span>`).join('')}</div>`}
-      <div class="dx-row" style="flex-direction:column;align-items:stretch;gap:10px">
-        <button class="btn primary" id="sh-inv">${ic('plus')}Invite someone to “${esc(g.name)}”</button>
-        <small class="muted">They will see <b>every</b> document and paper of this group, and write in them as you do.</small>
-        <button class="btn" id="sh-copy">Share only this document…</button>
-        <small class="muted">Makes a copy of it (text, tabs and pictures, without the comments and the history) in a new group, where you invite only the people who should see it.</small>
+    const own = ownShare(), g = own || (state.shares || []).find(x => x.id === D.sid) || {name: 'this group'}, ppl = R.people || [], solo = ppl.length <= 1;
+    const others = ppl.filter(p => p.id !== R.me);
+    const m = modal(`<h3>${own ? 'Shared with' : solo ? 'Share this document' : 'Who can see this document'}</h3>
+      ${own ? (others.length ? `<div class="dx-shlist">${others.map(p => `<span class="dx-row">${av(p.id, p.name, 22)}<span>${esc(p.name || p.id)}${p.joined ? '' : ' <small class="muted">invited, not opened yet</small>'}</span></span>`).join('')}</div>`
+                : '<p class="muted">Nobody yet: only you can see it.</p>')
+        : solo ? '<p>It is <b>private</b>: only you can see it.</p>'
+        : `<p>Everyone in the group “${esc(g.name)}” can read and edit it:</p><div class="dx-shlist">${ppl.map(p => `<span class="dx-row">${av(p.id, p.name, 22)}<span>${esc(p.id === R.me ? (p.name || p.id) + ' (you)' : p.name || p.id)}</span></span>`).join('')}</div>`}
+      <div class="dx-shacts">
+        <button class="btn primary" id="sh-doc">${ic('plus')}${own ? 'Share with someone else' : solo ? 'Share with someone' : 'Share only this document with someone else'}</button>
+        <small class="muted">${own ? 'They see only this document.' : solo ? 'They see only this document, nothing else of yours, and write in it with you. Comments, versions and pictures stay with it. No group is created.'
+          : 'A copy of it (text, tabs and pictures) that the group does not see, shared only with the people you choose. The comments and the history stay with the group’s document.'}</small>
+        ${own && others.length ? '<button class="btn" id="sh-people">People and access…</button>' : ''}
+        ${!own && !solo && (g.role === 'member') ? `<button class="btn" id="sh-inv">Invite someone to the group “${esc(g.name)}”</button><small class="muted">They will see every document and paper of the group.</small>` : ''}
       </div>
       <div class="modal-actions"><button class="btn" data-close>Close</button></div>`);
-    $('#sh-inv', m.el).onclick = () => { m.close(); Shares.inviteDialog(D.sid); };
-    $('#sh-copy', m.el).onclick = async () => {
-      const name = await window.askText('Share only this document', {label: 'A new group is made for it: name it for the people who will write in it.', value: R.title, ok: 'Make the group'});
-      if (!name) return; m.close();
+    $('#sh-inv', m.el)?.addEventListener('click', () => { m.close(); Shares.inviteDialog(D.sid); });
+    $('#sh-people', m.el)?.addEventListener('click', () => { m.close(); Shares.peopleDialog(D.sid); });
+    $('#sh-doc', m.el).onclick = async () => {
+      m.close();
+      if (own) return Shares.inviteDialog(D.sid);
       try {
-        const ng = (await api('/api/shares', {method: 'POST', body: {name}})).share.id;
-        const r = await api(`/api/shares/${q(ng)}/docs`, {method: 'POST', body: {title: R.title, text: R.F.text}});
-        for (const im of R.images || []) {      // the pictures go along (same picture = same id, so the text finds them)
-          if (!R.F.text.includes(`img:${im.id}`)) continue;
-          try { const raw = await (await fetch(`${base()}/${q(D.id)}/images/${im.id}`)).arrayBuffer();
-            await fetch(`/api/shares/${q(ng)}/docs/${q(r.id)}/images?name=${q(im.name || 'picture')}`, {method: 'POST', body: raw}); } catch (e) { /* the picture stays out */ }
-        }
+        const r = await api(`${base()}/${q(D.id)}/own`, {method: 'POST'});
         if (typeof loadLibrary === 'function') await loadLibrary();
-        stopPoll(); D.sid = ng; D.id = null; D.R = null; D.list = r.docs; await openDoc(r.id);
-        toast('Copy made in its own group. Now invite the people who should see it.', 'ok', 7000);
-        Shares.inviteDialog(ng);
+        stopPoll(); D.sid = r.sid; D.id = null; D.R = null; D.list = null; await openDoc(r.did);
+        if (!r.moved) toast('This copy is shared on its own; the group keeps its document.', 'ok', 7000);
+        Shares.inviteDialog(r.sid);
       } catch (err) { toast(err.message, 'error'); }
     };
   }

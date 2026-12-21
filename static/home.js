@@ -271,17 +271,17 @@ const Write = (() => {
     draw(el);
   }
   function draw(el) {
-    const wr = data.docs.filter(d => !d.gone), shown = wr.filter(d => (arch ? d.arch : !d.arch) && (!grp || d.sid === grp) && (!q || (d.title + ' ' + d.group).toLowerCase().includes(q.toLowerCase())));
+    const wr = data.docs.filter(d => !d.gone), shown = wr.filter(d => (arch ? d.arch : !d.arch) && (!grp || d.sid === grp || (grp === '__doc' && d.kind === 'doc')) && (!q || (d.title + ' ' + d.group).toLowerCase().includes(q.toLowerCase())));
     const nArch = wr.filter(d => d.arch).length;
     el.innerHTML = `<div class="wr">
-      <div class="wr-head"><div><h1>Write</h1><p class="muted">The documents of all your groups, in one place. Write together, comment, suggest changes and cite the papers of your library.</p></div>
-        <button class="btn primary" data-wr="new">${ic('plus')}New document</button></div>
+      <div class="wr-head"><div><h1>Write</h1><p class="muted">All your documents in one place: private, shared with someone, or with a group. Write together, comment, suggest changes and cite the papers of your library.</p></div>
+        <span class="wr-hbtns"><button class="btn" data-wr="join" title="Paste the code of a document someone shared with you">${ic('link')}Open a shared document</button><button class="btn primary" data-wr="new">${ic('plus')}New document</button></span></div>
       ${wr.length || data.groups.length ? `<div class="wr-bar"><label class="search-box wr-search">${ic('search')}<input id="wr-q" type="search" placeholder="Search documents" value="${esc(q)}"></label>
-        <select class="input" id="wr-g" aria-label="Group"><option value="">All groups</option>${data.groups.map(g => `<option value="${esc(g.id)}" ${grp === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>
+        <select class="input" id="wr-g" aria-label="Group"><option value="">All documents</option>${data.groups.some(g => g.kind === 'doc') ? `<option value="__doc" ${grp === '__doc' ? 'selected' : ''}>Shared one by one</option>` : ''}${data.groups.filter(g => g.kind !== 'doc').map(g => `<option value="${esc(g.id)}" ${grp === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>
         ${nArch || arch ? `<button class="btn small ${arch ? 'on' : ''}" data-wr="arch">${arch ? 'Show current' : `Archived (${nArch})`}</button>` : ''}</div>` : ''}
       <div class="wr-list">${shown.map(d => `<button class="wr-row" data-wr="open|${esc(d.sid)}|${esc(d.id)}">
           <span class="wr-ic">${ic('file')}</span>
-          <span class="wr-t"><b>${esc(d.title)}</b><small><span class="wr-chip">${ic('group')}${esc(d.group)}</span>Edited ${ago(d.updated)}${d.authors?.length ? ` by ${esc(d.authors.slice(0, 3).join(', '))}${d.authors.length > 3 ? '…' : ''}` : ''} · ${Number(d.words || 0).toLocaleString()} words</small></span>
+          <span class="wr-t"><b>${esc(d.title)}</b><small>${d.kind === 'doc' ? `<span class="wr-chip" title="Shared on its own, not through a group">${ic('users')}${d.with?.length ? 'Shared with ' + esc(d.with.slice(0, 2).join(', ')) + (d.with.length > 2 ? ` +${d.with.length - 2}` : '') : 'Only you'}</span>` : `<span class="wr-chip">${ic('group')}${esc(d.group)}</span>`}Edited ${ago(d.updated)}${d.authors?.length ? ` by ${esc(d.authors.slice(0, 3).join(', '))}${d.authors.length > 3 ? '…' : ''}` : ''} · ${Number(d.words || 0).toLocaleString()} words</small></span>
           ${d.open ? `<span class="hm-badge" title="Open comments and suggestions">${ic('chat')}${d.open}</span>` : ''}
           ${d.can_delete ? `<span class="wr-more wr-trash" role="button" tabindex="0" title="Delete document" aria-label="Delete document" data-wr="del|${esc(d.sid)}|${esc(d.id)}">${ic('trash')}</span>` : ''}
           ${d.can_write ? `<span class="wr-more" role="button" tabindex="0" title="Archive or delete" data-wr="menu|${esc(d.sid)}|${esc(d.id)}">⋯</span>` : ''}</button>`).join('')
@@ -295,6 +295,7 @@ const Write = (() => {
     $('#write-main').addEventListener('click', e => {
       const b = e.target.closest('[data-wr]'); if (!b) return; const [k, x, y] = b.dataset.wr.split('|');
       if (k === 'new') return newDoc(); if (k === 'open') return open(x, y);
+      if (k === 'join') return Shares.joinDialog('', {doc: true});
       if (k === 'arch') { arch = !arch; draw($('#write-main')); }
       if (k === 'menu') { e.stopPropagation(); return menu(b, x, y); }
       if (k === 'del') { e.stopPropagation(); return removeDoc(x, y); }
@@ -336,7 +337,7 @@ const Write = (() => {
   async function newDoc() {
     let g = data.groups.length ? data : null;
     if (!g) { try { data = await api('/api/docs/recent'); } catch (e) { /* ignore */ } }
-    const gs = data.groups.filter(x => x.can_write);
+    const gs = data.groups.filter(x => x.can_write && x.kind !== 'doc');
     const pick = (sid) => { if (state.tab !== 'write') { skip = true; setTab('write'); } editing = {sid, did: null}; const el = $('#write-main'); el.innerHTML = '<div class="wr wr-edit"><div class="docs-host" id="wr-host"></div></div>'; Docs.mount($('#wr-host', el), sid, true, {newDoc: true, onBack: () => { editing = false; show(); }}); };
     if (gs.length === 1) return pick(gs[0].id);
     const m = modal(`<h3>New document</h3>

@@ -2924,3 +2924,8 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .dx-tabh { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); margin: 0 0 6px; }
 .dx-sheet .dx-tabpart + .dx-tabpart { border-top-style: dotted; }
 @media print { .dx-tabpart + .dx-tabpart { break-before: page; border: 0; } }
+
+/* sharing one document (4.0.1) */
+.dx-shlist { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 14px; } .dx-shlist .dx-row { gap: 8px; }
+.dx-shacts { display: flex; flex-direction: column; align-items: stretch; gap: 6px; } .dx-shacts small { margin-bottom: 8px; }
+.wr-hbtns { display: inline-flex; gap: 8px; flex-wrap: wrap; }

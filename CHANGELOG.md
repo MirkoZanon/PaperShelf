@@ -2,6 +2,11 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.0.1 – 2026-12-21
+- **Share a single document with someone, without a group**: *Share ▸ Share with someone* in a private document invites the people you choose to that document only (they edit, comment and suggest, or only read). No group is created and nothing else of yours is shared; comments, versions, tabs and pictures stay with the document. A document of a group can be shared the same way with people outside the group (as a copy the group doesn't see).
+- In **Write**, documents shared one by one say who they are shared with (“Shared with Anna”), and the list can show only them. **Open a shared document** takes the code from the invitation and opens the document; it never appears among your groups.
+- The *Share* button says *Private*, *Shared with N* or *Group* at a glance; *People and access* shows who can open the document.
+
 ## 4.0 – 2026-12-21
 PaperShelf 4 brings together everything added since 3.37: it is no longer only a library of papers but a desk for writing your **CV** and your **grant proposals** with your group.
 - **Scientific CV** built from your profile (ORCID, OpenAlex, GitHub), kept up to date with suggestions, importable from PDF, Word, LaTeX, Europass and more, in several styles, exported to PDF, Word, LaTeX (also in your own template) and more. Publications are chosen by you, divided by type, with suggestions for hand-typed lists. CVs and profiles sync between your computers.

@@ -4646,12 +4646,14 @@ def docs_recent():
             continue
         gname = (st.get("name") or {}).get("v") or "Group"
         names, author = _doc_names(db, st, ident)
-        groups.append({"id": r["id"], "name": gname, "can_write": bool(author), "members": len(sharing.people(st))})
+        ppl = sharing.people(st)
+        groups.append({"id": r["id"], "name": gname, "can_write": bool(author), "members": len(ppl), "kind": st.get("kind") or "",
+                       "people": [p["name"] or p["id"] for p in ppl if p["id"] not in me]})
         solo = len(sharing.people(st)) <= 1
         for did, d in (st.get("docs") or {}).items():
             if sharing.is_gone(d) and (d["by"] in me or not (d.get("ops") or d.get("cm"))):
                 continue
-            docs.append({**_doc_row(d, did, names, me, solo), "sid": r["id"], "group": gname, "can_write": bool(author) and not sharing.is_gone(d),
+            docs.append({**_doc_row(d, did, names, me, solo), "sid": r["id"], "group": gname, "kind": st.get("kind") or "", "with": groups[-1]["people"], "can_write": bool(author) and not sharing.is_gone(d),
                          "can_delete": bool(author) and (d["by"] in me or solo) and not sharing.is_gone(d)})
     docs.sort(key=lambda x: x["updated"] or "", reverse=True)
     return jsonify(docs=docs, groups=groups)
@@ -4778,6 +4780,59 @@ def docs_new(sid):
         return error(str(exc))
     _doc_saved(db, sid, st)
     return _docs_list(db, sid, st, id=did)
+
+
+@app.post("/api/shares/<sid>/docs/<did>/own")
+def doc_own_share(sid, did):
+    """Share one document with some people, without a group: the document gets a sharing of its own (kind "doc": no papers,
+    not shown with the groups). A private document (in a group of one) moves there with its comments, versions and pictures;
+    a document of a group is copied (its text, tabs and pictures), so that the group keeps its own."""
+    import copy as _copy
+    db = get_db()
+    st, author, err = _doc_write(db, sid, did)
+    if err:
+        return err
+    if st.get("kind") == "doc":
+        return jsonify(sid=sid, did=did, moved=False)
+    ident = share_identity(db)
+    me = ident["user"] if ident["can_publish"] else ident["local"]
+    dn = get_settings(db).get("display_name") or ""
+    d = st["docs"][did]
+    title = d["title"]["v"]
+    ns = sharing.new_state(title, me, ident["repo"] if ident["can_publish"] else "", display_name=dn or ident["user"], kind="doc")
+    if dn:
+        sharing.set_profile(ns, me, dn)
+    if st.get("aliases"):
+        ns["aliases"] = _copy.deepcopy(st["aliases"])
+    solo = len(sharing.people(st)) <= 1
+    try:
+        if solo:                                   # only mine: it moves, with everything
+            ns["docs"] = {did: _copy.deepcopy(d)}
+            ndid = did
+            sharing.delete_doc(st, author, did)
+        else:                                      # the group's: a copy of the text, the group keeps the original
+            ndid = sharing.new_doc(ns, me, title)
+            sharing.set_doc(ns, me, ndid, style=(d.get("rs") or {}).get("v") or None, sub=(d.get("sub") or {}).get("v") or None)
+            text = sharing.doc_text(d)
+            key, ops, c, step = _opkey(me, ident), [], 1, sharing.DOC_LIMITS["insert"]
+            for k in range(0, min(len(text), sharing.DOC_LIMITS["chars"]), step):
+                piece = text[k:k + step]
+                ops.append({"k": "i", "c": c, "a": [c - 1, key] if c > 1 else None, "t": piece, "at": now()})
+                c += len(piece)
+            if ops:
+                sharing.doc_append(ns, key, ndid, 0, ops)
+            ns["docs"][ndid]["img"] = _copy.deepcopy(sharing.live_images(d))
+    except sharing.ShareError as exc:
+        return error(str(exc))
+    db.execute("INSERT INTO shares (id, state, origin, added_at) VALUES (?, ?, '', ?)", (ns["id"], "{}", now()))
+    _save_share(db, ns["id"], ns)
+    if solo:
+        _save_share(db, sid, st)
+    db.commit()
+    publish_soon(ns["id"])
+    if solo:
+        publish_soon(sid)
+    return jsonify(sid=ns["id"], did=ndid, moved=solo)
 
 
 @app.put("/api/shares/<sid>/docs/<did>")

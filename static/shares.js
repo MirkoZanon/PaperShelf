@@ -8,7 +8,7 @@
 const Shares = (() => {
   const APP_URL = 'https://github.com/MirkoZanon/PaperShelf';
   const TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new?name=PaperShelf%20groups&description=PaperShelf%3A%20groups&expires_in=366&gists=write';
-  const byId = id => (state.shares || []).find(x => x.id === id);
+  const byId = id => (state.shares || []).find(x => x.id === id) || (state.docShares || []).find(x => x.id === id);   // groups, and documents shared on their own
   const editable = () => (state.shares || []).filter(x => x.role === 'member');
   const ago = iso => {
     if (!iso) return 'never';
@@ -227,13 +227,13 @@ const Shares = (() => {
     };
   }
 
-  function joinDialog(prefill = '') {
-    const m = modal(`<h3>⤵ Join a group</h3>
-      <p class="muted small">Paste the <b>code</b> from your invitation – it looks like <code>MarioRossi/1a2b…/9f8e…</code>. The group's papers are added to your library.</p>
+  function joinDialog(prefill = '', {doc = false} = {}) {
+    const m = modal(`<h3>⤵ ${doc ? 'Open a shared document' : 'Join a group'}</h3>
+      <p class="muted small">Paste the <b>code</b> from your invitation – it looks like <code>MarioRossi/1a2b…/9f8e…</code>. ${doc ? 'The document appears in Write.' : 'The group\'s papers are added to your library.'}</p>
       <div style="display:flex;gap:6px"><input class="input" id="sh-code" style="flex:1" placeholder="MarioRossi/1a2b3c…/9f8e7d…" value="${esc(prefill)}"><button class="btn primary" id="sh-look">Join</button></div>
       <div id="sh-found" style="margin-top:10px"></div>
       <p class="muted small">Invited as <b>editor</b>? ${connected() ? `You are connected to GitHub as <b>${esc(me())}</b>: this must be the username the person who invited you typed.` : 'Also connect GitHub once (⚙︎ Settings → 👥 Groups): until then you join as a reader, and you become editor by yourself afterwards.'}</p>
-      ${state.groups.length ? `<label class="opt" style="margin-top:8px"><input type="checkbox" id="sh-g-on"><span>Also give the papers I receive my label <select id="sh-g">${groupOptions()}</select></span></label>` : ''}
+      ${state.groups.length && !doc ? `<label class="opt" style="margin-top:8px"><input type="checkbox" id="sh-g-on"><span>Also give the papers I receive my label <select id="sh-g">${groupOptions()}</select></span></label>` : ''}
       <div class="modal-actions"><button class="btn" data-close>Close</button></div>`, {wide: true});
     const join = async (code, id = null) => {
       const res = $('#sh-found', m.el); res.innerHTML = '<p class="muted">Looking on GitHub…</p>';
@@ -248,7 +248,12 @@ const Shares = (() => {
             : `<p class="muted">${esc(d.owner)} has no groups yet.</p>`;
           return;
         }
-        m.close(); await refresh(); setView({type: 'share', id: d.share.id});
+        m.close(); await refresh();
+        if (d.share.kind === 'doc') {      // a document shared on its own: open it in Write
+          try { const dl = await api(`/api/shares/${encodeURIComponent(d.share.id)}/docs`); const doc = (dl.docs || [])[0]; if (doc) Write.open(d.share.id, doc.id); } catch (e) { /* it is in Write */ }
+          toast(`“${d.share.name}” is now in Write${d.share.role !== 'member' ? ' (to read: to write in it, connect GitHub in ⚙︎ Settings → Groups and ask for your username to be added)' : ''}.`, 'ok', 9000); return;
+        }
+        setView({type: 'share', id: d.share.id});
         const reader = d.share.role !== 'member';
         toast(`Joined “${d.share.name}”${reader ? ' as a reader' : ' as an editor'}: ${d.stats.added} new paper${d.stats.added === 1 ? '' : 's'}, ${d.stats.tagged} you already had.`
           + (reader ? (connected() ? ` If you were invited as editor, ask them to add your GitHub username “${me()}”.` : ' Invited as editor? Connect GitHub in ⚙︎ Settings → 👥 Groups.') : ''), 'ok', 11000);
@@ -285,10 +290,22 @@ const Shares = (() => {
     ta.remove();
   }
 
+  /* a document shared on its own: the same code, a message about the document */
+  function docInvitation(x, {who, role, gh, from}) {
+    const editor = role === 'editor';
+    return {subject: `“${x.name}” – a document shared with you in PaperShelf`, body: `Hi${who ? ' ' + who : ''},\n\n` +
+      `${from ? from + ' has' : 'I have'} shared the document “${x.name}” with you in PaperShelf, ${editor ? 'to write in it together (edit, comment and suggest changes)' : 'to read it'}.\n\n` +
+      `To open it:\n1. In PaperShelf, Write → “Open a shared document”, and paste this code:\n   ${x.code}\n` +
+      (editor ? `2. To write in it, connect your GitHub account once: ⚙︎ Settings → Groups (about 3 minutes, the steps are there).${gh ? ` Use the GitHub account “${gh}”.` : ''}\n` : '') +
+      `\nNo PaperShelf yet? It's free, for Mac and Windows: ${APP_URL}\n` +
+      `Download it (green “Code” button → Download ZIP), unzip it and double-click start.command (Mac) or start.bat (Windows). Then do the steps above.\n\n` +
+      `Only this document is shared – nothing else of my library.`};
+  }
   /* the invitation: short, the steps in the order the person needs them */
   function invitation(x, {who = '', role = 'editor', gh = ''} = {}) {
     const from = state.settings.display_name || me();
     const editor = role === 'editor';
+    if (x.kind === 'doc') return docInvitation(x, {who, role, gh, from});
     const subject = `Invitation to the PaperShelf group “${x.name}”`;
     const body = `Hi${who ? ' ' + who : ''},\n\n` +
       `${from ? from + ' has' : 'I have'} invited you to the group “${x.name}” in PaperShelf, as ${editor ? 'an editor: you can add papers and write notes' : 'a reader: you see the papers and our public notes'}.\n\n` +
@@ -308,21 +325,22 @@ const Shares = (() => {
     }
     if (x.can_publish && !x.published) { await syncNow(id, true); x = byId(id) || x; }  // publish before giving the code
     const ready = !!x.code && x.can_publish;
-    const m = modal(`<h3>＋ Invite someone to “${esc(x.name)}” <span class="grow"></span><button class="btn small" data-help="sharing">📘 Guide</button></h3>
+    const isDoc = x.kind === 'doc';
+    const m = modal(`<h3>＋ ${isDoc ? 'Share' : 'Invite someone to'} “${esc(x.name)}”${isDoc ? ' with someone' : ''} <span class="grow"></span><button class="btn small" data-help="sharing">📘 Guide</button></h3>
       ${ready ? `<div id="iv-form">
         <div class="iv-grid">
           <label class="fld"><span>Name <em>(for the message)</em></span><input class="input" id="iv-who" placeholder="e.g. Anna"></label>
           <label class="fld"><span>E-mail <em>(optional)</em></span><input class="input" id="iv-mail" type="email" placeholder="anna@uni.edu"></label>
         </div>
         <div class="fld"><span>They can</span>
-          <label class="iv-role"><input type="radio" name="iv-role" value="editor" checked><span><b>Edit</b> – add papers and write notes<small>They need a free GitHub account: type their GitHub username.</small>
+          <label class="iv-role"><input type="radio" name="iv-role" value="editor" checked><span><b>Edit</b> – ${isDoc ? 'write, comment and suggest changes' : 'add papers and write notes'}<small>They need a free GitHub account: type their GitHub username.</small>
             <input class="input" id="iv-gh" placeholder="Their GitHub username, e.g. AnnaBianchi"></span></label>
-          <label class="iv-role"><input type="radio" name="iv-role" value="reader"><span><b>Only read</b> – see the papers and the public notes<small>They need nothing else. Anyone with the code can read the group: send it only to the people you invite.</small></span></label>
+          <label class="iv-role"><input type="radio" name="iv-role" value="reader"><span><b>Only read</b> – ${isDoc ? 'read the document' : 'see the papers and the public notes'}<small>They need nothing else. Anyone with the code can read ${isDoc ? 'the document' : 'the group'}: send it only to the people you invite.</small></span></label>
         </div>
         <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="iv-go">Prepare the invitation</button></div>
       </div>
       <div id="iv-done" hidden></div>`
-      : `<div class="warn-box"><b>This group isn't online yet.</b> To invite people, connect GitHub once: ⚙︎ Settings → <b>👥 Groups</b> (3 minutes).
+      : `<div class="warn-box"><b>${isDoc ? 'Sharing needs GitHub.' : 'This group isn\'t online yet.'}</b> To invite people, connect GitHub once: ⚙︎ Settings → <b>👥 Groups</b> (3 minutes).
           <div style="margin-top:8px"><button class="btn small primary" id="iv-settings">Open Groups settings</button></div></div>
         <p class="muted small">Or <button class="btn small" id="iv-file">📄 Save the group as a file</button> and send it by e-mail: they open it with <i>Groups ＋ → Open a group file</i>.</p>
         <div class="modal-actions"><button class="btn" data-close>Close</button></div>`}`, {wide: true});
@@ -527,7 +545,7 @@ const Shares = (() => {
     // pick up changes made by the background updates
     setInterval(() => { if (!document.hidden && (state.shares || []).length) api('/api/shares').then(d => {
       const before = JSON.stringify((state.shares || []).map(x => [x.id, x.papers, x.last_pull]));
-      if (JSON.stringify(d.shares.map(x => [x.id, x.papers, x.last_pull])) !== before) loadLibrary().catch(() => {});
+      if (JSON.stringify(d.shares.filter(x => x.kind !== 'doc').map(x => [x.id, x.papers, x.last_pull])) !== before) loadLibrary().catch(() => {});
     }).catch(() => {}); }, 60000);
   }
   init();

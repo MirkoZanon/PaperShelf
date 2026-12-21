@@ -152,10 +152,12 @@ def present(entry: dict) -> bool:
 
 
 # --------------------------------------------------------------------------- state
-def new_state(name: str, author: str, repo: str = "", list_id: str | None = None, display_name: str = "") -> dict:
+def new_state(name: str, author: str, repo: str = "", list_id: str | None = None, display_name: str = "", kind: str = "") -> dict:
     st = {"papershelf_shared": FORMAT, "id": list_id or new_id(), "clock": 0,
           "name": {"v": "", "s": None}, "description": {"v": "", "s": None},
           "members": {}, "items": {}, "updated_at": _now(), "publisher": author}
+    if kind == "doc":       # one document shared with some people, not a group (no papers, not in the sidebar); set once, never changes
+        st["kind"] = "doc"
     set_name(st, author, name or "Shared list")
     set_member(st, author, author, repo)
     st["creator"] = {"by": author, "name": (display_name or "")[:60], "at": _now()}
@@ -1447,6 +1449,8 @@ def merge(a: dict, b: dict) -> dict:
     out = {"papershelf_shared": FORMAT, "id": a["id"], "clock": max(clock(a), clock(b)),
            "updated_at": max(a.get("updated_at") or "", b.get("updated_at") or ""),
            "publisher": a.get("publisher") or b.get("publisher") or ""}
+    if a.get("kind") == "doc" or b.get("kind") == "doc":
+        out["kind"] = "doc"
     for k in ("name", "description"):
         x, y = a.get(k) or {"v": "", "s": None}, b.get(k) or {"v": "", "s": None}
         out[k] = dict(x if not newer(y.get("s"), x.get("s")) else y)
@@ -1518,6 +1522,8 @@ def validate(data) -> dict:
         raise ShareError("This group has an invalid id.")
     st = {"papershelf_shared": FORMAT, "id": lid, "clock": 0, "updated_at": str(data.get("updated_at") or "")[:40],
           "publisher": str(data.get("publisher") or "")[:60], "members": {}, "items": {}}
+    if data.get("kind") == "doc":
+        st["kind"] = "doc"
     for k, lim in (("name", 120), ("description", 1000)):
         v = data.get(k) if isinstance(data.get(k), dict) else {}
         st[k] = {"v": str(v.get("v") or "")[:lim], "s": _stamp(v.get("s"))}
@@ -1609,7 +1615,7 @@ def validate(data) -> dict:
 
 def summary(st: dict) -> dict:
     its = items(st)
-    return {"id": st["id"], "name": st["name"]["v"], "description": (st.get("description") or {}).get("v", ""),
+    return {"id": st["id"], "name": st["name"]["v"], "description": (st.get("description") or {}).get("v", ""), "kind": st.get("kind") or "",
             "papers": len(its), "members": members(st), "updated_at": st.get("updated_at"),
             "creator": ({**st["creator"], "by": canon(st, st["creator"].get("by")),
                          "name": st["creator"].get("name") or profiles(st).get(st["creator"].get("by")) or ""} if st.get("creator") else {}),

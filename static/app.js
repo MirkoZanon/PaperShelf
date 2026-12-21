@@ -120,7 +120,7 @@ function setBusy(btn, busy, label) {
 /* ------------------------------------------------------------------ data */
 async function loadLibrary() {
   const d = await api('/api/library');
-  state.papers = d.papers; state.groups = d.groups; state.shares = d.shares || []; state.settings = d.settings; state.dataDir = d.data_dir;
+  state.papers = d.papers; state.groups = d.groups; state.shares = (d.shares || []).filter(x => x.kind !== 'doc'); state.docShares = (d.shares || []).filter(x => x.kind === 'doc'); state.settings = d.settings; state.dataDir = d.data_dir;
   applyLook(state.settings.look, state.settings.accent);
   state.styles = d.styles || []; state.platform = d.platform || ''; state.version = d.version || ''; state.appDir = d.app_dir || '';
   updateSyncButton();
