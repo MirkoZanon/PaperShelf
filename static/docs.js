@@ -320,6 +320,7 @@ const Docs = (() => {
   function newDialog() {
     const m = modal(`<h3>New document</h3>
       <label class="fld"><span>Title</span><input class="input" id="dx-nt" maxlength="150" placeholder="e.g. Manuscript: effects of X on Y"></label>
+      <label class="fld"><span>Who can see it</span><select class="input" id="dx-nwho"><option value="${esc(D.sid)}">This group</option></select></label>
       <label class="fld"><span>Start from</span><select class="input" id="dx-ntpl"><option value="blank">Empty page</option><option value="ms">Scientific manuscript for a journal…</option><option value="paper">Research paper (Abstract … References)</option>
         <option value="gr">Grant proposal for a funding scheme (MSCA, ERC, Horizon Europe, NSF, NIH…)…</option><option value="review">Literature review</option><option value="minutes">Meeting minutes</option></select></label>
       <div id="dx-gr" hidden>
@@ -336,9 +337,24 @@ const Docs = (() => {
         <label class="dx-mopt"><input type="checkbox" id="dx-mopt"> Also add the optional sections</label>
         <div id="dx-mplan" class="dx-mplan"></div>
       </div>
-      <p class="muted small">Everyone in the group can read and edit it. Nothing leaves the group: the text travels like the rest of the group's data.</p>
+      <p class="muted small" id="dx-nwhy">Everyone in the group can read and edit it. Nothing leaves the group: the text travels like the rest of the group's data.</p>
       <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="dx-ncreate">Create</button></div>`);
     setTimeout(() => $('#dx-nt', m.el).focus(), 40);
+    // where the document lives: a group (everybody in it reads and writes) or only me (a group of one, “My writing”)
+    let groups = [];
+    const whyWho = () => {
+      const v = $('#dx-nwho', m.el).value, g = groups.find(x => x.id === v);
+      $('#dx-nwhy', m.el).textContent = v === '__me' ? 'Private: only you can see it. PaperShelf keeps it in “My writing”, a group with you as its only member; you can invite someone later if you want.'
+        : g && g.members <= 1 ? `Private: only you can see it (you are the only member of “${g.name}”). If you invite someone to this group later, they will see it too.`
+        : `Everyone in “${g ? g.name : 'the group'}”${g ? ` (${g.members} members)` : ''} can read and edit it. Nothing leaves the group: the text travels like the rest of the group's data.`;
+    };
+    api('/api/docs/recent').then(r => {
+      groups = (r.groups || []).filter(x => x.can_write); const solo = groups.some(x => x.members <= 1);
+      const sel = $('#dx-nwho', m.el); if (!sel) return;
+      sel.innerHTML = groups.sort((a, b) => (a.members <= 1) - (b.members <= 1)).map(x => `<option value="${esc(x.id)}" ${x.id === D.sid ? 'selected' : ''}>${x.members <= 1 ? 'Only me' + (x.name !== 'My writing' ? ` (${esc(x.name)})` : '') : `${esc(x.name)} (${x.members} members)`}</option>`).join('') + (solo ? '' : '<option value="__me">Only me (private)</option>');
+      whyWho();
+    }).catch(() => {});
+    $('#dx-nwho', m.el).onchange = whyWho;
     const ms = () => $('#dx-ntpl', m.el).value === 'ms', gr = () => $('#dx-ntpl', m.el).value === 'gr';
     const gplan = async () => {
       const box = $('#dx-gplan', m.el);
@@ -406,7 +422,10 @@ const Docs = (() => {
           body.journal = $('#dx-mj', m.el).value.trim();
           body.style = st;
         }
-        const r = await api(base(), {method: 'POST', body});
+        let sid = $('#dx-nwho', m.el).value || D.sid;
+        if (sid === '__me') { const g = await api('/api/shares', {method: 'POST', body: {name: 'My writing'}}); sid = g.share.id; if (typeof loadLibrary === 'function') loadLibrary(); }
+        const r = await api(`/api/shares/${q(sid)}/docs`, {method: 'POST', body});
+        if (sid !== D.sid) { stopPoll(); D.sid = sid; D.id = null; D.R = null; D.can = true; }
         D.list = r.docs; m.close(); if (body.grant) D.side = 'grant'; await openDoc(r.id);
       } catch (err) { toast(err.message, 'error'); setBusy(b, false); }
     };
