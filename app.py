@@ -1916,6 +1916,7 @@ def _cv_out(db, row, cv=None):
             "github": _cv_github_user(db), "profile_photo": bool(((prof or {}).get("photo") or {}).get("data")),
             "works": [{"key": w.get("key"), "title": w.get("title"), "year": w.get("year"), "venue": w.get("venue"),
                        "category": w.get("category"), "role": w.get("role")} for w in works],
+            "review": cvmod.review_info(cv, works) if prof else [],
             "metrics": (prof or {}).get("metrics") or {}}
 
 
@@ -1976,7 +1977,7 @@ def _cv_insert(db, pid, cv, file_name="", raw=b""):
 def cv_meta():
     return jsonify(styles=cvmod.STYLES, accents=cvmod.ACCENTS, pub_labels=cvmod.PUB_LABELS,
                    types=[{"id": t, **{k: v for k, v in cvmod.SECTION_TYPES[t].items()}} for t in cvmod.ORDER],
-                   cite_styles=citations.style_list(), formats=cvmod.FORMAT_NAMES)
+                   cite_styles=citations.style_list(), formats=cvmod.FORMAT_NAMES, tex_engines=sorted(cvmod.tex_engines()))
 
 
 @app.get("/api/cv")
@@ -2050,6 +2051,18 @@ def cv_put(cid):
     if row is None:
         return error("CV not found.", 404)
     cv = cvmod.clean_cv((request.get_json(force=True) or {}).get("cv") or {})
+    try:
+        old = json.loads(row["data"] or "{}")
+    except ValueError:
+        old = {}
+    # the chosen contributions change only through /pubs: a save from the editor (maybe an older copy) keeps them
+    for k in ("pubs_list", "pubs_skipped", "pubs_known", "look", "tex"):
+        if old.get(k):
+            cv[k] = old[k]
+    if cvmod.needs_init(cv):   # publications just switched to "chosen one by one": start from the recommended ones
+        _, prof, works = _cv_person(db, row["person_id"])
+        if works:
+            cvmod.curate_init(cv, works)
     _cv_save(db, cid, cv)
     return jsonify(_cv_out(db, _cv_row(db, cid), cv))
 
@@ -2077,6 +2090,14 @@ def cv_apply(cid):
     if b.get("dismiss"):
         cv["dismissed"] = list(dict.fromkeys((cv.get("dismissed") or []) + [str(b["dismiss"])]))
     for op in b.get("ops") or []:
+        if op.get("op") == "look":   # "Like the original" on a CV imported before PaperShelf kept the file's look
+            f = CV_FILES / str(cid) / cvmod.safe_name(row["file_name"] or "x")
+            look = cvmod.look_from_file(row["file_name"] or "", f.read_bytes()) if row["file_name"] and f.is_file() else {}
+            if not look:
+                return error("The look of the original file could not be read (it works with PDF and Word files).", 422)
+            cv["look"] = look
+            cv["style"] = "original"
+            continue
         if op.get("op") == "photo":
             src = op.get("source")
             if src == "none":
@@ -2091,6 +2112,27 @@ def cv_apply(cid):
             cvmod.apply(cv, op, prof, photo)
         else:
             cvmod.apply(cv, op, prof)
+    if cvmod.needs_init(cv) and works:
+        cvmod.curate_init(cv, works)
+    cv["updated"] = now()
+    _cv_save(db, cid, cv)
+    return jsonify(_cv_out(db, _cv_row(db, cid), cv))
+
+
+@app.post("/api/cv/<int:cid>/pubs")
+def cv_pubs(cid):
+    """Your choice of contributions: {include: [keys], skip: [keys], remove: [keys], cats: {key: type}, reset: bool}."""
+    db = get_db()
+    row = _cv_row(db, cid)
+    if row is None:
+        return error("CV not found.", 404)
+    b = request.get_json(force=True) or {}
+    cv = json.loads(row["data"])
+    _, prof, works = _cv_person(db, row["person_id"])
+    if b.get("reset"):
+        cvmod.curate_init(cv, works)
+    cvmod.pubs_update(cv, works, include=b.get("include") or [], skip=b.get("skip") or [], remove=b.get("remove") or [],
+                      cats={k: v for k, v in (b.get("cats") or {}).items() if v in cvmod.PUB_CATS})
     cv["updated"] = now()
     _cv_save(db, cid, cv)
     return jsonify(_cv_out(db, _cv_row(db, cid), cv))
@@ -2112,7 +2154,40 @@ def cv_preview(cid):
     html_doc = cvmod.render_html(cv, prof, works)
     if request.args.get("print"):
         html_doc = html_doc.replace("</body>", "<script>window.addEventListener('load',()=>setTimeout(()=>print(),300))</script></body>")
+    else:   # on screen: show where the A4 pages break
+        html_doc = html_doc.replace("</body>", cvmod.PAGINATE_JS + "</body>")
     return Response(html_doc, mimetype="text/html", headers={"Cache-Control": "no-store"})
+
+
+@app.route("/api/cv/<int:cid>/tex", methods=["POST", "PUT", "DELETE"])
+def cv_tex(cid):
+    """Your LaTeX CV as template: attach a .tex file (POST), change its source (PUT {source}) or remove it (DELETE)."""
+    db = get_db()
+    row = _cv_row(db, cid)
+    if row is None:
+        return error("CV not found.", 404)
+    cv = json.loads(row["data"])
+    if request.method == "DELETE":
+        cv["tex"] = {}
+    else:
+        if request.method == "POST":
+            f = request.files.get("file")
+            if not f:
+                return error("No file.")
+            name, raw = f.filename or "cv.tex", f.read()
+        else:
+            name = (cv.get("tex") or {}).get("file") or "cv.tex"
+            raw = str((request.get_json(force=True) or {}).get("source") or "").encode("utf-8")
+        try:
+            old = cv.get("tex") or {}
+            cvmod.tex_attach(cv, name, raw)
+            if request.method == "PUT" and old.get("head"):   # editing the source keeps what the file contained when it came in
+                cv["tex"]["head"] = old["head"]
+        except cvmod.ImportError_ as exc:
+            return error(str(exc), 422)
+    cv["updated"] = now()
+    _cv_save(db, cid, cv)
+    return jsonify(_cv_out(db, _cv_row(db, cid), cv))
 
 
 @app.get("/api/cv/<int:cid>/export/<fmt>")
@@ -2133,6 +2208,17 @@ def cv_export(cid, fmt):
         resp = send_file(io.BytesIO(raw), mimetype="application/pdf", as_attachment=not request.args.get("view"), download_name=base + ".pdf")
         resp.headers["X-Pages"] = str(cvmod.pdf_pages(raw))
         return resp
+    if fmt in ("mytex", "texpdf") and not (cv.get("tex") or {}).get("source"):
+        return error("This CV has no LaTeX template.", 404)
+    if fmt == "mytex":   # your own LaTeX file, filled with the CV as it is now
+        return send_file(io.BytesIO(cvmod.render_tex_template(cv, prof, works).encode("utf-8")), mimetype="application/x-tex",
+                         as_attachment=True, download_name=f"{base}.tex")
+    if fmt == "texpdf":
+        try:
+            raw = cvmod.tex_pdf(cv, prof, works)
+        except RuntimeError as exc:
+            return error(str(exc), 422)
+        return send_file(io.BytesIO(raw), mimetype="application/pdf", as_attachment=not request.args.get("view"), download_name=base + ".pdf")
     makers = {
         "docx": (lambda: cvmod.docx_bytes(cv, prof, works), "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
         "txt": (lambda: cvmod.render_text(cv, prof, works).encode("utf-8"), "text/plain; charset=utf-8"),

@@ -40,6 +40,9 @@ const CV = (() => {
     try {
       const d = await api(`/api/cv/${S.cur.id}`, {method: 'PUT', body: {cv: cv()}});
       S.cur.suggestions = d.suggestions; S.cur.cv.updated = d.cv.updated;
+      // the server keeps the chosen-contributions lists (it fills them the first time)
+      for (const k of ['pubs_list', 'pubs_skipped', 'pubs_known']) if (d.cv[k] !== undefined) S.cur.cv[k] = d.cv[k];
+      if (d.review) S.cur.review = d.review;
       drawSuggestions(); markDirty(false); refreshPreview(); schedulePages();
       const li = S.list.find(x => x.id === S.cur.id); if (li && li.name !== cv().name) { li.name = cv().name; drawBar(); }
     } catch (err) { toast(err.message, 'error'); }
@@ -79,6 +82,10 @@ const CV = (() => {
   function draw() {
     if (!S.el) return;
     if (!S.cur) { S.el.innerHTML = emptyView(); return; }
+    draw0();
+  }
+  function draw0() {
+    if (!S.el || !S.cur) return;
     const scroll = S.el.querySelector('.cv-ed')?.scrollTop || 0;
     S.el.innerHTML = `<div class="cvw">
       <div class="cv-bar" id="cv-bar">${barHtml()}</div>
@@ -129,6 +136,7 @@ const CV = (() => {
     const items = kind === 'new'
       ? [['profile', 'From my profile'], ['import', 'Import a CV file…'], ['copy', 'Duplicate this CV (e.g. in another style)'], ['blank', 'Blank CV']]
       : [['docx', 'Word (.docx)'], ['txt', 'Plain text (.txt)'], ['md', 'Markdown (.md)'], ['tex', 'LaTeX (.tex)'], ['html', 'Web page (.html)'], ['print', 'Print…'], ['json', 'PaperShelf CV backup (.json)']]
+        .concat(cv().tex?.source ? [['mytex', `LaTeX in your template (${cv().tex.file})`]].concat((S.meta.tex_engines || []).length ? [['texpdf', 'PDF from your LaTeX template']] : []) : [])
         .concat(S.cur.has_original ? [['original', `Original file (${S.cur.file_name})`]] : []);
     const m = document.createElement('div'); m.className = 'cv-menu';
     m.innerHTML = items.map(([k, l]) => `<button data-${kind === 'new' ? 'cvnew' : 'cvexp'}="${k}">${esc(l)}</button>`).join('');
@@ -141,7 +149,7 @@ const CV = (() => {
     if (!s.updates.length && !s.fill.length) return '';
     const row = (x, kind) => `<div class="cv-sg" data-sid="${esc(x.id)}">
       <div class="cv-sg-t"><div>${esc(x.text)}</div>${x.detail ? `<div class="muted small">${esc(x.detail)}</div>` : ''}</div>
-      <div class="cv-sg-a">${x.op.op === 'none' ? '' : `<button class="btn small ${kind === 'u' ? 'primary' : ''}" data-sgapply="${esc(x.id)}">${kind === 'u' ? 'Apply' : x.op.op === 'focus' ? 'Go' : 'Add'}</button>`}<button class="iconbtn" data-sgdismiss="${esc(x.id)}" title="Don't suggest this again">✕</button></div></div>`;
+      <div class="cv-sg-a">${x.op.op === 'none' ? '' : `<button class="btn small ${kind === 'u' ? 'primary' : ''}" data-sgapply="${esc(x.id)}">${kind === 'u' ? 'Apply' : x.op.op === 'review_pubs' ? 'Review' : x.op.op === 'focus' ? 'Go' : 'Add'}</button>`}<button class="iconbtn" data-sgdismiss="${esc(x.id)}" title="Don't suggest this again">✕</button></div></div>`;
     return `<div class="p-card cv-sgbox">
       <div class="cv-sg-head"><button class="linkbtn" id="cv-sgtoggle">${S.sugOpen ? '▾' : '▸'} <b>Suggestions</b></button>
         <span class="muted small">${s.updates.length ? `${s.updates.length} update${s.updates.length > 1 ? 's' : ''} from your profile` : ''}${s.updates.length && s.fill.length ? ' · ' : ''}${s.fill.length ? `${s.fill.length} to complete` : ''}</span>
@@ -210,11 +218,10 @@ const CV = (() => {
   }
   function pubsHtml(s, i) {
     const p = s.pubs, works = S.cur.works || [];
+    if (p.source === 'curated') return curatedHtml(s, i);
     const prof = p.source === 'profile';
     const counts = {}; for (const w of works) counts[w.category] = (counts[w.category] || 0) + 1;
-    return `<div class="cv-pubsrc">
-        <label class="opt"><input type="radio" name="cv-src-${i}" data-pubsrc="profile" ${prof ? 'checked' : ''}><span><b>From my profile, always up to date</b><small>${works.length} works in your profile. New papers appear by themselves (and are announced in the suggestions).</small></span></label>
-        <label class="opt"><input type="radio" name="cv-src-${i}" data-pubsrc="manual" ${prof ? '' : 'checked'}><span><b>Typed by hand</b><small>One reference per line, as you want it to appear.</small></span></label></div>
+    return `${srcChoice(p, i)}
       ${prof ? `<div class="cv-sub">Include</div><div class="row-chips">${Object.entries(S.meta.pub_labels).map(([c, l]) => `<label class="cv-chk"><input type="checkbox" data-pubcat="${c}" ${p.cats.includes(c) ? 'checked' : ''}> ${esc(l)} <span class="muted">${counts[c] || 0}</span></label>`).join('')}</div>
         <div class="cv-fields three">
           <label><span>Reference style</span><select class="input" data-b="sections.${i}.pubs.style">${S.meta.cite_styles.map(st => `<option value="${st.id}" ${st.id === p.style ? 'selected' : ''}>${esc(st.name)}</option>`).join('')}</select></label>
@@ -231,11 +238,168 @@ const CV = (() => {
       <div class="muted small">_italic_ and **bold** are kept.</div>`;
   }
 
+  function srcChoice(p, i) {
+    const n = (S.cur.works || []).length;
+    return `<div class="cv-pubsrc three">
+      <label class="opt"><input type="radio" name="cv-src-${i}" data-pubsrc="curated" ${p.source === 'curated' ? 'checked' : ''}><span><b>Chosen by me</b><small>From your profile, one by one. New ones wait for your OK. Recommended.</small></span></label>
+      <label class="opt"><input type="radio" name="cv-src-${i}" data-pubsrc="profile" ${p.source === 'profile' ? 'checked' : ''}><span><b>Everything, automatically</b><small>All ${n} works of the chosen types, as the profile has them.</small></span></label>
+      <label class="opt"><input type="radio" name="cv-src-${i}" data-pubsrc="manual" ${p.source === 'manual' ? 'checked' : ''}><span><b>Typed by hand</b><small>One reference per line.</small></span></label></div>`;
+  }
+  function curatedHtml(s, i) {
+    const p = s.pubs, R = S.cur.review || [];
+    const n = st => R.filter(r => r.state === st).length;
+    const inCv = R.filter(r => r.state === 'in');
+    const byCat = {}; for (const r of inCv) byCat[r.cat] = (byCat[r.cat] || 0) + 1;
+    const pend = n('new');
+    return `${srcChoice(p, i)}
+      <div class="cv-curbox">
+        <div><b>${inCv.length}</b> contributions in this CV${Object.keys(byCat).length ? ': ' + Object.entries(S.meta.pub_labels).filter(([c]) => byCat[c]).map(([c, l]) => `${byCat[c]} ${esc(l.toLowerCase())}`).join(', ') : ''}.
+          <span class="muted">${n('skipped')} left out (duplicates, repository files, preprints already published…).</span></div>
+        <div class="row-chips" style="margin-top:8px">
+          <button class="btn small ${pend ? 'primary' : ''}" data-pubreview="${pend ? 'new' : 'in'}">${pend ? `Review ${pend} new contribution${pend > 1 ? 's' : ''}…` : 'Choose contributions…'}</button>
+          ${pend ? '<button class="btn small" data-pubreview="in">Show what is in the CV</button>' : ''}</div>
+        <div class="muted small" style="margin-top:6px">Each contribution keeps its own copy in the CV, so a profile refresh never removes or rewrites what you chose; new papers only wait here for your OK.</div>
+      </div>
+      <div class="cv-fields three">
+        <label><span>Reference style</span><select class="input" data-b="sections.${i}.pubs.style">${S.meta.cite_styles.map(st => `<option value="${st.id}" ${st.id === p.style ? 'selected' : ''}>${esc(st.name)}</option>`).join('')}</select></label>
+        <label><span>Mark authorship</span><select class="input" data-b="sections.${i}.pubs.roles"><option value="first" ${p.roles === 'first' || p.roles === true ? 'selected' : ''}>* first / co-first</option><option value="both" ${p.roles === 'both' ? 'selected' : ''}>* first, † last</option><option value="none" ${p.roles === 'none' || p.roles === false ? 'selected' : ''}>no marks</option></select></label>
+        <label><span>At most</span><input class="input" type="number" min="0" data-b="sections.${i}.pubs.max" value="${p.max || ''}" placeholder="all"></label></div>
+      <div class="row-chips">
+        <label class="cv-chk"><input type="checkbox" data-b="sections.${i}.pubs.group" ${p.group ? 'checked' : ''}> divided by type</label>
+        <label class="cv-chk"><input type="checkbox" data-b="sections.${i}.pubs.numbered" ${p.numbered ? 'checked' : ''}> numbered</label>
+        <label class="cv-chk"><input type="checkbox" data-b="sections.${i}.pubs.highlight" ${p.highlight ? 'checked' : ''}> my name in bold</label></div>
+      <div class="cv-sub">Extra entries not in the profile (in press, submitted…), one per line</div>
+      <textarea class="input wide mono" rows="3" data-publines="${i}" placeholder="Zanon, M., & Vallortigara, G. (2026). Title. _Journal_ (in press).">${esc(s.items.map(it => it.title).join('\n'))}</textarea>`;
+  }
+
+  /* contributions: what goes in the CV, one by one */
+  function reviewPubs(filter = 'new') {
+    const R = S.cur.review || [];
+    const ch = {state: {}, cat: {}};      // your changes, saved together
+    let tab = R.some(r => r.state === 'new') ? filter : (filter === 'new' ? 'in' : filter), q = '';
+    const m = modal('<div id="rv"></div>', {wide: true, nofocus: true});
+    m.el.querySelector('.modal').classList.add('cv-rv-modal');
+    const st = r => ch.state[r.key] || r.state;
+    const cat = r => ch.cat[r.key] || r.cat;
+    const titleOf = k => R.find(x => x.key === k)?.title || '';
+    const nChanges = () => Object.keys(ch.state).length + Object.keys(ch.cat).length;
+    const auth = r => r.authors?.length ? esc(r.authors.slice(0, 3).join(', ') + (r.n_authors > 3 ? ' et al.' : '')) : '';
+    function draw() {
+      const rows = R.filter(r => (tab === 'all' || st(r) === tab || (tab === 'new' && r.state === 'new')) &&
+        (!q || `${r.title} ${r.venue} ${r.year}`.toLowerCase().includes(q)));
+      const cnt = k => R.filter(r => st(r) === k).length;
+      const groups = Object.keys(S.meta.pub_labels).map(c => [c, rows.filter(r => cat(r) === c)]).filter(([, g]) => g.length);
+      $('#rv', m.el).innerHTML = `<h3>Contributions in your CV</h3>
+        <p class="muted small">Tick what belongs in the CV. Duplicates, repository files and preprints of published papers are recognised and left out unless you add them. The type decides the group they appear in.</p>
+        <div class="rv-bar"><div class="seg small-seg">${[['new', 'To review', R.filter(r => r.state === 'new').length], ['in', 'In the CV', cnt('in')], ['skipped', 'Left out', cnt('skipped')], ['all', 'All', R.length]]
+          .map(([k, l, n]) => `<button data-rvtab="${k}" class="${tab === k ? 'on' : ''}">${l} <span class="cnt">${n}</span></button>`).join('')}</div>
+          <input class="input" id="rv-q" placeholder="Search…" value="${esc(q)}">
+          ${tab === 'new' && rows.length ? '<button class="btn small" id="rv-rec">Accept the recommendations</button>' : ''}</div>
+        <div class="rv-list">${groups.map(([c, g]) => `<div class="rv-group">${esc(S.meta.pub_labels[c])} <span class="muted">${g.length}</span></div>` + g.map(r => {
+          const s1 = st(r), dupT = r.dup_of ? titleOf(r.dup_of) : '';
+          return `<div class="rv-row ${s1}" data-k="${esc(r.key)}">
+            <label class="rv-tick" title="${s1 === 'in' ? 'In the CV: untick to leave it out' : 'Add to the CV'}"><input type="checkbox" ${s1 === 'in' ? 'checked' : ''}></label>
+            <div class="rv-main"><div class="rv-t">${esc(r.title || '(no title)')}</div>
+              <div class="muted small">${auth(r)}${auth(r) ? ' · ' : ''}${esc(r.venue || '')} ${r.year || ''}${['first', 'co-first', 'sole'].includes(r.role) ? ' · <b>first author</b>' : ''}</div>
+              <div class="rv-tags">${r.state === 'new' ? '<span class="rv-tag new">new</span>' : ''}${r.state === 'new' && r.rec ? '<span class="rv-tag ok">recommended</span>' : ''}
+                ${r.why ? `<span class="rv-tag warn" title="${esc(dupT)}">${esc(r.why)}${dupT ? `: “${esc(truncate(dupT, 60))}”` : ''}</span>` : ''}${r.orphan ? '' : ''}</div></div>
+            <select class="input small rv-cat" title="Type: the group it appears in">${Object.entries(S.meta.pub_labels).map(([k, l]) => `<option value="${k}" ${cat(r) === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+            ${s1 === 'new' ? '<button class="btn small" data-rvskip title="Leave it out (it will not be proposed again)">Leave out</button>' : ''}
+          </div>`;
+        }).join('')).join('') || `<div class="muted" style="padding:24px;text-align:center">${tab === 'new' ? 'Nothing new to review: your CV is up to date with the profile.' : 'Nothing here.'}</div>`}</div>
+        <div class="modal-actions"><span class="muted small rv-unsaved" style="flex:1">${nChanges() ? `${nChanges()} change${nChanges() > 1 ? 's' : ''} not saved yet` : ''}</span>
+          <button class="btn" data-close>Cancel</button><button class="btn primary" id="rv-save" ${nChanges() ? '' : 'disabled'}>Save</button></div>`;
+    }
+    let warned = false;   // first close with unsaved changes only warns; the second one discards
+    m.guard = () => {
+      if (!nChanges() || warned) return true;
+      warned = true;
+      const w = $('.rv-unsaved', m.el); if (w) { w.textContent = 'Unsaved changes: click Save, or Cancel again to discard them.'; w.classList.add('warn'); }
+      return false;
+    };
+    m.el.addEventListener('click', async e => {
+      const t = e.target;
+      const tb = t.closest('[data-rvtab]'); if (tb) { tab = tb.dataset.rvtab; draw(); return; }
+      if (t.id === 'rv-rec') { for (const r of R.filter(x => x.state === 'new')) ch.state[r.key] = r.rec ? 'in' : 'skipped'; draw(); return; }
+      const row = t.closest('.rv-row');
+      if (row && t.closest('[data-rvskip]')) { ch.state[row.dataset.k] = 'skipped'; draw(); return; }
+      if (t.id === 'rv-save') {
+        const inc = [], skip = [];
+        for (const [k, v] of Object.entries(ch.state)) (v === 'in' ? inc : skip).push(k);
+        setBusy(t, true, 'Saving…');
+        try {
+          S.cur = await api(`/api/cv/${S.cur.id}/pubs`, {method: 'POST', body: {include: inc, skip, cats: ch.cat}});
+          ch.state = {}; ch.cat = {}; m.close(true); draw0(); schedulePages();
+          toast('Contributions saved.', 'ok');
+        } catch (err) { setBusy(t, false); toast(err.message, 'error'); }
+      }
+    });
+    m.el.addEventListener('change', e => {
+      const t = e.target, row = t.closest('.rv-row'); if (!row) return;
+      const r = R.find(x => x.key === row.dataset.k);
+      if (t.type === 'checkbox') { const want = t.checked ? 'in' : 'skipped'; if (want === r.state) delete ch.state[r.key]; else ch.state[r.key] = want; draw(); }
+      if (t.classList.contains('rv-cat')) { if (t.value === r.cat) delete ch.cat[r.key]; else ch.cat[r.key] = t.value; draw(); }
+    });
+    m.el.addEventListener('input', e => { if (e.target.id === 'rv-q') { q = e.target.value.toLowerCase(); const pos = e.target.selectionStart; draw(); const f = $('#rv-q', m.el); f.focus(); f.setSelectionRange(pos, pos); } });
+    draw();
+  }
+
+  function texCard() {
+    const T = cv().tex || {};
+    const eng = (S.meta.tex_engines || []).length;
+    return `<div class="p-card cv-card"><h3>Your LaTeX template</h3>
+      ${T.source ? `<p class="small">Using <b>${esc(T.file)}</b>. Exporting fills it with this CV as it is now: the preamble, the header and every section you didn't change stay exactly as you wrote them; changed sections and new publications are written with the commands your file uses.</p>
+        <div class="row-chips"><button class="btn small primary" data-tex="download">⬇ .tex</button>
+          ${eng ? '<button class="btn small" data-tex="pdf">⬇ PDF (compiled here)</button>' : ''}
+          <button class="btn small" data-tex="edit">Edit the source…</button><button class="btn small" data-tex="attach">Use another file…</button>
+          <button class="btn small danger" data-tex="remove">Remove</button></div>
+        ${eng ? '' : '<div class="muted small" style="margin-top:6px">No LaTeX installation found on this computer: compile the .tex where you usually do (e.g. Overleaf), or install MacTeX / MiKTeX to get the PDF from here.</div>'}`
+      : `<p class="muted small">If you write your CV in LaTeX, give PaperShelf the .tex file: your style stays exactly as it is, and PaperShelf keeps the content up to date (new positions, chosen publications…) inside it.</p>
+        <button class="btn small" data-tex="attach">Attach my LaTeX CV (.tex)…</button>`}
+      <input type="file" id="cv-tex-file" accept=".tex,.latex" hidden></div>`;
+  }
+  async function texAction(what) {
+    if (what === 'download') { exportAs('mytex'); return; }
+    if (what === 'pdf') { exportAs('texpdf'); return; }
+    if (S.timer) await save();
+    if (what === 'remove') {
+      if (!(await confirmBox('Remove the LaTeX template?', 'The CV itself is not touched; only the .tex kept as template is removed.', {ok: 'Remove', danger: true}))) return;
+      S.cur = await api(`/api/cv/${S.cur.id}/tex`, {method: 'DELETE'}); draw(); return;
+    }
+    if (what === 'attach') {
+      const inp = S.el.querySelector('#cv-tex-file');
+      inp.onchange = async () => {
+        const f = inp.files[0]; if (!f) return;
+        const fd = new FormData(); fd.append('file', f);
+        try {
+          const r = await fetch(`/api/cv/${S.cur.id}/tex`, {method: 'POST', body: fd}); const d = await r.json();
+          if (!r.ok) throw new Error(d.error || 'The file could not be used.');
+          S.cur = d; draw(); toast('LaTeX template attached.', 'ok');
+        } catch (err) { toast(err.message, 'error', 8000); }
+        inp.value = '';
+      };
+      inp.click(); return;
+    }
+    if (what === 'edit') {
+      const m = modal(`<h3>LaTeX source – ${esc(cv().tex.file)}</h3>
+        <p class="muted small">Change the preamble, the commands or the header as you like: PaperShelf keeps your changes and only rewrites the sections whose content changed.</p>
+        <textarea class="input wide mono cv-tex-src" spellcheck="false">${esc(cv().tex.source)}</textarea>
+        <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="tex-save">Save</button></div>`, {wide: true, nofocus: true});
+      m.el.querySelector('.modal').classList.add('cv-rv-modal');
+      $('#tex-save', m.el).onclick = async e => {
+        setBusy(e.target, true, 'Saving…');
+        try { S.cur = await api(`/api/cv/${S.cur.id}/tex`, {method: 'PUT', body: {source: $('.cv-tex-src', m.el).value}}); m.close(true); draw(); toast('Saved.', 'ok'); }
+        catch (err) { setBusy(e.target, false); toast(err.message, 'error', 8000); }
+      };
+    }
+  }
+  // "Like the original": for CVs imported from a PDF or Word file
+  function hasLook() { return Object.keys(cv().look || {}).length > 0 || (S.cur.has_original && /\.(pdf|docx|dotx)$/i.test(S.cur.file_name || '')); }
   function designHtml() {
     const c = cv(), o = c.options || {};
     const photo = c.photo?.data;
     return `<div class="p-card cv-card"><h3>Style</h3><div class="cv-styles">
-        ${S.meta.styles.map(st => `<button class="cv-style ${c.style === st.id ? 'on' : ''}" data-cvstyle="${st.id}"><span class="sw sw-${st.id}"><i></i><i></i><i></i></span><b>${esc(st.name)}</b><small>${esc(st.note)}</small></button>`).join('')}</div>
+        ${S.meta.styles.filter(st => st.id !== 'original' || hasLook()).map(st => `<button class="cv-style ${c.style === st.id ? 'on' : ''}" data-cvstyle="${st.id}"><span class="sw sw-${st.id}"><i></i><i></i><i></i></span><b>${esc(st.name)}</b><small>${esc(st.note)}</small></button>`).join('')}</div>
         <div class="cv-sub">Colour</div><div class="cv-accents">${S.meta.accents.map(a => `<button class="cv-acc ${c.accent === a ? 'on' : ''}" data-cvacc="${a}" style="background:${a}" title="${a}"></button>`).join('')}
           <label class="cv-acc custom" title="Any colour"><input type="color" id="cv-acc-any" value="${esc(c.accent)}"></label></div>
         <div class="cv-sub">Font</div><div class="seg small-seg">${[['', 'Style default'], ['sans', 'Sans-serif'], ['serif', 'Serif']].map(([v, l]) => `<button data-cvfont="${v}" class="${(c.font || '') === v ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -252,6 +416,7 @@ const CV = (() => {
           <label class="cv-chk"><input type="radio" name="cv-shape" data-shape="square" ${o.photo_shape === 'square' ? 'checked' : ''}> square</label></div>
           <div class="muted small">Many countries (e.g. UK, US) prefer CVs without a photo: you can hide it in one copy and keep it in another.</div></div>
         <input type="file" id="cv-photo-file" accept="image/*" hidden></div></div>
+      ${texCard()}
       <div class="p-card cv-card"><h3>Page</h3><div class="row-chips">
         <label class="cv-chk"><input type="checkbox" data-b="options.page_numbers" ${o.page_numbers !== false ? 'checked' : ''}> page numbers</label>
         <label class="cv-chk"><input type="checkbox" data-b="options.updated" ${o.updated !== false ? 'checked' : ''}> “updated month year” in the footer</label>
@@ -279,7 +444,8 @@ const CV = (() => {
       <div class="cv-imp-secs">${s.sections.map(x => `<div><span>${esc(x.title)}</span><span class="muted">${x.type === 'custom' ? 'kept as it is' : '→ ' + esc(x.standard)}${x.n ? ` · ${x.n}` : ''}${x.hidden ? ' · hidden' : ''}</span></div>`).join('') || '<div class="muted">No sections recognised: you will be able to complete the CV by hand.</div>'}</div>
       <h4 style="margin:14px 0 6px">How do you want to import it?</h4>
       <label class="opt"><input type="radio" name="cv-imode" value="papershelf" checked><span><b>Convert to the PaperShelf style</b><small>Standard section names and order of a scientific CV, the clean PaperShelf layout. Nothing of your text is lost.</small></span></label>
-      <label class="opt"><input type="radio" name="cv-imode" value="faithful"><span><b>Keep it consistent with the file</b><small>Your headings, order and wording exactly as in the file, with the layout closest to it (${s.format === 'europass' ? 'Europass layout' : 'classic academic'}). The original file stays attached and can be downloaded.</small></span></label>
+      <label class="opt"><input type="radio" name="cv-imode" value="faithful"><span><b>Keep it consistent with the file</b><small>Your headings, order and wording exactly as in the file, with the layout closest to it (${s.format === 'europass' ? 'Europass layout' : s.look ? 'fonts, sizes, colours and date position read from the file' : 'classic academic'}). The original file stays attached and can be downloaded.</small></span></label>
+      ${s.tex ? '<div class="warn-box ok small">Your .tex is kept as a template in both cases: “Export → LaTeX in your template” gives back your own file, same style, with the content kept up to date.</div>' : ''}
       ${nworks ? `<label class="cv-chk block"><input type="checkbox" id="cv-ipubs" ${hasPubs ? '' : 'checked'}> Use the publication list of my profile (${nworks} works, kept up to date) instead of the one in the file</label>` : ''}
       ${nworks || S.person ? `<label class="cv-chk block"><input type="checkbox" id="cv-ifill" checked> Add what my profile has and the file doesn't (positions, education, grants, awards: you see them as suggestions otherwise)</label>` : ''}
       ${s.photo ? '<div class="muted small">The photo in the file is used.</div>' : `<label class="cv-chk block">Photo: <select class="input small" id="cv-iphoto"><option value="github">my GitHub picture</option><option value="profile">my profile photo</option><option value="none">none</option></select></label>`}
@@ -314,14 +480,15 @@ const CV = (() => {
     if (S.timer) await save();
     if (fmt === 'print') { window.open(`/api/cv/${S.cur.id}/preview?print=1`, '_blank'); return; }
     if (fmt === 'original') { location.href = `/api/cv/${S.cur.id}/original`; return; }
-    if (fmt !== 'pdf') { location.href = `/api/cv/${S.cur.id}/export/${fmt}`; return; }
+    if (fmt !== 'pdf' && fmt !== 'texpdf') { location.href = `/api/cv/${S.cur.id}/export/${fmt}`; return; }
     const btn = S.el.querySelector('#cv-pdf'); setBusy(btn, true, 'PDF…');
+    if (fmt === 'texpdf') toast('Compiling your LaTeX…', 'info', 4000);
     try {
-      const r = await fetch(`/api/cv/${S.cur.id}/export/pdf`);
+      const r = await fetch(`/api/cv/${S.cur.id}/export/${fmt}`);
       if (!r.ok) {
         const e = await r.json().catch(() => ({}));
         if (e.fallback) { toast('No Chrome/Edge/Brave found: choose “Save as PDF” in the print window.', 'info', 9000); window.open(`/api/cv/${S.cur.id}/preview?print=1`, '_blank'); }
-        else toast(e.error || 'The PDF could not be made.', 'error');
+        else toast(e.error || 'The PDF could not be made.', 'error', fmt === 'texpdf' ? 15000 : 6000);
         return;
       }
       const blob = await r.blob();
@@ -403,6 +570,7 @@ const CV = (() => {
       const ex = t.closest('[data-cvexp]'); if (ex) { document.querySelectorAll('.cv-menu').forEach(m => m.remove()); exportAs(ex.dataset.cvexp); return; }
       const mn = t.closest('[data-cvmenu]'); if (mn) { menu(mn, mn.dataset.cvmenu); return; }
       if (t.closest('#cv-pdf')) { exportAs('pdf'); return; }
+      const tx = t.closest('[data-tex]'); if (tx) { texAction(tx.dataset.tex); return; }
       if (t.closest('#cv-fullview')) { if (S.timer) await save(); window.open(`/api/cv/${S.cur.id}/export/pdf?view=1`, '_blank'); return; }
       if (t.closest('#cv-rename')) { const n = await askText('Rename this CV', {value: cv().name, ok: 'Rename'}); if (n) { cv().name = n; await save(); drawBar(); } return; }
       if (t.closest('#cv-del')) {
@@ -417,6 +585,7 @@ const CV = (() => {
       const ap = t.closest('[data-sgapply]');
       if (ap) {
         const all = [...S.cur.suggestions.updates, ...S.cur.suggestions.fill]; const sg = all.find(x => x.id === ap.dataset.sgapply); if (!sg) return;
+        if (sg.op.op === 'review_pubs') { reviewPubs('new'); return; }
         if (sg.op.op === 'focus') {
           if (sg.op.field) { S.panel = 'content'; draw(); const f = document.getElementById(`cv-h-${sg.op.field}`); f?.focus(); f?.scrollIntoView({block: 'center'}); return; }
           S.panel = 'content'; S.open.add(sg.op.section); draw(); document.getElementById(`cv-sec-${sg.op.section}`)?.scrollIntoView({behavior: 'smooth', block: 'start'}); return;
@@ -426,7 +595,11 @@ const CV = (() => {
         return;
       }
       const dm = t.closest('[data-sgdismiss]'); if (dm) { await applyOps([], {dismiss: dm.dataset.sgdismiss}); return; }
-      const st = t.closest('[data-cvstyle]'); if (st) { cv().style = st.dataset.cvstyle; await saveNow(); return; }
+      const st = t.closest('[data-cvstyle]');
+      if (st) {
+        if (st.dataset.cvstyle === 'original' && !Object.keys(cv().look || {}).length) { try { await applyOps([{op: 'look'}]); } catch (err) { toast(err.message, 'error', 8000); } return; }
+        cv().style = st.dataset.cvstyle; await saveNow(); return;
+      }
       const ac = t.closest('[data-cvacc]'); if (ac) { cv().accent = ac.dataset.cvacc; await saveNow(); return; }
       const fo = t.closest('[data-cvfont]'); if (fo) { cv().font = fo.dataset.cvfont; await saveNow(); return; }
       const ph = t.closest('[data-photo]');
@@ -442,6 +615,7 @@ const CV = (() => {
         cv().sections.splice(i, 1); await saveNow(); return;
       }
       if (t.closest('[data-pubpick]')) { pickPapers(i); return; }
+      const rvb = t.closest('[data-pubreview]'); if (rvb) { if (S.timer) await save(); reviewPubs(rvb.dataset.pubreview); return; }
       if (t.closest('[data-itadd]')) { s.items.push({id: Math.random().toString(16).slice(2, 12), start: '', end: '', title: '', org: '', location: '', description: '', url: ''}); draw(); const rows = sec.ownerDocument.querySelectorAll(`[data-sec="${i}"] .cv-item`); rows[rows.length - 1]?.querySelector('input:not(.dt), input')?.focus(); scheduleSave(); return; }
       if (t.closest('[data-itsort]')) { s.items.sort((a, b) => { const x = ykey(a), y = ykey(b); return (y[0] - x[0]) || y[1].localeCompare(x[1]) || y[2].localeCompare(x[2]); }); await saveNow(); return; }
       const itEl = t.closest('[data-item]'); if (!itEl) return;

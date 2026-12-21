@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 3.39 – 2026-12-21
+- **Publications in the CV, chosen by you**: the CV now keeps its own list of contributions, divided by type (journal articles, preprints, conference papers, books, data & software…). Duplicates, repository files (Zenodo, figshare, OSF…) and preprints of papers already published are recognised and left out unless you add them. When the profile brings something new, the CV shows “N new contributions to review”: tick what belongs in the CV, change its type, or leave it out for good. Nothing enters or leaves the CV by itself, and a paper you chose stays even if the profile later loses it. *Everything, automatically* and *Typed by hand* are still there.
+- **Page breaks in the preview**: the CV preview shows the A4 pages as the PDF will have them, with the footer and page numbers of each page.
+- **“Like the original” style** for CVs imported from PDF or Word: the fonts, sizes, colours, heading look, margins and date position read from your file, on top of the PaperShelf layout. CVs imported earlier can use it too (Design ▸ Style).
+- **Your own LaTeX template**: import or attach your .tex CV and PaperShelf keeps it. *Export ▸ LaTeX in your template* gives back your own file, with the same preamble, header and untouched sections exactly as you wrote them; only the sections whose content changed are rewritten, with the commands your file uses (your own \newcommand entries, moderncv's \cventry and others) and your list environment for publications. With MacTeX, MiKTeX or TeX Live installed, PaperShelf can also compile it to PDF. The source can be edited in the app (Design ▸ Your LaTeX template).
+
 ## 3.38 – 2026-12-21
 - **CVs and researcher profiles now sync between your computers** with *Sync my computers* (your private GitHub repository): every CV, its style and photo, the original file it was imported from, and the profiles of the Researchers tab (yours marked “me” included). The newest copy wins, deletions travel too, and with *Sync automatically* a change reaches your other computers within about a minute.
 

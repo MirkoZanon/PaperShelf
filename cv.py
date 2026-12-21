@@ -115,6 +115,7 @@ STYLES = [
     {"id": "sidebar", "name": "Two columns", "note": "side column for contacts, skills and languages"},
     {"id": "europass", "name": "Europass layout", "note": "labels on the left, as in the European format"},
     {"id": "compact", "name": "Compact", "note": "dense, for long publication lists"},
+    {"id": "original", "name": "Like the original", "note": "fonts, sizes and colours of the file you imported"},
 ]
 STYLE_IDS = {s["id"] for s in STYLES}
 ACCENTS = ["#2e7d55", "#0e7c80", "#2f62d0", "#1f3a68", "#6a4fd1", "#8b2e3c", "#c25a1c", "#3a3f47"]
@@ -137,7 +138,7 @@ def section(typ: str, title: str = "", **kw) -> dict:
     s = {"id": _id(), "type": typ if typ in SECTION_TYPES else "custom",
          "title": title or SECTION_TYPES.get(typ, SECTION_TYPES["custom"])["title"], "hidden": False, "items": [], "text": ""}
     if typ == "publications":
-        s["pubs"] = {"source": "profile", "cats": ["article", "preprint", "conference", "book"], "group": True,
+        s["pubs"] = {"source": "curated", "cats": ["article", "preprint", "conference", "book"], "group": True,
                      "only_selected": False, "selected": [], "style": "apa", "numbered": True, "highlight": True,
                      "roles": "first", "max": 0}
     if typ == "metrics":
@@ -159,7 +160,7 @@ def blank(name: str = "My CV") -> dict:
         "header": {"name": "", "title": "", "affiliation": "", "email": "", "phone": "", "website": "", "address": "",
                    "orcid": "", "github": "", "scholar": "", "linkedin": "", "extra": ""},
         "photo": {"source": "none", "data": ""},
-        "sections": [], "footnote": "", "origin": {"format": "manual"}, "dismissed": [], "pubs_known": [],
+        "sections": [], "footnote": "", "origin": {"format": "manual"}, "pubs_list": {}, "pubs_skipped": [], "dismissed": [], "pubs_known": [], "look": {}, "tex": {},
         "created": _now(), "updated": _now(),
     }
 
@@ -246,6 +247,7 @@ def new_from_profile(prof: dict, extra: dict | None = None) -> dict:
     secs.append(section("skills"))
     secs.append(section("languages"))
     cv["pubs_known"] = [w["key"] for w in extra.get("works") or [] if w.get("key")]
+    curate_init(cv, extra.get("works") or [])
     cv["origin"] = {"format": "profile", "at": _now()}
     return cv
 
@@ -370,6 +372,18 @@ def suggestions(cv: dict, prof: dict | None, works: list | None = None, github_p
         cats = set((pubs or {}).get("pubs", {}).get("cats") or PUB_CATS)
         new = [w for w in works if w.get("key") and w["key"] not in known and w.get("category") in cats]
         new.sort(key=lambda w: -(w.get("year") or 0))
+        if pubs and pubs["pubs"].get("source") == "curated":
+            new = []
+            pend = pending_pubs(cv, works)
+            if pend:
+                info = {r["key"]: r for r in review_info(cv, works)}
+                good = [w for w in pend if info.get(w["key"], {}).get("rec")]
+                up(_sid("review", *[w["key"] for w in pend]),
+                   f"{len(pend)} new contribution{'s' if len(pend) > 1 else ''} in your profile to review"
+                   + (f" ({len(good)} look{'s' if len(good) == 1 else ''} worth adding)" if len(good) != len(pend) else ""),
+                   {"op": "review_pubs"},
+                   "; ".join(f"{w.get('title')} ({w.get('year') or ''})" for w in pend[:4]) + (f"; and {len(pend) - 4} more" if len(pend) > 4 else "")
+                   + ". Nothing is added until you choose.", "publications")
         if new and pubs:
             how = ("they are already listed automatically; this just marks them as seen" if pubs["pubs"]["source"] == "profile"
                    and not pubs["pubs"].get("only_selected") else "apply to add them to the list")
@@ -764,6 +778,11 @@ def _lines_odt(raw: bytes):
 
 def _tex_strip(s: str) -> str:
     s = re.sub(r"(?<!\\)%.*", "", s)
+    s = re.sub(r"\\\\\s*\[[^\]]*\]", lambda m: "\\\\", s)                      # \\[1mm] -> \\
+    s = re.sub(r"\\(?:begin|end)\{[^{}]*\}(?:\[[^\]]*\])?(?:\{[^{}]*\})?", "\n", s)
+    s = re.sub(r"\\(?:color|vspace|hspace|includegraphics|textcolor|pagecolor)\*?(?:\[[^\]]*\])?\{[^{}]*\}", " ", s)
+    s = re.sub(r"\\(?:fontsize|setlength|rule)\*?\{[^{}]*\}\{[^{}]*\}", " ", s)
+    s = re.sub(r"\\(?:hfill|quad|qquad|hspace\*?)\b", "   ", s)
     s = s.replace("~", " ").replace("\\\\", "\n").replace("--", "–").replace("\\&", "&").replace("\\%", "%").replace("\\_", "_").replace("\\#", "#")
     s = re.sub(r"\\(?:textbf|textit|emph|underline|textsc|textrm|textsf|mbox|small|footnotesize|large|Large|hfill|noindent)\b\s*", "", s)
     s = re.sub(r"\\href\{[^}]*\}\{([^}]*)\}", r"\1", s)
@@ -814,7 +833,14 @@ def _lines_tex(raw: bytes):
         head["name"] = f"{head.get('first', '')} {head.get('family', '')}".strip()
     doc = src.split("\\begin{document}", 1)[-1].split("\\end{document}", 1)[0]
     i = 0
-    tok = re.compile(r"\\(section|subsection|cventry|cvitem|cvitemwithcomment|cvlistitem|cvdoubleitem|item|cvevent|cvpub|resumeSubheading|resumeItem|textbf|entry)\b\*?|\n\s*\n")
+    known = {"section", "subsection", "cventry", "cvitem", "cvitemwithcomment", "cvlistitem", "cvdoubleitem", "item", "cvevent", "cvpub",
+             "resumeSubheading", "resumeItem", "textbf", "entry"}
+    croles: dict = {}
+    custom = {}   # your own entry commands: \newcommand{\job}[5]{...}
+    for m in re.finditer(r"\\(?:re)?newcommand\*?\s*\{?\\([A-Za-z@]+)\}?\s*\[(\d)\]", src.split("\\begin{document}", 1)[0]):
+        if int(m.group(2)) >= 3 and m.group(1) not in known:
+            custom[m.group(1)] = int(m.group(2))
+    tok = re.compile(r"\\(" + "|".join(sorted(known | set(custom), key=len, reverse=True)) + r")\b\*?|\n\s*\n")
     while True:
         m = tok.search(doc, i)
         seg = doc[i:m.start() if m else len(doc)]
@@ -828,19 +854,36 @@ def _lines_tex(raw: bytes):
         if cmd is None:
             i = m.end()
             continue
-        nargs = {"section": 1, "subsection": 1, "cventry": 6, "cvitem": 2, "cvitemwithcomment": 3, "cvlistitem": 1, "cvdoubleitem": 4,
-                 "item": 0, "cvevent": 4, "cvpub": 1, "resumeSubheading": 4, "resumeItem": 1, "textbf": 1, "entry": 4}[cmd]
+        nargs = custom.get(cmd) or {"section": 1, "subsection": 1, "cventry": 6, "cvitem": 2, "cvitemwithcomment": 3, "cvlistitem": 1, "cvdoubleitem": 4,
+                                    "item": 0, "cvevent": 4, "cvpub": 1, "resumeSubheading": 4, "resumeItem": 1, "textbf": 1, "entry": 4}[cmd]
         args, j = _tex_args(doc, m.end(), nargs)
         a = [_tex_strip(x) for x in args]
+        if cmd in custom and a:
+            if cmd not in croles:
+                croles[cmd] = _roles_from([c[3][:custom[cmd]] for c in _tex_calls(doc, {cmd})], cmd) or ["title", "org", "extra", "extra", "extra"][:custom[cmd]]
+            roles = croles[cmd]
+            dates = next((x for x, r in zip(a, roles) if r == "dates"), "")
+            texts = [x for x, r in zip(a, roles) if r in ("title", "org", "extra") and x]
+            loc = next((x for x, r in zip(a, roles) if r == "loc"), "")
+            desc = [x for x, r in zip(a, roles) if r == "desc" and x]
+            if texts or dates:
+                out.append((f"{dates}  {texts[0] if texts else ''}".strip() if dates else (texts[0] if texts else ""), "t" if dates else "b"))
+                rest = ", ".join(texts[1:]) + (f" | {loc}" if loc else "")
+                if rest:
+                    out.append((rest, ""))
+                out.extend((x, "d") for x in desc)
+            i = j
+            continue
         if cmd in ("section",) and a:
             out.append((a[0], "h"))
         elif cmd == "subsection" and a:
             out.append((a[0], "b"))
-        elif cmd == "cventry" and len(a) >= 2:
+        elif cmd == "cventry" and len(a) >= 2:   # moderncv: {dates}{title}{employer}{city}{grade}{description}
             out.append((f"{a[0]}  {a[1]}", "t"))
-            for x in a[2:]:
-                if x:
-                    out.append((x, ""))
+            org = ", ".join(x for x in (a[2:3] + a[4:5]) if x)
+            if org or (len(a) > 3 and a[3]):
+                out.append((org + (f" | {a[3]}" if len(a) > 3 and a[3] else ""), ""))
+            out.extend((x, "d") for x in a[5:] if x)
         elif cmd == "entry" and len(a) >= 2:      # PaperShelf's own LaTeX export
             out.append((f"{a[0]}  {a[1]}" if a[0] else a[1], "t" if a[0] else "b"))
             out.extend((x, "d" if k else "") for k, x in enumerate(a[2:]) if x)
@@ -1022,7 +1065,7 @@ def _header_from(lines: list, head: dict) -> dict:
 def _structure(lines: list, head: dict | None = None, fmt: str = "") -> dict:
     """Lines -> header + sections, keeping the file's headings and order."""
     head = head or {}
-    first_h = next((i for i, (t, f) in enumerate(lines) if (f == "h" or heading_type(t) or IGNORE_HEADINGS.match(t.strip())) and i > 0), len(lines))
+    first_h = next((i for i, (t, f) in enumerate(lines) if (f == "h" or heading_type(t) or IGNORE_HEADINGS.match(t.strip())) and (i > 0 or head.get("name"))), len(lines))
     top = lines[:max(first_h, 1)] if first_h < len(lines) else lines[:8]
     h = _header_from(top if first_h < len(lines) else lines[:12], head)
     rest_top = []
@@ -1260,11 +1303,300 @@ FORMAT_NAMES = {"pdf": "PDF", "docx": "Word (.docx)", "odt": "OpenDocument (.odt
                 "jsonresume": "JSON Resume", "papershelf": "PaperShelf CV", "text": "plain text / Markdown"}
 
 
+# --------------------------------------------------------------------------- #
+# The look of an imported file (fonts, sizes, colours, where the dates go): used by the "Like the original" style.
+FONT_MAP = [
+    (r"lmroman|cmr\d|cmu ?serif|latinmodern.*roman|computermodern", '"Latin Modern Roman","CMU Serif","Computer Modern Serif","Charter","Palatino",Georgia,serif'),
+    (r"lmsans|cmss|cmu ?sans|latinmodern.*sans", '"Latin Modern Sans","CMU Sans Serif","Helvetica Neue",Arial,sans-serif'),
+    (r"times|nimbusrom|termes|liberationserif|tinos", '"Times New Roman",Times,"TeX Gyre Termes",serif'),
+    (r"helvetica|arial|nimbussan|liberationsans|arimo|heros", '"Helvetica Neue",Helvetica,Arial,sans-serif'),
+    (r"calibri|carlito", 'Calibri,Carlito,"Segoe UI","Helvetica Neue",Arial,sans-serif'),
+    (r"cambria|caladea", 'Cambria,Caladea,Georgia,serif'),
+    (r"garamond", '"EB Garamond",Garamond,"Adobe Garamond Pro",Georgia,serif'),
+    (r"palatino|pagella|palladio|bookantiqua", '"Palatino Linotype",Palatino,"TeX Gyre Pagella",Georgia,serif'),
+    (r"charter", '"Charter","Bitstream Charter",Georgia,serif'),
+    (r"georgia", 'Georgia,serif'),
+    (r"sourcesans", '"Source Sans 3","Source Sans Pro","Helvetica Neue",Arial,sans-serif'),
+    (r"sourceserif", '"Source Serif 4","Source Serif Pro",Georgia,serif'),
+    (r"roboto", 'Roboto,"Helvetica Neue",Arial,sans-serif'),
+    (r"opensans", '"Open Sans","Helvetica Neue",Arial,sans-serif'),
+    (r"lato", 'Lato,"Helvetica Neue",Arial,sans-serif'),
+    (r"fira", '"Fira Sans","Helvetica Neue",Arial,sans-serif'),
+    (r"inter", 'Inter,"Helvetica Neue",Arial,sans-serif'),
+    (r"aptos", 'Aptos,Calibri,"Helvetica Neue",Arial,sans-serif'),
+    (r"segoe", '"Segoe UI","Helvetica Neue",Arial,sans-serif'),
+    (r"verdana", 'Verdana,sans-serif'),
+    (r"tahoma", 'Tahoma,Verdana,sans-serif'),
+    (r"baskerville", 'Baskerville,"Libre Baskerville",Georgia,serif'),
+    (r"didot", 'Didot,"Bodoni 72",Georgia,serif'),
+]
+SERIF_HINT = re.compile(r"(?i)roman|serif(?!.*sans)|times|garamond|georgia|palatino|cambria|charter|minion|book|baskerville|didot|caslon|bodoni|pagella|termes")
+
+
+def font_css(name: str) -> str:
+    """'ABCDEF+LMRoman10-Bold' -> a CSS font-family list that looks as close as possible."""
+    fam = re.sub(r"^[A-Z]{6}\+", "", name or "").split(",")[0]
+    fam = re.split(r"[-_](?=(bold|italic|regular|light|medium|semibold|black|oblique|roman$|it$|bd|bi))", fam, flags=re.I)[0] if "-" in fam or "_" in fam else fam
+    key = re.sub(r"[^a-z0-9]", "", fam.lower())
+    for rx, css in FONT_MAP:
+        if re.search(rx, key):
+            return css
+    nice = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", re.sub(r"(MT|PS|Std|Pro)$", "", fam)).strip()
+    generic = "serif" if SERIF_HINT.search(fam) else "sans-serif"
+    return (f'"{nice}",' if nice and re.fullmatch(r"[\w .]+", nice) else "") + ('Georgia,serif' if generic == "serif" else '"Helvetica Neue",Arial,sans-serif')
+
+
+def _hex(rgb) -> str:
+    return "#" + "".join(f"{max(0, min(255, round(c * 255))):02x}" for c in rgb)
+
+
+def _col(op: bytes, args) -> str:
+    try:
+        v = [float(a) for a in args if isinstance(a, (int, float)) or hasattr(a, "as_numeric")]
+    except (TypeError, ValueError):
+        return ""
+    if op in (b"rg", b"RG") and len(v) >= 3:
+        return _hex(v[:3])
+    if op in (b"g", b"G") and v:
+        return _hex([v[0]] * 3)
+    if op in (b"k", b"K") and len(v) >= 4:
+        c, m, y, k = v[:4]
+        return _hex([(1 - c) * (1 - k), (1 - m) * (1 - k), (1 - y) * (1 - k)])
+    if op in (b"sc", b"scn") and len(v) in (1, 3):
+        return _hex(v * 3 if len(v) == 1 else v)
+    return ""
+
+
+def _dark(c: str) -> bool:
+    r, g, b = (int(c[i:i + 2], 16) for i in (1, 3, 5))
+    return r + g + b < 60
+
+
+def _look_finish(spans: list, lines: list, margin_pt: float | None, rules: int) -> dict:
+    """spans: (text, font, size, colour, bold, italic, caps) -> look."""
+    if not spans:
+        return {}
+    from collections import Counter
+    wsize, wfont, wcol = Counter(), Counter(), Counter()
+    for t, f, sz, c, b, it, cp in spans:
+        wsize[round(sz * 2) / 2] += len(t)
+    body = wsize.most_common(1)[0][0]
+    bolds = Counter(round(x[2] * 2) / 2 for x in spans if x[4] and abs(x[2] - body) < 2.2 and not heading_type(x[0]))
+    small = None
+    if bolds and bolds.most_common(1)[0][0] > body + .4:   # descriptions smaller than the entries: the entries give the size
+        small, body = body, bolds.most_common(1)[0][0]
+    for t, f, sz, c, b, it, cp in spans:
+        if abs(sz - body) < .6 and not b and not it:
+            wfont[f] += len(t)
+            wcol[c] += len(t)
+    if not wfont:
+        for t, f, sz, c, b, it, cp in spans:
+            if abs(sz - (small or body)) < .6 and not b and not it:
+                wfont[f] += len(t)
+                wcol[c] += len(t)
+    look = {"font": font_css(wfont.most_common(1)[0][0] if wfont else ""), "size": body,
+            "text": (wcol.most_common(1)[0][0] if wcol else "#000000")}
+    if small:
+        dcol = Counter(x[3] for x in spans if abs(x[2] - small) < .3 and not x[4])
+        look["desc"] = {"size": small, "color": dcol.most_common(1)[0][0] if dcol else look["text"]}
+    top = max(spans[:12], key=lambda x: x[2])
+    look["name"] = {"font": font_css(top[1]), "size": round(top[2], 1), "color": top[3], "bold": top[4], "caps": top[6]}
+    heads = [x for x in spans if heading_type(x[0]) and x[2] >= body - .2 and (x[4] or x[2] > body + .5 or x[3] != look["text"] or x[0].isupper())]
+    if heads:
+        hs = Counter((h[1], round(h[2], 1), h[3], h[4], h[0].isupper() and any(ch.isalpha() for ch in h[0]), h[6]) for h in heads).most_common(1)[0][0]
+        look["heading"] = {"font": font_css(hs[0]), "size": hs[1], "color": hs[2], "bold": hs[3], "upper": hs[4], "caps": hs[5],
+                           "rule": rules >= max(2, len(heads) * .6)}
+    after = [x for x in spans[spans.index(top) + 1:spans.index(top) + 4] if x[2] > body + .4 and not heading_type(x[0])]
+    if after:
+        look["title"] = {"size": round(after[0][2], 1), "color": after[0][3], "bold": after[0][4]}
+    ital = Counter()
+    for x in spans:
+        if x[5] and abs(x[2] - body) < .4:
+            ital[x[3]] += len(x[0])
+    if ital:
+        look["org"] = {"italic": True, "color": ital.most_common(1)[0][0]}
+    if "desc" not in look:
+        sm = Counter((round(x[2] * 2) / 2, x[3]) for x in spans if body - 1.6 < x[2] < body - .4 and not x[4])
+        if sm and sum(sm.values()) > 30:
+            (dsz, dcol), _ = sm.most_common(1)[0]
+            look["desc"] = {"size": dsz, "color": dcol}
+    links = Counter(x[3] for x in spans if re.search(r"@|https?://|www\.|github|orcid|doi\.org", x[0]) and x[3] != look["text"])
+    accent = look.get("heading", {}).get("color") or (links.most_common(1)[0][0] if links else "")
+    if accent and not _dark(accent):
+        look["accent"] = accent
+    if links:
+        look["link"] = links.most_common(1)[0][0]
+    left = right = 0
+    for txt in lines:
+        txt = txt[0] if isinstance(txt, tuple) else txt
+        if re.match(rf"^\s*{_DATE}(?:\s*[-–—]+\s*(?:{_DATE}|{_NOW}))?\s{{3,}}\S", txt or "", re.I):
+            left += 1
+        elif re.search(rf"\S\s{{3,}}{_DATE}(?:\s*[-–—]+\s*(?:{_DATE}|{_NOW}))?\s*$", txt or "", re.I):
+            right += 1
+    look["dates"] = "right" if right > left else "left"
+    if margin_pt:
+        look["margin"] = round(max(10, min(32, margin_pt / 72 * 25.4)), 1)
+    return look
+
+
+def look_pdf(raw: bytes, lines: list) -> dict:
+    try:
+        from pypdf import PdfReader
+        rd = PdfReader(io.BytesIO(raw))
+        spans, state, xs, xpos = [], {"c": "#000000", "rules": 0}, [], []
+        for pg in rd.pages[:2]:
+            def before(op, args, cm, tm):
+                if op in (b"rg", b"g", b"k", b"sc", b"scn"):
+                    c = _col(op, args)
+                    if c:
+                        state["c"] = c
+                elif op == b"re" and len(args) == 4:
+                    try:
+                        if 0 < abs(float(args[3])) < 2 and abs(float(args[2])) > 150:
+                            state["rules"] += 1
+                    except (TypeError, ValueError):
+                        pass
+                elif op == b"l":
+                    state["rules"] += 0.5
+
+            def vt(text, cm, tm, fd, fs):
+                t = (text or "").strip()
+                if not t or not fd:
+                    return
+                sc = abs(tm[0] * cm[0]) or abs(tm[3] * cm[3]) or 1
+                f = str(fd.get("/BaseFont") or "")
+                low = f.lower()
+                spans.append((t, f, fs * sc, state["c"], bool(re.search(r"bold|black|heavy|semibold|bd\b|-b$", low)),
+                              bool(re.search(r"italic|oblique|-it\b|-i$|ti\d", low)), bool(re.search(r"caps|-sc\b|smallcap", low))))
+                x = tm[4] * cm[0] + cm[4]
+                if x > 5:
+                    xs.append(x)
+                    xpos.append((x, len(t), round(fs * sc * 2) / 2, state["c"], spans[-1][4]))
+            pg.extract_text(visitor_operand_before=before, visitor_text=vt)
+        margin = sorted(xs)[len(xs) // 20] if len(xs) > 20 else None
+        try:
+            lay = "\n".join(pg.extract_text(extraction_mode="layout", layout_mode_space_vertically=False) for pg in rd.pages[:3]).split("\n")
+        except Exception:  # noqa: BLE001
+            lay = []
+        look = _look_finish(spans, lay or lines, margin, int(state["rules"]))
+        if margin and look:   # descriptions indented under the entries (a common LaTeX look)
+            from collections import Counter
+            ind = [p for p in xpos if margin + 6 < p[0] < margin + 45 and not p[4]]
+            if sum(p[1] for p in ind) > .2 * sum(p[1] for p in xpos):
+                cx, cs, cc = Counter(), Counter(), Counter()
+                for x, n, sz, c, _ in ind:
+                    cx[round(x)] += n
+                    cs[sz] += n
+                    cc[c] += n
+                look["desc"] = {"size": cs.most_common(1)[0][0], "color": cc.most_common(1)[0][0],
+                                "indent": round((cx.most_common(1)[0][0] - margin) / 72 * 25.4, 1)}
+                rest = Counter()
+                for x, n, sz, c, _ in xpos:
+                    if x <= margin + 6 and abs(sz - look["size"]) < 1.6:
+                        rest[sz] += n
+                if rest:
+                    look["size"] = rest.most_common(1)[0][0]
+        return look
+    except Exception:  # noqa: BLE001 - the look is a bonus, never a reason to fail the import
+        return {}
+
+
+def look_docx(raw: bytes, lines: list) -> dict:
+    try:
+        z = zipfile.ZipFile(io.BytesIO(raw))
+        doc = ET.fromstring(z.read("word/document.xml"))
+        try:
+            sty = ET.fromstring(z.read("word/styles.xml"))
+        except KeyError:
+            sty = None
+        theme = {}
+        try:
+            th = z.read("word/theme/theme1.xml").decode("utf-8", "replace")
+            m1, m2 = re.search(r'<a:majorFont>\s*<a:latin typeface="([^"]+)"', th), re.search(r'<a:minorFont>\s*<a:latin typeface="([^"]+)"', th)
+            theme = {"major": m1.group(1) if m1 else "", "minor": m2.group(1) if m2 else ""}
+        except KeyError:
+            pass
+
+        def props(rpr, base=None):
+            d = dict(base or {})
+            if rpr is None:
+                return d
+            f = rpr.find(f"{W}rFonts")
+            if f is not None:
+                fn = f.get(f"{W}ascii") or f.get(f"{W}hAnsi")
+                if not fn and f.get(f"{W}asciiTheme"):
+                    fn = theme.get("major" if "major" in f.get(f"{W}asciiTheme") else "minor")
+                if fn:
+                    d["font"] = fn
+            for tag, key in (("sz", "size"),):
+                e = rpr.find(f"{W}{tag}")
+                if e is not None and (e.get(f"{W}val") or "").isdigit():
+                    d[key] = int(e.get(f"{W}val")) / 2
+            c = rpr.find(f"{W}color")
+            if c is not None and re.fullmatch(r"[0-9A-Fa-f]{6}", c.get(f"{W}val") or ""):
+                d["color"] = "#" + c.get(f"{W}val").lower()
+            for tag in ("b", "i", "caps", "smallCaps"):
+                e = rpr.find(f"{W}{tag}")
+                if e is not None:
+                    d[tag] = (e.get(f"{W}val") or "true") not in ("0", "false")
+            return d
+        base = {"font": theme.get("minor") or "Calibri", "size": 11, "color": "#000000"}
+        styles = {}
+        if sty is not None:
+            dd = sty.find(f"{W}docDefaults/{W}rPrDefault/{W}rPr")
+            base = props(dd, base)
+            for st in sty.iter(f"{W}style"):
+                sid = st.get(f"{W}styleId")
+                styles[sid] = (st.find(f"{W}basedOn").get(f"{W}val") if st.find(f"{W}basedOn") is not None else None, st.find(f"{W}rPr"))
+
+        def style_props(sid, depth=0):
+            if not sid or sid not in styles or depth > 6:
+                return dict(base)
+            parent, rpr = styles[sid]
+            return props(rpr, style_props(parent, depth + 1))
+        spans = []
+        for p in doc.iter(f"{W}p"):
+            ps = p.find(f"{W}pPr/{W}pStyle")
+            pp = style_props(ps.get(f"{W}val") if ps is not None else "Normal" if "Normal" in styles else None)
+            for r in p.iter(f"{W}r"):
+                t = "".join(x.text or "" for x in r.iter(f"{W}t")).strip()
+                if not t:
+                    continue
+                d = props(r.find(f"{W}rPr"), pp)
+                spans.append((t, d.get("font", ""), float(d.get("size", 11)), d.get("color", "#000000"), bool(d.get("b")), bool(d.get("i")),
+                              bool(d.get("smallCaps"))))
+        # paragraph text decides headings better than single runs
+        look = _look_finish(spans, lines, None, 0)
+        try:
+            sect = doc.find(f".//{W}sectPr/{W}pgMar")
+            if sect is not None and (sect.get(f"{W}left") or "").isdigit():
+                look["margin"] = round(max(10, min(32, int(sect.get(f"{W}left")) / 1440 * 25.4)), 1)
+        except (TypeError, ValueError):
+            pass
+        return look
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def look_from_file(filename: str, raw: bytes) -> dict:
+    """For CVs imported before the look was kept: read it again from the saved original."""
+    ext = Path(filename or "").suffix.lower()
+    if raw[:5] == b"%PDF-":
+        return look_pdf(raw, [])
+    if ext in (".docx", ".dotx"):
+        try:
+            return look_docx(raw, _lines_docx(raw)[1])
+        except ImportError_:
+            return {}
+    return {}
+
+
 def parse_file(filename: str, raw: bytes) -> dict:
     ext = Path(filename or "").suffix.lower()
     if not raw:
         raise ImportError_("The file is empty.")
     head = {}
+    tex_raw = None
     if ext == ".pdf" or raw[:5] == b"%PDF-":
         kind, data = _lines_pdf(raw)
         if kind == "europass":
@@ -1281,6 +1613,7 @@ def parse_file(filename: str, raw: bytes) -> dict:
         fmt, lines = _lines_odt(raw)
     elif ext in (".tex", ".latex"):
         fmt, lines, head = _lines_tex(raw)
+        tex_raw = raw
     elif ext == ".xml":
         return parse_europass_xml(raw)
     elif ext == ".json":
@@ -1298,6 +1631,12 @@ def parse_file(filename: str, raw: bytes) -> dict:
     r = _structure(lines, head, fmt)
     if not r["sections"] and not r["header"]["name"]:
         raise ImportError_("No CV structure was recognised in this file.")
+    look = look_pdf(raw, lines) if fmt in ("pdf", "europass") and raw[:5] == b"%PDF-" else \
+        look_docx(raw, lines) if ext in (".docx", ".dotx") else {}
+    if look:
+        r["look"] = look
+    if tex_raw is not None and len(tex_raw) <= TEX_MAX and b"\\begin{document}" in tex_raw:
+        r["tex_src"] = tex_raw.decode("utf-8", "replace")
     return r
 
 
@@ -1318,9 +1657,10 @@ def from_parsed(parsed: dict, mode: str, filename: str, prof: dict | None = None
     secs = [dict(s) for s in parsed.get("sections") or []]
     fmt = parsed.get("format") or ""
     cv["footnote"] = parsed.get("footnote") or ""
+    cv["look"] = parsed.get("look") or {}
     if mode == "faithful":
-        cv["style"] = "europass" if fmt == "europass" else "classic"
-        cv["accent"] = "#1f4e9a" if fmt == "europass" else "#3a3f47"
+        cv["style"] = "europass" if fmt == "europass" else "original" if cv["look"] else "classic"
+        cv["accent"] = "#1f4e9a" if fmt == "europass" else cv["look"].get("accent") or "#3a3f47"
         cv["sections"] = secs
     else:
         merged: dict = {}
@@ -1356,7 +1696,7 @@ def from_parsed(parsed: dict, mode: str, filename: str, prof: dict | None = None
             base.update(s.get("pubs") or {})
             s["pubs"] = base
             if use_profile_pubs and works:
-                s["pubs"]["source"] = "profile"
+                s["pubs"]["source"] = "curated"
                 s["items"] = []
     if use_profile_pubs and works and not any(s["type"] == "publications" for s in cv["sections"]):
         _insert_ordered(cv["sections"], section("publications"))
@@ -1365,17 +1705,169 @@ def from_parsed(parsed: dict, mode: str, filename: str, prof: dict | None = None
             if sug["op"]["op"] in ("add_item", "set_text") or (sug["op"]["op"] == "header" and not any(cv["header"].get(k) for k in sug["op"]["set"])):
                 apply(cv, sug["op"], prof)
     cv["pubs_known"] = [w["key"] for w in works or [] if w.get("key")]
+    if works:
+        curate_init(cv, works)
     cv["origin"] = {"format": fmt, "file": filename, "mode": mode, "at": _now(), "note": parsed.get("format_note", "")}
+    if parsed.get("tex_src"):
+        cv["tex"] = {"file": Path(filename or "cv.tex").name, "source": parsed["tex_src"], "at": _now(),
+                     "head": {k: v for k, v in (parsed.get("header") or {}).items() if isinstance(v, str) and v},
+                     **_tex_memory(parsed["tex_src"], parsed.get("sections") or [])}
     return cv
 
 
 def summary_of(parsed: dict) -> dict:
     return {"format": parsed.get("format"), "format_name": FORMAT_NAMES.get(parsed.get("format"), parsed.get("format")),
             "note": parsed.get("format_note", ""), "name": (parsed.get("header") or {}).get("name", ""),
-            "photo": bool(parsed.get("photo")),
+            "photo": bool(parsed.get("photo")), "look": bool(parsed.get("look")), "tex": bool(parsed.get("tex_src")),
             "sections": [{"title": s.get("title"), "type": s.get("type"), "standard": SECTION_TYPES.get(s.get("type"), {}).get("title"),
                           "n": len(s.get("items") or []) or (1 if s.get("text") else 0), "hidden": s.get("hidden", False)}
                          for s in parsed.get("sections") or []]}
+
+
+# --------------------------------------------------------------------------- #
+# Publications chosen one by one (the default): the CV keeps its own list
+#   cv["pubs_list"]    {key: {"cat": type in the CV, "snap": copy of the reference, "added": date}}
+#   cv["pubs_skipped"] [keys you decided not to list]
+# Anything else the profile brings is "to review": nothing enters the CV by itself, and a paper that
+# disappears from the profile (or changes its key) stays in the CV thanks to its copy.
+# --------------------------------------------------------------------------- #
+SNAP_FIELDS = ("title", "authors", "year", "venue", "volume", "issue", "pages", "doi", "url", "category", "source_type", "role")
+CAT_RANK = {"article": 6, "conference": 5, "book": 4, "thesis": 3, "preprint": 2, "abstract": 1, "data": 0, "other": 0}
+
+
+def _nt(t) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", _ascii(t)).split())
+
+
+def _same_title(a: str, b: str) -> bool:
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    if min(len(a), len(b)) < 25:
+        return False
+    import difflib
+    return difflib.SequenceMatcher(None, a, b).ratio() >= 0.9
+
+
+def _quality(w) -> tuple:
+    return (CAT_RANK.get(w.get("category"), 0), bool(w.get("doi")), bool(w.get("venue")), bool(w.get("volume") or w.get("pages")), len(w.get("authors") or []))
+
+
+def snapshot(w: dict) -> dict:
+    return {k: w.get(k) for k in SNAP_FIELDS if w.get(k) not in (None, "", [])}
+
+
+def review_info(cv: dict, works: list) -> list:
+    """Every profile work with its state for this CV (in / skipped / new), the type used in the CV,
+    a recommendation and why (duplicate, repository file, preprint of a published paper…)."""
+    lst, skipped = cv.get("pubs_list") or {}, set(cv.get("pubs_skipped") or [])
+    nts = {w["key"]: _nt(w.get("title")) for w in works if w.get("key")}
+    in_nt = {(_nt((v.get("snap") or {}).get("title")), k) for k, v in lst.items()}
+    keyset = {w["key"] for w in works if w.get("key")}
+    out = []
+    for w in works:
+        k = w.get("key")
+        if not k:
+            continue
+        cat = (lst.get(k) or {}).get("cat") or w.get("category") or "other"
+        rec, why, dup = True, "", ""
+        if w.get("category") in ("data", "other"):
+            rec, why = False, w.get("cat_note") or ("dataset / repository file" if w.get("category") == "data" else "not a paper")
+        elif w.get("category") == "abstract":
+            rec, why = False, "abstract / poster (add it if your CV lists them)"
+        elif w.get("category") == "preprint" and w.get("published_as") and w["published_as"] in keyset:
+            rec, why, dup = False, "preprint of a paper that is now published", w["published_as"]
+        if rec:   # the same work twice (different DOIs, ORCID + OpenAlex copies…)
+            for o in works:
+                ok = o.get("key")
+                if not ok or ok == k or not _same_title(nts.get(k), nts.get(ok)):
+                    continue
+                if abs((o.get("year") or 0) - (w.get("year") or 0)) > 2:
+                    continue
+                qo, qw = _quality(o), _quality(w)
+                if ok in lst or (ok not in skipped and k not in lst and (qo > qw or (qo == qw and ok < k))):
+                    rec, why, dup = False, "duplicate of another entry", ok
+                    break
+            if rec and k not in lst:
+                for t, lk in in_nt:
+                    if lk != k and lk not in keyset and _same_title(nts.get(k), t):
+                        rec, why, dup = False, "already in the CV (earlier copy)", lk
+                        break
+        state = "in" if k in lst else "skipped" if k in skipped else "new"
+        out.append({"key": k, "state": state, "cat": cat, "profile_cat": w.get("category"), "rec": rec, "why": why, "dup_of": dup,
+                    "title": w.get("title"), "year": w.get("year"), "venue": w.get("venue"), "doi": w.get("doi"),
+                    "authors": (w.get("authors") or [])[:4], "n_authors": len(w.get("authors") or []), "role": w.get("role"),
+                    "note": w.get("cat_note") or ""})
+    # entries kept from earlier profiles that are no longer there
+    for k, v in lst.items():
+        if k not in keyset:
+            sn = v.get("snap") or {}
+            out.append({"key": k, "state": "in", "cat": v.get("cat") or sn.get("category") or "other", "profile_cat": None, "rec": True,
+                        "why": "no longer in your profile: kept from the copy saved in the CV", "dup_of": "", "title": sn.get("title"),
+                        "year": sn.get("year"), "venue": sn.get("venue"), "doi": sn.get("doi"), "authors": (sn.get("authors") or [])[:4],
+                        "n_authors": len(sn.get("authors") or []), "role": sn.get("role"), "note": "", "orphan": True})
+    return out
+
+
+def needs_init(cv: dict) -> bool:
+    return any(x["type"] == "publications" and (x.get("pubs") or {}).get("source") == "curated" for x in cv.get("sections") or []) \
+        and not cv.get("pubs_list") and not cv.get("pubs_skipped")
+
+
+def curate_init(cv: dict, works: list):
+    """First selection: the recommended works go in, the rest is marked as skipped (nothing waits for review)."""
+    cv["pubs_list"], cv["pubs_skipped"] = {}, []
+    info = review_info(cv, works)
+    byk = {w["key"]: w for w in works if w.get("key")}
+    for r in sorted(info, key=lambda r: not r["rec"]):
+        if r["rec"]:
+            cv["pubs_list"][r["key"]] = {"cat": r["cat"], "snap": snapshot(byk[r["key"]]), "added": _now()[:10]}
+        else:
+            cv["pubs_skipped"].append(r["key"])
+    cv["pubs_known"] = list(byk)
+
+
+def pubs_update(cv: dict, works: list, include=(), skip=(), remove=(), cats=None):
+    byk = {w["key"]: w for w in works if w.get("key")}
+    lst = cv.setdefault("pubs_list", {})
+    sk = list(cv.get("pubs_skipped") or [])
+    for k in include:
+        if k in byk:
+            lst[k] = {"cat": (cats or {}).get(k) or (lst.get(k) or {}).get("cat") or byk[k].get("category") or "other",
+                      "snap": snapshot(byk[k]), "added": (lst.get(k) or {}).get("added") or _now()[:10]}
+        sk = [x for x in sk if x != k]
+    for k in list(skip) + list(remove):
+        lst.pop(k, None)
+        if k in skip and k not in sk:
+            sk.append(k)
+        if k in remove:
+            sk = [x for x in sk if x != k]
+    for k, c in (cats or {}).items():
+        if k in lst and c in PUB_CATS:
+            lst[k]["cat"] = c
+    cv["pubs_skipped"] = sk
+    cv["pubs_known"] = list(dict.fromkeys((cv.get("pubs_known") or []) + list(byk)))
+
+
+def curated_works(cv: dict, works: list) -> list:
+    """The works chosen for the CV: fresh from the profile when they are still there, else from the saved copy."""
+    byk = {w["key"]: w for w in works or [] if w.get("key")}
+    by_doi = {(w.get("doi") or "").lower(): w for w in works or [] if w.get("doi")}
+    out = []
+    for k, v in (cv.get("pubs_list") or {}).items():
+        sn = v.get("snap") or {}
+        w = byk.get(k) or (by_doi.get((sn.get("doi") or "").lower()) if sn.get("doi") else None)
+        w = dict(w) if w else dict(sn, key=k)
+        w["category"] = v.get("cat") or w.get("category") or "other"
+        out.append(w)
+    out.sort(key=lambda w: (-(w.get("year") or 0), (w.get("title") or "").lower()))
+    return out
+
+
+def pending_pubs(cv: dict, works: list) -> list:
+    lst, sk = cv.get("pubs_list") or {}, set(cv.get("pubs_skipped") or [])
+    return [w for w in works if w.get("key") and w["key"] not in lst and w["key"] not in sk]
 
 
 # --------------------------------------------------------------------------- #
@@ -1419,14 +1911,28 @@ def _plain_name(n: str) -> str:
     return re.sub(r"(?i)^(dr|prof|dott|dott\.ssa|ing)\.?\s+", "", n).strip()
 
 
-def _pub_groups(sec: dict, works: list) -> list:
+def _pub_groups(sec: dict, works: list, cv: dict | None = None) -> list:
     """[(label, [(html, text, work-or-None)])]"""
     import citations
     import people
     p = sec.get("pubs") or {}
     style = p.get("style") or "apa"
     out = []
-    if p.get("source", "profile") == "profile" and works:
+    if p.get("source") == "curated":
+        chosen = curated_works(cv or {}, works)
+        by_cat: dict = {}
+        for w in chosen:
+            by_cat.setdefault(w["category"], []).append(w)
+        order = [c for c in PUB_CATS if c in by_cat]
+        if p.get("max"):
+            keep = {id(w) for w in sorted(chosen, key=lambda w: -(w.get("year") or 0))[:int(p["max"])]}
+            by_cat = {c: [w for w in v if id(w) in keep] for c, v in by_cat.items()}
+        groups = [(PUB_LABELS.get(c, c), by_cat[c]) for c in order] if p.get("group", True) else \
+            [("", sorted(chosen, key=lambda w: (-(w.get("year") or 0), (w.get("title") or "").lower())))]
+        for label, g in groups:
+            if g:
+                out.append((label, [(citations.cite_html(people.item_to_paper(w), style), citations.cite_text(people.item_to_paper(w), style), w) for w in g]))
+    elif p.get("source", "profile") == "profile" and works:
         cats = p.get("cats") or PUB_CATS
         sel = set(p.get("selected") or [])
         ws = [w for w in works if w.get("category") in cats and (not p.get("only_selected") or w.get("key") in sel)]
@@ -1575,7 +2081,7 @@ def _sec_html(s: dict, cv: dict, prof, works, names) -> str:
         body = '<div class="cv-metrics">' + "".join(f"<div><b>{v}</b><span>{esc(lab)}</span></div>" for lab, v in vals) + \
                f'<div class="cv-src">Source: OpenAlex, {esc(((prof or {}).get("fetched_at") or _now())[:10])}</div></div>'
     elif k == "pubs":
-        groups = _pub_groups(s, works)
+        groups = _pub_groups(s, works, cv)
         if not groups:
             return ""
         p = s.get("pubs") or {}
@@ -1748,6 +2254,8 @@ def render_html(cv: dict, prof: dict | None = None, works: list | None = None, f
     h = cv.get("header") or {}
     opts = cv.get("options") or {}
     style = cv.get("style") if cv.get("style") in STYLE_IDS else "papershelf"
+    if style == "original" and not cv.get("look"):
+        style = "papershelf"
     r, g, b = _hex_rgb(cv.get("accent"))
     accent = f"rgb({r},{g},{b})"
     font = cv.get("font") or ("serif" if style == "classic" else "sans")
@@ -1787,8 +2295,131 @@ def render_html(cv: dict, prof: dict | None = None, works: list | None = None, f
              f'--accent-tint:rgba({r},{g},{b},.09);--font:var(--{font})}}')
     note = "" if for_print else ""
     return (f'<!doctype html><html lang="{esc(cv.get("lang") or "en")}"><head><meta charset="utf-8">{f"<base href={chr(34)}{esc(base)}{chr(34)}>" if base else ""}'
-            f'<title>{esc(h.get("name") or "CV")} – CV</title><style>{CSS}{vars_}{page_css}</style></head>'
+            f'<title>{esc(h.get("name") or "CV")} – CV</title><style>{CSS}{vars_}{page_css}{look_css(cv) if style == "original" else ""}</style></head>'
             f'<body class="s-{style}"><div class="sheet">{body}</div>{note}</body></html>')
+
+
+def _cssc(c, dflt=""):
+    return c if isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", c) else dflt
+
+
+def _cssf(f):
+    return f if isinstance(f, str) and re.fullmatch(r'[\w ",.-]+', f) else ""
+
+
+def _pt(v, lo, hi, dflt):
+    try:
+        return max(lo, min(hi, float(v)))
+    except (TypeError, ValueError):
+        return dflt
+
+
+def look_css(cv: dict) -> str:
+    """The "Like the original" style: the imported file's fonts, sizes, colours and date position over the PaperShelf layout."""
+    L = cv.get("look") or {}
+    out = []
+    size = _pt(L.get("size"), 7, 14, 10)
+    font = "" if cv.get("font") else _cssf(L.get("font"))
+    out.append(f'.s-original .cv{{{f"font-family:{font};" if font else ""}font-size:{size}pt;line-height:1.3;color:{_cssc(L.get("text"), "#111111")}}}')
+    n = L.get("name") or {}
+    nf = "" if cv.get("font") or not _cssf(n.get("font")) else "font-family:" + _cssf(n.get("font")) + ";"
+    out.append(f'.s-original .cv-name{{{nf}'
+               f'font-size:{_pt(n.get("size"), 12, 40, 23)}pt;font-weight:{700 if n.get("bold", True) else 400};letter-spacing:0;'
+               f'color:{_cssc(n.get("color"), "#111111")};{"font-variant:small-caps;" if n.get("caps") else ""}}}')
+    t = L.get("title") or {}
+    if t:
+        out.append(f'.s-original .cv-title{{font-size:{_pt(t.get("size"), 8, 20, 11.5)}pt;font-weight:{700 if t.get("bold") else 400};color:{_cssc(t.get("color"), "#333333")}}}')
+    hd = L.get("heading") or {}
+    if hd:
+        hf = "" if cv.get("font") or not _cssf(hd.get("font")) else "font-family:" + _cssf(hd.get("font")) + ";"
+        out.append(f'.s-original .cv-sec h2{{{hf}'
+                   f'font-size:{_pt(hd.get("size"), 8, 24, 12)}pt;font-weight:{700 if hd.get("bold") else 400};color:{_cssc(hd.get("color"), "#111111")};'
+                   f'text-transform:{"uppercase" if hd.get("upper") else "none"};letter-spacing:{".06em" if hd.get("upper") else "0"};'
+                   f'{"font-variant:small-caps;" if hd.get("caps") else ""}'
+                   f'border-bottom:{".3mm solid " + _cssc(hd.get("color"), "#999999") if hd.get("rule") else "0"};padding-bottom:{"1mm" if hd.get("rule") else "0"};margin-bottom:2mm}}')
+    o = L.get("org") or {}
+    out.append(f'.s-original .cv-o{{font-style:{"italic" if o.get("italic") else "normal"};color:{_cssc(o.get("color"), "inherit")}}}')
+    out.append('.s-original .cv-t{color:inherit;font-weight:700}')
+    d = L.get("desc") or {}
+    out.append(f'.s-original .cv-x,.s-original .cv-pubs li{{font-size:{_pt(d.get("size"), 6, 14, size * .95)}pt;color:{_cssc(d.get("color"), "inherit")}}}')
+    if d.get("indent"):
+        out.append(f'.s-original .cv-x{{padding-left:{_pt(d.get("indent"), 0, 15, 0)}mm;text-align:justify;hyphens:auto}}')
+    out.append(f'.s-original .cv-d{{font-size:{size}pt;color:inherit}}')
+    if L.get("link"):
+        out.append(f'.s-original .cv-contacts a,.s-original .cv a.doi{{color:{_cssc(L.get("link"), "inherit")}}}')
+    if L.get("dates") == "right":
+        out.append('.s-original .cv-e{display:block}.s-original .cv-e .cv-d{float:right;margin-left:4mm;text-align:right;padding-top:0}'
+                   '.s-original .cv-e::after{content:"";display:block;clear:both}')
+    m = L.get("margin")
+    if m:
+        m = _pt(m, 10, 32, 15)
+        out.append(f'@page{{margin-left:{m}mm;margin-right:{m}mm}}@media screen{{.s-original .sheet{{padding-left:{m}mm;padding-right:{m}mm}}}}')
+    return "".join(out)
+
+
+# Screen preview only: split the sheet into A4 pages the way the PDF will (approximately), with the footer of each page.
+PAGINATE_JS = r"""<style>
+.sheet{position:relative}
+.pg-gap{position:absolute;left:-1px;right:-1px;background:#dfe2e6;z-index:5;pointer-events:none}
+.pg-foot{position:absolute;left:15mm;right:15mm;display:flex;justify-content:space-between;font:7.5pt "Inter","Helvetica Neue","Segoe UI",Arial,sans-serif;color:#8a9099;z-index:5;pointer-events:none}
+.pg-sp{display:block;width:100%;pointer-events:none}
+@media print{.pg-gap,.pg-foot,.pg-sp{display:none!important}}
+</style><script>
+(function () {
+  function run() {
+    var sheet = document.querySelector('.sheet'); if (!sheet) return;
+    var MM = 96 / 25.4, TOP = 14 * MM, BOT = 15 * MM, GAP = 10 * MM, H = 297 * MM - TOP - BOT, P = 297 * MM + GAP;
+    var cs = getComputedStyle(document.documentElement);
+    var unq = function (v) { v = (v || '').trim(); return v.replace(/^["']|["']$/g, ''); };
+    var footL = unq(cs.getPropertyValue('--foot-l')), wantNum = cs.getPropertyValue('--foot-r').indexOf('counter') >= 0;
+    sheet.style.minHeight = '0';
+    var cols = document.querySelectorAll('.s-sidebar .cv > aside, .s-sidebar .cv > main');
+    if (!cols.length) cols = [sheet];
+    var SEL = '.cv-head, .cv-sec > h2, .cv-sec h3, .cv-e, .cv-kv, .cv-pubs > li, .cv-metrics, .cv-tags, .cv-text > *, .cv-body > ul > li, .cv-body > p, .cv-src, .cv-x, .cv-note';
+    var y0 = function () { return sheet.getBoundingClientRect().top; };
+    var maxY = 0;
+    Array.prototype.forEach.call(cols, function (col) {
+      var atoms = Array.prototype.filter.call(col.querySelectorAll(SEL), function (a) {
+        for (var p = a.parentElement; p && p !== col; p = p.parentElement) if (p.matches && p.matches(SEL)) return false;
+        return a.offsetHeight > 0;
+      });
+      var prev = null;
+      atoms.forEach(function (a) {
+        var r = a.getBoundingClientRect(), top = r.top - y0(), bot = r.bottom - y0();
+        var page = Math.floor((top - TOP + 0.5) / P); if (page < 0) page = 0;
+        var end = page * P + TOP + H;
+        if (bot > end + 1 && r.height < H * 0.6) {
+          // keep a heading with what follows it
+          var target = a, tTop = top;
+          if (prev && /^H[23]$/.test(prev.tagName) && prev.getBoundingClientRect().top - y0() > page * P + TOP + 2) { target = prev; tTop = prev.getBoundingClientRect().top - y0(); }
+          var sp = document.createElement(target.tagName === 'LI' ? 'li' : 'div');
+          sp.className = 'pg-sp'; sp.setAttribute('aria-hidden', 'true');
+          if (sp.tagName === 'LI') sp.style.listStyle = 'none';
+          sp.style.height = ((page + 1) * P + TOP - tTop) + 'px'; sp.style.margin = '0';
+          target.parentNode.insertBefore(sp, target);
+        }
+        prev = a;
+        var b2 = a.getBoundingClientRect().bottom - y0(); if (b2 > maxY) maxY = b2;
+      });
+    });
+    var n = Math.max(1, Math.ceil((maxY - TOP) / P + 0.0001));
+    if ((maxY - TOP) - (n - 1) * P <= 0) n = Math.max(1, n - 1);
+    sheet.style.height = (n * P - GAP) + 'px'; sheet.style.overflow = 'hidden';
+    for (var k = 0; k < n; k++) {
+      if (footL || wantNum) {
+        var f = document.createElement('div'); f.className = 'pg-foot';
+        f.style.top = (k * P + 297 * MM - BOT + 4 * MM) + 'px';
+        f.innerHTML = '<span></span><span></span>';
+        f.firstChild.textContent = footL; f.lastChild.textContent = wantNum ? (k + 1) + ' / ' + n : '';
+        sheet.appendChild(f);
+      }
+      if (k < n - 1) { var g = document.createElement('div'); g.className = 'pg-gap'; g.style.top = (k * P + 297 * MM) + 'px'; g.style.height = GAP + 'px'; sheet.appendChild(g); }
+    }
+    document.documentElement.setAttribute('data-pages', n);
+  }
+  if (document.readyState === 'complete') run(); else window.addEventListener('load', run);
+})();
+</script>"""
 
 
 # ----- plain text, Markdown, LaTeX
@@ -1820,7 +2451,7 @@ def render_text(cv: dict, prof=None, works=None, width: int = 84) -> str:
             vals = _metrics_values(s, prof)
             block = [" · ".join(f"{lab}: {v}" for lab, v in vals) + " (OpenAlex)"] if vals else []
         elif k == "pubs":
-            groups = _pub_groups(s, works or [])
+            groups = _pub_groups(s, works or [], cv)
             n = sum(len(g) for _, g in groups)
             for label, rows in groups:
                 if label and len(groups) > 1:
@@ -1870,7 +2501,7 @@ def render_markdown(cv: dict, prof=None, works=None) -> str:
         elif k == "metrics":
             L += [" · ".join(f"**{v}** {lab}" for lab, v in _metrics_values(s, prof)) + " (OpenAlex)", ""]
         elif k == "pubs":
-            groups = _pub_groups(s, works or [])
+            groups = _pub_groups(s, works or [], cv)
             for label, rows in groups:
                 if label and len(groups) > 1:
                     L += [f"### {label}", ""]
@@ -1900,11 +2531,11 @@ def render_markdown(cv: dict, prof=None, works=None) -> str:
 
 
 def _tex(s: str) -> str:
-    s = str(s or "")
-    for a, b in (("\\", r"\textbackslash{}"), ("&", r"\&"), ("%", r"\%"), ("$", r"\$"), ("#", r"\#"), ("_", r"\_"),
+    s = str(s or "").replace("\\", "\x00")
+    for a, b in (("&", r"\&"), ("%", r"\%"), ("$", r"\$"), ("#", r"\#"), ("_", r"\_"),
                  ("{", r"\{"), ("}", r"\}"), ("~", r"\textasciitilde{}"), ("^", r"\textasciicircum{}")):
         s = s.replace(a, b)
-    return s
+    return s.replace("\x00", r"\textbackslash{}")
 
 
 def render_latex(cv: dict, prof=None, works=None) -> str:
@@ -1932,7 +2563,7 @@ def render_latex(cv: dict, prof=None, works=None) -> str:
         elif k == "metrics":
             L.append(" \\quad ".join(rf"\textbf{{{_tex(v)}}} {_tex(lab)}" for lab, v in _metrics_values(s, prof)))
         elif k == "pubs":
-            groups = _pub_groups(s, works or [])
+            groups = _pub_groups(s, works or [], cv)
             n = sum(len(gr) for _, gr in groups)
             for label, rows in groups:
                 if label and len(groups) > 1:
@@ -1954,6 +2585,402 @@ def render_latex(cv: dict, prof=None, works=None) -> str:
         L.append(r"\vfill{\footnotesize\color{gray} " + _tex(cv["footnote"]) + "}")
     L.append(r"\end{document}")
     return "\n".join(L) + "\n"
+
+
+# ----- Your own LaTeX template
+# The .tex you imported (or attached) is kept. Exporting fills it with the CV as it is now: the preamble, the header
+# and every section you didn't change stay exactly as you wrote them; changed or new sections are written with the
+# commands your file uses for them (learnt from the file itself), and new publications go into your list environment.
+TEX_MAX = 400_000
+TEX_KNOWN_ENTRY = {"cventry", "resumeSubheading", "cvevent", "entry", "cvitem", "cvitemwithcomment", "cvdoubleitem", "datedsubsection",
+                   "cvline", "experience", "education", "job", "position"}
+TEX_NOT_ENTRY = {"textbf", "textit", "emph", "textsc", "underline", "href", "url", "textcolor", "color", "colorbox", "hspace", "vspace",
+                 "section", "subsection", "subsubsection", "item", "begin", "end", "includegraphics", "fontsize", "selectfont", "makebox",
+                 "parbox", "raisebox", "setlength", "newcommand", "renewcommand", "definecolor", "rule", "mbox", "fbox", "textrm", "textsf",
+                 "texttt", "footnote", "cite", "multicolumn", "label", "ref", "input", "include", "phantom", "fa", "faIcon", "small",
+                 "footnotesize", "large", "Large", "LARGE", "huge", "Huge", "normalsize", "scriptsize", "tiny", "hfill", "par", "newline",
+                 "noindent", "smallskip", "medskip", "bigskip", "titleformat", "titlespacing", "setlist", "pagestyle", "thispagestyle"}
+LIST_ENVS = ("enumerate", "itemize", "etaremune", "description", "enumerate*", "itemize*", "compactitem", "compactenum", "pubs", "publist")
+
+
+def _tex_calls(src: str, names=None):
+    """[(name, start, end, args)] of macro calls, args = the brace groups that follow."""
+    out = []
+    for m in re.finditer(r"\\([A-Za-z@]+)\*?", src):
+        nm = m.group(1)
+        if names is not None and nm not in names:
+            continue
+        args, end = _tex_args(src, m.end(), 9)
+        while end > m.end() and end <= len(src) and src[end - 1] in " \t\r\n":   # not the spaces after the last argument
+            end -= 1
+        out.append((nm, m.start(), end, args))
+    return out
+
+
+def _tex_role(a: str) -> str:
+    t = _tex_strip(a)
+    if not t:
+        return ""
+    if len(t) <= 45 and (DATE_RANGE_RE.fullmatch(t.strip() + " ") or re.fullmatch(rf"\s*{_DATE}(?:\s*[-–—]+\s*(?:{_DATE}|{_NOW}))?\.?\s*", t, re.I)):
+        return "dates"
+    if len(t) > 90 or "\\item" in a or "\\begin" in a:
+        return "desc"
+    if len(t) <= 45 and re.fullmatch(r"[A-ZÀ-Ý][\w .'’-]+,\s*[A-ZÀ-Ý][\w .'’-]+", t):
+        return "loc"
+    return "text"
+
+
+def _roles_from(arglists: list, nm: str = "") -> list:
+    """Positions of an entry command -> roles (title, org, loc, dates, desc), learnt from all its uses."""
+    from collections import Counter
+    if not arglists:
+        return []
+    n = max(len(a) for a in arglists)
+    by_pos = [Counter() for _ in range(n)]
+    length = [0] * n
+    for args in arglists:
+        for i, a in enumerate(args):
+            by_pos[i][_tex_role(a)] += 1
+            length[i] += len(_tex_strip(a))
+    roles = [r.most_common(1)[0][0] if r else "" for r in by_pos]
+    if "" in roles:   # an empty slot in one use: take the role of the others
+        roles = [(r if r else next((x for x, _ in by_pos[i].most_common() if x), "")) for i, r in enumerate(roles)]
+    locs = [i for i, r in enumerate(roles) if r == "loc"]
+    for i in locs[:-1]:
+        roles[i] = "text"
+    if locs and not any(r == "text" for r in roles[:locs[-1]]):
+        roles[locs[-1]] = "text"
+    texts = [i for i, r in enumerate(roles) if r == "text"]
+    if "desc" not in roles and len(texts) >= 2 and length[texts[-1]] / len(arglists) > 45 and texts[-1] == n - 1:
+        roles[texts[-1]] = "desc"
+    if nm not in TEX_KNOWN_ENTRY and "dates" not in roles:
+        return []
+    out, k = [], 0
+    for r in roles:
+        if r == "text":
+            out.append(("title", "org", "extra", "extra")[min(k, 3)])
+            k += 1
+        else:
+            out.append(r)
+    if nm == "cventry" and len(out) >= 6:          # moderncv: {dates}{title}{employer}{city}{grade}{description}
+        out = ["dates", "title", "org", "loc", "", "desc"] + [""] * (len(out) - 6)
+    elif nm == "resumeSubheading" and len(out) >= 4:
+        out = ["title", "loc", "org", "dates"] + [""] * (len(out) - 4)
+    elif nm == "entry" and len(out) == 4:        # PaperShelf's own export
+        out = ["dates", "title", "org", "desc"]
+    return out
+
+
+def _tex_learn(seg: str):
+    """How a section is written: ('entry', macro, roles) / ('list', begin, end) / ('text',)."""
+    calls = [c for c in _tex_calls(seg) if c[0] not in TEX_NOT_ENTRY and len(c[3]) >= 2]
+    from collections import Counter
+    cnt = Counter(c[0] for c in calls)
+    for nm, _ in cnt.most_common():
+        inst = [c for c in calls if c[0] == nm]
+        out = _roles_from([c[3] for c in inst], nm)
+        if out:
+            sep = ""
+            if len(inst) > 1:
+                between = seg[inst[0][2]:inst[1][1]]
+                if re.fullmatch(r"(\s|\\(vspace|medskip|smallskip|bigskip|par|hfill)\b\*?(\{[^}]*\})?)*", between):
+                    sep = between
+            return ("entry", nm, out, len(out), sep or "\n")
+    m = re.search(r"\\begin\{(" + "|".join(re.escape(e) for e in LIST_ENVS) + r")\}(\[[^\]]*\])?(\{[^}]*\})?", seg)
+    if m and "\\item" in seg:
+        return ("list", m.group(0), "\\end{" + m.group(1) + "}")
+    return ("text",)
+
+
+def _tex_dates(it: dict) -> str:
+    return _tex(date_range(it)).replace("–", "--")
+
+
+def _tex_entry(it: dict, how) -> str:
+    _, nm, roles, n, _sep = how
+    vals = {"title": _tex(it.get("title")), "org": _tex(it.get("org")), "loc": _tex(it.get("location")), "dates": _tex_dates(it),
+            "desc": _tex((it.get("description") or "").replace("\n", " ")), "extra": "", "": ""}
+    if "loc" not in roles and it.get("location"):
+        vals["org"] = ", ".join(x for x in (vals["org"], vals["loc"]) if x)
+    if "desc" not in roles and it.get("description"):
+        tail = vals["desc"]
+    else:
+        tail = ""
+    return f"\\{nm}" + "".join("{" + vals.get(r, "") + "}" for r in roles[:n]) + (f"\n{tail}\n" if tail else "")
+
+
+def _tex_generic_entry(it: dict) -> str:
+    org = ", ".join(_tex(x) for x in (it.get("org"), it.get("location")) if x)
+    d = _tex_dates(it)
+    out = "\\noindent\\textbf{" + _tex(it.get("title") or org) + "}" + (f" \\hfill {d}" if d else "")
+    if it.get("title") and org:
+        out += "\\\\\n\\textit{" + org + "}"
+    if it.get("description"):
+        out += "\\\\\n{\\small " + _tex(it["description"].replace("\n", " ")) + "}"
+    return out + "\\par\\medskip"
+
+
+def _htex(ref_h: str) -> str:
+    """A reference rendered as HTML -> LaTeX (bold, italic, superscripts kept)."""
+    out = []
+    for part in re.split(r"(<[^>]+>)", ref_h or ""):
+        if not part:
+            continue
+        if part.startswith("<"):
+            tag = re.match(r"</?\s*(\w+)", part)
+            t = tag.group(1).lower() if tag else ""
+            closing = part.startswith("</")
+            if t in ("b", "strong"):
+                out.append("}" if closing else "\\textbf{")
+            elif t in ("i", "em"):
+                out.append("}" if closing else "\\textit{")
+            elif t == "sup":
+                out.append("}" if closing else "\\textsuperscript{")
+            continue
+        out.append(_tex(H.unescape(part)))
+    return "".join(out)
+
+
+def tex_template_info(src: str) -> dict:
+    """What PaperShelf understood of a LaTeX CV: heading command and how each section is written."""
+    body = src.split("\\begin{document}", 1)[-1]
+    from collections import Counter
+    heads = Counter()
+    for nm, st, en, args in _tex_calls(body):
+        if args and nm not in ("textbf", "textit", "emph", "item", "href", "textcolor") and heading_type(_tex_strip(args[-1] if nm == "textcolor" else args[0]) or ""):
+            heads[nm] += 1
+    head = heads.most_common(1)[0][0] if heads else "section"
+    star = bool(re.search(rf"\\{head}\*", body))
+    return {"head": head, "star": star, "engine": "xelatex" if re.search(r"\\usepackage(\[[^\]]*\])?\{(fontspec|unicode-math|xltxtra|polyglossia)\}", src) else "pdflatex"}
+
+
+def _tex_segments(src: str, head: str):
+    """(before_first_heading, [(title, call_text, segment_body)], after) of the document body."""
+    a = src.find("\\begin{document}")
+    pre, body = (src[:a + len("\\begin{document}")], src[a + len("\\begin{document}"):]) if a >= 0 else ("", src)
+    e = body.rfind("\\end{document}")
+    body, post = (body[:e], body[e:]) if e >= 0 else (body, "")
+    calls = [c for c in _tex_calls(body, {head}) if c[3]]
+    if not calls:
+        return pre, body, [], post
+    segs = []
+    for k, (nm, st, en, args) in enumerate(calls):
+        nxt = calls[k + 1][1] if k + 1 < len(calls) else len(body)
+        segs.append((_tex_strip(args[0]), body[st:en], body[en:nxt]))
+    return pre, body[:calls[0][1]], segs, post
+
+
+def _item_key(it: dict) -> str:
+    return "|".join(str(it.get(k) or "") for k in ("start", "end", "title", "org", "location", "description"))
+
+
+def _tex_memory(src: str, sections: list) -> dict:
+    """What the file contained, to tell later what you changed: section contents and the LaTeX of each entry."""
+    mem = {"sections": {(x.get("title") or "").strip().lower(): _sec_key(x) for x in sections or []}, "items": {}}
+    try:
+        info = tex_template_info(src)
+        _, _, segs, _ = _tex_segments(src, info["head"])
+        byt = {(x.get("title") or "").strip().lower(): x for x in sections or []}
+        for t, _, body in segs:
+            sec = byt.get(t.strip().lower())
+            how = _tex_learn(body)
+            if not sec or how[0] != "entry":
+                continue
+            inst = [c for c in _tex_calls(body, {how[1]})]
+            items = [it for it in sec.get("items") or [] if it.get("title") or it.get("org") or it.get("description")]
+            if len(inst) == len(items):
+                for c, it in zip(inst, items):
+                    mem["items"][_item_key(it)] = body[c[1]:c[2]]
+    except Exception:  # noqa: BLE001
+        pass
+    return mem
+
+
+def _sec_key(sec: dict) -> str:
+    return json.dumps({"t": sec.get("text") or "", "i": [{k: it.get(k) or "" for k in ("start", "end", "title", "org", "location", "description")}
+                                                         for it in sec.get("items") or []]}, sort_keys=True, ensure_ascii=False)
+
+
+def tex_attach(cv: dict, filename: str, raw: bytes) -> None:
+    """Keep a LaTeX CV as this CV's template (with what it contained, to know later what you changed)."""
+    if len(raw) > TEX_MAX:
+        raise ImportError_("This LaTeX file is too large to keep as a template.")
+    src = raw.decode("utf-8", "replace")
+    if "\\begin{document}" not in src:
+        raise ImportError_("This is not a complete LaTeX document (\\begin{document} is missing).")
+    try:
+        _, tlines, thead = _lines_tex(raw)
+        parsed = _structure(tlines, thead, "tex")
+    except Exception:  # noqa: BLE001
+        parsed = {"sections": [], "header": {}}
+    cv["tex"] = {"file": Path(filename or "cv.tex").name, "source": src, "at": _now(),
+                 "head": {k: v for k, v in (parsed.get("header") or {}).items() if isinstance(v, str) and v},
+                 **_tex_memory(src, parsed.get("sections") or [])}
+
+
+def render_tex_template(cv: dict, prof=None, works=None) -> str:
+    T = cv.get("tex") or {}
+    src = T.get("source") or ""
+    if not src:
+        return render_latex(cv, prof, works)
+    info = tex_template_info(src)
+    head = info["head"]
+    pre, top, segs, post = _tex_segments(src, head)
+    h = cv.get("header") or {}
+    old = T.get("head") or {}
+    for k, v in old.items():           # header values you changed in PaperShelf
+        new = h.get(k) or ""
+        if k in h and new and len(v) >= 3 and re.search(r"\w", v) and new != v:
+            for cand in (v, _tex(v), _tex(v).replace("–", "--")):
+                if cand in top:
+                    top = top.replace(cand, _tex(new).replace("–", "--"))
+                    break
+    top = re.sub(r"(?i)((?:last\s+)?updated?:?\s*)(%s)\s+(?:19|20)\d\d" % "|".join(
+        ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] + MONTHS),
+        lambda m: m.group(1) + datetime.now().strftime("%B %Y"), top)
+    by_title = {}
+    for t, call, body in segs:
+        by_title.setdefault(t.strip().lower(), (call, body))
+    by_type = {}
+    for t, call, body in segs:
+        ty = heading_type(t)
+        if ty:
+            by_type.setdefault(ty, (call, body))
+    any_entry = next((x for x in (_tex_learn(b) for _, _, b in segs) if x[0] == "entry"), None)
+    any_list = next((x for x in (_tex_learn(b) for _, _, b in segs) if x[0] == "list"), None)
+    names = []
+    try:
+        import people
+        names = people.researcher_names({"name": _plain_name(h.get("name")), "family": (prof or {}).get("family"),
+                                         "given": (prof or {}).get("given"), "other_names": (prof or {}).get("other_names") or []})
+    except Exception:  # noqa: BLE001
+        pass
+    star = "*" if info["star"] else ""
+    out = [pre, top]
+    for s in _visible_sections(cv):
+        title = (s.get("title") or "").strip()
+        orig = by_title.get(title.lower()) or by_type.get(s["type"])
+        kind = SECTION_TYPES.get(s["type"], SECTION_TYPES["custom"])["kind"]
+        call = orig[0] if orig else f"\\{head}{star}{{{_tex(title)}}}"
+        if orig and _tex_strip(_tex_args(orig[0], orig[0].find("{"), 1)[0][0] if "{" in orig[0] else "") != title:
+            call = f"\\{head}{star}{{{_tex(title)}}}"
+        unchanged = orig and kind != "pubs" and T.get("sections", {}).get(title.lower()) == _sec_key(s)
+        if unchanged:
+            out.append(call + orig[1])
+            continue
+        if kind == "pubs" and orig and (s.get("pubs") or {}).get("source") == "manual" and \
+                T.get("sections", {}).get(title.lower()) == _sec_key(s):
+            out.append(call + orig[1])
+            continue
+        body = orig[1] if orig else "\n"
+        how = _tex_learn(body) if orig else ("text",)
+        lead_m = re.match(r"(\s*(?:\\(?:vspace|medskip|smallskip|bigskip|noindent)\*?(?:\{[^}]*\})?\s*)*)", body)
+        lead = lead_m.group(1) if lead_m else "\n"
+        tail_m = re.search(r"((?:\s*\\(?:vspace|medskip|smallskip|bigskip|bigbreak|par)\*?(?:\{[^}]*\})?)*\s*)$", body)
+        tail = tail_m.group(1) if tail_m and tail_m.group(1).strip() else "\n\n"
+        # whatever surrounds the entries or the list in your file (spacing, a note, the GDPR line...) stays
+        if orig and how[0] == "entry":
+            cs = _tex_calls(body, {how[1]})
+            if cs:
+                lead, tail = body[:cs[0][1]], body[cs[-1][2]:]
+        elif orig and how[0] == "list":
+            a = body.find(how[1])
+            b = body.rfind(how[2])
+            if a >= 0 and b >= a:
+                lead, tail = body[:a], body[b + len(how[2]):]
+        gen = []
+        if kind == "pubs":
+            lh = how if how[0] == "list" else any_list or ("list", "\\begin{enumerate}", "\\end{enumerate}")
+            groups = _pub_groups(s, works or [], cv)
+            p = s.get("pubs") or {}
+            for label, rows in groups:
+                if label and len(groups) > 1:
+                    gen.append("\\par\\noindent\\textbf{" + _tex(label) + "}")
+                gen.append(lh[1])
+                for ref_h, _, w in rows:
+                    r = _bold_me(ref_h, names) if p.get("highlight", True) else ref_h
+                    rm = _role_mark(w, p.get("roles", "first"))
+                    if rm and "</b>" in r and "class='me'" in r:
+                        r, rm = r.replace("</b>", f"</b><sup>{rm}</sup>", 1), ""
+                    t = re.sub(r"(?<!\\)\s+\}", "} ", _htex(r)) + (f"\\textsuperscript{{{_tex(rm)}}}" if rm else "")
+                    gen.append("  \\item " + t.strip())
+                gen.append(lh[2])
+        elif kind in ("text", "tags"):
+            gen.append(_tex(s.get("text")).replace("\n\n", "\n\n").strip())
+        elif kind == "metrics":
+            gen.append(" \\quad ".join(f"\\textbf{{{_tex(v)}}} {_tex(lab)}" for lab, v in _metrics_values(s, prof)))
+        else:
+            eh = how if how[0] == "entry" else (any_entry if not orig or how[0] != "list" else None)
+            rows = [it for it in s.get("items") or [] if it.get("title") or it.get("org") or it.get("description")]
+            if how[0] == "list" and orig:
+                gen.append(how[1])
+                gen.extend("  \\item " + _tex(" – ".join(x for x in (date_range(it), it.get("title"), it.get("org"), it.get("location"), it.get("description")) if x)).replace("–", "--") for it in rows)
+                gen.append(how[2])
+            elif eh:
+                mem = T.get("items") or {}
+                gen.append(eh[4].join((mem.get(_item_key(it)) or _tex_entry(it, eh)).rstrip("\n") for it in rows))
+            else:
+                gen.extend(_tex_generic_entry(it) for it in rows)
+        out.append(call + lead + "\n".join(gen) + tail)
+    if (cv.get("footnote") or "").strip() and _tex(cv["footnote"])[:40] not in "".join(out) and _tex_strip(cv["footnote"])[:40] not in _tex_strip(src):
+        out.append("\n\\vfill{\\footnotesize " + _tex(cv["footnote"]) + "}\n")
+    return "".join(out) + (post or "\\end{document}\n")
+
+
+TEX_ENGINES = ("latexmk", "xelatex", "lualatex", "pdflatex", "tectonic")
+
+
+def tex_engines() -> dict:
+    import shutil
+    import glob
+    extra = ["/Library/TeX/texbin", "/usr/texbin", "/opt/homebrew/bin", "/usr/local/bin"] + sorted(glob.glob("/usr/local/texlive/*/bin/*"))[-1:] + \
+        sorted(glob.glob(os.path.expandvars(r"%LOCALAPPDATA%\Programs\MiKTeX\miktex\bin\x64")))[:1] + \
+        sorted(glob.glob(r"C:\texlive\*\bin\windows"))[-1:] + sorted(glob.glob(r"C:\texlive\*\bin\win64"))[-1:] + \
+        sorted(glob.glob(r"C:\Program Files\MiKTeX*\miktex\bin\x64"))[:1]
+    path = os.pathsep.join([os.environ.get("PATH", "")] + extra)
+    return {e: p for e in TEX_ENGINES for p in [shutil.which(e, path=path)] if p}
+
+
+def tex_pdf(cv: dict, prof=None, works=None) -> bytes:
+    """Compile your LaTeX template with the TeX installed on this computer."""
+    eng = tex_engines()
+    if not eng:
+        raise RuntimeError("No LaTeX installation was found on this computer (MacTeX, MiKTeX or TeX Live). "
+                           "Export the .tex instead and compile it where you usually do (e.g. Overleaf).")
+    src = render_tex_template(cv, prof, works)
+    want = tex_template_info(src)["engine"]
+    with tempfile.TemporaryDirectory() as d:
+        Path(d, "cv.tex").write_text(src, encoding="utf-8")
+        ph = (cv.get("photo") or {}).get("data") or ""
+        m = re.match(r"data:image/(png|jpe?g);base64,(.+)", ph)
+        if m:   # the picture your template includes, if it isn't there
+            for g in re.findall(r"\\includegraphics\s*(?:\[[^\]]*\])?\{([^}]+)\}", src):
+                fn = Path(d, g if Path(g).suffix else g + "." + ("png" if m.group(1) == "png" else "jpg"))
+                if not fn.exists() and ".." not in g:
+                    fn.parent.mkdir(parents=True, exist_ok=True)
+                    fn.write_bytes(base64.b64decode(m.group(2)))
+        if "tectonic" in eng and not any(e in eng for e in ("xelatex", "pdflatex", "lualatex")):
+            cmds = [[eng["tectonic"], "cv.tex"]]
+        else:
+            e = eng.get(want) or eng.get("xelatex") or eng.get("pdflatex") or eng.get("lualatex")
+            if not e:
+                cmds = [[eng["latexmk"], "-pdfxe" if want == "xelatex" else "-pdf", "-interaction=nonstopmode", "cv.tex"]]
+            else:
+                cmds = [[e, "-interaction=nonstopmode", "-halt-on-error", "cv.tex"]] * 2
+        log = ""
+        for c in cmds:
+            try:
+                r = subprocess.run(c, cwd=d, capture_output=True, timeout=120)
+            except subprocess.TimeoutExpired as exc:
+                raise RuntimeError("LaTeX took too long (over 2 minutes).") from exc
+            log = (r.stdout or b"").decode("utf-8", "replace")
+            if r.returncode != 0:
+                errs = [ln for ln in log.splitlines() if ln.startswith("!") or "Error" in ln][:4]
+                raise RuntimeError("LaTeX stopped with an error: " + (" / ".join(errs) or log[-400:]))
+        pdf = Path(d, "cv.pdf")
+        if not pdf.is_file():
+            raise RuntimeError("LaTeX produced no PDF: " + log[-300:])
+        return pdf.read_bytes()
 
 
 # ----- Word
@@ -2018,7 +3045,7 @@ def docx_bytes(cv: dict, prof=None, works=None) -> bytes:
         elif k == "metrics":
             body.append(para(run("   ".join(f"{lab}: {v}" for lab, v in _metrics_values(s, prof)) + "  (OpenAlex)"), after=120))
         elif k == "pubs":
-            groups = _pub_groups(s, works or [])
+            groups = _pub_groups(s, works or [], cv)
             n = sum(len(gr) for _, gr in groups)
             for label, rows in groups:
                 if label and len(groups) > 1:
@@ -2195,7 +3222,15 @@ def clean_cv(d: dict) -> dict:
     out["name"] = str(out.get("name") or "My CV")[:120]
     out["dismissed"] = [str(x) for x in out.get("dismissed") or []][:1000]
     out["pubs_known"] = [str(x) for x in out.get("pubs_known") or []][:20000]
+    pl = d.get("pubs_list") if isinstance(d.get("pubs_list"), dict) else {}
+    out["pubs_list"] = {str(k): {"cat": v.get("cat") if v.get("cat") in PUB_CATS else "other", "snap": v.get("snap") if isinstance(v.get("snap"), dict) else {},
+                                 "added": str(v.get("added") or "")} for k, v in pl.items() if isinstance(v, dict)}
+    out["pubs_skipped"] = [str(x) for x in d.get("pubs_skipped") or []][:20000]
     out["origin"] = d.get("origin") if isinstance(d.get("origin"), dict) else {"format": "manual"}
+    lk = d.get("look")
+    out["look"] = lk if isinstance(lk, dict) and len(json.dumps(lk)) < 20000 else {}
+    tx = d.get("tex")
+    out["tex"] = tx if isinstance(tx, dict) and isinstance(tx.get("source"), str) and len(tx["source"]) <= TEX_MAX else {}
     out["created"] = str(d.get("created") or _now())
     out["updated"] = _now()
     return out
