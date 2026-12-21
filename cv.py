@@ -1865,6 +1865,73 @@ def curated_works(cv: dict, works: list) -> list:
     return out
 
 
+def _html_md(ref_h: str) -> str:
+    """A reference rendered as HTML -> the typed form (_italic_, **bold**), to be edited by hand."""
+    t = re.sub(r"</?(i|em)>", "_", ref_h or "")
+    t = re.sub(r"</?(b|strong)[^>]*>", "**", t)
+    t = re.sub(r"<[^>]+>", "", t)
+    return re.sub(r"\s+", " ", H.unescape(t)).strip()
+
+
+def _typed_has(texts: list, w: dict) -> bool:
+    """Is this profile work already in a hand-typed list? (DOI, or the title inside a line)"""
+    doi = (w.get("doi") or "").lower()
+    nt = _nt(w.get("title"))[:70]
+    for t in texts:
+        low = t.lower()
+        if doi and doi in low:
+            return True
+        if len(nt) >= 18 and nt in _nt(t):
+            return True
+    return False
+
+
+def pubs_info(cv: dict, works: list) -> dict:
+    """For the editor: each publications section as the PDF numbers it (by type), and for a hand-typed list the
+    profile works it doesn't have yet, ready to insert as text."""
+    import citations
+    import people
+    out = {}
+    rinfo = {r["key"]: r for r in review_info(cv, works)} if works else {}
+    for sec in cv.get("sections") or []:
+        if sec.get("type") != "publications":
+            continue
+        p = sec.get("pubs") or {}
+        groups = _pub_groups(sec, works or [], cv)
+        total = sum(len(g) for _, g in groups)
+        n = total
+        extras = [it for it in sec.get("items") or [] if (it.get("title") or "").strip()]
+        ei = 0
+        gout = []
+        for label, rows in groups:
+            rr = []
+            for ref_h, ref_t, w in rows:
+                row = {"n": n if p.get("numbered", True) else None, "text": _html_md(ref_h)}
+                if w:
+                    row.update(key=w.get("key"), cat=(cv.get("pubs_list") or {}).get(w.get("key"), {}).get("cat") or w.get("category"))
+                elif ei < len(extras):
+                    row["item"] = extras[ei]["id"]
+                    ei += 1
+                rr.append(row)
+                n -= 1
+            gout.append({"label": label, "rows": rr})
+        info = {"groups": gout, "total": total}
+        if p.get("source") == "manual" and works:
+            texts = [it.get("title") or "" for it in sec.get("items") or []]
+            miss = []
+            for w in works:
+                if not w.get("key") or _typed_has(texts, w):
+                    continue
+                r = rinfo.get(w["key"]) or {}
+                paper = people.item_to_paper(w)
+                miss.append({"key": w["key"], "ref": _html_md(citations.cite_html(paper, p.get("style") or "apa")), "year": w.get("year"),
+                             "cat": w.get("category"), "rec": bool(r.get("rec", True)), "why": r.get("why") or ""})
+            miss.sort(key=lambda x: (not x["rec"], -(x["year"] or 0)))
+            info["missing"] = miss
+        out[sec["id"]] = info
+    return out
+
+
 def pending_pubs(cv: dict, works: list) -> list:
     lst, sk = cv.get("pubs_list") or {}, set(cv.get("pubs_skipped") or [])
     return [w for w in works if w.get("key") and w["key"] not in lst and w["key"] not in sk]

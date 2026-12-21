@@ -1917,6 +1917,7 @@ def _cv_out(db, row, cv=None):
             "works": [{"key": w.get("key"), "title": w.get("title"), "year": w.get("year"), "venue": w.get("venue"),
                        "category": w.get("category"), "role": w.get("role")} for w in works],
             "review": cvmod.review_info(cv, works) if prof else [],
+            "pubs_info": cvmod.pubs_info(cv, works if prof else []),
             "metrics": (prof or {}).get("metrics") or {}}
 
 

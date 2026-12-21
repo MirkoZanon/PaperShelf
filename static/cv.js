@@ -43,6 +43,7 @@ const CV = (() => {
       // the server keeps the chosen-contributions lists (it fills them the first time)
       for (const k of ['pubs_list', 'pubs_skipped', 'pubs_known']) if (d.cv[k] !== undefined) S.cur.cv[k] = d.cv[k];
       if (d.review) S.cur.review = d.review;
+      if (d.pubs_info) { S.cur.pubs_info = d.pubs_info; drawPubInfo(); }
       drawSuggestions(); markDirty(false); refreshPreview(); schedulePages();
       const li = S.list.find(x => x.id === S.cur.id); if (li && li.name !== cv().name) { li.name = cv().name; drawBar(); }
     } catch (err) { toast(err.message, 'error'); }
@@ -101,8 +102,60 @@ const CV = (() => {
           <iframe id="cv-frame" title="CV preview"></iframe>
         </div>
       </div></div>`;
+    S.el.querySelectorAll('[data-pi]').forEach(autosize);
     const ed = S.el.querySelector('.cv-ed'); if (ed) ed.scrollTop = scroll;
     refreshPreview();
+  }
+  const newPubItem = (title = '') => ({id: Math.random().toString(16).slice(2, 12), start: (title.match(/\b(19|20)\d\d\b/) || [''])[0], end: '', title, org: '', location: '', description: '', url: ''});
+  function insertByYear(items, it) {
+    const y = +it.start || 0;
+    const k = items.findIndex(x => (+x.start || 0) < y);
+    items.splice(k < 0 ? items.length : k, 0, it);
+  }
+  async function pubButton(b) {
+    const d = b.dataset;
+    if (d.missopen !== undefined) { S.missOpen = S.missOpen === d.missopen ? null : d.missopen; drawPubInfo(); return; }
+    if (d.pubrm !== undefined) {
+      if (S.timer) await save();
+      try { S.cur = await api(`/api/cv/${S.cur.id}/pubs`, {method: 'POST', body: {skip: [d.pubrm]}}); draw(); schedulePages(); toast('Taken out of the CV. You can add it back from “Add or remove contributions…”.', 'ok'); }
+      catch (err) { toast(err.message, 'error'); }
+      return;
+    }
+    const [i, j, dir] = (d.pimove || d.pidel || d.piadd || d.pipaste || d.pisort || d.pubaddrec || (d.pubadd || '').split(':')[0] || '').split(':').map(Number);
+    const s = cv().sections[i]; if (!s) return;
+    if (d.pimove !== undefined) { if (moveIn(s.items, j, dir)) await saveNow(); return; }
+    if (d.pidel !== undefined) { s.items.splice(j, 1); await saveNow(); return; }
+    if (d.piadd !== undefined) { s.items.unshift(newPubItem()); draw(); S.el.querySelector(`[data-pi="${i}:0"]`)?.focus(); return; }
+    if (d.pisort !== undefined) { s.items.sort((a, b) => (+b.start || 0) - (+a.start || 0)); await saveNow(); return; }
+    if (d.pipaste !== undefined) {
+      const txt = await new Promise(res => {
+        const m = modal(`<h3>Paste a list of references</h3><p class="muted small">One reference per line: numbers and bullets at the start are removed, each line becomes an entry you can still edit.</p>
+          <textarea class="input wide mono" rows="14" id="pi-paste" placeholder="Paste here…"></textarea>
+          <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="pi-ok">Add</button></div>`, {wide: true});
+        let v = null; m.onclose = () => res(v);
+        $('#pi-ok', m.el).onclick = () => { v = $('#pi-paste', m.el).value; m.close(true); };
+      });
+      if (!txt) return;
+      for (const ln of txt.split(/\n+/).map(x => x.replace(/^\s*(\[?\d{1,3}[.)\]]|[•●▪◦\-–*])\s+/, '').trim()).filter(x => x.length > 10)) insertByYear(s.items, newPubItem(ln));
+      await saveNow(); return;
+    }
+    const miss = ((S.cur.pubs_info || {})[s.id] || {}).missing || [];
+    const add = d.pubaddrec !== undefined ? miss.filter(m => m.rec) : miss.filter(m => m.key === d.pubadd.split(':').slice(1).join(':'));
+    for (const m of add) insertByYear(s.items, {...newPubItem(m.ref), start: String(m.year || '')});
+    await saveNow();
+    if (add.length > 1) toast(`${add.length} references added: check and adjust them in the list.`, 'ok');
+  }
+  function autosize(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
+  function drawPubInfo() {
+    cv().sections.forEach((s, i) => {
+      if (s.type !== 'publications') return;
+      const a = S.el?.querySelector(`[data-pinfo="${i}"]`); if (a) a.innerHTML = pubListHtml(s, i, s.pubs.source === 'curated');
+      const b = S.el?.querySelector(`[data-pmiss="${i}"]`); if (b) b.innerHTML = missingHtml(s, i);
+      S.el?.querySelectorAll(`[data-pi^="${i}:"]`).forEach(t => {
+        const j = +t.dataset.pi.split(':')[1], it = s.items[j], info = S.cur.pubs_info[s.id] || {groups: []};
+        for (const g of info.groups) for (const r of g.rows) if (r.item === it?.id && r.n != null) t.previousElementSibling.textContent = r.n + '.';
+      });
+    });
   }
   function drawBar() { const b = S.el?.querySelector('#cv-bar'); if (b) b.innerHTML = barHtml(); }
   function drawSuggestions() { const b = S.el?.querySelector('#cv-sug'); if (b) b.innerHTML = suggestionsHtml(); }
@@ -223,19 +276,14 @@ const CV = (() => {
     const counts = {}; for (const w of works) counts[w.category] = (counts[w.category] || 0) + 1;
     return `${srcChoice(p, i)}
       ${prof ? `<div class="cv-sub">Include</div><div class="row-chips">${Object.entries(S.meta.pub_labels).map(([c, l]) => `<label class="cv-chk"><input type="checkbox" data-pubcat="${c}" ${p.cats.includes(c) ? 'checked' : ''}> ${esc(l)} <span class="muted">${counts[c] || 0}</span></label>`).join('')}</div>
-        <div class="cv-fields three">
-          <label><span>Reference style</span><select class="input" data-b="sections.${i}.pubs.style">${S.meta.cite_styles.map(st => `<option value="${st.id}" ${st.id === p.style ? 'selected' : ''}>${esc(st.name)}</option>`).join('')}</select></label>
-          <label><span>Mark authorship</span><select class="input" data-b="sections.${i}.pubs.roles"><option value="first" ${p.roles === 'first' || p.roles === true ? 'selected' : ''}>* first / co-first</option><option value="both" ${p.roles === 'both' ? 'selected' : ''}>* first, † last</option><option value="none" ${p.roles === 'none' || p.roles === false ? 'selected' : ''}>no marks</option></select></label>
-          <label><span>At most</span><input class="input" type="number" min="0" data-b="sections.${i}.pubs.max" value="${p.max || ''}" placeholder="all"></label></div>
         <div class="row-chips">
-          <label class="cv-chk"><input type="checkbox" data-b="sections.${i}.pubs.group" ${p.group ? 'checked' : ''}> group by type</label>
-          <label class="cv-chk"><input type="checkbox" data-b="sections.${i}.pubs.numbered" ${p.numbered ? 'checked' : ''}> numbered</label>
-          <label class="cv-chk"><input type="checkbox" data-b="sections.${i}.pubs.highlight" ${p.highlight ? 'checked' : ''}> my name in bold</label>
           <label class="cv-chk"><input type="checkbox" data-b="sections.${i}.pubs.only_selected" ${p.only_selected ? 'checked' : ''}> only selected papers</label>
           ${p.only_selected ? `<button class="btn small" data-pubpick>Choose papers… (${(p.selected || []).length})</button>` : ''}</div>
-        <div class="cv-sub">Extra entries not in the profile (in press, submitted…), one per line</div>` : ''}
-      <textarea class="input wide mono" rows="${prof ? 3 : 10}" data-publines="${i}" placeholder="Zanon, M., & Vallortigara, G. (2026). Title. _Journal_, 1(2), 3–4.">${esc(s.items.map(it => it.title).join('\n'))}</textarea>
-      <div class="muted small">_italic_ and **bold** are kept.</div>`;
+        <div class="cv-sub">In the CV now</div><div data-pinfo="${i}">${pubListHtml(s, i, false)}</div>` : ''}
+      ${prof ? '' : `<div data-pmiss="${i}">${missingHtml(s, i)}</div>`}
+      ${pubOptions(s, i, !prof)}
+      <div class="cv-sub">${prof ? 'Extra entries not in the profile (in press, submitted…)' : 'Your list'}</div>
+      ${itemsEditor(s, i)}`;
   }
 
   function srcChoice(p, i) {
@@ -243,33 +291,77 @@ const CV = (() => {
     return `<div class="cv-pubsrc three">
       <label class="opt"><input type="radio" name="cv-src-${i}" data-pubsrc="curated" ${p.source === 'curated' ? 'checked' : ''}><span><b>Chosen by me</b><small>From your profile, one by one. New ones wait for your OK. Recommended.</small></span></label>
       <label class="opt"><input type="radio" name="cv-src-${i}" data-pubsrc="profile" ${p.source === 'profile' ? 'checked' : ''}><span><b>Everything, automatically</b><small>All ${n} works of the chosen types, as the profile has them.</small></span></label>
-      <label class="opt"><input type="radio" name="cv-src-${i}" data-pubsrc="manual" ${p.source === 'manual' ? 'checked' : ''}><span><b>Typed by hand</b><small>One reference per line.</small></span></label></div>`;
+      <label class="opt"><input type="radio" name="cv-src-${i}" data-pubsrc="manual" ${p.source === 'manual' ? 'checked' : ''}><span><b>Typed by hand</b><small>Your own list, entry by entry. What your profile has and the list doesn't is suggested.</small></span></label></div>`;
   }
   function curatedHtml(s, i) {
-    const p = s.pubs, R = S.cur.review || [];
-    const n = st => R.filter(r => r.state === st).length;
-    const inCv = R.filter(r => r.state === 'in');
-    const byCat = {}; for (const r of inCv) byCat[r.cat] = (byCat[r.cat] || 0) + 1;
-    const pend = n('new');
-    return `${srcChoice(p, i)}
-      <div class="cv-curbox">
-        <div><b>${inCv.length}</b> contributions in this CV${Object.keys(byCat).length ? ': ' + Object.entries(S.meta.pub_labels).filter(([c]) => byCat[c]).map(([c, l]) => `${byCat[c]} ${esc(l.toLowerCase())}`).join(', ') : ''}.
-          <span class="muted">${n('skipped')} left out (duplicates, repository files, preprints already published…).</span></div>
-        <div class="row-chips" style="margin-top:8px">
-          <button class="btn small ${pend ? 'primary' : ''}" data-pubreview="${pend ? 'new' : 'in'}">${pend ? `Review ${pend} new contribution${pend > 1 ? 's' : ''}…` : 'Choose contributions…'}</button>
-          ${pend ? '<button class="btn small" data-pubreview="in">Show what is in the CV</button>' : ''}</div>
-        <div class="muted small" style="margin-top:6px">Each contribution keeps its own copy in the CV, so a profile refresh never removes or rewrites what you chose; new papers only wait here for your OK.</div>
-      </div>
+    const R = S.cur.review || [];
+    const pend = R.filter(r => r.state === 'new').length, out = R.filter(r => r.state === 'skipped').length;
+    return `${srcChoice(s.pubs, i)}
+      <div class="cv-curbar">
+        ${pend ? `<button class="btn small primary" data-pubreview="new">Review ${pend} new contribution${pend > 1 ? 's' : ''}…</button>` : ''}
+        <button class="btn small" data-pubreview="all">＋ Add or remove contributions…</button>
+        <span class="muted small">${out ? `${out} left out (duplicates, repository files, preprints already published…)` : ''}</span></div>
+      <div data-pinfo="${i}">${pubListHtml(s, i, true)}</div>
+      ${pubOptions(s, i, false)}
+      <div class="cv-sub">Extra entries not in the profile (in press, submitted…)</div>
+      ${itemsEditor(s, i)}`;
+  }
+  /* the list as the PDF numbers it, divided by type */
+  function pubListHtml(s, i, editable) {
+    const info = (S.cur.pubs_info || {})[s.id];
+    if (!info) return '<div class="muted small">…</div>';
+    const rows = info.groups.filter(g => g.rows.some(r => r.key));
+    if (!rows.length) return `<div class="cv-empty-list muted small">No contribution in the CV yet.${editable ? ' Use “Add or remove contributions…”.' : ''}</div>`;
+    return `<div class="cv-publist">${info.groups.map(g => {
+      const rr = g.rows.filter(r => r.key);
+      if (!rr.length) return '';
+      return `${g.label ? `<div class="cv-pl-group">${esc(g.label)} <span class="muted">${rr.length}</span></div>` : ''}` + rr.map(r => `<div class="cv-pl-row">
+        <span class="cv-pl-n">${r.n != null ? r.n + '.' : '•'}</span><span class="cv-pl-t">${mdHtml(r.text)}</span>
+        ${editable ? `<select class="input small cv-pl-cat" data-pubcatk="${esc(r.key)}" title="Type: the group it appears in">${Object.entries(S.meta.pub_labels).map(([k, l]) => `<option value="${k}" ${r.cat === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+          <button class="iconbtn" data-pubrm="${esc(r.key)}" title="Take it out of the CV (it will not be proposed again)">✕</button>` : ''}</div>`).join('');
+    }).join('')}</div>`;
+  }
+  function mdHtml(t) {
+    return esc(t || '').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^\w*])_(?!\s)(.+?)(?<!\s)_(?![\w*])/g, '$1<i>$2</i>');
+  }
+  function pubOptions(s, i, manual) {
+    const p = s.pubs;
+    return `<details class="cv-pubopts"><summary>Format: ${esc((S.meta.cite_styles.find(x => x.id === p.style) || {}).name || p.style)}${p.numbered ? ', numbered' : ''}${p.group && !manual ? ', by type' : ''}${p.highlight ? ', your name in bold' : ''}</summary>
       <div class="cv-fields three">
-        <label><span>Reference style</span><select class="input" data-b="sections.${i}.pubs.style">${S.meta.cite_styles.map(st => `<option value="${st.id}" ${st.id === p.style ? 'selected' : ''}>${esc(st.name)}</option>`).join('')}</select></label>
-        <label><span>Mark authorship</span><select class="input" data-b="sections.${i}.pubs.roles"><option value="first" ${p.roles === 'first' || p.roles === true ? 'selected' : ''}>* first / co-first</option><option value="both" ${p.roles === 'both' ? 'selected' : ''}>* first, † last</option><option value="none" ${p.roles === 'none' || p.roles === false ? 'selected' : ''}>no marks</option></select></label>
-        <label><span>At most</span><input class="input" type="number" min="0" data-b="sections.${i}.pubs.max" value="${p.max || ''}" placeholder="all"></label></div>
+        <label><span>Reference style${manual ? ' (for what you add from the profile)' : ''}</span><select class="input" data-b="sections.${i}.pubs.style">${S.meta.cite_styles.map(st => `<option value="${st.id}" ${st.id === p.style ? 'selected' : ''}>${esc(st.name)}</option>`).join('')}</select></label>
+        ${manual ? '' : `<label><span>Mark authorship</span><select class="input" data-b="sections.${i}.pubs.roles"><option value="first" ${p.roles === 'first' || p.roles === true ? 'selected' : ''}>* first / co-first</option><option value="both" ${p.roles === 'both' ? 'selected' : ''}>* first, † last</option><option value="none" ${p.roles === 'none' || p.roles === false ? 'selected' : ''}>no marks</option></select></label>
+        <label><span>At most</span><input class="input" type="number" min="0" data-b="sections.${i}.pubs.max" value="${p.max || ''}" placeholder="all"></label>`}</div>
       <div class="row-chips">
-        <label class="cv-chk"><input type="checkbox" data-b="sections.${i}.pubs.group" ${p.group ? 'checked' : ''}> divided by type</label>
+        ${manual ? '' : `<label class="cv-chk"><input type="checkbox" data-b="sections.${i}.pubs.group" ${p.group ? 'checked' : ''}> divided by type</label>`}
         <label class="cv-chk"><input type="checkbox" data-b="sections.${i}.pubs.numbered" ${p.numbered ? 'checked' : ''}> numbered</label>
-        <label class="cv-chk"><input type="checkbox" data-b="sections.${i}.pubs.highlight" ${p.highlight ? 'checked' : ''}> my name in bold</label></div>
-      <div class="cv-sub">Extra entries not in the profile (in press, submitted…), one per line</div>
-      <textarea class="input wide mono" rows="3" data-publines="${i}" placeholder="Zanon, M., & Vallortigara, G. (2026). Title. _Journal_ (in press).">${esc(s.items.map(it => it.title).join('\n'))}</textarea>`;
+        <label class="cv-chk"><input type="checkbox" data-b="sections.${i}.pubs.highlight" ${p.highlight ? 'checked' : ''}> my name in bold</label></div></details>`;
+  }
+  /* hand-typed references: one editable box each, numbered as in the PDF */
+  function itemsEditor(s, i) {
+    const info = (S.cur.pubs_info || {})[s.id] || {groups: []};
+    const num = {}; for (const g of info.groups) for (const r of g.rows) if (r.item) num[r.item] = r.n;
+    return `<div class="cv-pitems">${s.items.map((it, j) => `<div class="cv-pitem">
+        <span class="cv-pl-n">${num[it.id] != null ? num[it.id] + '.' : j + 1 + '.'}</span>
+        <textarea class="input" rows="${Math.max(1, Math.ceil((it.title || '').length / 55))}" data-pi="${i}:${j}" placeholder="Authors (year). Title. _Journal_, volume(issue), pages.">${esc(it.title)}</textarea>
+        <span class="cv-pi-act"><button class="iconbtn" data-pimove="${i}:${j}:-1" title="Up">↑</button><button class="iconbtn" data-pimove="${i}:${j}:1" title="Down">↓</button><button class="iconbtn" data-pidel="${i}:${j}" title="Delete">✕</button></span>
+      </div>`).join('')}</div>
+      <div class="row-chips"><button class="btn small" data-piadd="${i}">＋ Add a reference</button><button class="btn small" data-pipaste="${i}">Paste a list…</button>
+        ${s.items.length > 1 ? `<button class="btn small" data-pisort="${i}" title="Most recent first">Sort by year</button>` : ''}</div>
+      <div class="muted small">_italic_ and **bold** are kept; your own name is put in bold by itself.</div>`;
+  }
+  /* hand-typed list: what the profile has and the list doesn't */
+  function missingHtml(s, i) {
+    const miss = ((S.cur.pubs_info || {})[s.id] || {}).missing || [];
+    if (!miss.length) return (S.cur.works || []).length ? '<div class="cv-miss ok muted small">✓ Every work of your profile is in this list (or recognised as not needed).</div>' : '';
+    const rec = miss.filter(m => m.rec);
+    const open = S.missOpen === s.id;
+    return `<div class="cv-miss">
+      <div class="cv-miss-head"><span><b>${miss.length}</b> work${miss.length > 1 ? 's' : ''} of your profile ${miss.length > 1 ? 'are' : 'is'} not in this list${!rec.length ? ` (${miss.length > 1 ? 'they look' : 'it looks'} like duplicates, data or preprints of published papers)` : rec.length < miss.length ? ` (${rec.length} worth adding; the others look like duplicates, data or preprints of published papers)` : ''}.</span>
+        ${rec.length ? `<button class="btn small primary" data-pubaddrec="${i}">Add ${rec.length === miss.length ? 'them' : `the ${rec.length}`}</button>` : ''}
+        <button class="btn small" data-missopen="${esc(s.id)}">${open ? 'Hide' : 'Show them'}</button></div>
+      ${open ? `<div class="cv-miss-list">${miss.map(m => `<div class="cv-pl-row ${m.rec ? '' : 'dim'}"><span class="cv-pl-t">${mdHtml(m.ref)}${m.why ? ` <span class="rv-tag warn">${esc(m.why)}</span>` : ''}</span>
+        <button class="btn small" data-pubadd="${i}:${esc(m.key)}">Add</button></div>`).join('')}</div>` : ''}
+      <div class="muted small">They are added as text in the right place (by year): change them as you like afterwards.</div></div>`;
   }
 
   /* contributions: what goes in the CV, one by one */
@@ -540,16 +632,20 @@ const CV = (() => {
         let v = t.type === 'checkbox' ? t.checked : t.type === 'number' ? (t.value ? +t.value : 0) : t.value;
         setPath(t.dataset.b, v); scheduleSave(t.tagName === 'SELECT' || t.type === 'checkbox' ? 50 : 650); return;
       }
-      if (t.dataset.publines !== undefined) {
-        const s = cv().sections[+t.dataset.publines];
-        const lines = t.value.split('\n');
-        s.items = lines.map((ln, j) => ({...(s.items[j] || {id: Math.random().toString(16).slice(2, 12), start: '', end: '', org: '', location: '', description: '', url: ''}), title: ln.trim()})).filter(x => x.title);
-        scheduleSave(); return;
+      if (t.dataset.pi !== undefined) {
+        const [i, j] = t.dataset.pi.split(':').map(Number), it = cv().sections[i].items[j];
+        it.title = t.value.replace(/\s*\n\s*/g, ' '); it.start = (it.title.match(/\b(19|20)\d\d\b/) || [''])[0];
+        autosize(t); scheduleSave(); return;
       }
       if (t.id === 'cv-acc-any') { cv().accent = t.value; scheduleSave(200); }
     });
     el.addEventListener('change', async e => {
       const t = e.target;
+      if (t.dataset.pubcatk !== undefined) {
+        try { S.cur = await api(`/api/cv/${S.cur.id}/pubs`, {method: 'POST', body: {cats: {[t.dataset.pubcatk]: t.value}}}); draw(); schedulePages(); }
+        catch (err) { toast(err.message, 'error'); }
+        return;
+      }
       if (t.id === 'cv-pick') { await save(); await open(+t.value); return; }
       if (t.id === 'cv-addsec' && t.value) {
         const s = {id: Math.random().toString(16).slice(2, 12), type: t.value, title: TYPE(t.value).title, hidden: false, items: [], text: ''};
@@ -615,6 +711,8 @@ const CV = (() => {
         cv().sections.splice(i, 1); await saveNow(); return;
       }
       if (t.closest('[data-pubpick]')) { pickPapers(i); return; }
+      const pb = t.closest('[data-pimove],[data-pidel],[data-piadd],[data-pipaste],[data-pisort],[data-pubaddrec],[data-pubadd],[data-missopen],[data-pubrm]');
+      if (pb) { await pubButton(pb); return; }
       const rvb = t.closest('[data-pubreview]'); if (rvb) { if (S.timer) await save(); reviewPubs(rvb.dataset.pubreview); return; }
       if (t.closest('[data-itadd]')) { s.items.push({id: Math.random().toString(16).slice(2, 12), start: '', end: '', title: '', org: '', location: '', description: '', url: ''}); draw(); const rows = sec.ownerDocument.querySelectorAll(`[data-sec="${i}"] .cv-item`); rows[rows.length - 1]?.querySelector('input:not(.dt), input')?.focus(); scheduleSave(); return; }
       if (t.closest('[data-itsort]')) { s.items.sort((a, b) => { const x = ykey(a), y = ykey(b); return (y[0] - x[0]) || y[1].localeCompare(x[1]) || y[2].localeCompare(x[2]); }); await saveNow(); return; }

@@ -2,6 +2,11 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 3.40 – 2026-12-21
+- **Publications editor, clearer**: with *Chosen by me* the CV section shows the actual list of contributions in the CV, divided by type and numbered as in the PDF; change the type of one or take it out right there. *Add or remove contributions…* opens the full list of your profile.
+- **Hand-typed publication lists, entry by entry**: each reference has its own box, numbered as in the PDF, with move up/down and delete; *Paste a list…* splits a pasted list into entries (numbers and bullets removed); *Sort by year*.
+- **Suggestions for hand-typed lists**: PaperShelf compares your list with your profile (by DOI or title) and shows the works missing from it; *Add* inserts one, already formatted in your reference style and in the right place by year, and you adjust it by hand. Duplicates, repository files and preprints of published papers are flagged instead of recommended.
+
 ## 3.39 – 2026-12-21
 - **Publications in the CV, chosen by you**: the CV now keeps its own list of contributions, divided by type (journal articles, preprints, conference papers, books, data & software…). Duplicates, repository files (Zenodo, figshare, OSF…) and preprints of papers already published are recognised and left out unless you add them. When the profile brings something new, the CV shows “N new contributions to review”: tick what belongs in the CV, change its type, or leave it out for good. Nothing enters or leaves the CV by itself, and a paper you chose stays even if the profile later loses it. *Everything, automatically* and *Typed by hand* are still there.
 - **Page breaks in the preview**: the CV preview shows the A4 pages as the PDF will have them, with the footer and page numbers of each page.

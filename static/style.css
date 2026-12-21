@@ -2832,3 +2832,28 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .cv-style .sw-original i { background: #8a6d3b; } .cv-style .sw-original i:nth-child(1) { width: 55%; }
 .cv-tex-src { height: 60vh; font-size: 12px; line-height: 1.45; white-space: pre; tab-size: 2; }
 .warn-box.ok { background: var(--accent-soft); color: var(--accent); }
+
+/* CV: publications editor (3.40) */
+.cv-curbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0 10px; }
+.cv-publist { border: 1px solid var(--border); border-radius: 8px; max-height: 460px; overflow: auto; margin-bottom: 10px; }
+.cv-pl-group { position: sticky; top: 0; z-index: 1; background: var(--side); padding: 5px 10px; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--border); }
+.cv-pl-row { display: flex; gap: 8px; align-items: flex-start; padding: 6px 10px; border-bottom: 1px solid var(--border-soft); font-size: 13px; line-height: 1.4; }
+.cv-pl-row:last-child { border-bottom: 0; }
+.cv-pl-row.dim .cv-pl-t { opacity: .6; }
+.cv-pl-n { flex: 0 0 28px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; padding-top: 1px; font-size: 12.5px; }
+.cv-pitem .cv-pl-n { padding-top: 7px; }
+.cv-pl-t { flex: 1; min-width: 0; }
+.cv-pl-cat { flex: 0 0 140px; width: 140px; padding: 3px 6px; font-size: 12px; }
+.cv-empty-list { padding: 14px; border: 1px dashed var(--border); border-radius: 8px; margin-bottom: 10px; text-align: center; }
+.cv-pitems { display: flex; flex-direction: column; gap: 5px; margin-bottom: 8px; }
+.cv-pitem { display: flex; gap: 6px; align-items: flex-start; }
+.cv-pitem textarea { flex: 1; resize: vertical; font-size: 13px; line-height: 1.4; min-height: 34px; }
+.cv-pi-act { display: flex; gap: 0; padding-top: 4px; opacity: .55; }
+.cv-pitem:hover .cv-pi-act, .cv-pitem:focus-within .cv-pi-act { opacity: 1; }
+.cv-miss { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 8px; padding: 9px 12px; margin-bottom: 10px; font-size: 13px; }
+.cv-miss.ok { border: 0; background: none; padding: 0 0 8px; }
+.cv-miss-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cv-miss-head > span { flex: 1; min-width: 220px; }
+.cv-miss-list { background: var(--panel); border-radius: 6px; margin: 8px 0 6px; max-height: 320px; overflow: auto; }
+.cv-pubopts { margin: 4px 0 10px; }
+.cv-pubopts summary { cursor: pointer; color: var(--muted); font-size: 12.5px; padding: 4px 0; }
