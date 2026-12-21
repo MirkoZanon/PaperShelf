@@ -266,7 +266,13 @@ const Docs = (() => {
     const m = modal(`<h3>New document</h3>
       <label class="fld"><span>Title</span><input class="input" id="dx-nt" maxlength="150" placeholder="e.g. Manuscript: effects of X on Y"></label>
       <label class="fld"><span>Start from</span><select class="input" id="dx-ntpl"><option value="blank">Empty page</option><option value="ms">Scientific manuscript for a journal…</option><option value="paper">Research paper (Abstract … References)</option>
-        <option value="review">Literature review</option><option value="grant">Grant proposal</option><option value="minutes">Meeting minutes</option></select></label>
+        <option value="gr">Grant proposal for a funding scheme (MSCA, ERC, Horizon Europe, NSF, NIH…)…</option><option value="review">Literature review</option><option value="minutes">Meeting minutes</option></select></label>
+      <div id="dx-gr" hidden>
+        <label class="fld"><span>Funding scheme</span><select class="input" id="dx-gsel"></select></label>
+        <label class="fld"><span>Start from <small class="muted">(optional)</small></span><span class="dx-row"><input type="file" id="dx-gfile" accept=".docx,.dotx,.pdf,.odt,.txt,.md"><small class="muted">an existing draft (Word, PDF, OpenDocument, text): its text is put under the scheme’s headings</small></span></label>
+        <label class="dx-mopt"><input type="checkbox" id="dx-gopt" checked> Also add the sections that are only recommended or needed in some cases</label>
+        <div id="dx-gplan" class="dx-mplan"></div>
+      </div>
       <div id="dx-ms" hidden>
         <label class="fld"><span>Type of paper</span><select class="input" id="dx-mtype"><option value="">Not sure yet (empty page)</option></select></label>
         <label class="fld"><span>Journal <small class="muted">(optional)</small></span><input class="input" id="dx-mj" list="dx-mjl" placeholder="e.g. Nature Communications, PLOS ONE, eLife" autocomplete="off"><datalist id="dx-mjl"></datalist></label>
@@ -277,7 +283,20 @@ const Docs = (() => {
       <p class="muted small">Everyone in the group can read and edit it. Nothing leaves the group: the text travels like the rest of the group's data.</p>
       <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="dx-ncreate">Create</button></div>`);
     setTimeout(() => $('#dx-nt', m.el).focus(), 40);
-    const ms = () => $('#dx-ntpl', m.el).value === 'ms';
+    const ms = () => $('#dx-ntpl', m.el).value === 'ms', gr = () => $('#dx-ntpl', m.el).value === 'gr';
+    const gplan = async () => {
+      const box = $('#dx-gplan', m.el);
+      try {
+        const r = await api('/api/grants/plan?scheme=' + encodeURIComponent($('#dx-gsel', m.el).value));
+        const lim = r.parts.filter(p => p.pages).map(p => `${esc(p.name)}: ${p.pages} page${p.pages > 1 ? 's' : ''}`).join(' · ');
+        box.innerHTML = `<b>${esc(r.name)}</b>${r.funder ? ` <small class="muted">${esc(r.funder)}</small>` : ''}
+          <ol class="dx-mseq dx-gseq">${r.sections.map(x => `<li class="${x.req === 'required' ? '' : 'dx-optsec'} dx-gl${x.lvl}">${esc(x.title)}${x.req === 'required' ? '' : ' <small class="muted">' + (x.req === 'optional' ? 'only if needed' : 'recommended') + '</small>'}${x.pages ? ` <small class="muted">· about ${x.pages} p.</small>` : ''}</li>`).join('')}</ol>
+          ${lim ? `<p class="small"><b>Page limits</b>: ${lim}</p>` : ''}<p class="small">${esc(r.format.text)}.</p>
+          ${r.deadline ? `<p class="small dx-free">${esc(r.deadline)}</p>` : ''}
+          ${r.links.length ? `<p class="small">Official: ${r.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join(' · ')}</p>` : ''}
+          <p class="muted small">As stated in the official templates checked in ${esc(r.checked)}: compare with your call before you submit.</p>`;
+      } catch { box.innerHTML = ''; }
+    };
     const plan = async () => {
       const box = $('#dx-mplan', m.el), st = $('#dx-mstyle', m.el).value, ty = $('#dx-mtype', m.el).value, keep = ty;
       try {
@@ -293,14 +312,15 @@ const Docs = (() => {
       } catch { box.innerHTML = ''; }
     };
     const sync = async () => {
-      $('#dx-ms', m.el).hidden = !ms();
+      $('#dx-ms', m.el).hidden = !ms(); $('#dx-gr', m.el).hidden = !gr();
+      if (gr()) { await grantSchemes(); const g = $('#dx-gsel', m.el); if (!g.options.length) g.innerHTML = schemeOptions('msca-pf'); gplan(); }
       if (ms()) {
         if (!D.styles) { try { D.styles = (await api('/api/ref-styles')).styles || []; } catch { D.styles = []; } }
         const s = $('#dx-mstyle', m.el); if (s.options.length < 2) s.innerHTML += (D.styles || []).map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
         plan();
       }
     };
-    $('#dx-ntpl', m.el).onchange = sync; $('#dx-mtype', m.el).onchange = plan; $('#dx-mstyle', m.el).onchange = () => { $('#dx-mj', m.el).dataset.guess = ''; plan(); };
+    $('#dx-ntpl', m.el).onchange = sync; $('#dx-gsel', m.el).onchange = gplan; $('#dx-mtype', m.el).onchange = plan; $('#dx-mstyle', m.el).onchange = () => { $('#dx-mj', m.el).dataset.guess = ''; plan(); };
     $('#dx-mj', m.el).oninput = async e => {
       const v = e.target.value.trim(); clearTimeout(m.pt); m.pt = setTimeout(plan, 500); if (v.length < 3) return;
       try { const r = await api('/api/ref-styles?journal=' + encodeURIComponent(v)); $('#dx-mjl', m.el).innerHTML = r.journals.map(x => `<option value="${esc(x.journal)}">${esc(x.name)}</option>`).join(''); if (r.guess) { $('#dx-mstyle', m.el).value = r.guess; plan(); } } catch { /* ignore */ }
@@ -309,6 +329,18 @@ const Docs = (() => {
       const b = $('#dx-ncreate', m.el); setBusy(b, true, 'Creating…');
       try {
         const title = $('#dx-nt', m.el).value.trim() || 'Untitled document', body = {title, text: TEMPLATES[$('#dx-ntpl', m.el).value] || ''};
+        if (gr()) {
+          const sc = $('#dx-gsel', m.el).value, f = $('#dx-gfile', m.el).files[0];
+          let text = `# ${title}\n`;
+          if (f) {
+            const fd = new FormData(); fd.append('file', f); fd.append('scheme', sc);
+            const r = await api('/api/grants/import', {method: 'POST', form: fd}); text = r.text;
+            if (!$('#dx-nt', m.el).value.trim()) body.title = (text.match(/^# (.+)$/m) || [])[1] || title; else text = text.replace(/^# .*$/m, `# ${title}`);
+            toast(`${f.name}: ${r.found} of the ${r.total} sections recognised. Missing ones were added as empty headings.`, 'ok', 7000);
+          }
+          const t = await api('/api/grants', {method: 'POST', body: {text, scheme: sc, action: 'sections', required_only: !$('#dx-gopt', m.el).checked}});
+          body.text = t.text; body.grant = sc;
+        }
         if (ms()) {
           const st = $('#dx-mstyle', m.el).value, ty = $('#dx-mtype', m.el).value;
           if (ty) { const t = await api('/api/submission', {method: 'POST', body: {text: `# ${title}\n`, style: st, action: 'sections', required_only: !$('#dx-mopt', m.el).checked, sub: {atype: ty, journal: $('#dx-mj', m.el).value.trim()}}}); body.text = t.text; body.atype = ty; }
@@ -317,7 +349,7 @@ const Docs = (() => {
           body.style = st;
         }
         const r = await api(base(), {method: 'POST', body});
-        D.list = r.docs; m.close(); await openDoc(r.id);
+        D.list = r.docs; m.close(); if (body.grant) D.side = 'grant'; await openDoc(r.id);
       } catch (err) { toast(err.message, 'error'); setBusy(b, false); }
     };
     $('#dx-ncreate', m.el).onclick = go; $('#dx-nt', m.el).onkeydown = e => { if (e.key === 'Enter') go(); };
@@ -329,7 +361,7 @@ const Docs = (() => {
     stopPoll(); clearTimeout(D.flushT);
     try {
       const r = await api(`${base()}/${q(id)}`);
-      D.id = id; D.can = r.can_write; D.sq = new Map(); D.mode = keep ? D.mode : 'write'; D.view = null; D.selCm = null;
+      D.id = id; D.gRes = null; D.gKey = null; D.gOpen = null; D.can = r.can_write; D.sq = new Map(); D.mode = keep ? D.mode : 'write'; D.view = null; D.selCm = null;
       D.hist = {undo: [], redo: []};
       D.R = {me: r.me, ok: r.ok || r.me, ops: {}, have: {}, sent: 0, max: 0, B: null, title: r.title, arch: r.arch, gone: r.gone, canDelete: r.can_delete, byName: r.by_name, comments: [], snaps: [], papers: [], people: [], text0: ''};
       for (const [a, o] of Object.entries(r.ops)) { D.R.ops[a] = o.ops; D.R.have[a] = o.n; }
@@ -663,9 +695,12 @@ const Docs = (() => {
       pg.innerHTML = `<div class="dx-revbar">${W ? '<span class="muted small">Select some text to comment on it or suggest a change.</span>' : ''}<span class="grow"></span><label class="dx-chk" title="Text that came in by pasting or dropping, as reported by each writer's own PaperShelf"><input type="checkbox" data-dx-paste ${D.pasted ? 'checked' : ''}> Show pasted text</label><label class="dx-chk"><input type="checkbox" data-dx-auth ${D.auth ? 'checked' : ''}> Colour by writer</label></div>${D.auth || D.pasted ? legendHtml() : ''}<div class="dx-src" id="dx-src">${marksHtml(R.B)}</div>`;
     } else {
       const pv = pageView(), spc = D.spacing || (() => { try { return localStorage.getItem('papershelf-spacing') || '1.5'; } catch (e) { return '1.5'; } })();
-      pg.innerHTML = `<div class="dx-pvbar"><label class="dx-chk" title="Show the document on A4 pages, to see about how long it is when printed"><input type="checkbox" id="dx-pv" ${pv ? 'checked' : ''}> Page view (A4)</label>
-        ${pv ? `<label class="dx-chk">Line spacing <select id="dx-spc" class="input"><option value="1" ${spc === '1' ? 'selected' : ''}>Single</option><option value="1.5" ${spc === '1.5' ? 'selected' : ''}>1.5</option><option value="2" ${spc === '2' ? 'selected' : ''}>Double</option></select></label><span class="dx-pgn muted small" id="dx-pgn" aria-live="polite"></span><span class="muted small">A4, 2.5 cm margins, 12 pt: about as Word prints it.</span>` : ''}</div>
-        ${pv ? `<div class="dx-sheetwrap"><div class="dx-sheet" id="dx-sheet" style="--spc:${spc}">${previewHtml(R.B, R.title)}</div></div>` : previewHtml(R.B, R.title)}`;
+      const SF = sheetFormat(), sheetStyle = SF ? `--spc:1;width:${SF.w}mm;padding:${SF.t}mm ${SF.r}mm ${SF.b}mm ${SF.l}mm;font-family:${SF.font.replace(/"/g, "'")};font-size:${SF.pt}pt` : `--spc:${spc}`;
+      if (isGrant() && !D.gRes) grantCheck('pv');
+      pg.innerHTML = `<div class="dx-pvbar"><label class="dx-chk" title="Show the document on pages, to see about how long it is when printed"><input type="checkbox" id="dx-pv" ${pv ? 'checked' : ''}> Page view (${SF ? 'funder’s format' : 'A4'})</label>
+        ${pv && SF ? `<span class="dx-pgn muted small" id="dx-pgn" aria-live="polite"></span><span class="muted small">${esc(SF.text)}. An estimate: Word or LaTeX may break a line earlier or later.</span>` : ''}
+        ${pv && !SF ? `<label class="dx-chk">Line spacing <select id="dx-spc" class="input"><option value="1" ${spc === '1' ? 'selected' : ''}>Single</option><option value="1.5" ${spc === '1.5' ? 'selected' : ''}>1.5</option><option value="2" ${spc === '2' ? 'selected' : ''}>Double</option></select></label><span class="dx-pgn muted small" id="dx-pgn" aria-live="polite"></span><span class="muted small">A4, 2.5 cm margins, 12 pt: about as Word prints it.</span>` : ''}</div>
+        ${pv ? `<div class="dx-sheetwrap"><div class="dx-sheet${SF ? ' dx-gsheet' : ''}" id="dx-sheet" style="${sheetStyle}">${previewHtml(R.B, R.title)}</div></div>` : previewHtml(R.B, R.title)}`;
       if (pv) markPages();
     }
     paintLegend();
@@ -674,10 +709,10 @@ const Docs = (() => {
   // page breaks on the sheet: every 24.7 cm of text, as an A4 page with 2.5 cm margins holds (an estimate: Word may break a paragraph a line earlier or later)
   function markPages() {
     const sh = $('#dx-sheet', D.host); if (!sh) return;
-    const mm = 96 / 25.4, per = 247 * mm, pad = 25 * mm;
+    const mm = 96 / 25.4, SF = sheetFormat(), per = (SF ? SF.h - SF.t - SF.b : 247) * mm, pad = (SF ? SF.t : 25) * mm;
     const run = () => {
       sh.querySelectorAll('.dx-pbrk').forEach(e => e.remove());
-      const inner = Math.max(1, sh.scrollHeight - 2 * pad), n = Math.max(1, Math.ceil((inner - 4) / per));
+      const inner = Math.max(1, sh.scrollHeight - pad - (SF ? SF.b * mm : pad)), n = Math.max(1, Math.ceil((inner - 4) / per));
       for (let k = 1; k < n; k++) { const b = document.createElement('div'); b.className = 'dx-pbrk'; b.style.top = (pad + k * per) + 'px'; b.innerHTML = `<span>page ${k + 1}</span>`; sh.appendChild(b); }
       const lab = $('#dx-pgn', D.host); if (lab) lab.textContent = `≈ ${n} page${n === 1 ? '' : 's'}`;
     };
@@ -718,14 +753,15 @@ const Docs = (() => {
     const el = $('#dx-side', D.host); if (!el || !D.R) return;
     // while someone types in a field of the side panel (journal, affiliations, limits…) or has a menu open, do not rebuild it under their hands
     const ae = document.activeElement;
-    if (ae && el.contains(ae) && ae.matches('select, #dx-rsj, #dx-saff, [data-sa], [data-lim], #dx-mj, #dx-asg-due, [data-dx-rf]')) { D.sideLate = true; return; }
+    if (ae && el.contains(ae) && ae.matches('select, #dx-rsj, #dx-saff, [data-sa], [data-lim], [data-glim], #dx-mj, #dx-asg-due, [data-dx-rf]')) { D.sideLate = true; return; }
+    if (D.side === 'submit' && isGrant()) D.side = 'grant'; else if (D.side === 'grant' && !isGrant()) D.side = 'submit';
     D.sideLate = false;
     const R = D.R, openN = R.comments.filter(c => !c.parent && c.state === 'open').length;
     const keep = $('.dx-sbody', el)?.scrollTop || 0, draft = $('#dx-cnew', el)?.value, foc = document.activeElement?.id === 'dx-cnew';
     const fa = document.activeElement, fk = fa && el.contains(fa) && fa.matches?.('input,textarea') && !fa.matches('#dx-cnew,[data-rbox]') ? (fa.id ? '#' + fa.id : ['data-sa', 'data-sf', 'data-sr', 'data-lim'].map(k => fa.hasAttribute(k) ? `[${k}="${fa.getAttribute(k)}"][data-i="${fa.dataset.i ?? ''}"]`.replace('[data-i=""]', '') : '').find(Boolean)) : '', fsel = fk ? [fa.selectionStart, fa.selectionEnd] : null;
     const rb = document.activeElement?.matches?.('[data-rbox]') ? document.activeElement : null, rbSel = rb ? [rb.selectionStart, rb.selectionEnd] : null;
-    el.innerHTML = `<div class="dx-stabs">${sideTab('comments', 'Comments', openN)}${sideTab('cite', 'Cite', '')}${sideTab('media', 'Pictures', (R.images || []).length)}${sideTab('submit', 'Submit', '')}${sideTab('history', 'History', '')}</div>
-      <div class="dx-sbody">${D.side === 'submit' ? submitHtml() : D.side === 'cite' ? citeHtml() : D.side === 'history' ? historyHtml() : D.side === 'media' ? mediaHtml() : commentsHtml()}</div>`;
+    el.innerHTML = `<div class="dx-stabs">${sideTab('comments', 'Comments', openN)}${sideTab('cite', 'Cite', '')}${sideTab('media', 'Pictures', (R.images || []).length)}${isGrant() ? sideTab('grant', 'Grant', '') : sideTab('submit', 'Submit', '')}${sideTab('history', 'History', '')}</div>
+      <div class="dx-sbody">${D.side === 'grant' ? grantHtml() : D.side === 'submit' ? submitHtml() : D.side === 'cite' ? citeHtml() : D.side === 'history' ? historyHtml() : D.side === 'media' ? mediaHtml() : commentsHtml()}</div>`;
     const sb = $('.dx-sbody', el); if (sb) sb.scrollTop = keep;
     if (draft != null && $('#dx-cnew', el)) { $('#dx-cnew', el).value = draft; if (foc) $('#dx-cnew', el).focus(); }
     if (fk) { const nf = $(fk, el); if (nf) { nf.focus({preventScroll: true}); try { nf.setSelectionRange(fsel[0], fsel[1]); } catch { /* checkbox */ } } }
@@ -774,6 +810,7 @@ const Docs = (() => {
     if (!D.host || !D.R) return; const el = $('#dx-count-t', D.host); if (!el) return;
     const all = countOf(docText()), sel = countOf(selectedText());
     D.lastSel = selectedText() || D.lastSel; const n = x => x.toLocaleString();
+    if (D.side === 'grant') { clearTimeout(D.gT); D.gT = setTimeout(() => { if (!document.activeElement?.dataset?.glim && D.R) { D.gKey = null; paintSide(); } }, 900); }
     if (D.side === 'submit') { clearTimeout(D.subT); D.subT = setTimeout(() => { if (!document.activeElement?.dataset?.lim && D.R) { D.subKey = null; paintSide(); } }, 900); }
     el.textContent = sel.words ? `${n(sel.words)} of ${n(all.words)} words` : `${n(all.words)} word${all.words === 1 ? '' : 's'}`;
   }
@@ -888,6 +925,7 @@ const Docs = (() => {
     return D.sd;
   }
   function submitHtml() {
+    if (!D.gs && D.can) grantSchemes().then(() => { if (D.side === 'submit') paintSide(); });
     const R = D.R, rs = R.refstyle || {id: ''}, ST = D.styles || [], SD = subDraft(), W = D.can && D.mode === 'write' && !D.view;
     const res = D.subRes, key = rs.id + '|' + (SD.atype || '') + '|' + (R.B?.text || '').length;
     if (!res || D.subKey !== key) subCheck();
@@ -920,7 +958,9 @@ const Docs = (() => {
       ${D.can ? `<textarea class="input" id="dx-saff" rows="3" placeholder="Affiliations, one per line. The first line is number 1." aria-label="Affiliations">${esc(SD.affRaw ?? (SD.affils || []).join('\n'))}</textarea>` : (SD.affils || []).map((t, i) => `<div class="small">${i + 1}. ${esc(t)}</div>`).join('')}
       ${D.can ? rows : SD.authors.map(a => `<div class="small">${esc(a.given)} ${esc(a.family)}</div>`).join('')}
       ${D.can && (SD.authors.length || SD.affils.length) ? `<div class="dx-row"><button class="btn small primary" data-sub="save" ${D.sdDirty ? '' : 'disabled'}>Save authors</button>${W && SD.authors.length ? `<button class="btn small" data-sub="authors" title="Writes the author line, affiliations and markers under the title">Put on title page</button>` : ''}${W && SD.authors.some(a => a.roles?.length) ? `<button class="btn small" data-sub="contrib" title="Writes the author-contributions statement from the roles above">Contributions text</button>` : ''}</div>` : ''}
-      <p class="muted small">Only names, affiliations and ORCID are kept, in this document. No e-mail address is stored: the corresponding author’s address is left as a placeholder to fill in. Nothing is sent anywhere.</p></div>`;
+      <p class="muted small">Only names, affiliations and ORCID are kept, in this document. No e-mail address is stored: the corresponding author’s address is left as a placeholder to fill in. Nothing is sent anywhere.</p>
+      ${D.can ? `<div class="dx-rules dx-gon"><b>Writing a grant proposal?</b><p class="small">Use the layout of the funder instead: sections, page limits in its format and suggestions from its evaluation criteria.</p>
+        <div class="dx-row"><select class="input grow" id="dx-gon" aria-label="Funding scheme">${D.gs ? schemeOptions('msca-pf') : '<option value="generic">Loading…</option>'}</select><button class="btn small primary" data-gr="on">Use</button></div></div>` : ''}</div>`;
   }
   // ---- length: what the journal counts (words, figures, tables, references) against the limits the person types from the instructions
   const LIMS = [['words', 'Main text', 'words', 'main_words'], ['figures', 'Figures', '', 'figures'], ['tables', 'Tables', '', 'tables'], ['refs', 'References', '', 'refs']];
@@ -1048,6 +1088,7 @@ const Docs = (() => {
     $('#tf-save', m.el).onclick = () => { const types = rows.filter(t => (t.name || '').trim()); m.close(true); saveCustom({name: src.name, url: src.url, types}); };
   }
   function subInput(e) {
+    if (grantInput(e)) return;
     const el = e.target, SD = D.sd; if (!SD || !D.R) return;
     if (el.dataset.nolim != null && e.type === 'change') { SD.nolimit = el.checked; api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {sub: {...(D.R.sub || {authors: [], affils: []}), nolimit: el.checked}}}).then(() => pull()).catch(err => toast(err.message, 'error')); D.subKey = null; paintSide(); return; }
     if (el.dataset.lim) { if (e.type === 'change') el.blur(); SD.limits = {...(SD.limits || {}), [el.dataset.lim]: Math.max(0, parseInt(el.value, 10) || 0)}; saveLimits(); if (e.type === 'change') { D.subKey = null; paintSide(); } return; }
@@ -1059,6 +1100,108 @@ const Docs = (() => {
     else if (el.dataset.sr) { const r = SD.authors[i].roles = SD.authors[i].roles || []; const k = r.indexOf(el.dataset.sr); if (el.checked && k < 0) r.push(el.dataset.sr); else if (!el.checked && k >= 0) r.splice(k, 1); }
     else return;
     D.sdDirty = true; const sv = $('[data-sub="save"]', D.host); if (sv) sv.disabled = false;
+  }
+  // ---- grant proposals: the layout of a funding scheme (MSCA, ERC, Horizon Europe, NSF, NIH…), page limits in the funder's format, suggestions from the evaluation criteria ----
+  const isGrant = () => !!D.R?.sub?.grant?.scheme;
+  async function grantSchemes() {
+    if (!D.gs) { try { D.gs = await api('/api/grants/schemes'); } catch { D.gs = {schemes: [], regions: []}; } }
+    return D.gs;
+  }
+  function schemeOptions(sel) {
+    const G = D.gs || {schemes: [], regions: []};
+    return G.regions.map(r => `<optgroup label="${esc(r.name)}">${G.schemes.filter(s => s.region === r.id).map(s => `<option value="${esc(s.id)}" ${s.id === sel ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</optgroup>`).join('');
+  }
+  const pg = n => n == null ? '' : (n < 0.95 ? n.toFixed(1) : n.toFixed(1).replace(/\.0$/, ''));
+  function grantHtml() {
+    const R = D.R, g = R.sub?.grant || {}, res = D.gRes, W = D.can && D.mode === 'write' && !D.view;
+    const key = g.scheme + '|' + JSON.stringify(g.pages || {}) + '|' + (R.B?.text || '').length;
+    if (!D.gs) grantSchemes().then(() => paintSide());
+    if (!res || D.gKey !== key) grantCheck(key);
+    if (!res) return '<p class="muted small">Checking…</p>';
+    const S = res.scheme, secs = res.sections || [];
+    const limIn = p => D.can ? `<input class="input dx-limin" type="number" min="0" step="0.5" data-glim="${esc(p.id)}" value="${(g.pages || {})[p.id] || ''}" placeholder="${p.typical || 'limit'}" aria-label="${esc(p.name)} page limit">` : (p.pages ? `<span class="dx-limof">of ${p.pages}</span>` : '');
+    const parts = (res.parts || []).filter(p => p.pages || p.used != null).map(p => {
+      const cls = p.state || '', n = p.used;
+      return `<div class="dx-lim ${cls}"><span class="dx-limlab">${esc(p.name)}</span><span class="dx-limn">${n == null ? '–' : '≈ ' + pg(n)}</span>${p.pages || D.can ? `<span class="dx-limof">of</span>${limIn(p)}` : ''}<small>${p.pages && n != null ? (n > p.pages ? `${pg(n - p.pages)} page${n - p.pages >= 1.05 ? 's' : ''} over` : `${pg(p.pages - n)} left`) : p.pages ? '' : 'no limit'}${p.note ? ` · ${esc(p.note)}` : ''}</small>${p.pages && n != null ? `<i class="dx-limbar"><b style="width:${Math.min(100, Math.round(n / p.pages * 100))}%"></b></i>` : ''}</div>`;
+    }).join('');
+    const list = secs.map(x => {
+      const adv = x.advice || [], open = D.gOpen === x.id;
+      const pages = x.state !== 'missing' && x.empty ? `<small class="muted"> · to write${x.budget ? `, about ${pg(x.budget)} p.` : ''}</small>` : x.state !== 'missing' && x.pages != null ? `<small class="${x.budget && x.pages > x.budget * 1.35 ? 'dx-near' : 'muted'}"> · ≈ ${pg(x.pages)}${x.budget ? '/' + pg(x.budget) : ''} p.${x.maxchars ? ` · ${x.chars.toLocaleString()}/${x.maxchars.toLocaleString()} char.` : ''}</small>` : (x.budget ? `<small class="muted"> · about ${pg(x.budget)} p.</small>` : '');
+      return `<li class="dx-sec ${x.state} dx-gl${x.lvl}" title="${esc(x.note || '')}">${W && x.state === 'missing' ? `<button class="dx-secadd" data-gr="sec1" data-id="${esc(x.id)}" title="Add this section in its place">+</button>` : `<span class="dx-secic">${SUBICON[x.state]}</span>`}
+        <span class="grow"><button class="dx-glink" data-gr="open" data-id="${esc(x.id)}" aria-expanded="${open}"><b>${esc(x.title)}</b></button>${x.req !== 'required' ? ` <small class="muted">${x.req === 'optional' ? 'only if needed' : 'recommended'}</small>` : ''}${x.state === 'order' ? '<small class="muted"> – not in the template’s order</small>' : ''}${pages}
+        ${adv.length ? `<span class="dx-gadv" title="Suggestions">${adv.length}</span>` : ''}
+        ${open || adv.length ? `<ul class="dx-tips">${adv.map(t => `<li>${esc(t)}</li>`).join('')}${open ? [x.note, ...(x.tips || [])].filter(Boolean).map(t => `<li class="muted">${esc(t)}</li>`).join('') : ''}</ul>` : ''}</span></li>`;
+    }).join('');
+    const miss = secs.filter(x => x.state === 'missing').length, reqMiss = secs.filter(x => x.state === 'missing' && x.req === 'required').length;
+    const crit = (S.criteria || []).map(c => `<li><b>${esc(c.name)}</b>${c.weight ? ` <span class="dx-gw">${c.weight}%</span>` : ''}<br><small class="muted">${esc(c.desc)}</small></li>`).join('');
+    const nAdv = secs.reduce((a, x) => a + (x.advice || []).length, 0);
+    return `<div class="dx-sub dx-grant">
+      <div class="dx-rstyle"><div class="dx-row"><b>Funding scheme</b><span class="grow"></span><small class="muted">${esc(S.funder || '')}</small></div>
+        ${D.can ? `<select class="input" id="dx-gscheme" aria-label="Funding scheme">${schemeOptions(S.id)}</select>` : `<div class="small">${esc(S.name)}</div>`}</div>
+      ${S.deadline ? `<p class="small dx-free">${ic('clock')} ${esc(S.deadline)}</p>` : ''}
+      <div class="dx-row" style="margin-top:12px"><b>Pages</b><span class="grow"></span><small class="muted">≈ ${pg(res.pages)} pages, ${res.words.toLocaleString()} words in all</small></div>
+      ${parts || '<p class="muted small">Type the page limit of your call.</p>'}
+      ${(res.tips || []).length ? `<ul class="dx-tips">${res.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      <p class="muted small">Pages are estimated in the funder’s format: ${esc(S.format.text)}. ${pageView() ? 'The page view shows the document in this format.' : '<button class="btn small ghost" data-gr="pv">Show the pages in this format</button>'} Export to Word in the same format to check the exact count.</p>
+      <div class="dx-row"><b>Sections</b>${nAdv ? `<small class="muted">&nbsp;${nAdv} suggestion${nAdv > 1 ? 's' : ''}</small>` : ''}<span class="grow"></span><button class="btn small ghost" data-gr="check">${ic('refresh')}Check again</button></div>
+      <ul class="dx-seclist">${list}</ul>
+      <p class="muted small">Click a section to see what evaluators expect in it.</p>
+      ${W && miss ? `<div class="dx-row"><button class="btn small primary" data-gr="sections">Add ${miss} missing section${miss > 1 ? 's' : ''}</button>${reqMiss && reqMiss < miss ? `<button class="btn small" data-gr="sections-req">Only the ${reqMiss} required</button>` : ''}</div><p class="muted small">Empty headings are put in the template’s order, each with a note on what to write and the usual length.</p>` : ''}
+      <div class="dx-rules"><b>How it is evaluated</b><ul class="dx-gcrit">${crit}</ul>${S.scoring ? `<p class="small">${esc(S.scoring)}</p>` : ''}${S.duration ? `<p class="small">${esc(S.duration)}</p>` : ''}</div>
+      ${(S.rules || []).length ? `<div class="dx-rules"><b>Good to know</b><ul>${S.rules.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
+      ${(S.links || []).length ? `<p class="small"><b>Official pages and templates</b><br>${S.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join('<br>')}</p>` : ''}
+      <p class="muted small">Sections, limits and criteria as stated in the official templates and guides checked in ${esc(S.checked)}. Calls change every year: compare with the documents of your call before you submit. Nothing about your text is sent anywhere.</p>
+      ${D.can ? '<div class="dx-row"><button class="btn small ghost" data-gr="off">Not a grant proposal: back to the journal tools</button></div>' : ''}</div>`;
+  }
+  async function grantCheck(key) {
+    D.gKey = key;
+    try { const r = await api('/api/grants', {method: 'POST', body: {text: D.R.B.text, sub: D.R.sub}}); if (D.gKey === key) { const was = JSON.stringify(D.gRes?.scheme?.format || null); D.gRes = r; if (D.side === 'grant') paintSide(); if (pageView() && D.mode === 'preview' && was !== JSON.stringify(r.scheme.format)) paintPage(); } }
+    catch (err) { D.gKey = null; }
+  }
+  async function grantAct(extra = {}) {
+    try {
+      const r = await api('/api/grants', {method: 'POST', body: {text: D.R.B.text, sub: D.R.sub, action: 'sections', ...extra}});
+      if (r.changed) { const ta = $('#dx-text', D.host); if (ta) ta.value = r.text; editTo(r.text); if (ta) { autosize(ta); paintMirror(); } paintNow(); toast(extra.only ? 'Section added.' : 'Missing sections added.', 'ok'); }
+      else toast('Nothing to change.');
+      D.gKey = null; paintSide();
+    } catch (err) { toast(err.message, 'error'); }
+  }
+  async function setGrant(grant) {
+    try {
+      const sub = {...(D.R.sub || {authors: [], affils: []})}; if (grant) sub.grant = grant; else delete sub.grant;
+      await api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {sub}});
+      D.sd = null; D.gKey = null; D.gRes = null; D.subKey = null; D.side = grant ? 'grant' : 'submit'; await pull(); paintSide(); paintPage();
+    } catch (err) { toast(err.message, 'error'); }
+  }
+  function grantClick(t) {
+    const b = t.closest('[data-gr]'); if (!b) return false;
+    const a = b.dataset.gr;
+    if (a === 'check') { D.gKey = null; paintSide(); }
+    else if (a === 'sec1') grantAct({only: b.dataset.id});
+    else if (a === 'sections' || a === 'sections-req') grantAct({required_only: a === 'sections-req'});
+    else if (a === 'open') { D.gOpen = D.gOpen === b.dataset.id ? null : b.dataset.id; paintSide(); }
+    else if (a === 'pv') { try { localStorage.setItem('papershelf-pageview', '1'); } catch (e) { /* ignore */ } gotoMode('preview'); }
+    else if (a === 'off') setGrant(null);
+    else if (a === 'on') grantSchemes().then(() => setGrant({scheme: $('#dx-gon', D.host)?.value || 'generic', pages: {}}));
+    return true;
+  }
+  function grantInput(e) {
+    const el = e.target; if (!D.R || !D.can) return false;
+    if (el.id === 'dx-gscheme' && e.type === 'change') { el.blur(); setGrant({scheme: el.value, pages: {}}); return true; }
+    if (el.dataset.glim != null) {
+      if (e.type !== 'change') return true;
+      const g = {...(D.R.sub?.grant || {}), pages: {...(D.R.sub?.grant?.pages || {})}}, v = parseFloat(el.value);
+      if (v > 0) g.pages[el.dataset.glim] = v; else delete g.pages[el.dataset.glim];
+      el.blur(); setGrant(g); return true;
+    }
+    return false;
+  }
+  // the page format of the document: the funder's (grant proposals) or A4 with 2.5 cm margins and 12 pt
+  function sheetFormat() {
+    const f = isGrant() && D.gRes?.scheme?.format;
+    if (!f) return null;
+    const [w, h] = f.paper === 'letter' ? [215.9, 279.4] : [210, 297], [t, r, b, l] = f.margins;
+    return {w, h, t, r, b, l, pt: f.pt, font: f.family === 'sans' ? `"${f.font}", Arial, Helvetica, sans-serif` : `"${f.font}", Times, serif`, text: f.text};
   }
   function historyHtml() {
     const R = D.R, S = sessions();
@@ -1601,7 +1744,8 @@ const Docs = (() => {
     if (kind === 'pdf') {
       const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups for PaperShelf to print.', 'error'); return; }
       const html = previewHtml(D.R.B, D.R.title);
-      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>@page{size:A4;margin:25mm;@bottom-center{content:counter(page)}}table{border-collapse:collapse;margin:.8em 0}td,th{border:1px solid #888;padding:4px 9px;vertical-align:top}th{background:#eee}img{max-width:100%;height:auto}body{font:12pt/1.5 Georgia,'Times New Roman',serif;max-width:700px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:22pt}h2{font-size:16pt;margin-top:1.4em}h3{font-size:13pt}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:14px;color:#444}code{background:#f2f2f2;padding:0 3px}.dx-refs li{margin:.3em 0}</style>${html}<script>setTimeout(()=>print(),300)<\/script>`);
+      const SF = sheetFormat(), gcss = SF ? `@page{size:${SF.w}mm ${SF.h}mm;margin:${SF.t}mm ${SF.r}mm ${SF.b}mm ${SF.l}mm}body{font:${SF.pt}pt/1.15 ${SF.font} !important;max-width:none !important;margin:0 !important;padding:0 !important}h1{font-size:${SF.pt + 5}pt !important}h2{font-size:${SF.pt + 2}pt !important;margin-top:.9em !important}h3{font-size:${SF.pt + 1}pt !important}p{margin:0 0 .35em}` : '';
+      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>@page{size:A4;margin:25mm;@bottom-center{content:counter(page)}}table{border-collapse:collapse;margin:.8em 0}td,th{border:1px solid #888;padding:4px 9px;vertical-align:top}th{background:#eee}img{max-width:100%;height:auto}body{font:12pt/1.5 Georgia,'Times New Roman',serif;max-width:700px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:22pt}h2{font-size:16pt;margin-top:1.4em}h3{font-size:13pt}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:14px;color:#444}code{background:#f2f2f2;padding:0 3px}.dx-refs li{margin:.3em 0}${gcss}</style>${html}<script>setTimeout(()=>print(),300)<\/script>`);
       w.document.close(); return;
     }
     if (kind === 'docx') return wordDialog();
@@ -1614,6 +1758,7 @@ const Docs = (() => {
       <label class="dx-mopt"><input type="checkbox" id="wd-pages" ${P.pages ? 'checked' : ''}> Page numbers (bottom centre)</label>
       <label class="dx-mopt"><input type="checkbox" id="wd-lines" ${P.lines ? 'checked' : ''}> Line numbers (as many journals ask for review)</label>
       <label class="dx-mopt"><input type="checkbox" id="wd-double" ${P.double ? 'checked' : ''}> Double line spacing</label>
+      ${isGrant() ? `<label class="dx-mopt"><input type="checkbox" id="wd-grant" ${P.grant !== false ? 'checked' : ''}> <span>Funder’s page format <span class="muted small">(${esc(D.gRes?.scheme?.format?.text || 'paper, margins, font and size of the funding scheme')})</span></span></label>` : ''}
       <div class="dx-row"><b>Citations</b></div>
       <label class="dx-mopt"><input type="radio" name="wd-cites" value="link" ${!P.cites || P.cites === 'link' ? 'checked' : ''}> <span>Links: each citation jumps to its reference <span class="muted small">(works in Word and, after upload, in Google Docs)</span></span></label>
       <label class="dx-mopt"><input type="radio" name="wd-cites" value="zotero" ${P.cites === 'zotero' ? 'checked' : ''}> <span>Zotero fields <span class="muted small">(experimental: with Zotero installed, use Zotero ▸ Refresh in Word; items not in your Zotero library must be re-selected; import the “References package” first)</span></span></label>
@@ -1621,9 +1766,9 @@ const Docs = (() => {
       <p class="muted small">The citations are written in the reference style of this document. For Mendeley, EndNote or Pandoc use the “References package” (BibTeX, RIS, CSL-JSON with the same keys as the text).</p>
       <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="wd-go">Download</button></div>`);
     $('#wd-go', m.el).onclick = () => {
-      const o = {pages: $('#wd-pages', m.el).checked, lines: $('#wd-lines', m.el).checked, double: $('#wd-double', m.el).checked, cites: $('input[name=wd-cites]:checked', m.el).value};
+      const o = {pages: $('#wd-pages', m.el).checked, lines: $('#wd-lines', m.el).checked, double: $('#wd-double', m.el).checked, cites: $('input[name=wd-cites]:checked', m.el).value, grant: $('#wd-grant', m.el) ? $('#wd-grant', m.el).checked : P.grant};
       try { localStorage.setItem('papershelf-wordopts', JSON.stringify(o)); } catch (e) { /* ignore */ }
-      m.close(true); download(`${base()}/${q(D.id)}/export?format=docx&cites=${o.cites}${o.pages ? '&pages=1' : ''}${o.lines ? '&lines=1' : ''}${o.double ? '&double=1' : ''}`);
+      m.close(true); download(`${base()}/${q(D.id)}/export?format=docx&cites=${o.cites}${o.pages ? '&pages=1' : ''}${o.lines ? '&lines=1' : ''}${o.double ? '&double=1' : ''}${isGrant() && o.grant !== false ? '&grantfmt=1' : ''}`);
     };
   }
 
@@ -1780,6 +1925,7 @@ const Docs = (() => {
       if (dx === 'leave-view') { D.view = null; paintPage(); return; }
       const mode = t.closest('[data-dx-mode]')?.dataset.dxMode;
       if (mode) return gotoMode(mode);
+      if (grantClick(t)) return;
       if (subClick(t)) return;
       const side = t.closest('[data-dx-side]')?.dataset.dxSide; if (side) { D.side = side; return paintSide(); }
       const tb = t.closest('[data-tbl]')?.dataset.tbl; if (tb) return tblOp(tb);

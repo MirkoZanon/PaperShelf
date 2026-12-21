@@ -679,4 +679,6 @@ def clean_sub(raw) -> dict:
     cu = clean_custom(raw.get("custom"))
     ok = {i for i, _n in TYPES} | {t["id"] for t in FRONTIERS_TYPES} | {t["id"] for t in cu.get("types", [])}
     jn = " ".join(str(raw.get("journal") or "").split())[:120]
-    return {"atype": at if at in ok else "", "journal": jn, "limits": lim, "nolimit": bool(raw.get("nolimit")), "custom": cu, "authors": authors, "affils": [" ".join(str(x).split())[:300] for x in (raw.get("affils") or [])[:30]]}
+    import grants
+    gr = grants.clean(raw.get("grant"))
+    return {"atype": at if at in ok else "", "journal": jn, "limits": lim, "nolimit": bool(raw.get("nolimit")), "custom": cu, **({"grant": gr} if gr else {}), "authors": authors, "affils": [" ".join(str(x).split())[:300] for x in (raw.get("affils") or [])[:30]]}

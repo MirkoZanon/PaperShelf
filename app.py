@@ -4763,11 +4763,17 @@ def docs_new(sid):
     b = request.get_json(silent=True) or {}
     try:
         did = sharing.new_doc(st, author, b.get("title"))
-        if b.get("style") or b.get("atype"):
-            sharing.set_doc(st, author, did, style=b.get("style") or None, sub={"atype": b.get("atype") or "", "journal": b.get("journal") or "", "authors": [], "affils": []})
+        if b.get("style") or b.get("atype") or b.get("grant"):
+            sharing.set_doc(st, author, did, style=b.get("style") or None, sub={"atype": b.get("atype") or "", "journal": b.get("journal") or "", "authors": [], "affils": [],
+                                                                               "grant": {"scheme": b.get("grant")} if b.get("grant") else None})
         text = sharing.clean_text(b.get("text"))
-        if text.strip():
-            sharing.doc_append(st, _opkey(author, share_identity(db)), did, 0, [{"k": "i", "c": 1, "a": None, "t": text, "at": now()}])
+        if text.strip():       # in pieces of at most one insert each (an imported grant draft can be long), each after the previous
+            key, ops, c, step = _opkey(author, share_identity(db)), [], 1, sharing.DOC_LIMITS["insert"]
+            for k in range(0, min(len(text), sharing.DOC_LIMITS["chars"]), step):
+                piece = text[k:k + step]
+                ops.append({"k": "i", "c": c, "a": [c - 1, key] if c > 1 else None, "t": piece, "at": now()})
+                c += len(piece)
+            sharing.doc_append(st, key, did, 0, ops)
     except sharing.ShareError as exc:
         return error(str(exc))
     _doc_saved(db, sid, st)
@@ -4851,6 +4857,75 @@ def submission_run():
                    free=submission.free_first(fam), links=submission.links_for(fam, sub["atype"], sub["journal"]), limits=submission.limits_for(fam, sub["atype"]), family=fam, nolimit=submission.no_limit(sub["journal"]),
                    counts=submission.counts(out, fam, sub["atype"]),
                    styles=[{"id": k, "name": v.get("name") or k} for k, v in citations.STYLES.items()])
+
+
+@app.get("/api/grants/schemes")
+def grant_schemes():
+    """The funding schemes PaperShelf knows the layout of (MSCA, ERC, Horizon Europe, NSF, NIH…)."""
+    import grants
+    return jsonify(schemes=grants.schemes(), regions=[{"id": a, "name": b} for a, b in grants.REGIONS], checked=grants.CHECKED)
+
+
+@app.get("/api/grants/plan")
+def grant_plan():
+    """What a proposal for this scheme contains: parts, page limits, sections, criteria, format. Nothing leaves the computer."""
+    import grants
+    return jsonify(grants.info(request.args.get("scheme") or ""))
+
+
+@app.post("/api/grants")
+def grant_run():
+    """Section, page and criteria check of a grant proposal; adds the missing sections. Works on the text the page sends; nothing is stored or sent."""
+    import grants
+    b = request.get_json(silent=True) or {}
+    text = str(b.get("text") or "")[:2_000_000]
+    g = grants.clean((b.get("sub") or {}).get("grant") if isinstance(b.get("sub"), dict) else None) or grants.clean({"scheme": b.get("scheme")}) or {"scheme": "generic", "pages": {}}
+    out = text
+    if (b.get("action") or "check") == "sections":
+        out = grants.add_missing(text, g["scheme"], bool(b.get("required_only")), str(b.get("only") or ""))
+    r = grants.check(out, g["scheme"], g.get("pages"))
+    return jsonify(text=out, changed=out != text, **r)
+
+
+@app.post("/api/grants/import")
+def grant_import():
+    """An existing draft (Word, PDF, OpenDocument, text) as Markdown with the scheme's headings. Read on this computer only."""
+    import grants
+    f = request.files.get("file")
+    if not f:
+        return error("Choose a file first.")
+    raw = f.read(30_000_001)
+    if len(raw) > 30_000_000:
+        return error("The file is too big (more than 30 MB).")
+    name = (f.filename or "").lower()
+    try:
+        if name.endswith(".pdf") or raw[:5] == b"%PDF-":
+            kind, lines = cvmod._lines_pdf(raw)
+            if kind == "europass":
+                return error("This PDF has no readable text.")
+        elif name.endswith((".docx", ".dotx")):
+            _fmt, lines = cvmod._lines_docx(raw)
+        elif name.endswith(".odt"):
+            _fmt, lines = cvmod._lines_odt(raw)
+        elif name.endswith((".txt", ".md", ".markdown", ".text")):
+            txt = raw.decode("utf-8", "replace")
+            if re.search(r"^#{1,4}\s", txt, re.M):     # already Markdown: keep it as it is
+                return jsonify(text=txt if txt.lstrip().startswith("# ") else "# Grant proposal\n\n" + txt)
+            _fmt, lines = cvmod._lines_text(raw)
+        elif name.endswith(".doc"):
+            return error("Old Word files (.doc) can't be read: open it in Word and save it as .docx, or as PDF.")
+        else:
+            return error("PaperShelf can read Word (.docx), PDF, OpenDocument (.odt) and text files.")
+    except cvmod.ImportError_ as exc:
+        return error(str(exc))
+    except Exception:
+        app.logger.exception("grant import failed")
+        return error("This file could not be read.")
+    if not lines:
+        return error("No text was found in this file (a scanned PDF has no text to read).")
+    text = grants.from_lines(lines, request.form.get("scheme") or "generic")
+    r = grants.check(text, request.form.get("scheme") or "generic")
+    return jsonify(text=text, found=len([x for x in r["sections"] if x["state"] != "missing"]), total=len(r["sections"]))
 
 
 @app.delete("/api/shares/<sid>/docs/<did>")
@@ -5261,8 +5336,9 @@ def doc_export(sid, did):
     title = d["title"]["v"]
     items_ = _doc_items(st)
     word = {} if fmt == "docx" else None
+    plain_head = fmt == "docx" and request.args.get("grantfmt") == "1"     # a grant proposal in the funder's format: no byline, it takes room
     md = docexport.markdown(title, sharing.doc_text(d, upto if upto else None), items_,
-                            ", ".join(names.get(a, a) for a in sharing.doc_stats(d)["authors"]), date.today().isoformat(),
+                            "" if plain_head else ", ".join(names.get(a, a) for a in sharing.doc_stats(d)["authors"]), "" if plain_head else date.today().isoformat(),
                             images={k: (i["mime"], base64.b64decode(i["b64"])) for k, i in sharing.live_images(d).items()}, inline_images=fmt == "md",
                             style=(lambda v: v if v in citations.STYLES else "")((d.get("rs") or {}).get("v") or ""), word=word)
     fname = re.sub(r"[^\w.-]+", "_", title).strip("_")[:60] or "document"
@@ -5271,6 +5347,10 @@ def doc_export(sid, did):
     if fmt == "docx":
         opts = {"cites": request.args.get("cites") if request.args.get("cites") in ("link", "zotero", "text") else "link", "pages": request.args.get("pages") == "1",
                 "lines": request.args.get("lines") == "1", "double": request.args.get("double") == "1"}
+        g = (((d.get("sub") or {}).get("v") or {}).get("grant") or {})
+        if request.args.get("grantfmt") == "1" and g.get("scheme"):
+            import grants
+            opts["fmt"] = grants.get(g["scheme"])["format"]
         return Response(docexport.docx_bytes(md, title, {k: (i["mime"], base64.b64decode(i["b64"])) for k, i in sharing.live_images(d).items()}, word, opts), mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                         headers={"Content-Disposition": f'attachment; filename="{fname}.docx"'})
     if fmt == "txt":

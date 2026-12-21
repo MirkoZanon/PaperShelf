@@ -2879,3 +2879,20 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .cv-item.kv .fl:first-child { flex: 0 0 32%; }
 .cv-item.kv .fl:first-child .input { width: 100%; }
 .cv-sec-kind { max-width: 220px; }
+
+/* ------------------------------------------------------------ Grant proposals (Documents ▸ Grant tab) */
+.dx-grant .dx-seclist .dx-gl3 { padding-left: 14px; } .dx-grant .dx-seclist .dx-gl4 { padding-left: 28px; }
+.dx-mseq .dx-gl3 { margin-left: 14px; } .dx-mseq .dx-gl4 { margin-left: 28px; }
+.dx-glink { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.dx-glink:hover b { text-decoration: underline; }
+.dx-gadv { display: inline-block; min-width: 16px; padding: 0 5px; margin-left: 4px; border-radius: 8px; background: #e8a33d; color: #fff; font-size: 11px; font-weight: 700; text-align: center; line-height: 16px; }
+.dx-grant .dx-seclist .dx-tips { margin: 4px 0 2px; }
+.dx-gcrit { padding-left: 18px; } .dx-gcrit li { margin: 0 0 6px; }
+.dx-gw { display: inline-block; padding: 0 6px; border-radius: 8px; background: color-mix(in srgb, var(--accent, #3b6fd8) 16%, transparent); font-size: 11px; font-weight: 700; }
+.dx-gon { margin-top: 14px; }
+.dx-sheet.dx-gsheet { line-height: 1.15; }
+.dx-sheet.dx-gsheet .dx-prev { line-height: 1.15; }
+.dx-sheet.dx-gsheet .dx-prev h1 { font-size: 1.45em; margin: 0 0 .4em; } .dx-sheet.dx-gsheet .dx-prev h2, .dx-sheet.dx-gsheet .dx-prev h3 { font-size: 1.3em; margin: .8em 0 .3em; }
+.dx-sheet.dx-gsheet .dx-prev h4 { font-size: 1.12em; margin: .8em 0 .3em; } .dx-sheet.dx-gsheet .dx-prev h5, .dx-sheet.dx-gsheet .dx-prev h6 { font-size: 1.02em; margin: .6em 0 .25em; }
+.dx-sheet.dx-gsheet .dx-prev p, .dx-sheet.dx-gsheet .dx-prev li { margin: 0 0 .35em; }
+.dx-mseq.dx-gseq { list-style: none; padding-left: 4px; }

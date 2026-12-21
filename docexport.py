@@ -444,6 +444,10 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
     lines = md.split("\n")
     if lines and lines[0].startswith("# "):
         lines = lines[1:]
+    if opts.get("fmt") and title:          # funder formats: the text's own title line is not written twice
+        k = next((j for j, l in enumerate(lines) if l.strip()), None)
+        if k is not None and lines[k].strip() == f"# {title}".strip():
+            lines = lines[k + 1:]
     body, media, i = [], [], 0
     if title:
         body.append(f'<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{_runs(title)}</w:p>')
@@ -468,13 +472,20 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             body.append(_picture(len(media), f"rIdImg{len(media)}", m.group(1), raw))
         elif m:
             body.append(f"<w:p>{_runs('[picture: ' + m.group(1) + ']')}</w:p>")
+        elif opts.get("fmt") and not ln.strip():
+            pass                     # funder formats: the paragraph spacing is enough, no empty lines that eat the page limit
         else:
             body.append(_para(ln))
         i += 1
     ns = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
           'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"')
-    sect = ('<w:sectPr>' + ('<w:footerReference w:type="default" r:id="rIdFtr"/>' if opts.get("pages") else '') + '<w:pgSz w:w="11906" w:h="16838"/>'
-            '<w:pgMar w:top="1440" w:right="1304" w:bottom="1440" w:left="1304" w:header="708" w:footer="708" w:gutter="0"/>'
+    G = opts.get("fmt") or {}        # a funder's page format (grant proposals): paper, margins in mm, font, size
+    tw = lambda mm: int(round(float(mm) * 56.693))
+    pg = '<w:pgSz w:w="12240" w:h="15840"/>' if G.get("paper") == "letter" else '<w:pgSz w:w="11906" w:h="16838"/>'
+    mt, mr, mb, ml = (G.get("margins") or [25.4, 23, 25.4, 23])
+    mar = (f'<w:pgMar w:top="{tw(mt)}" w:right="{tw(mr)}" w:bottom="{tw(mb)}" w:left="{tw(ml)}" w:header="{tw(min(mt, 12.5) * .6)}" w:footer="{tw(min(mb, 12.5) * .6)}" w:gutter="0"/>' if G else
+           '<w:pgMar w:top="1440" w:right="1304" w:bottom="1440" w:left="1304" w:header="708" w:footer="708" w:gutter="0"/>')
+    sect = ('<w:sectPr>' + ('<w:footerReference w:type="default" r:id="rIdFtr"/>' if opts.get("pages") else '') + pg + mar
             + ('<w:lnNumType w:countBy="1" w:restart="continuous"/>' if opts.get("lines") else '') + '</w:sectPr>')
     doc = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {ns}><w:body>{"".join(body)}{sect}</w:body></w:document>')
     ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
@@ -484,12 +495,18 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         return (f'<w:style w:type="paragraph" w:styleId="{sid}"><w:name w:val="{name}"/><w:basedOn w:val="Normal"/><w:qFormat/>'
                 f'<w:pPr><w:spacing w:before="{before}" w:after="{after}"/>{ind_xml}</w:pPr>'
                 f'<w:rPr>{"<w:b/>" if bold else ""}{"<w:i/>" if italic else ""}<w:sz w:val="{size}"/></w:rPr></w:style>')
+    fn = re.sub(r"[^A-Za-z0-9 ]", "", G.get("font") or "Calibri") or "Calibri"
+    hs = int(round(float(G.get("pt") or 11) * 2)) if G else 22
+    line = "480" if opts.get("double") else ("240" if G else "276")
+    big = (lambda k: hs + k * 2) if G else None
     styles = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles {ns}>'
-              '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault>'
-              '<w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="' + ("480" if opts.get("double") else "276") + '" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
+              f'<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="{fn}" w:hAnsi="{fn}" w:cs="{fn}"/><w:sz w:val="{hs}"/></w:rPr></w:rPrDefault>'
+              '<w:pPrDefault><w:pPr><w:spacing w:after="' + ("80" if G else "120") + '" w:line="' + line + '" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
               '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>'
-              + style("Title", "Title", 44, True, after=240) + style("Heading1", "heading 1", 32, True, before=280)
-              + style("Heading2", "heading 2", 28, True, before=220) + style("Heading3", "heading 3", 24, True, before=160)
+              + (style("Title", "Title", big(5), True, after=160) + style("Heading1", "heading 1", big(3), True, before=200, after=80)
+                 + style("Heading2", "heading 2", big(1), True, before=160, after=60) + style("Heading3", "heading 3", hs, True, before=120, after=40) if G else
+                 style("Title", "Title", 44, True, after=240) + style("Heading1", "heading 1", 32, True, before=280)
+                 + style("Heading2", "heading 2", 28, True, before=220) + style("Heading3", "heading 3", 24, True, before=160))
               + style("Quote", "Quote", 22, italic=True, ind=567) + "</w:styles>")
     ct = ('<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
           '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
