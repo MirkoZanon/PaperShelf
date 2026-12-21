@@ -9,6 +9,8 @@ The repository holds a plain-text copy of the library:
     papershelf/papers/<uid>.json   one file per paper (details, groups, highlights)
     papershelf/groups.json         the group tree
     papershelf/deletions.json      what was deleted, so it disappears everywhere
+    papershelf/people/<key>.json   researcher profiles (yours included)
+    papershelf/cvs/<uid>.json      your CVs (with the imported original file)
     papershelf/pdfs/               the PDFs (only if "Sync PDFs" is on)
 
 On "Sync now" PaperShelf downloads the repository, merges it with the local
@@ -387,7 +389,11 @@ def sync(db, home: Path, settings: dict) -> dict:
     for attempt in (1, 2):
         branch, has_remote = _checkout_remote(repo, token)
         stats, remote_papers = _merge(db, repo, pdf_dir, with_pdfs)
+        ld = {r["uid"]: r["deleted_at"] for r in db.execute("SELECT uid, deleted_at FROM deletions")}
+        _merge_people_cvs(db, repo, home, ld, stats)
+        db.commit()
         _write_state(db, repo, with_pdfs, remote_papers, stats)
+        _write_people_cvs(db, repo, home)
         _git(repo, "add", "-A")
         dirty = bool(_git(repo, "status", "--porcelain").stdout.strip())
         if dirty:
@@ -454,3 +460,144 @@ def test_connection(home: Path, settings: dict) -> dict:
     home.mkdir(parents=True, exist_ok=True)
     out = _git(home, "ls-remote", "--heads", url, token=token, timeout=60).stdout
     return {"ok": True, "empty": not out.strip(), "git": gs["version"]}
+
+
+# --------------------------------------------------------------------------- #
+# Researcher profiles and CVs (3.38): the same idea as the papers, one file each
+#   papershelf/people/<key>.json   a profile (key: orcid-..., openalex-...)
+#   papershelf/cvs/<uid>.json      a CV, with its original file if it was imported
+# For each one the most recently changed copy wins; deletions travel as tombstones.
+# --------------------------------------------------------------------------- #
+PEOPLE_COLS = ("orcid", "openalex_id", "name", "data", "overrides", "excluded", "is_me", "scholar", "roles_extra",
+               "fetched_at", "added_at")
+MAX_CV_FILE = 8 * 1024 * 1024
+
+
+def person_key(row) -> str:
+    if row["orcid"]:
+        return "orcid-" + str(row["orcid"]).upper()
+    if row["openalex_id"]:
+        return "openalex-" + str(row["openalex_id"]).upper()
+    return "name-" + (row["name"] or "").lower().replace(" ", "-")   # as the deletion trigger in app.py writes it
+
+
+def _cv_file_name(name: str) -> str:
+    import unicodedata
+    s = unicodedata.normalize("NFKD", name or "CV").encode("ascii", "ignore").decode()
+    return re.sub(r"[^A-Za-z0-9._ -]+", "", s).strip().replace(" ", "_")[:80] or "CV"
+
+
+def _merge_people_cvs(db, repo: Path, home: Path, ld: dict, stats: dict):
+    base = repo / "papershelf"
+    have = {r[1] for r in db.execute("PRAGMA table_info(people)")}
+    # profiles
+    local = {person_key(r): dict(r) for r in db.execute("SELECT * FROM people")}
+    for f in sorted((base / "people").glob("*.json")):
+        rec = _read_json(f, None)
+        if not isinstance(rec, dict) or not rec.get("key"):
+            continue
+        key, r_time = rec["key"], rec.get("updated_at", "")
+        if key in ld and ld[key] >= r_time:
+            continue
+        loc = local.get(key)
+        if loc is not None and r_time <= (loc.get("updated_at") or ""):
+            continue
+        vals = {c: rec.get(c) for c in PEOPLE_COLS if c in rec and c in have}
+        for c in ("data", "overrides", "excluded", "scholar", "roles_extra"):
+            if c in vals and not isinstance(vals[c], str):
+                vals[c] = json.dumps(vals[c], ensure_ascii=False) if vals[c] not in (None, "") else ("" if c == "scholar" else "{}")
+        vals["is_me"] = 1 if rec.get("is_me") else 0
+        vals["updated_at"] = r_time
+        if vals["is_me"]:
+            db.execute("UPDATE people SET is_me=0 WHERE is_me=1")   # (changes their updated_at: they are written again below)
+        if loc is not None:
+            db.execute(f"UPDATE people SET {', '.join(f'{c}=?' for c in vals)} WHERE id=?", list(vals.values()) + [loc["id"]])
+        else:
+            db.execute(f"INSERT INTO people ({', '.join(vals)}) VALUES ({', '.join('?' * len(vals))})", list(vals.values()))
+        stats["profiles"] = stats.get("profiles", 0) + 1
+    for key, loc in local.items():   # profiles removed on another computer
+        if key in ld and ld[key] > (loc.get("updated_at") or ""):
+            db.execute("DELETE FROM people WHERE id=?", (loc["id"],))
+    keys = {person_key(r): r["id"] for r in db.execute("SELECT * FROM people")}
+    me = db.execute("SELECT id FROM people WHERE is_me=1").fetchone()
+    # CVs
+    lc = {r["uid"]: dict(r) for r in db.execute("SELECT * FROM cvs") if r["uid"]}
+    for f in sorted((base / "cvs").glob("*.json")):
+        rec = _read_json(f, None)
+        if not isinstance(rec, dict) or not rec.get("uid"):
+            continue
+        uid, r_time = rec["uid"], rec.get("updated_at", "")
+        if uid in ld and ld[uid] >= r_time:
+            continue
+        loc = lc.get(uid)
+        if loc is not None and r_time <= (loc.get("updated_at") or ""):
+            continue
+        pid = keys.get(rec.get("person_key") or "") or (me["id"] if me else 0)
+        data = rec.get("data") if isinstance(rec.get("data"), str) else json.dumps(rec.get("data") or {}, ensure_ascii=False)
+        vals = (pid, rec.get("name") or "CV", data, rec.get("file_name") or "", rec.get("created_at") or r_time, r_time)
+        if loc is not None:
+            db.execute("UPDATE cvs SET person_id=?, name=?, data=?, file_name=?, created_at=?, updated_at=? WHERE id=?", vals + (loc["id"],))
+            cid = loc["id"]
+        else:
+            cid = db.execute("INSERT INTO cvs (person_id, name, data, file_name, created_at, updated_at, uid) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                             vals + (uid,)).lastrowid
+        if rec.get("file_b64") and rec.get("file_name"):
+            d = home / "cv-files" / str(cid)
+            try:
+                d.mkdir(parents=True, exist_ok=True)
+                (d / _cv_file_name(rec["file_name"])).write_bytes(base64.b64decode(rec["file_b64"]))
+            except (OSError, ValueError):
+                pass
+        stats["cvs"] = stats.get("cvs", 0) + 1
+    for uid, loc in lc.items():
+        if uid in ld and ld[uid] > (loc.get("updated_at") or ""):
+            db.execute("DELETE FROM cvs WHERE id=?", (loc["id"],))
+            shutil.rmtree(home / "cv-files" / str(loc["id"]), ignore_errors=True)
+
+
+def _write_people_cvs(db, repo: Path, home: Path):
+    base = repo / "papershelf"
+    for sub in ("people", "cvs"):
+        (base / sub).mkdir(parents=True, exist_ok=True)
+    keep = set()
+    have = {r[1] for r in db.execute("PRAGMA table_info(people)")}
+    keys = {}
+    for r in db.execute("SELECT * FROM people"):
+        key = person_key(r)
+        keys[r["id"]] = key
+        rec = {"key": key, "updated_at": r["updated_at"] or r["fetched_at"] or ""}
+        for c in PEOPLE_COLS:
+            if c in have:
+                v = r[c]
+                if c in ("data", "overrides", "excluded", "roles_extra") or (c == "scholar" and v):
+                    try:
+                        v = json.loads(v or ("{}" if c != "excluded" else "[]"))
+                    except ValueError:
+                        pass
+                rec[c] = v
+        rec["is_me"] = bool(r["is_me"])
+        fname = re.sub(r"[^A-Za-z0-9._-]+", "_", key) + ".json"
+        keep.add(fname)
+        _write_if_changed(base / "people" / fname, json.dumps(rec, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
+    for f in (base / "people").glob("*.json"):
+        if f.name not in keep:
+            f.unlink()
+    keep = set()
+    for r in db.execute("SELECT * FROM cvs"):
+        if not r["uid"]:
+            continue
+        try:
+            data = json.loads(r["data"] or "{}")
+        except ValueError:
+            data = {}
+        rec = {"uid": r["uid"], "name": r["name"], "data": data, "person_key": keys.get(r["person_id"], ""),
+               "file_name": r["file_name"] or "", "created_at": r["created_at"], "updated_at": r["updated_at"]}
+        f = home / "cv-files" / str(r["id"]) / _cv_file_name(r["file_name"] or "")
+        if r["file_name"] and f.is_file() and f.stat().st_size <= MAX_CV_FILE:
+            rec["file_b64"] = base64.b64encode(f.read_bytes()).decode()
+        fname = f"{r['uid']}.json"
+        keep.add(fname)
+        _write_if_changed(base / "cvs" / fname, json.dumps(rec, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
+    for f in (base / "cvs").glob("*.json"):
+        if f.name not in keep:
+            f.unlink()

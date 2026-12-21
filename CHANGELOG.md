@@ -2,6 +2,9 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 3.38 – 2026-12-21
+- **CVs and researcher profiles now sync between your computers** with *Sync my computers* (your private GitHub repository): every CV, its style and photo, the original file it was imported from, and the profiles of the Researchers tab (yours marked “me” included). The newest copy wins, deletions travel too, and with *Sync automatically* a change reaches your other computers within about a minute.
+
 ## 3.37 – 2026-12-21
 - **Scientific CV** (Researchers ▸ your profile marked “me” ▸ **CV**): a clean CV built from your profile (positions, education, funding, awards and publications from ORCID and OpenAlex, your GitHub picture as photo), with the sections a scientific CV usually has: research profile, interests, positions, education, training, grants, awards, bibliometrics, publications, talks, teaching, supervision, service, collaborations, outreach, skills, languages, references.
 - **Kept up to date**: when a profile refresh brings a new affiliation, a position that ended, a new grant or award, or new papers, the CV shows them as suggestions to apply one by one (or all at once); it also points out the usual sections that are missing or empty. A red number on the CV tab tells you how many updates are waiting.

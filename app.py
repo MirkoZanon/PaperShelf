@@ -171,7 +171,9 @@ NEW_GROUP_COLUMNS = {"uid": "TEXT", "updated_at": "TEXT NOT NULL DEFAULT ''", "c
                      "review": "TEXT NOT NULL DEFAULT ''"}
 LABEL_COLORS = {"", "red", "coral", "orange", "amber", "yellow", "olive", "lime", "green", "mint", "teal", "cyan", "sky", "blue",
                 "navy", "indigo", "violet", "purple", "magenta", "pink", "rose", "brown", "sand", "grey", "slate"}
-NEW_PEOPLE_COLUMNS = {"scholar": "TEXT NOT NULL DEFAULT ''", "roles_extra": "TEXT NOT NULL DEFAULT '{}'"}
+NEW_PEOPLE_COLUMNS = {"scholar": "TEXT NOT NULL DEFAULT ''", "roles_extra": "TEXT NOT NULL DEFAULT '{}'",
+                      "updated_at": "TEXT NOT NULL DEFAULT ''"}   # 3.38: profiles travel with "Sync my computers"
+NEW_CV_COLUMNS = {"uid": "TEXT"}
 
 app = Flask(__name__, static_folder=str(BASE_DIR / "static"), static_url_path="/static")
 app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024
@@ -195,7 +197,8 @@ def init_db():
     db.executescript(SCHEMA)
     journals.init(db)
     fulltext.init(db)
-    for table, cols in (("papers", NEW_PAPER_COLUMNS), ("collections", NEW_GROUP_COLUMNS), ("people", NEW_PEOPLE_COLUMNS)):
+    for table, cols in (("papers", NEW_PAPER_COLUMNS), ("collections", NEW_GROUP_COLUMNS), ("people", NEW_PEOPLE_COLUMNS),
+                        ("cvs", NEW_CV_COLUMNS)):
         have = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
         for name, ddl in cols.items():
             if name not in have:
@@ -204,6 +207,24 @@ def init_db():
             continue
         for (rid,) in db.execute(f"SELECT id FROM {table} WHERE uid IS NULL OR uid = ''").fetchall():
             db.execute(f"UPDATE {table} SET uid=? WHERE id=?", (uuid.uuid4().hex, rid))
+    # every change to a profile or a CV gets a time stamp, so "Sync my computers" knows which copy is the newest
+    db.executescript("""
+        UPDATE people SET updated_at = COALESCE(NULLIF(fetched_at, ''), added_at, '') WHERE updated_at = '';
+        CREATE TRIGGER IF NOT EXISTS people_touch AFTER UPDATE ON people WHEN NEW.updated_at = OLD.updated_at
+          BEGIN UPDATE people SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id; END;
+        CREATE TRIGGER IF NOT EXISTS people_born AFTER INSERT ON people WHEN NEW.updated_at = ''
+          BEGIN UPDATE people SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id; END;
+        CREATE TRIGGER IF NOT EXISTS people_gone AFTER DELETE ON people
+          BEGIN INSERT OR REPLACE INTO deletions (uid, kind, deleted_at) VALUES (
+            CASE WHEN COALESCE(OLD.orcid, '') != '' THEN 'orcid-' || upper(OLD.orcid)
+                 WHEN COALESCE(OLD.openalex_id, '') != '' THEN 'openalex-' || upper(OLD.openalex_id)
+                 ELSE 'name-' || lower(replace(OLD.name, ' ', '-')) END,
+            'person', strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
+        CREATE TRIGGER IF NOT EXISTS cvs_born AFTER INSERT ON cvs WHEN NEW.uid IS NULL OR NEW.uid = ''
+          BEGIN UPDATE cvs SET uid = lower(hex(randomblob(16))) WHERE id = NEW.id; END;
+        CREATE TRIGGER IF NOT EXISTS cvs_gone AFTER DELETE ON cvs WHEN COALESCE(OLD.uid, '') != ''
+          BEGIN INSERT OR REPLACE INTO deletions (uid, kind, deleted_at) VALUES (OLD.uid, 'cv', strftime('%Y-%m-%dT%H:%M:%fZ', 'now')); END;
+    """)
     have_sh = {r[1] for r in db.execute("PRAGMA table_info(shares)")}
     if "color" not in have_sh:
         db.execute("ALTER TABLE shares ADD COLUMN color TEXT NOT NULL DEFAULT ''")  # your own colour for a shared label
@@ -1596,6 +1617,7 @@ def save_person(db, prof, pid=None):
                          (prof["orcid"], prof["openalex_id"], prof["name"], json.dumps(prof, ensure_ascii=False), ts, ts))
         pid = cur.lastrowid
     db.commit()
+    sync_soon()
     return pid
 
 
@@ -1734,6 +1756,7 @@ def update_person(pid):
             db.execute("UPDATE people SET is_me=0")
         db.execute("UPDATE people SET is_me=? WHERE id=?", (1 if b["is_me"] else 0, pid))
     db.commit()
+    sync_soon()
     row = db.execute("SELECT * FROM people WHERE id=?", (pid,)).fetchone()
     return jsonify(person=person_full(db, row)) if row else error("Not found", 404)
 
@@ -1743,6 +1766,7 @@ def delete_person(pid):
     db = get_db()
     db.execute("DELETE FROM people WHERE id=?", (pid,))
     db.commit()
+    sync_soon()
     return jsonify(ok=True)
 
 
@@ -1898,6 +1922,41 @@ def _cv_out(db, row, cv=None):
 def _cv_save(db, cid, cv):
     db.execute("UPDATE cvs SET name=?, data=?, updated_at=? WHERE id=?", (cv.get("name") or "CV", json.dumps(cv, ensure_ascii=False), now(), cid))
     db.commit()
+    sync_soon()
+
+
+_SYNC_SOON = {"timer": None}
+
+
+def sync_soon(delay: float = 40):
+    """With "Sync automatically" on, a change to a CV or a profile reaches your other computers within a minute
+    (instead of at the next 5-minute round). Several changes in a row make one sync."""
+    try:
+        db0 = connect()
+        try:
+            s = get_settings(db0)
+        finally:
+            db0.close()
+        on = s.get("sync_auto") == "1" and bool(s.get("sync_repo"))
+    except sqlite3.Error:
+        return
+    if not on:
+        return
+    if _SYNC_SOON["timer"]:
+        _SYNC_SOON["timer"].cancel()
+
+    def go():
+        db = connect()
+        try:
+            run_sync(db)
+        except Exception as exc:  # noqa: BLE001 - background
+            logging.getLogger("papershelf").warning("sync after a CV change failed: %s", exc)
+        finally:
+            db.close()
+    t = threading.Timer(delay, go)
+    t.daemon = True
+    _SYNC_SOON["timer"] = t
+    t.start()
 
 
 def _cv_insert(db, pid, cv, file_name="", raw=b""):
@@ -1909,6 +1968,7 @@ def _cv_insert(db, pid, cv, file_name="", raw=b""):
         d = CV_FILES / str(cur.lastrowid)
         d.mkdir(parents=True, exist_ok=True)
         (d / cvmod.safe_name(file_name)).write_bytes(raw)
+    sync_soon()
     return cur.lastrowid
 
 
@@ -2000,6 +2060,7 @@ def cv_delete(cid):
     db.execute("DELETE FROM cvs WHERE id=?", (cid,))
     db.commit()
     shutil.rmtree(CV_FILES / str(cid), ignore_errors=True)
+    sync_soon()
     return jsonify(ok=True)
 
 
