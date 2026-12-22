@@ -282,6 +282,7 @@ const Write = (() => {
       <div class="wr-list">${shown.map(d => `<button class="wr-row" data-wr="open|${esc(d.sid)}|${esc(d.id)}">
           <span class="wr-ic">${ic('file')}</span>
           <span class="wr-t"><b>${esc(d.title)}</b><small>${d.kind === 'doc' ? `<span class="wr-chip" title="Shared on its own, not through a group">${ic('users')}${d.with?.length ? 'Shared with ' + esc(d.with.slice(0, 2).join(', ')) + (d.with.length > 2 ? ` +${d.with.length - 2}` : '') : 'Only you'}</span>` : `<span class="wr-chip">${ic('group')}${esc(d.group)}</span>`}Edited ${ago(d.updated)}${d.authors?.length ? ` by ${esc(d.authors.slice(0, 3).join(', '))}${d.authors.length > 3 ? '…' : ''}` : ''} · ${Number(d.words || 0).toLocaleString()} words</small></span>
+          ${typeof Live !== 'undefined' ? Live.stack(d.sid, d.id, 24) : ''}
           ${d.open ? `<span class="hm-badge" title="Open comments and suggestions">${ic('chat')}${d.open}</span>` : ''}
           ${d.can_delete ? `<span class="wr-more wr-trash" role="button" tabindex="0" title="Delete document" aria-label="Delete document" data-wr="del|${esc(d.sid)}|${esc(d.id)}">${ic('trash')}</span>` : ''}
           ${d.can_write ? `<span class="wr-more" role="button" tabindex="0" title="Archive or delete" data-wr="menu|${esc(d.sid)}|${esc(d.id)}">⋯</span>` : ''}</button>`).join('')

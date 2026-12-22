@@ -2,6 +2,15 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.2 – 2026-12-22
+- **Working together is faster**: what someone writes in a shared document now reaches the others in about 2–3 seconds (before: 5–10, sometimes much more). Only the latest words travel, in a small file of their own, instead of the whole group every time.
+- **No more blocks by GitHub**: GitHub accepts about 500 writes an hour from an account, and typing together for a while could go beyond it: updates then stopped, with a misleading message about the token. PaperShelf now stays below the limit (when you type for many minutes without a break, the text goes out in larger steps, up to about 10 seconds apart) and, if GitHub asks to wait, it says so and goes on by itself.
+- **Who is online**: a **green dot** on the people of your groups who have PaperShelf on their screen – in the Lab, on the group's page and in the list of groups – and the pictures of who is in each document, in *Write* and in the lists of documents.
+- **Readers are shown too**: people who can only read appear in the document (“is reading”) and among those online, if they have connected a GitHub account. Without an account PaperShelf has no way to know that they are there.
+- **The Lab refreshes by itself**: tasks, posts and comments of people who are online appear within seconds, without *Update*, and never while you are typing.
+- Choose whether the others see you: ⚙︎ Settings ▸ Groups ▸ *Show the people of my groups when I am online* (on by default). It uses a second small secret gist in your GitHub account, “PaperShelf online”.
+- Everybody in the group needs 4.2 to have all this; with members on an older version everything keeps working at the previous speed.
+
 ## 4.1.4 – 2026-12-22
 - **Fits what you are writing** (documents ▸ *Cite*) now follows the cursor: papers are chosen on the **sentence right before it**, no longer on the whole paragraph or on text further down. The sentence is quoted above the list, so you see what the suggestions are for. Select a passage to have papers for exactly that. The list that opens with `[@` works in the same way.
 - The rest of the paragraph only helps to order the papers; it is used by itself only when none fits the sentence, and the panel says so.

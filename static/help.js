@@ -127,7 +127,7 @@ const Help = (() => {
         <p><b>▦ Table</b> in a group: same columns for everybody. Click a cell to read its entries like a chat and add your own – <b>Public</b> (signed) or <b>Private</b>. Editors can change the columns. Exports to CSV or Markdown.</p></details>
 
       <h4>Write</h4>
-      <p>The <b>Write</b> tab lists the documents of all your groups. <b>New document</b> → pick the group (or <i>Only me</i>) and write. Changes of several people are combined, never overwritten; you see others appear within seconds.</p>
+      <p>The <b>Write</b> tab lists the documents of all your groups. <b>New document</b> → pick the group (or <i>Only me</i>) and write. Changes of several people are combined, never overwritten; what others write appears after two or three seconds. The pictures with a <b>green dot</b> show who has a document open right now.</p>
       <ul><li><b>Markdown</b> toolbar and <b>Preview</b>. Comments are marked in yellow right in the text you are editing (green = suggestion): click one in the panel to jump to it and reply without leaving Edit. <b>⋯ → Show who wrote what</b> colours the text by author.</li>
         <li><b>Suggest</b> mode (like Google Docs): switch from <i>Edit</i> to <i>Suggest</i> and type normally; deletions stay struck out, insertions turn green, each change is a card to <b>Accept</b> or <b>Reject</b>. In Edit or Suggest you can also select text to comment or suggest.</li>
         <li><b>Citations</b>: type <code>[@</code> for a list of papers, best matches first (matching is local). The <b>Cite</b> tab shows the papers that <b>fit what you are writing</b>: they are chosen on the sentence right before the cursor (quoted above the list) and change when you move it. Select a passage to have papers for exactly that. The reference list is written for you.</li>
@@ -141,7 +141,8 @@ const Help = (() => {
         <li><b>Paste from Word, web or Excel</b>: headings, bold/italic, links, lists and tables are kept (converted to Markdown). With the cursor inside a table, the toolbar shows <b>+ Row</b>, <b>+ Column</b>, <b>− Row</b>, <b>− Column</b> and <b>Tidy</b>.</li>
         <li><b>Delete or archive</b>: hover a document in the Write list and click <b>⋯</b> (or use ⋯ inside the document). Archive tidies it away; only its creator can delete it, and the others keep a read-only copy until they remove it.</li>
         <li><b>History</b>: save named versions or restore an earlier one. <b>Export</b>: Word, Markdown, text, or PDF (print → Save as PDF).</li>
-        <li>Updates take about 5–10 seconds. Everyone in the group needs the same PaperShelf version.</li></ul>
+        <li>What others write usually arrives in <b>2–3 seconds</b>. It travels through GitHub, which limits how often one account can write: if you type without a break for many minutes, your text goes out in larger steps, up to about 10 seconds apart. Everyone in the group needs PaperShelf 4.2 or later, otherwise it is slower.</li></ul>
+      <p><b>Who is online</b>: in the Lab, on the group's page and in the list of documents, a green dot marks the people who have PaperShelf on their screen. Readers appear too, if they have connected a GitHub account. You can turn it off for yourself: ⚙︎ Settings → 👥 Groups.</p>
 
       <h4>Lab</h4>
       <p>Pick a group on the left, or the Overview (your open tasks everywhere).</p>
@@ -150,7 +151,7 @@ const Help = (() => {
         <li><b>Tasks in documents</b>: in a shared document, tick <i>Make it a task</i> next to a comment (or mark a section and tick it without writing anything), choose who it is for and a deadline. It shows on the comment, in the calendar, and under <i>Needs you</i> on the Home page of the person it is for. Resolving the comment completes the task. <i>Make a task</i> on an existing comment does the same.</li>
         <li><b>Calendar</b> (<i>Calendar</i> on the left of Lab, for all groups; the Home of a group has a small one with <i>New event</i>): month, week and agenda views with the group's <b>events</b> (experiments, meetings, deadlines) and the deadlines of its tasks and plans. <b>＋ New event</b> (or click a day): date, time, place, who, description, a <b>reminder</b> and a <b>discussion</b> post created for it (so the group can talk about the experiment before and after). <b>Reminders</b> appear as a notification while PaperShelf is open, and through the system when it runs in the background. <b>Export (.ics)</b> or <i>Add to my calendar</i> sends events to Apple Calendar, Google Calendar or Outlook, which then alert you even when PaperShelf is closed.</li>
         <li><b>Archive</b> tidies finished plans and tasks away without deleting. <b>⤓ Report</b> exports the whole lab as Markdown.</li></ul>
-      <p class="muted">🔔 tells you when others post, comment or give you a task. Everything travels in the members' private GitHub gists (every 15 minutes, or ⟳) and goes nowhere else.</p>`},
+      <p class="muted">🔔 tells you when others post, comment or give you a task. Everything travels in the members' private GitHub gists (within seconds between people who are online, otherwise every 15 minutes or with ⟳) and goes nowhere else.</p>`},
 
     {id: 'sync', icon: '💻', title: 'Sync between computers', html: () => `
       <p>Keep the same library on all <b>your</b> computers (Mac and Windows) through a <b>private</b> GitHub repository only you can see. One computer? You don't need this. Sharing with others is <a href="#" data-help="sharing">Groups</a>.</p>
