@@ -414,10 +414,14 @@ def _norm(t: str) -> str:
     return re.sub(r"[^a-z0-9' ]+", " ", (t or "").lower().replace("’", "'").replace("**", "")).strip()
 
 
+_ALIGN = re.compile(r"^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*\{(?:left|center|right|justify)\}[ \t]*", re.M)      # the layout marks (docexport.py)
+
+
 def headings(text: str) -> list:
     """[(line_index, level, title)] of the Markdown headings (and of a line that is only **Bold**)."""
     out = []
     for i, line in enumerate((text or "").split("\n")):
+        line = _ALIGN.sub(r"\1", line)
         m = re.match(r"^(#{1,4})\s+(.+?)\s*#*\s*$", line) or re.match(r"^()\*\*([^*]{2,60})\*\*\s*$", line)
         if m:
             out.append((i, len(m.group(1)), m.group(2).strip()))
@@ -451,7 +455,7 @@ _AFTER = {"refs", "ack", "contrib", "compete", "funding", "data", "code", "ethic
 
 def words_of(t: str) -> int:
     """Words as a journal counts them: the text itself, without the markup, the citations, the picture links, the notes in [brackets]."""
-    t = re.sub(r"<!--.*?-->", " ", t or "", flags=re.S)
+    t = re.sub(r"<!--.*?-->", " ", _ALIGN.sub(r"\1", t or ""), flags=re.S)
     t = _IMG.sub(" ", t)
     t = _BAREC.sub(" x", _CITE.sub(" ", t))        # a narrative @Smith2020 reads as one word (Smith (2020))
     t = re.sub(r"^\[[^\]\n]*\]\s*$", " ", t, flags=re.M)         # a placeholder note on its own line
@@ -503,7 +507,7 @@ def counts(text: str, style: str, atype: str = "") -> dict:
             continue
         a, b = _span(lines, heads, i)
         body.append("\n".join(lines[a:b]))
-    main_text = "\n".join(body)
+    main_text = re.sub(r"<!-- page break -->", "", _ALIGN.sub(r"\1", "\n".join(body)))
     if not any(lv == 2 for _i, lv, _t in heads):      # no sections at all: the whole text
         main_text = "\n".join(x for x in lines if not x.startswith("# "))
     tables = len([1 for i, l in enumerate(lines) if l.lstrip().startswith("|") and (i == 0 or not lines[i - 1].lstrip().startswith("|")) and i + 1 < len(lines) and re.match(r"^\s*\|?[\s:\-|]+\|?\s*$", lines[i + 1])])

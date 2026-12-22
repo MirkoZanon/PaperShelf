@@ -64,6 +64,13 @@ const Docs = (() => {
      versions and the copies of members with an older PaperShelf keep working as before. The text before the first such
      line is the first tab. The editor shows one tab at a time: R.F is the whole text, R.B the tab on screen (the same
      fields as build(), with the offsets of the tab). */
+  const AL_MARK = /^\s*\{(left|center|right|justify)\}[ \t]*/;
+  const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*\{(?:left|center|right|justify)\}|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%\}|^()<!-- page break -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
+  const noMarks = t => String(t || '').replace(MARKS_G, '$1');
+  const ALIGNS = [['left', 'Align left'], ['center', 'Centre'], ['right', 'Align right'], ['justify', 'Justify: both margins straight']];
+  const svgI = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+  const alIcon = k => svgI({left: 'M4 6h16M4 10h10M4 14h16M4 18h10', center: 'M4 6h16M7 10h10M4 14h16M7 18h10', right: 'M4 6h16M10 10h10M4 14h16M10 18h10', justify: 'M4 6h16M4 10h16M4 14h16M4 18h16'}[k]);
+  const PB_ICON = svgI('M6 9V4h12v5M6 15v5h12v-5M3 12h3M9 12h2M14 12h2M19 12h2'), LAY_ICON = svgI('M5 4h14v16H5zM8 8h8M8 11h8M8 14h5');
   const TAB_RE = /^<!-- tab: (.*?) -->$/;
   const tabName = s => String(s || '').replace(/<!--|-->/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
   const tabLine = name => `<!-- tab: ${tabName(name) || 'Untitled tab'} -->`;
@@ -117,6 +124,7 @@ const Docs = (() => {
   const clean = t => String(t).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '�')
     .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '�');
   function pushOp(op) {
+    if (op.r) op = {...op, r: op.r.map(x => x.slice())};      // its own copy: a growing deletion must not change what Undo remembers
     const R = D.R, log = R.ops[R.ok] || (R.ops[R.ok] = []), last = log[log.length - 1], unsent = log.length - 1 >= Math.max(R.sent, R.fl || 0);   // an operation already on its way never grows
     if (unsent && last && last.k === 'i' && op.k === 'i' && !op.p && !last.p && op.a && op.a[0] === opEnd(last) && op.a[1] === R.ok && op.c === R.max + 1 && R.max === opEnd(last)) {
       last.t += op.t; last.at = op.at; R.max = opEnd(last); return;               // typing: one operation grows
@@ -145,6 +153,17 @@ const Docs = (() => {
     }
     if (ins) { const a = i0 ? [B.vis[i0 - 1].c, B.vis[i0 - 1].a] : (B.head || null); entry.ins.push({c: R.max + 1, a: R.ok, n: Array.from(ins).length}); pushOp({k: 'i', c: R.max + 1, a, t: ins, at: nowIso(), ...(pasted && ins.length >= 20 ? {p: 1} : {})}); }
     rebuild(); schedule(); if (!D.histBusy) recordHist(entry); return true;
+  }
+  // several small changes at once ([{at, del, ins}], offsets in the text, in order): each stays where it is, so the text in between keeps its writers and its comments. One step of Undo.
+  function editMany(edits) {
+    const R = D.R, B = R.B, en = {del: [], ins: []}; if (!edits.length) return false;
+    const id = i => i ? [B.vis[i - 1].c, B.vis[i - 1].a] : (B.head || null);
+    for (const x of edits) {
+      const i0 = offToIdx(B, x.at), i1 = offToIdx(B, x.at + (x.del || 0));
+      if (i1 > i0) { const r = []; for (let i = i0; i < i1; i++) { const v = B.vis[i], l = r[r.length - 1]; if (l && l[1] === v.a && l[0] + l[2] === v.c) l[2]++; else r.push([v.c, v.a, 1]); } pushOp({k: 'd', c: R.max + 1, r, at: nowIso()}); en.del.push(...r.map(q => q.slice())); }
+      if (x.ins) { const c = R.max + 1; pushOp({k: 'i', c, a: id(i0), t: x.ins, at: nowIso()}); en.ins.push({c, a: R.ok, n: Array.from(x.ins).length}); }
+    }
+    rebuild(); schedule(); recordHist(en); D.hist.undo[D.hist.undo.length - 1].t = 0; return true;
   }
   /* ---- Undo / Redo of MY changes (by character, so other people's changes in between stay) */
   function recordHist(entry) {
@@ -250,6 +269,7 @@ const Docs = (() => {
     R.pres = r.pres || []; R.snaps = r.snaps; R.images = r.images || []; R.papers = r.papers; R.people = r.people; D.can = r.can_write;
     if (JSON.stringify(R.refstyle || null) !== JSON.stringify(r.refstyle || null)) { R.refstyle = r.refstyle; changed = true; D.subKey = null; }
     if (r.sub && JSON.stringify(R.sub || null) !== JSON.stringify(r.sub)) { R.sub = r.sub; if (!D.sdDirty) D.sd = null; }
+    if (r.lay && JSON.stringify(R.lay || {}) !== JSON.stringify(r.lay)) { R.lay = r.lay; changed = true; }
     if (r.credit) R.credit = r.credit;
     return changed;
   }
@@ -505,7 +525,8 @@ const Docs = (() => {
         <button data-fmt="h1" title="Heading 1"><b>H1</b></button><button data-fmt="h2" title="Heading 2"><b>H2</b></button><button data-fmt="h3" title="Heading 3"><b>H3</b></button><span class="dx-sep"></span>
         <button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="code" title="Code"><code>&lt;/&gt;</code></button><button data-dx="hl-menu" title="Highlight the selected text in a color">Highlight</button><button data-dx="tc-menu" title="Write the selected text in a color">Color</button><span class="dx-sep"></span>
         <button data-fmt="ul" title="Bulleted list">• List</button><button data-fmt="ol" title="Numbered list">1. List</button><button data-fmt="quote" title="Quote">❝</button><button data-fmt="link" title="Link">${ic('link')}</button><span class="dx-sep"></span>
-        <button data-fmt="table" title="Insert a table">${ic('table')}Table</button><span class="dx-tt" id="dx-tt" hidden><button data-tbl="addrow" title="Add a row below the cursor">+ Row</button><button data-tbl="addcol" title="Add a column after the cursor">+ Column</button><button data-tbl="delrow" title="Delete the row with the cursor">− Row</button><button data-tbl="delcol" title="Delete the column with the cursor">− Column</button><button data-tbl="fmt" title="Line up the columns">Tidy</button></span><button data-fmt="image" title="Insert a picture (or paste / drop one into the text)">${ic('image')}Picture</button><span class="dx-sep"></span>
+        ${ALIGNS.map(([k, l]) => `<button data-al="${k}" title="${l}" aria-label="${l}">${alIcon(k)}</button>`).join('')}<button data-dx="page-break" title="Page break: what follows starts on a new page (Word, PDF and page view)">${PB_ICON}</button><button data-dx="layout" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper">${LAY_ICON}Layout</button><span class="dx-sep"></span>
+        <button data-fmt="table" title="Insert a table">${ic('table')}Table</button><span class="dx-tt" id="dx-tt" hidden><button data-tbl="addrow" title="Add a row below the cursor">+ Row</button><button data-tbl="addcol" title="Add a column after the cursor">+ Column</button><button data-tbl="delrow" title="Delete the row with the cursor">− Row</button><button data-tbl="delcol" title="Delete the column with the cursor">− Column</button><button data-tbl="fmt" title="Line up the columns">Tidy</button></span><button data-fmt="image" title="Insert a picture (or paste / drop one into the text)">${ic('image')}Picture</button><span class="dx-tt" id="dx-it" hidden>${[25, 50, 75, 100].map(w => `<button data-imw="${w}" title="This picture as wide as ${w}% of the text">${w}%</button>`).join('')}<button data-imw="0" title="The picture's own size">Own size</button></span><span class="dx-sep"></span>
         <button data-fmt="cite" title="Cite a paper of the group">${ic('book')}Cite</button>
         <button data-fmt="comment" title="Comment on the selected text (${MOD}+Alt+M)">${ic('chat')}Comment</button>
         <button data-fmt="suggest" title="Suggest a change to the selected text">${ic('pen')}Suggest</button>
@@ -764,7 +785,8 @@ const Docs = (() => {
   function prevWrap(title, bodyHtml, used) {
     const refs = D.R.refstyle?.numbered ? used.slice() : used.slice().sort((a, b) => a.ref.toLowerCase().localeCompare(b.ref.toLowerCase()));
     const withImgs = h => h.replace(/<img class="dx-img" data-img="([0-9a-f]{16})"/g, (_m, id) => `<img class="dx-img" src="${location.origin}${base()}/${q(D.id)}/images/${id}" data-img="${id}"`);
-    return `<article class="dx-prev"><h1>${esc(title)}</h1>${withImgs(bodyHtml)}${refs.length ? `<h2>References</h2><ol class="dx-refs">${refs.map(p => `<li>${esc(p.ref)}${(p.issues || []).length ? ` <span class="dx-rwarn small" title="${esc(p.issues.map(i => i.msg).join('; '))}">check: ${esc(p.issues.filter(i => i.sev === 'miss').map(i => (RC_LABEL[i.f] || i.f).toLowerCase()).join(', ') || 'details')}</span>` : ''}</li>`).join('')}</ol>` : ''}</article>`;
+    const L = D.R.lay || {}, SF = sheetFormat(), own = SF && pageView() ? '' : `${L.font ? `font-family:${FONTS[L.font]};` : ''}${L.spacing && !pageView() ? `line-height:${1.2 * L.spacing};` : ''}`;
+    return `<article class="dx-prev${L.align ? ' lay-just' : ''}${L.indent ? ' lay-ind' : ''}"${own ? ` style="${own}"` : ''}><h1>${esc(title)}</h1>${withImgs(bodyHtml)}${refs.length ? `<h2>References</h2><ol class="dx-refs">${refs.map(p => `<li>${esc(p.ref)}${(p.issues || []).length ? ` <span class="dx-rwarn small" title="${esc(p.issues.map(i => i.msg).join('; '))}">check: ${esc(p.issues.filter(i => i.sev === 'miss').map(i => (RC_LABEL[i.f] || i.f).toLowerCase()).join(', ') || 'details')}</span>` : ''}</li>`).join('')}</ol>` : ''}</article>`;
   }
   // comment highlights, suggestions (old text struck out, new text inserted), flags where others wrote
   function reviewItems(B) {
@@ -820,13 +842,14 @@ const Docs = (() => {
     const ta = $('#dx-text', D.host), m = $('#dx-mirror', D.host); paintLegend();
     if (!ta || !m) return;
     const v = ta.value, B = D.R?.B, same = !!B && B.text === v, n = v.length, big = n > 150000;
-    const rec = same ? (D.recent || []) : [], hasTC = v.includes('{/}');
+    const rec = same ? (D.recent || []) : [], hasTC = v.includes('{/}') || MARK_RE.test(v);
     const on = !big && ((D.auth && same) || hasTC || rec.length);
     m.parentNode.classList.toggle('rich', !!on);
     if (!on) { m.innerHTML = ''; return; }
     const col = new Array(n).fill(''), tok = new Uint8Array(n), who = new Array(n).fill(null), fresh = new Array(n).fill(-1);
     const TCR = /\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g; let t;
     while ((t = TCR.exec(v))) { const o = t[1].length + 2, e = t.index + t[0].length; for (let k = t.index; k < t.index + o; k++) tok[k] = 1; for (let k = e - 3; k < e; k++) tok[k] = 1; for (let k = t.index + o; k < e - 3; k++) col[k] = TEXT_COLORS[t[1]]; }
+    for (const x of v.matchAll(MARKS_G)) for (let k = x.index + (x[1] || '').length; k < x.index + x[0].length; k++) tok[k] = 1;
     if (D.auth && same) for (let i = 0; i < B.vis.length; i++) { const x = B.vis[i], o = B.off[i]; for (let k = o; k < o + x.ch.length && k < n; k++) who[k] = x.a; }
     rec.forEach((r, i) => { for (let k = r.s; k < r.e && k < n; k++) fresh[k] = i; });
     let h = '', key = null, buf = '', st = '';
@@ -874,11 +897,11 @@ const Docs = (() => {
       pg.innerHTML = `<div class="dx-revbar">${W ? '<span class="muted small">Select some text to comment on it or suggest a change.</span>' : ''}<span class="grow"></span><label class="dx-chk" title="Text that came in by pasting or dropping, as reported by each writer's own PaperShelf"><input type="checkbox" data-dx-paste ${D.pasted ? 'checked' : ''}> Show pasted text</label><label class="dx-chk"><input type="checkbox" data-dx-auth ${D.auth ? 'checked' : ''}> Colour by writer</label></div>${D.auth || D.pasted ? legendHtml() : ''}<div class="dx-src" id="dx-src">${marksHtml(R.B)}</div>`;
     } else {
       const pv = pageView(), spc = D.spacing || (() => { try { return localStorage.getItem('papershelf-spacing') || '1.5'; } catch (e) { return '1.5'; } })();
-      const SF = sheetFormat(), sheetStyle = SF ? `--spc:1;width:${SF.w}mm;padding:${SF.t}mm ${SF.r}mm ${SF.b}mm ${SF.l}mm;font-family:${SF.font.replace(/"/g, "'")};font-size:${SF.pt}pt` : `--spc:${spc}`;
+      const LF = layFormat(), SF = sheetFormat(), sheetStyle = SF ? `--spc:1;width:${SF.w}mm;padding:${SF.t}mm ${SF.r}mm ${SF.b}mm ${SF.l}mm;font-family:${SF.font.replace(/"/g, "'")};font-size:${SF.pt}pt` : `--spc:${LF.sp || spc};width:${LF.w}mm;padding:${LF.t}mm;font-family:${LF.font};font-size:${LF.pt}pt`;
       if (isGrant() && !D.gRes) grantCheck('pv');
-      pg.innerHTML = `<div class="dx-pvbar">${hasTabs(R) ? `<label class="dx-chk" title="Show every tab, one after the other, as the exported document has them"><input type="checkbox" id="dx-alltabs" ${D.allTabs ? 'checked' : ''}> All tabs</label>` : ''}<label class="dx-chk" title="Show the document on pages, to see about how long it is when printed"><input type="checkbox" id="dx-pv" ${pv ? 'checked' : ''}> Page view (${SF ? 'funder’s format' : 'A4'})</label>
+      pg.innerHTML = `<div class="dx-pvbar">${hasTabs(R) ? `<label class="dx-chk" title="Show every tab, one after the other, as the exported document has them"><input type="checkbox" id="dx-alltabs" ${D.allTabs ? 'checked' : ''}> All tabs</label>` : ''}<label class="dx-chk" title="Show the document on pages, to see about how long it is when printed"><input type="checkbox" id="dx-pv" ${pv ? 'checked' : ''}> Page view (${SF ? 'funder’s format' : D.R.lay?.paper === 'letter' ? 'US Letter' : 'A4'})</label>${W ? `<button class="btn small" data-dx="layout" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper">Layout…</button>` : ''}
         ${pv && SF ? `<span class="dx-pgn muted small" id="dx-pgn" aria-live="polite"></span><span class="muted small">${esc(SF.text)}. An estimate: Word or LaTeX may break a line earlier or later.</span>` : ''}
-        ${pv && !SF ? `<label class="dx-chk">Line spacing <select id="dx-spc" class="input"><option value="1" ${spc === '1' ? 'selected' : ''}>Single</option><option value="1.5" ${spc === '1.5' ? 'selected' : ''}>1.5</option><option value="2" ${spc === '2' ? 'selected' : ''}>Double</option></select></label><span class="dx-pgn muted small" id="dx-pgn" aria-live="polite"></span><span class="muted small">A4, 2.5 cm margins, 12 pt: about as Word prints it.</span>` : ''}</div>
+        ${pv && !SF ? `${LF.sp ? '' : `<label class="dx-chk">Line spacing <select id="dx-spc" class="input"><option value="1" ${spc === '1' ? 'selected' : ''}>Single</option><option value="1.5" ${spc === '1.5' ? 'selected' : ''}>1.5</option><option value="2" ${spc === '2' ? 'selected' : ''}>Double</option></select></label>`}<span class="dx-pgn muted small" id="dx-pgn" aria-live="polite"></span><span class="muted small">${D.R.lay?.paper === 'letter' ? 'US Letter' : 'A4'}, ${LF.t / 10} cm margins, ${LF.pt} pt: about as Word prints it.</span>` : ''}</div>
         ${pv ? `<div class="dx-sheetwrap"><div class="dx-sheet${SF ? ' dx-gsheet' : ''}" id="dx-sheet" style="${sheetStyle}">${previewHtml(R.B, R.title, {all: D.allTabs})}</div></div>` : previewHtml(R.B, R.title, {all: D.allTabs})}`;
       if (pv) markPages();
     }
@@ -888,10 +911,12 @@ const Docs = (() => {
   // page breaks on the sheet: every 24.7 cm of text, as an A4 page with 2.5 cm margins holds (an estimate: Word may break a paragraph a line earlier or later)
   function markPages() {
     const sh = $('#dx-sheet', D.host); if (!sh) return;
-    const mm = 96 / 25.4, SF = sheetFormat(), per = (SF ? SF.h - SF.t - SF.b : 247) * mm, pad = (SF ? SF.t : 25) * mm;
+    const mm = 96 / 25.4, SF = sheetFormat() || layFormat(), per = (SF.h - SF.t - SF.b) * mm, pad = SF.t * mm;
     const run = () => {
       sh.querySelectorAll('.dx-pbrk').forEach(e => e.remove());
-      const inner = Math.max(1, sh.scrollHeight - pad - (SF ? SF.b * mm : pad)), n = Math.max(1, Math.ceil((inner - 4) / per));
+      const pbs = [...sh.querySelectorAll('.dx-pb')], top0 = sh.getBoundingClientRect().top + pad; pbs.forEach(e => { e.style.height = '0px'; });
+      pbs.forEach(e => { const y = (e.getBoundingClientRect().top - top0) % per; e.style.height = (y > 1 ? per - y : 0) + 'px'; });      // a page break: the rest of the page stays empty
+      const inner = Math.max(1, sh.scrollHeight - pad - SF.b * mm), n = Math.max(1, Math.ceil((inner - 4) / per));
       for (let k = 1; k < n; k++) { const b = document.createElement('div'); b.className = 'dx-pbrk'; b.style.top = (pad + k * per) + 'px'; b.innerHTML = `<span>page ${k + 1}</span>`; sh.appendChild(b); }
       const lab = $('#dx-pgn', D.host); if (lab) lab.textContent = `≈ ${n} page${n === 1 ? '' : 's'}`;
     };
@@ -968,7 +993,7 @@ const Docs = (() => {
     const cl = $('#asg-clear', m.el); if (cl) cl.onclick = () => send({to: [], due: ''});
   }
   /* ---- words and characters, of everything and of the selection ---- */
-  const stripMd = t => String(t || '').replace(/\[@[^\]]*\]/g, ' ').replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '').replace(/[*_`|~]/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
+  const stripMd = t => noMarks(t).replace(/\[@[^\]]*\]/g, ' ').replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '').replace(/[*_`|~]/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
   function countOf(raw) {
     const t = stripMd(raw), words = (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’\-.,]*/gu) || []).length;
     const chars = Array.from(String(raw || '').replace(/\n/g, ' ')).length, noSp = Array.from(t.replace(/\s/g, '')).length;
@@ -1403,6 +1428,88 @@ const Docs = (() => {
     return {a, b, start: ta.selectionStart, end: ta.selectionEnd, ta};
   }
   const anchorFor = (B, a, b) => [[B.vis[a].c, B.vis[a].a], [B.vis[b - 1].c, B.vis[b - 1].a]];
+  /* ---- layout: {center} (left, right, justify) at the start of a paragraph, heading, list item or quote; ![name](img:id){50%}; <!-- page break --> on its own line.
+     They are part of the shared text, like the tabs. The layout of the whole document (R.lay) travels next to it, like the reference style. */
+  function alignLines(v, s, e) {      // the blocks touched by the selection: [{at: where a mark goes, marks: [{at, n, k}]}]
+    if (e > s && v[e - 1] === '\n') e--;
+    const L = []; let o = 0; for (const t of v.split('\n')) { L.push({o, t}); o += t.length + 1; }
+    const kind = t => !t.trim() ? '' : TAB_RE.test(t) || /^<!--.*-->\s*$/.test(t) || /^\s*(-{3,}|\*{3,}|```.*)\s*$/.test(t) || /^\s*\|/.test(t) ? 'x' : /^(#{1,6}\s|\s*([-*+]|\d+[.)])\s|>)/.test(t) ? 'b' : 'p';
+    let a = L.findIndex(l => s <= l.o + l.t.length), b = L.findIndex(l => e <= l.o + l.t.length); if (b < 0) b = L.length - 1;
+    if (kind(L[a].t) === 'p') while (a > 0 && kind(L[a - 1].t) === 'p') a--;
+    if (kind(L[b].t) === 'p') while (b < L.length - 1 && kind(L[b + 1].t) === 'p') b++;
+    const out = []; let run = null;
+    for (let i = a; i <= b; i++) {
+      const {o: at, t} = L[i], k = kind(t), pre = k === 'b' ? /^(#{1,6}\s+|\s*([-*+]|\d+[.)])\s+|>\s?)/.exec(t)?.[0].length || 0 : 0, m = AL_MARK.exec(t.slice(pre));
+      if (k !== 'p') run = null;
+      if (k === 'x' || (!k && a !== b)) continue;
+      if (!run || k !== 'p') { const x = {at: at + pre, marks: []}; out.push(x); if (k === 'p') run = x; if (m) x.marks.push({at: at + pre, n: m[0].length, k: m[1]}); }
+      else if (m) run.marks.push({at, n: m[0].length, k: m[1]});
+    }
+    return out;
+  }
+  const curAlign = ta => { const x = alignLines(ta.value, ta.selectionStart, ta.selectionStart)[0]; return x ? (x.marks[0]?.k || (D.R?.lay?.align === 'justify' && !/^#/.test(ta.value.slice(ta.value.lastIndexOf('\n', x.at - 1) + 1)) ? 'justify' : 'left')) : ''; };
+  function align(k) {
+    const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
+    const T = Clip.tableAt(ta.value, ta.selectionStart);
+    if (T) { if (k === 'justify') return toast('Table columns can be aligned left, centre or right.', 'info'); return tblOp('al-' + k); }
+    const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, X = alignLines(v, s, e), ed = [];
+    if (!X.length) return toast('Put the cursor in a paragraph, a heading, a list or a table first.', 'info');
+    if (s === e && curAlign(ta) === k && X[0].marks.length) k = '';      // the same button again takes it off
+    for (const x of X) {
+      const head = /^#/.test(v.slice(v.lastIndexOf('\n', x.at - 1) + 1)), dflt = !head && D.R.lay?.align === 'justify' ? 'justify' : 'left', want = !k || k === dflt ? '' : `{${k}}`;
+      if (x.marks.length === 1 && x.marks[0].at === x.at && want === `{${x.marks[0].k}}`) continue;
+      if (!x.marks.length) { if (want) ed.push({at: x.at, del: 0, ins: want}); continue; }
+      const f = x.marks[0].at === x.at ? x.marks.shift() : null; if (f || want) ed.push({at: x.at, del: f ? f.n : 0, ins: want});
+      for (const m of x.marks) ed.push({at: m.at, del: m.n, ins: ''});
+    }
+    const move = p => { let d = 0; for (const x of ed) { if (x.at > p) break; d += x.ins.length - Math.min(x.del, p - x.at); } return p + d; };
+    const s2 = move(s), e2 = move(e);
+    if (editMany(ed)) { ta.value = D.R.B.text; autosize(ta); paintMirror(); paintSideSoon(); remoteSoon(); }
+    ta.setSelectionRange(s2, Math.max(s2, e2)); ta.focus({preventScroll: true}); D.sel = selection(); tblTools();
+    let told = 1; try { told = localStorage.getItem('papershelf-altip'); localStorage.setItem('papershelf-altip', '1'); } catch (err) { /* ignore */ }
+    if (!told && ed.length) toast('The mark at the start of the paragraph sets its alignment: you see it applied in Preview, Word and PDF.', 'info', 7000);
+  }
+  function pageBreak() {
+    const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
+    const v = ta.value; let p = ta.selectionStart; const T = Clip.tableAt(v, p);
+    if (T) { p = T.end; ta.setSelectionRange(p, p); }      // never inside a table
+    const pre = !p || v.slice(0, p).endsWith('\n\n') ? '' : v[p - 1] === '\n' ? '\n' : '\n\n', rest = v.slice(p), post = rest.startsWith('\n\n') ? '' : rest.startsWith('\n') ? '\n' : '\n\n';
+    ta.setSelectionRange(p, p); insertAtCursor(`${pre}<!-- page break -->${post}`);
+  }
+  const imgAt = ta => { const v = ta.value, p = ta.selectionStart, ls = v.lastIndexOf('\n', p - 1) + 1, le = v.indexOf('\n', p), m = [...v.slice(ls, le < 0 ? v.length : le).matchAll(/!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(\{\d{1,3}%\})?/g)], x = m.find(y => p - ls >= y.index && p - ls <= y.index + y[0].length) || m[0]; return x ? {at: ls + x.index + x[0].length - (x[1] || '').length, old: x[1] || ''} : null; };
+  function imgWidth(w) {
+    const ta = $('#dx-text', D.host), x = ta && D.can && imgAt(ta); if (!x) return;
+    const ins = w ? `{${w}%}` : ''; if (ins === x.old) return;
+    editMany([{at: x.at, del: x.old.length, ins}]); ta.value = D.R.B.text; const p = x.at + ins.length; ta.setSelectionRange(p, p); ta.focus({preventScroll: true}); autosize(ta); paintMirror(); remoteSoon(); D.sel = selection(); tblTools();
+  }
+  const FONTS = {Arial: 'Arial, Helvetica, sans-serif', Calibri: 'Calibri, Carlito, sans-serif', Cambria: 'Cambria, Caladea, Georgia, serif', Georgia: 'Georgia, serif', 'Times New Roman': "'Times New Roman', Times, serif"};
+  // the page of a document that has a layout of its own (a grant proposal uses the funder's: sheetFormat)
+  function layFormat() {
+    const L = D.R?.lay || {}, [w, h] = L.paper === 'letter' ? [215.9, 279.4] : [210, 297], m = L.margin || 25;
+    return {w, h, t: m, r: m, b: m, l: m, pt: L.pt || 12, font: FONTS[L.font] || "Georgia, 'Times New Roman', serif", sp: L.spacing || 0};
+  }
+  function layoutDialog() {
+    const L = D.R.lay || {}, sel = (id, k, opts, dflt) => `<select class="input" id="${id}"><option value="">${dflt}</option>${opts.map(([v, l]) => `<option value="${v}" ${String(L[k] ?? '') === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+    const m = modal(`<h3>Layout of the document</h3><p class="muted small">It applies to the whole document, all tabs included, and to everyone who opens it. To align a single paragraph use the buttons in the toolbar.</p>
+      <label class="dx-mopt"><input type="checkbox" id="ly-just" ${L.align ? 'checked' : ''}> Justified text</label>
+      <label class="dx-mopt"><input type="checkbox" id="ly-ind" ${L.indent ? 'checked' : ''}> Indent the first line of each paragraph</label>
+      <div class="dx-lay">
+        <label>Font ${sel('ly-font', 'font', Object.keys(FONTS).map(f => [f, f]), 'Default')}</label>
+        <label>Size ${sel('ly-pt', 'pt', [9, 10, 11, 12, 13, 14].map(x => [x, x + ' pt']), 'Default')}</label>
+        <label>Line spacing ${sel('ly-sp', 'spacing', [[1, 'Single'], [1.15, '1.15'], [1.5, '1.5'], [2, 'Double']], 'Default')}</label>
+        <label>Margins ${sel('ly-mg', 'margin', [[15, 'Narrow (1.5 cm)'], [20, 'Medium (2 cm)'], [25, 'Normal (2.5 cm)'], [30, 'Wide (3 cm)']], 'Default')}</label>
+        <label>Paper ${sel('ly-pp', 'paper', [['A4', 'A4'], ['letter', 'US Letter']], 'Default (A4)')}</label></div>
+      ${isGrant() ? '<p class="muted small">In the funder’s page format, font, size, spacing, margins and paper are those of the funder: here only justified text and the first-line indent count.</p>' : ''}
+      <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ly-ok">Apply</button></div>`, {nofocus: true});
+    $('#ly-ok', m.el).onclick = async () => {
+      const g = id => $('#' + id, m.el).value, lay = {};
+      if ($('#ly-just', m.el).checked) lay.align = 'justify'; if ($('#ly-ind', m.el).checked) lay.indent = true;
+      if (g('ly-font')) lay.font = g('ly-font'); if (g('ly-pp')) lay.paper = g('ly-pp');
+      for (const [id, k] of [['ly-pt', 'pt'], ['ly-sp', 'spacing'], ['ly-mg', 'margin']]) if (g(id)) lay[k] = +g(id);
+      try { await api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {lay}}); D.R.lay = lay; m.close(true); if (D.mode === 'preview') paintPage(); else tblTools(); toast(D.mode === 'preview' ? 'Layout applied.' : 'Layout saved: you see it in Preview, Word and PDF.', 'ok'); }
+      catch (err) { toast(err.message, 'error'); }
+    };
+  }
   function wrap(kind) {
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
     const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, sel = v.slice(s, e);
@@ -1965,8 +2072,9 @@ const Docs = (() => {
       const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups for PaperShelf to print.', 'error'); return; }
       let P = {}; try { P = JSON.parse(localStorage.getItem('papershelf-wordopts') || '{}'); } catch (e) { /* ignore */ }
       const html = previewHtml(D.R.B, D.R.title, {all: true, heads: !!P.tabhead});
-      const SF = sheetFormat(), gcss = SF ? `@page{size:${SF.w}mm ${SF.h}mm;margin:${SF.t}mm ${SF.r}mm ${SF.b}mm ${SF.l}mm}body{font:${SF.pt}pt/1.15 ${SF.font} !important;max-width:none !important;margin:0 !important;padding:0 !important}h1{font-size:${SF.pt + 5}pt !important}h2{font-size:${SF.pt + 2}pt !important;margin-top:.9em !important}h3{font-size:${SF.pt + 1}pt !important}p{margin:0 0 .35em}` : '';
-      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>@page{size:A4;margin:25mm;@bottom-center{content:counter(page)}}table{border-collapse:collapse;margin:.8em 0}td,th{border:1px solid #888;padding:4px 9px;vertical-align:top}th{background:#eee}img{max-width:100%;height:auto}body{font:12pt/1.5 Georgia,'Times New Roman',serif;max-width:700px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:22pt}h2{font-size:16pt;margin-top:1.4em}h3{font-size:13pt}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:14px;color:#444}code{background:#f2f2f2;padding:0 3px}.dx-refs li{margin:.3em 0}.dx-tabpart+.dx-tabpart{break-before:page}.dx-tabh{font-size:1.5em;font-weight:bold;margin:.2em 0 .6em}${gcss}</style>${html}<script>setTimeout(()=>print(),300)<\/script>`);
+      const LF = layFormat(), lcss = `@page{size:${LF.w}mm ${LF.h}mm;margin:${LF.t}mm}body{font:${LF.pt}pt/${LF.sp ? +(1.2 * LF.sp).toFixed(3) : 1.5} ${LF.font}}@media print{body{max-width:none;margin:0;padding:0}}`;
+      const SF = sheetFormat(), gcss = SF ? `@page{size:${SF.w}mm ${SF.h}mm;margin:${SF.t}mm ${SF.r}mm ${SF.b}mm ${SF.l}mm}body{font:${SF.pt}pt/1.15 ${SF.font} !important;max-width:none !important;margin:0 !important;padding:0 !important}h1{font-size:${SF.pt + 5}pt !important}h2{font-size:${SF.pt + 2}pt !important;margin-top:.9em !important}h3{font-size:${SF.pt + 1}pt !important}p{margin:0 0 .35em}` : lcss;
+      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>@page{size:A4;margin:25mm;@bottom-center{content:counter(page)}}table{border-collapse:collapse;margin:.8em 0}td,th{border:1px solid #888;padding:4px 9px;vertical-align:top}th{background:#eee}img{max-width:100%;height:auto}body{font:12pt/1.5 Georgia,'Times New Roman',serif;max-width:700px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:22pt}h2{font-size:16pt;margin-top:1.4em}h3{font-size:13pt}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:14px;color:#444}code{background:#f2f2f2;padding:0 3px}.dx-refs li{margin:.3em 0}.dx-tabpart+.dx-tabpart{break-before:page}.dx-tabh{font-size:1.5em;font-weight:bold;margin:.2em 0 .6em}.lay-just p,.lay-just li,.lay-just blockquote{text-align:justify}.lay-ind p{text-indent:.75cm}.lay-ind blockquote p,.lay-ind p.al-center,.lay-ind p.al-right{text-indent:0}.dx-prev .al-left{text-align:left}.dx-prev .al-center{text-align:center}.dx-prev .al-right{text-align:right}.dx-prev .al-justify{text-align:justify}.dx-img{display:block}.al-center .dx-img{margin-left:auto;margin-right:auto}.al-right .dx-img{margin-left:auto}.dx-pb{break-after:page;height:0}${gcss}</style>${html}<script>setTimeout(()=>print(),300)<\/script>`);
       w.document.close(); return;
     }
     if (kind === 'docx') return wordDialog();
@@ -2012,7 +2120,7 @@ const Docs = (() => {
     editTo(ta.value, true); autosize(ta); paintNow(); D.sel = selection(); refsSoon(); tblTools();
     toast('Pasted with its formatting (headings, lists, tables).');
   }
-  function tblTools() { const ta = $('#dx-text', D.host), tt = $('#dx-tt', D.host); if (tt) tt.hidden = !(ta && Clip.tableAt(ta.value, ta.selectionStart)); }
+  function tblTools() { const ta = $('#dx-text', D.host), tt = $('#dx-tt', D.host), it = $('#dx-it', D.host); if (it) it.hidden = !(ta && imgAt(ta)); if (ta && tt) { const T = Clip.tableAt(ta.value, ta.selectionStart), k = T ? T.al[T.col] || 'left' : curAlign(ta); $$('[data-al]', D.host).forEach(b => { b.classList.toggle('on', b.dataset.al === k); b.setAttribute('aria-pressed', b.dataset.al === k); }); } if (tt) tt.hidden = !(ta && Clip.tableAt(ta.value, ta.selectionStart)); }
   function tblOp(op) {
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
     const r = Clip.edit(ta.value, ta.selectionStart, op); if (!r) return toast('Put the cursor inside a table first.', 'info'); if (r.error) return toast(r.error, 'info');
@@ -2035,7 +2143,7 @@ const Docs = (() => {
     host.addEventListener('dblclick', e => { const b = e.target.closest('.dx-tab.on [data-dx-tab]'); if (b && D.can && D.R && !D.R.gone) { e.preventDefault(); renameTab(D.R.tabs.findIndex(t => t.key === b.dataset.dxTab)); } });
     document.addEventListener('selectionchange', () => { if (D.host && document.contains(D.host)) countSoon(); });
     host.addEventListener('input', subInput); host.addEventListener('change', subInput);
-    host.addEventListener('input', e => { countSoon(); if (e.target.id === 'dx-text') { const w = e.target.parentNode; if (w.classList.contains('rich') || e.target.value.includes('{/}')) paintMirror(); } });
+    host.addEventListener('input', e => { countSoon(); if (e.target.id === 'dx-text') { const w = e.target.parentNode; if (w.classList.contains('rich') || e.target.value.includes('{/}') || MARK_RE.test(e.target.value)) paintMirror(); } });
     host.addEventListener('change', e => {
       const t = e.target;
       if (t.matches('[data-dx-asgon]')) { D.asg.on = t.checked; if (t.checked && !D.asg.to) D.asg.to = D.R.me || ''; paintSide(); }
@@ -2139,6 +2247,10 @@ const Docs = (() => {
       if (dx === 'tc-menu') { e.stopPropagation(); return tcMenu(t.closest('button')); }
       if (dx === 'hl-menu') { e.stopPropagation(); return hlMenu(t.closest('button')); }
       const hlc = t.closest('[data-hl]')?.dataset.hl; if (hlc) { $('.dx-pop')?.remove(); return highlight(hlc); }
+      if (dx === 'layout') return layoutDialog();
+      if (dx === 'page-break') return pageBreak();
+      const alk = t.closest('[data-al]')?.dataset.al; if (alk) return align(alk);
+      const imw = t.closest('[data-imw]')?.dataset.imw; if (imw != null) return imgWidth(+imw);
       if (dx === 'undo') return undo(false);
       if (dx === 'redo') return undo(true);
       const pres = t.closest('[data-dx-pres]')?.dataset.dxPres; if (pres != null) return jumpToOffset(+pres);

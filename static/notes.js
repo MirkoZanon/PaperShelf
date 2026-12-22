@@ -9,7 +9,7 @@ const Notes = (() => {
   /* ---------------------------------------------------------------- markdown (escaped first: no HTML runs) */
   function inline(t) {
     const codes = [], imgs = [];
-    t = t.replace(/!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)/g, (_, alt, id) => { imgs.push(`<img class="dx-img" data-img="${id}" alt="${alt.replace(/"/g, '&quot;')}">`); return `\u0001${imgs.length - 1}\u0001`; });
+    t = t.replace(/!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)(?:\{(\d{1,3})%\})?/g, (_, alt, id, w) => { imgs.push(`<img class="dx-img" data-img="${id}"${w ? ` style="width:${Math.min(100, Math.max(5, +w))}%"` : ''} alt="${alt.replace(/"/g, '&quot;')}">`); return `\u0001${imgs.length - 1}\u0001`; });
     t = t.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
     t = t.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (all, label, url) => {
       let u = url.replace(/&amp;/g, '&');
@@ -25,10 +25,13 @@ const Notes = (() => {
     t = t.replace(/\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g, (_, c, x) => `<span style="color:${COLORS[c]}">${x}</span>`);
     return t.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`).replace(/\u0001(\d+)\u0001/g, (_, i) => imgs[+i]);
   }
+  // layout marks of the documents: {center} (left, right, justify) at the start of a paragraph, heading, list item or quote; <!-- page break -->
+  const ALIGN = /^\s*\{(left|center|right|justify)\}[ \t]*/;
+  const alOf = t => { const m = ALIGN.exec(t); return m ? [` class="al-${m[1]}"`, t.slice(m[0].length)] : ['', t]; };
   function md(src) {
     const lines = String(src || '').replace(/\r\n/g, '\n').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split('\n');
-    const out = []; let para = [], list = null, quote = [], inCode = false, code = [];
-    const fPara = () => { if (para.length) { out.push('<p>' + para.map(inline).join('<br>') + '</p>'); para = []; } };
+    const out = []; let para = [], pAl = '', list = null, quote = [], inCode = false, code = [];
+    const fPara = () => { if (para.length) { out.push(`<p${pAl}>` + para.map(inline).join('<br>').replace(/(<img class="dx-img"[^>]*>)<br>/g, '$1') + '</p>'); para = []; } pAl = ''; };
     const fList = () => { if (list) { out.push(`<${list.k}>${list.items.join('')}</${list.k}>`); list = null; } };
     const fQuote = () => { if (quote.length) { out.push('<blockquote>' + md(quote.join('\n').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&')) + '</blockquote>'); quote = []; } };
     const raw = r => r.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/);
@@ -64,24 +67,28 @@ const Notes = (() => {
       fQuote();
       if (!ln.trim()) { fPara(); fList(); continue; }
       const h = ln.match(/^(#{1,3})\s+(.*)$/);
-      if (h) { fPara(); fList(); const k = h[1].length + 2; out.push(`<h${k}>${inline(h[2])}</h${k}>`); continue; }
+      if (h) { fPara(); fList(); const k = h[1].length + 2, [al, t] = alOf(h[2]); out.push(`<h${k}${al}>${inline(t)}</h${k}>`); continue; }
+      if (/^&lt;!-- page break --&gt;\s*$/.test(ln)) { fPara(); fList(); out.push('<div class="dx-pb"></div>'); continue; }
       if (/^\s*(-{3,}|\*{3,})\s*$/.test(ln)) { fPara(); fList(); out.push('<hr>'); continue; }
       const l = ln.match(/^\s*([-*+]|\d+[.)])\s+(.*)$/);
       if (l) {
         fPara();
         const k = /\d/.test(l[1][0]) ? 'ol' : 'ul';
         if (!list || list.k !== k) { fList(); list = {k, items: []}; }
-        const c = l[2].match(/^\[( |x|X)\]\s+(.*)$/);
-        list.items.push(c ? `<li class="task">${c[1].toLowerCase() === 'x' ? '☑' : '☐'} ${inline(c[2])}</li>` : `<li>${inline(l[2])}</li>`);
+        const [al, lt] = alOf(l[2]);
+        const c = lt.match(/^\[( |x|X)\]\s+(.*)$/);
+        list.items.push(c ? `<li class="task${al ? ' ' + al.slice(8, -1) : ''}">${c[1].toLowerCase() === 'x' ? '☑' : '☐'} ${inline(c[2])}</li>` : `<li${al}>${inline(lt)}</li>`);
         continue;
       }
-      fList(); para.push(ln);
+      fList(); const [al, pt] = alOf(ln);
+      if (al) { fPara(); pAl = al; if (!pt.trim()) continue; }      // a mark starts a paragraph; alone on its line it aligns the lines below
+      para.push(pt);
     }
     if (inCode) out.push('<pre><code>' + code.join('\n') + '</code></pre>');
     fPara(); fList(); fQuote();
     return out.join('\n');
   }
-  const plain = s => String(s || '').replace(/\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g, '$2')
+  const plain = s => String(s || '').replace(/\{(left|center|right|justify)\}[ \t]*/g, '').replace(/\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g, '$2')
     .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, '$1').replace(/\*\*|__|~~|==|`/g, '').replace(/^#{1,3}\s+/gm, '').replace(/^\s*>\s?/gm, '');
 
   /* ---------------------------------------------------------------- list row, detail panel */

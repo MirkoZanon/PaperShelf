@@ -468,11 +468,20 @@ def _num(t: str) -> str:
     return m.group(1) if m else ""
 
 
+_ALIGN = re.compile(r"^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*\{(?:left|center|right|justify)\}[ \t]*", re.M)      # the layout marks (docexport.py)
+_WIDTH = re.compile(r"(?<=\))\{\d{1,3}%\}")
+_BREAK = re.compile(r"^<!-- page break -->[ \t]*$", re.M)
+
+
+def no_marks(text: str) -> str:
+    return _WIDTH.sub("", _ALIGN.sub(r"\1", text or ""))
+
+
 def headings(text: str) -> list:
     """[(line_index, level, title)] of the Markdown headings."""
     out = []
     for i, line in enumerate((text or "").split("\n")):
-        m = re.match(r"^(#{1,4})\s+(.+?)\s*#*\s*$", line)
+        m = re.match(r"^(#{1,4})\s+(.+?)\s*#*\s*$", _ALIGN.sub(r"\1", line))
         if m:
             out.append((i, len(m.group(1)), m.group(2).strip()))
     return out
@@ -571,7 +580,7 @@ def lines_of(md: str, fmt: dict) -> float:
         if para:
             total += math.ceil(len(_clean(" ".join(para))) / cpl) + 0.35
             para = []
-    rows = [x for x in re.sub(r"<!--.*?-->", "", md or "", flags=re.S).split("\n")]
+    rows = [x for x in re.sub(r"<!--.*?-->", "", no_marks(md), flags=re.S).split("\n")]
     k = 0
     while k < len(rows):
         ln = rows[k].rstrip()
@@ -604,8 +613,18 @@ def pages_of(md: str, fmt: dict) -> float:
     return lines_of(md, fmt) / metrics(fmt)["lpp"]
 
 
+def pages_from(at: float, md: str, fmt: dict, extra: float = 0) -> float:
+    """Where the text ends (in pages) when it starts at page position `at`: a page break leaves the rest of the page empty. A break with nothing after it doesn't count."""
+    for k, chunk in enumerate(_BREAK.split(md or "")):
+        n = pages_of(chunk, fmt)
+        if k and n:
+            at = math.ceil(at - 1e-9)
+        at += n + (0 if k else extra)
+    return at
+
+
 def words_of(t: str) -> int:
-    t = re.sub(r"<!--.*?-->", " ", t or "", flags=re.S)
+    t = re.sub(r"<!--.*?-->", " ", no_marks(t), flags=re.S)
     t = _IMG.sub(" ", t)
     t = _BAREC.sub(" x", _CITE.sub(" ", t))
     t = re.sub(r"^\s*\[[^\]\n]*\]\s*$", " ", t, flags=re.M)
@@ -684,7 +703,7 @@ def check(text: str, sid: str, pages: dict | None = None) -> dict:
             parent_found = any(found.get(y["id"]) is not None and y["part"] == x["part"] and y["lvl"] < x["lvl"] and found[y["id"]] < ln and
                                _span(lines, heads, found[y["id"]])[1] > ln for y in s["sections"])
             if not parent_found:
-                per_part[x["part"]] = per_part.get(x["part"], 0) + row["pages"]
+                per_part[x["part"]] = pages_from(per_part.get(x["part"], 0), body, fmt, 1.9 / metrics(fmt)["lpp"])
         secs.append(row)
     nr = n_refs(text)
     parts = []
@@ -709,7 +728,7 @@ def check(text: str, sid: str, pages: dict | None = None) -> dict:
         tips.append("Still to write: " + ", ".join(empty[:5]) + (" and others." if len(empty) > 5 else "."))
     if out_of_order:
         tips.append("Some sections are not in the template's order (marked ↕): evaluators look for them in that order.")
-    return {"scheme": I, "sections": secs, "parts": parts, "tips": tips, "refs": nr, "words": words_of(text), "pages": round(pages_of(text, fmt), 1)}
+    return {"scheme": I, "sections": secs, "parts": parts, "tips": tips, "refs": nr, "words": words_of(text), "pages": round(pages_from(0, text, fmt), 1)}
 
 
 # ---------------------------------------------------------------- writing headings

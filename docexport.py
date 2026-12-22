@@ -176,6 +176,75 @@ IMG_RE = re.compile(r"!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)")
 SEP_RE = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 
 
+# ---- layout: {center} (left, right, justify) at the start of a paragraph, heading, list item or quote aligns it; ![name](img:id){50%} is the
+# width of a picture; a line with only <!-- page break --> starts a new page (see docs.js). The layout of the whole document is d["lay"].
+ALIGN_RE = re.compile(r"^((?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+|>\s?)?)\s*\{(left|center|right|justify)\}[ \t]*")
+WIDTH_RE = re.compile(r"(!\[[^\]\n]*\]\(img:[0-9a-f]{16}\))\{(\d{1,3})%\}")
+BREAK_RE = re.compile(r"^<!-- page break -->[ \t]*$")
+LAY_FONTS = ("Arial", "Calibri", "Cambria", "Georgia", "Times New Roman")
+_BLOCK = re.compile(r"^(#{1,6}\s|\s*([-*+]|\d+[.)])\s|>)")          # a line that is a block of its own (heading, list item, quote)
+
+
+def clean_layout(raw) -> dict:
+    """The layout of a whole document as it is stored: only known fields and values (nothing = PaperShelf's usual look)."""
+    raw = raw if isinstance(raw, dict) else {}
+    out = {}
+    if raw.get("align") == "justify":
+        out["align"] = "justify"
+    if raw.get("indent") is True:
+        out["indent"] = True
+    if raw.get("font") in LAY_FONTS:
+        out["font"] = raw["font"]
+    if raw.get("paper") in ("A4", "letter"):
+        out["paper"] = raw["paper"]
+    for k, ok in (("pt", (9, 10, 11, 12, 13, 14)), ("spacing", (1, 1.15, 1.5, 2)), ("margin", (15, 20, 25, 30))):
+        try:
+            v = float(raw.get(k) or 0)
+        except (TypeError, ValueError):
+            continue
+        if v in ok:
+            out[k] = int(v) if v == int(v) else v
+    return out
+
+
+def no_layout(text: str) -> str:
+    """The text without its layout marks."""
+    return WIDTH_RE.sub(r"\1", "\n".join(ALIGN_RE.sub(r"\1", l) for l in (text or "").split("\n") if not BREAK_RE.match(l)))
+
+
+def layout_md(text: str) -> str:
+    """The layout marks as other Markdown programs understand them: <div align> around the block, a page-break div."""
+    out, run, al = [], [], ""
+
+    def flush():
+        nonlocal run, al
+        if run:
+            out.extend([f'<div align="{al}">', "", *run, "", "</div>"] if al and al != "left" else run)
+        run, al = [], ""
+    for line in (text or "").split("\n"):
+        if BREAK_RE.match(line):
+            flush()
+            out.append('<div style="page-break-after: always"></div>')
+            continue
+        m = ALIGN_RE.match(line)
+        rest = ALIGN_RE.sub(r"\1", line)
+        if not line.strip() or _BLOCK.match(rest):
+            flush()
+            if m and rest.startswith("#"):
+                run, al = [rest], m.group(2)
+                flush()
+            else:
+                out.append(rest)
+            continue
+        if m:
+            flush()
+            al = m.group(2)
+        if rest.strip() or not m:
+            run.append(rest)
+    flush()
+    return "\n".join(out)
+
+
 TEXT_COLORS = {"red": "D64545", "orange": "D9822B", "green": "2F9E44", "blue": "2F6FD6", "purple": "8B5CF6", "grey": "808A96", "gray": "808A96"}
 COLOR_RE = re.compile(r"\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{/\}")
 
@@ -222,10 +291,15 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
     body, cited = resolve(text, items, style, groups)
     if word is not None:
         word.update(groups=groups, cited=cited, items=items)
+    if inline_images:
+        body = layout_md(body)
+        body = WIDTH_RE.sub(lambda m: (lambda i: f'<img src="data:{images[i.group(2)][0]};base64,{base64.b64encode(images[i.group(2)][1]).decode()}" alt="{escape(i.group(1), {chr(34): "&quot;"})}" width="{m.group(2)}%">'
+                                       if images and i.group(2) in images else i.group(0))(IMG_RE.match(m.group(1))), body)
     if inline_images:     # a stand-alone Markdown file carries its pictures inside
         body = IMG_RE.sub(lambda m: (f"![{m.group(1)}](data:{images[m.group(2)][0]};base64,{base64.b64encode(images[m.group(2)][1]).decode()})"
                                      if images and m.group(2) in images else f"[picture: {m.group(1)}]"), body)
-    body = COLOR_RE.sub(lambda m: f'<span style="color:#{TEXT_COLORS[m.group(1)]}">{m.group(2)}</span>', body)
+    if inline_images:     # Word and plain text read the {red} marks themselves
+        body = COLOR_RE.sub(lambda m: f'<span style="color:#{TEXT_COLORS[m.group(1)]}">{m.group(2)}</span>', body)
     L = [f"# {title}", ""]
     if by or date:
         L += [f"_{' · '.join(x for x in (by, date) if x)}_", ""]
@@ -245,7 +319,7 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
 
 
 def plain(md: str) -> str:
-    md = "\n".join(l for l in md.split("\n") if l != PAGE_BREAK)
+    md = no_layout("\n".join(l for l in md.split("\n") if l != PAGE_BREAK))
     s = IMG_RE.sub(lambda m: f"[picture: {m.group(1)}]" if m.group(1) else "[picture]", md)
     s = COLOR_RE.sub(lambda m: m.group(2), s)
     s = re.sub(r"^#{1,6}\s*", "", s, flags=re.M)
@@ -339,19 +413,24 @@ def _runs_plain(s: str) -> str:
     return "".join(out)
 
 
-def _para(line: str):
+def _para(line: str, al: str = "", first: bool = False):
+    """al: the alignment of this line ('' = as the document); first: indent its first line."""
+    jc = f'<w:jc w:val="{"both" if al == "justify" else al}"/>' if al else ""
     m = re.match(r"^(#{1,3})\s+(.*)$", line)
     if m:
-        return f'<w:p><w:pPr><w:pStyle w:val="Heading{len(m.group(1))}"/></w:pPr>{_runs(m.group(2))}</w:p>'
+        return f'<w:p><w:pPr><w:pStyle w:val="Heading{len(m.group(1))}"/>{jc}</w:pPr>{_runs(m.group(2))}</w:p>'
     m = re.match(r"^\s*([-*]|\d+[.)])\s+(.*)$", line)
     if m:
         lead = "•\t" if m.group(1) in "-*" else m.group(1) + "\t"
-        return (f'<w:p><w:pPr><w:ind w:left="567" w:hanging="283"/></w:pPr><w:r><w:t xml:space="preserve">{escape(lead)}</w:t></w:r>'
+        return (f'<w:p><w:pPr><w:ind w:left="567" w:hanging="283"/>{jc}</w:pPr><w:r><w:t xml:space="preserve">{escape(lead)}</w:t></w:r>'
                 f'{_runs(m.group(2))}</w:p>')
     m = re.match(r"^>\s?(.*)$", line)
     if m:
-        return f'<w:p><w:pPr><w:pStyle w:val="Quote"/></w:pPr>{_runs(m.group(1))}</w:p>'
-    return f"<w:p>{_runs(line)}</w:p>" if line.strip() else "<w:p/>"
+        return f'<w:p><w:pPr><w:pStyle w:val="Quote"/>{jc}</w:pPr>{_runs(m.group(1))}</w:p>'
+    if not line.strip():
+        return "<w:p/>"
+    pr = ('<w:ind w:firstLine="425"/>' if first and al not in ("center", "right") else "") + jc
+    return f'<w:p>{"<w:pPr>" + pr + "</w:pPr>" if pr else ""}{_runs(line)}</w:p>'
 
 
 def img_size(raw: bytes):
@@ -458,13 +537,26 @@ def _table(rows: list, align: list, nhead: int = 1) -> str:
     return "".join(out)
 
 
-def _picture(n: int, rid: str, alt: str, raw: bytes) -> str:
+def _break_before(xml: str) -> str:
+    """The same paragraph, starting on a new page."""
+    if xml.startswith("<w:p><w:pPr>"):
+        return re.sub(r'^<w:p><w:pPr>(<w:pStyle [^>]*/>)?', lambda m: m.group(0) + "<w:pageBreakBefore/>", xml, count=1)
+    if xml.startswith("<w:p>"):
+        return "<w:p><w:pPr><w:pageBreakBefore/></w:pPr>" + xml[5:]
+    return '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr><w:r><w:br w:type="page"/></w:r></w:p>' + xml      # a table
+
+
+def _picture(n: int, rid: str, alt: str, raw: bytes, al: str = "", width: int = 0, room: int = 5_400_000) -> str:
+    """width: in % of the text (0 = its own size); room: the width of the text."""
     w, h = img_size(raw)
     cx, cy = max(w, 1) * 9525, max(h, 1) * 9525
-    if cx > 5_400_000:
-        cy, cx = cy * 5_400_000 // cx, 5_400_000
+    if width:
+        cy, cx = cy * (room * width // 100) // cx, room * width // 100
+    elif cx > room:
+        cy, cx = cy * room // cx, room
+    jc = f'<w:pPr><w:jc w:val="{"left" if al == "justify" else al}"/></w:pPr>' if al else ""
     a = escape(alt, {'"': "&quot;"})
-    return (f'<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{cx}" cy="{cy}"/>'
+    return (f'<w:p>{jc}<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{cx}" cy="{cy}"/>'
             f'<wp:docPr id="{n}" name="Picture {n}" descr="{a}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
             '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
             f'<pic:nvPicPr><pic:cNvPr id="{n}" name="Picture {n}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
@@ -473,7 +565,8 @@ def _picture(n: int, rid: str, alt: str, raw: bytes) -> str:
 
 
 def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict | None = None, opts: dict | None = None) -> bytes:
-    """opts: cites 'link' (each citation jumps to its reference) | 'zotero' (Zotero fields) | 'text'; pages (page numbers), lines (line numbers), double (double spacing)."""
+    """opts: cites 'link' (each citation jumps to its reference) | 'zotero' (Zotero fields) | 'text'; pages (page numbers), lines (line numbers), double (double spacing), lay (the layout of the document),
+    fmt (a funder's page format: it wins over the paper, margins, font, size and spacing of lay)."""
     images = images or {}
     opts = opts or {}
     _W.clear()
@@ -485,13 +578,20 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         k = next((j for j, l in enumerate(lines) if l.strip()), None)
         if k is not None and lines[k].strip() == f"# {title}".strip():
             lines = lines[k + 1:]
+    G = opts.get("fmt") or {}        # a funder's page format (grant proposals): paper, margins in mm, font, size
+    lay = clean_layout(opts.get("lay"))
+    mm = {"margins": [lay["margin"]] * 4} if lay.get("margin") and not G else G
+    letter = (G or lay).get("paper") == "letter"
+    room = int(((215.9 if letter else 210) - sum((mm["margins"][1], mm["margins"][3]))) * 36000) if mm.get("margins") else 5_400_000
+    dflt = lay.get("align") or ""
     body, media, i = [], [], 0
+    al, run, brk = dflt, False, False          # the alignment of the paragraph being written, whether we are inside one, a page break to come
     if title:
         body.append(f'<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{_runs(title)}</w:p>')
     while i < len(lines):
         ln = lines[i]
         if "|" in ln and i + 1 < len(lines) and SEP_RE.match(lines[i + 1]) and "|" in lines[i + 1]:
-            al = ["c" if c.startswith(":") and c.endswith(":") else "r" if c.endswith(":") else "" for c in _cells(lines[i + 1])]
+            cal = ["c" if c.startswith(":") and c.endswith(":") else "r" if c.endswith(":") else "" for c in _cells(lines[i + 1])]
             tl, j = [], i + 2
             while j < len(lines) and lines[j].strip() and "|" in lines[j]:
                 tl.append(lines[j])
@@ -499,32 +599,61 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             last_mid = max([k for k, l in enumerate(tl) if _MID_RE.match(l)] or [-1])   # a second dashed line: the rows above it are header rows too
             rows = [_spans(ln)] + [_spans(l, merge=k < last_mid) for k, l in enumerate(tl) if not _MID_RE.match(l)]
             nhead = 1 + sum(1 for k, l in enumerate(tl) if k < last_mid and not _MID_RE.match(l))
-            i = j
-            body.append(_table(rows, al, nhead))
+            i, run = j, False
+            tbl = _table(rows, cal, nhead)
+            body.append(_break_before(tbl) if brk else tbl)
+            brk = False
             continue
-        if ln == PAGE_BREAK:             # a new tab on a new page
-            body.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
+        if ln == PAGE_BREAK or BREAK_RE.match(ln):             # a new tab on a new page, or a page break in the text: the next paragraph starts the page
+            brk, run = True, False
+            while body and body[-1] == "<w:p/>":      # an empty line at the foot of a full page would make an empty page
+                body.pop()
             i += 1
             continue
+        if not ln.strip() and brk:
+            i += 1
+            continue
+        by = re.fullmatch(r"_(.+)_", ln) if len(body) <= 2 and not media else None       # the line with the authors and the date, under the title
+        if by:
+            body.append(_para(f"*{by.group(1)}*"))
+            i += 1
+            continue
+        am = ALIGN_RE.match(ln)
+        ln = ALIGN_RE.sub(r"\1", ln)
+        block = bool(_BLOCK.match(ln))
+        if am:
+            al, first = am.group(2), not block
+            if not ln.strip():           # the mark alone on its line: it aligns the lines below
+                i, run = i + 1, True
+                continue
+        else:
+            first = not run and not block
+            if first or block:
+                al = dflt
+        run = bool(ln.strip()) and not block
+        wm = WIDTH_RE.fullmatch(ln.strip())
+        ln = WIDTH_RE.sub(r"\1", ln)
+        n0 = len(body)
         m = IMG_RE.fullmatch(ln.strip())
         if m and m.group(2) in images:
             raw = images[m.group(2)][1]
             media.append((images[m.group(2)][0], raw))
-            body.append(_picture(len(media), f"rIdImg{len(media)}", m.group(1), raw))
+            body.append(_picture(len(media), f"rIdImg{len(media)}", m.group(1), raw, al, min(100, max(5, int(wm.group(2)))) if wm else 0, room))
         elif m:
             body.append(f"<w:p>{_runs('[picture: ' + m.group(1) + ']')}</w:p>")
         elif opts.get("fmt") and not ln.strip():
             pass                     # funder formats: the paragraph spacing is enough, no empty lines that eat the page limit
         else:
-            body.append(_para(ln))
+            body.append(_para(ln, "" if ln.startswith("#") and not am else al, bool(lay.get("indent")) and first))
+        if brk and len(body) > n0:
+            body[n0], brk = _break_before(body[n0]), False
         i += 1
     ns = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
           'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"')
-    G = opts.get("fmt") or {}        # a funder's page format (grant proposals): paper, margins in mm, font, size
     tw = lambda mm: int(round(float(mm) * 56.693))
-    pg = '<w:pgSz w:w="12240" w:h="15840"/>' if G.get("paper") == "letter" else '<w:pgSz w:w="11906" w:h="16838"/>'
-    mt, mr, mb, ml = (G.get("margins") or [25.4, 23, 25.4, 23])
-    mar = (f'<w:pgMar w:top="{tw(mt)}" w:right="{tw(mr)}" w:bottom="{tw(mb)}" w:left="{tw(ml)}" w:header="{tw(min(mt, 12.5) * .6)}" w:footer="{tw(min(mb, 12.5) * .6)}" w:gutter="0"/>' if G else
+    pg = '<w:pgSz w:w="12240" w:h="15840"/>' if letter else '<w:pgSz w:w="11906" w:h="16838"/>'
+    mt, mr, mb, ml = (mm.get("margins") or [25.4, 23, 25.4, 23])
+    mar = (f'<w:pgMar w:top="{tw(mt)}" w:right="{tw(mr)}" w:bottom="{tw(mb)}" w:left="{tw(ml)}" w:header="{tw(min(mt, 12.5) * .6)}" w:footer="{tw(min(mb, 12.5) * .6)}" w:gutter="0"/>' if mm else
            '<w:pgMar w:top="1440" w:right="1304" w:bottom="1440" w:left="1304" w:header="708" w:footer="708" w:gutter="0"/>')
     sect = ('<w:sectPr>' + ('<w:footerReference w:type="default" r:id="rIdFtr"/>' if opts.get("pages") else '') + pg + mar
             + ('<w:lnNumType w:countBy="1" w:restart="continuous"/>' if opts.get("lines") else '') + '</w:sectPr>')
@@ -536,9 +665,10 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         return (f'<w:style w:type="paragraph" w:styleId="{sid}"><w:name w:val="{name}"/><w:basedOn w:val="Normal"/><w:qFormat/>'
                 f'<w:pPr><w:spacing w:before="{before}" w:after="{after}"/>{ind_xml}</w:pPr>'
                 f'<w:rPr>{"<w:b/>" if bold else ""}{"<w:i/>" if italic else ""}<w:sz w:val="{size}"/></w:rPr></w:style>')
-    fn = re.sub(r"[^A-Za-z0-9 ]", "", G.get("font") or "Calibri") or "Calibri"
-    hs = int(round(float(G.get("pt") or 11) * 2)) if G else 22
-    line = "480" if opts.get("double") else ("240" if G else "276")
+    fn = re.sub(r"[^A-Za-z0-9 ]", "", (G or lay).get("font") or "Calibri") or "Calibri"
+    hs = int(round(float((G or lay).get("pt") or 11) * 2))
+    line = "480" if opts.get("double") else "240" if G else str(int(round(240 * lay["spacing"]))) if lay.get("spacing") else "276"
+    sz = lambda k: int(round(k * hs / 22))          # the headings follow the size of the text
     big = (lambda k: hs + k * 2) if G else None
     styles = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles {ns}>'
               f'<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="{fn}" w:hAnsi="{fn}" w:cs="{fn}"/><w:sz w:val="{hs}"/></w:rPr></w:rPrDefault>'
@@ -546,9 +676,9 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
               '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>'
               + (style("Title", "Title", big(5), True, after=160) + style("Heading1", "heading 1", big(3), True, before=200, after=80)
                  + style("Heading2", "heading 2", big(1), True, before=160, after=60) + style("Heading3", "heading 3", hs, True, before=120, after=40) if G else
-                 style("Title", "Title", 44, True, after=240) + style("Heading1", "heading 1", 32, True, before=280)
-                 + style("Heading2", "heading 2", 28, True, before=220) + style("Heading3", "heading 3", 24, True, before=160))
-              + style("Quote", "Quote", 22, italic=True, ind=567) + "</w:styles>")
+                 style("Title", "Title", sz(44), True, after=240) + style("Heading1", "heading 1", sz(32), True, before=280)
+                 + style("Heading2", "heading 2", sz(28), True, before=220) + style("Heading3", "heading 3", sz(24), True, before=160))
+              + style("Quote", "Quote", hs, italic=True, ind=567) + "</w:styles>")
     ct = ('<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
           '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
           '<Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Default Extension="gif" ContentType="image/gif"/><Default Extension="webp" ContentType="image/webp"/>'

@@ -4700,7 +4700,7 @@ def _doc_payload(db, sid, did, have=None, st=None, **extra):
                    snaps=[{"id": s["id"], "label": s.get("label"), "upto": s.get("upto"), "created": s.get("created"), "name": who(s["by"], s.get("name"))} for s in cmv["snaps"]],
                    images=[{"id": k, "name": i.get("name") or "", "n": i["n"], "mine": i["by"] in ({ident["user"], ident["local"]} - {""})}
                            for k, i in sorted(sharing.live_images(d).items(), key=lambda kv: kv[1].get("at") or "")],
-                   sub=(d.get("sub") or {}).get("v") or {"authors": [], "affils": []}, credit=submission.CREDIT,
+                   sub=(d.get("sub") or {}).get("v") or {"authors": [], "affils": []}, credit=submission.CREDIT, lay=(d.get("lay") or {}).get("v") or {},
                    papers=papers, refstyle={"id": rs, "numbered": bool(rs and citations.STYLES[rs]["numbered"]), "br": list(citations.INLINE_BRACKETS.get(rs, ("[", "]")))},
                    **extra)
 
@@ -4812,7 +4812,7 @@ def doc_own_share(sid, did):
             sharing.delete_doc(st, author, did)
         else:                                      # the group's: a copy of the text, the group keeps the original
             ndid = sharing.new_doc(ns, me, title)
-            sharing.set_doc(ns, me, ndid, style=(d.get("rs") or {}).get("v") or None, sub=(d.get("sub") or {}).get("v") or None)
+            sharing.set_doc(ns, me, ndid, style=(d.get("rs") or {}).get("v") or None, sub=(d.get("sub") or {}).get("v") or None, lay=(d.get("lay") or {}).get("v") or None)
             text = sharing.doc_text(d)
             key, ops, c, step = _opkey(me, ident), [], 1, sharing.DOC_LIMITS["insert"]
             for k in range(0, min(len(text), sharing.DOC_LIMITS["chars"]), step):
@@ -4843,7 +4843,7 @@ def docs_edit(sid, did):
         return err
     b = request.get_json(silent=True) or {}
     try:
-        sharing.set_doc(st, author, did, title=b.get("title"), arch=b.get("arch"), style=b.get("style"), sub=b.get("sub"))
+        sharing.set_doc(st, author, did, title=b.get("title"), arch=b.get("arch"), style=b.get("style"), sub=b.get("sub"), lay=b.get("lay"))
     except sharing.ShareError as exc:
         return error(str(exc))
     _doc_saved(db, sid, st)
@@ -5373,7 +5373,7 @@ def _doc_package(d, st, title, fname, items, upto):
               "                the keys in the .bib and .json are the same as in the text.\n")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("document.md", f"# {title}\n\n{text.strip()}\n")
+        z.writestr("document.md", f"# {title}\n\n{docexport.WIDTH_RE.sub(lambda m: m.group(1) + '{width=' + m.group(2) + '%}', docexport.layout_md(text)).strip()}\n")
         z.writestr("references.bib", "\n\n".join(bib) + "\n")
         z.writestr("references.ris", citations.ris(papers))
         z.writestr("references.json", citations.csl_json(papers))
@@ -5408,7 +5408,8 @@ def doc_export(sid, did):
         return _doc_package(d, st, title, fname, items_, upto)
     if fmt == "docx":
         opts = {"cites": request.args.get("cites") if request.args.get("cites") in ("link", "zotero", "text") else "link", "pages": request.args.get("pages") == "1",
-                "lines": request.args.get("lines") == "1", "double": request.args.get("double") == "1"}
+                "lines": request.args.get("lines") == "1", "double": request.args.get("double") == "1",
+                "lay": (d.get("lay") or {}).get("v") or {}}
         g = (((d.get("sub") or {}).get("v") or {}).get("grant") or {})
         if request.args.get("grantfmt") == "1" and g.get("scheme"):
             import grants

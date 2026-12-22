@@ -2,6 +2,15 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.1 – 2026-12-22
+- **Layout tools in documents**: buttons to align the text **left, centre, right or justified**, for the paragraph with the cursor or all the selected ones (headings, lists, quotes and pictures too; in a table they align the column). The alignment is a small grey mark at the start of the paragraph (`{justify}`, `{center}`…), applied in Preview, Word and PDF.
+- **Layout** button, for the whole document: justified text, first-line indent, font, size, line spacing, margins and paper (A4 or US Letter). It is shared with everyone in the document and used by Preview, the page view, Word and PDF. In a grant proposal the funder's page format still decides font, size, spacing, margins and paper.
+- **Page break**: what follows starts on a new page in Word, PDF and the page view; the page estimate of a grant proposal counts it.
+- **Picture width**: with the cursor on a picture, 25, 50, 75 or 100% of the text, or its own size.
+- Adding a row or a column to a table keeps the alignment of its columns.
+- Fixes: colored text was written with its HTML code in the Word and plain text exports; Undo and Redo could double letters after several deletions in a row; a tab starting on a new page in Word no longer begins with an empty line.
+- Members with an older PaperShelf see the marks as text (`{justify}`) and don't see the layout of the whole document until they update: nothing is lost.
+
 ## 4.0.1 – 2026-12-21
 - **Share a single document with someone, without a group**: *Share ▸ Share with someone* in a private document invites the people you choose to that document only (they edit, comment and suggest, or only read). No group is created and nothing else of yours is shared; comments, versions, tabs and pictures stay with the document. A document of a group can be shared the same way with people outside the group (as a copy the group doesn't see).
 - In **Write**, documents shared one by one say who they are shared with (“Shared with Anna”), and the list can show only them. **Open a shared document** takes the code from the invitation and opens the document; it never appears among your groups.
