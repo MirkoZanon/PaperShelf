@@ -5106,14 +5106,15 @@ def doc_comment_resolve(sid, did, cid):
 
 @app.post("/api/shares/<sid>/docs/<did>/refs")
 def doc_refs(sid, did):
-    """Papers that fit the paragraph being written: the group's papers first, then others of your own library (to add to the group).
+    """Papers that fit the text right before the cursor: the group's papers first, then others of your own library (to add to the group).
     Words are matched on this computer; nothing leaves it."""
     db = get_db()
     row, st = _load_share(db, sid)
     if not st or did not in (st.get("docs") or {}):
         return error("That document doesn't exist any more.", 404)
     b = request.get_json(silent=True) or {}
-    text, query = str(b.get("text") or "")[:4000], str(b.get("query") or "")[:60]
+    before, after, picked = str(b.get("before") or "")[-6000:], str(b.get("after") or "")[:1000], str(b.get("selected") or "")[:3000]
+    query = str(b.get("query") or "")[:60]
     items = _doc_items(st)
     lab = docexport.labels(items)
     local = [dict(r) for r in db.execute("SELECT id, title, doi, abstract, keywords, authors, year FROM papers")]
@@ -5135,7 +5136,6 @@ def doc_refs(sid, did):
     for r in db.execute("SELECT paper_id FROM paper_shares WHERE share_id=?", (sid,)):
         grp_ids.add(r[0])
     mine = {c["id"]: c for c in cands}
-    group = [{**{k: mine[x["id"]][k] for k in ("label", "cite", "title")}, "score": x["score"], "why": x["why"]} for x in refsuggest.rank(text, cands, 6, query)]
     libc = []
     for r in local:
         if r["id"] in grp_ids:
@@ -5148,9 +5148,12 @@ def doc_refs(sid, did):
         libc.append({"id": r["id"], "label": "", "title": r["title"] or "", "abs": (r["abstract"] or "")[:1500], "kw": kw,
                      "cite": docexport.short_cite({"authors": au, "year": r["year"]})})
     lib_by = {c["id"]: c for c in libc}
-    library = [{"id": x["id"], "cite": lib_by[x["id"]]["cite"], "title": lib_by[x["id"]]["title"], "score": x["score"], "why": x["why"]}
-               for x in refsuggest.rank(text, libc, 4, query)]
-    return jsonify(group=group, library=library)
+    # ranked together, so that a word is as rare as it is in all your papers and the two lists can be compared
+    ranked, about, scope = refsuggest.fit(before, after, picked, [{**c, "id": ("g", c["id"])} for c in cands] + [{**c, "id": ("l", c["id"])} for c in libc], query)
+    group = [{**{k: mine[x["id"][1]][k] for k in ("label", "cite", "title")}, "score": x["score"], "why": x["why"]} for x in ranked if x["id"][0] == "g"][:6]
+    library = [{"id": x["id"][1], "cite": lib_by[x["id"][1]]["cite"], "title": lib_by[x["id"][1]]["title"], "score": x["score"], "why": x["why"]}
+               for x in ranked if x["id"][0] == "l"][:4]
+    return jsonify(group=group, library=library, about=about, scope=scope)
 
 
 @app.get("/api/ref-styles")
