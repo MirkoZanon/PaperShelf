@@ -462,6 +462,7 @@ const Docs = (() => {
     try {
       const r = await api(`${base()}/${q(id)}`);
       if (!keep || id !== D.id) { D.tab = null; D.tabAt = null; D.tabState = {}; D.allTabs = false; }
+      if (id !== D.id) { D.refsHtml = ''; D.refsKey = null; refsSeq++; }
       D.id = id; D.gRes = null; D.gKey = null; D.gOpen = null; D.can = r.can_write; D.sq = new Map(); D.mode = keep ? D.mode : 'write'; D.view = null; D.selCm = null;
       D.hist = {undo: [], redo: []};
       D.R = {me: r.me, ok: r.ok || r.me, ops: {}, have: {}, sent: 0, max: 0, B: null, title: r.title, arch: r.arch, gone: r.gone, canDelete: r.can_delete, byName: r.by_name, comments: [], snaps: [], papers: [], people: [], text0: ''};
@@ -562,7 +563,7 @@ const Docs = (() => {
     const R = D.R; if (!R) return;
     const ta = $('#dx-text', D.host);
     (D.tabState || (D.tabState = {}))[D.tab] = {sel: ta ? [ta.selectionStart, ta.selectionEnd] : null, top: scroller().scrollTop, hist: D.hist};
-    D.tab = key; D.tabAt = null; R.B = viewOf(R.F); D.selCm = null; D.sel = null; D.view = null; hideBubble(); closePop();
+    D.tab = key; D.tabAt = null; R.B = viewOf(R.F); D.selCm = null; D.sel = null; D.view = null; D.refsHtml = ''; D.refsKey = null; refsSeq++; hideBubble(); closePop();
     const st = D.tabState[R.B.tab || D.tab] || {}; D.hist = st.hist || {undo: [], redo: []};
     if (R.B.bad && D.can && !R.gone) repairTab();
     paint();
@@ -1111,7 +1112,7 @@ const Docs = (() => {
     const styleBox = `<div class="dx-rstyle"><div class="dx-row"><b>Reference style</b><span class="grow"></span><small class="muted" id="dx-rshint">${rs.id ? (rs.numbered ? 'Numbered citations' : 'Author, year') : 'Author, year (default)'}</small></div>
       ${D.can ? `<select class="input" id="dx-rs" aria-label="Reference style"><option value="">Default – author, year</option>${ST.map(x => `<option value="${esc(x.id)}" ${rs.id === x.id ? 'selected' : ''}>${esc(x.name)}${x.numbered ? ' (numbered)' : ''}</option>`).join('')}</select>
         <input class="input" id="dx-rsj" list="dx-rsjl" placeholder="…or type the journal you write for" autocomplete="off" aria-label="Journal" value="${esc((D.rsjFor === D.id && D.rsjText != null) ? D.rsjText : (SD.journal || ''))}"><datalist id="dx-rsjl"></datalist>` : `<div class="small">${esc(ST.find(x => x.id === rs.id)?.name || 'Default')}</div>`}</div>`;
-    return `${styleBox}${checkHtml()}${D.can ? `<div class="dx-sugrefs"><div class="dx-row"><b>Fits what you are writing</b><span class="grow"></span><button class="btn small" data-dx="refs" title="Find papers that fit the paragraph you are in">${ic('refresh')}Suggest</button></div><div id="dx-sugrefs">${D.refsHtml || '<p class="muted small">Put the cursor in a paragraph and press <b>Suggest</b>, or type <code>[@</code> in the text. Matching is done on this computer.</p>'}</div></div>` : ''}<p class="muted small">Click a paper to put its citation in the text. The reference list is written for you in Preview and when you export.</p>
+    return `${styleBox}${checkHtml()}${D.can ? `<div class="dx-sugrefs"><div class="dx-row"><b>Fits what you are writing</b><span class="grow"></span><button class="btn small" data-dx="refs" title="Find papers that fit the sentence before the cursor">Suggest</button></div><div id="dx-sugrefs">${D.refsHtml || REFS_HINT}</div></div>` : ''}<p class="muted small">Click a paper to put its citation in the text. The reference list is written for you in Preview and when you export.</p>
       <input class="input" id="dx-cq" type="search" placeholder="Search by title, author, year or DOI" aria-label="Search papers" style="margin:8px 0" value="${esc(D.cq || '')}">
       <div id="dx-qres">${D.cqHtml || ''}</div>
       <div id="dx-plist" ${D.cq ? 'hidden' : ''}>${P.map(p => `<button class="dx-paper" data-dx-cite="${esc(p.label)}" data-s="${esc((p.label + ' ' + p.title).toLowerCase())}"><b>${esc(p.cite)}</b><span>${esc(truncate(p.title, 110))}</span><code>[@${esc(p.label)}]</code></button>`).join('') || '<p class="muted small dx-none">No papers cited or shared here yet. Type in the box above to search your library.</p>'}</div>`;
@@ -1755,16 +1756,16 @@ const Docs = (() => {
     } catch (err) { toast(err.message, 'error'); }
   }
   /* ------------------------------------------------------------- reference suggestions (matched on this computer) */
-  function paraText(ta) {
-    const v = ta.value, c = ta.selectionStart; let a = v.lastIndexOf('\n\n', c - 1); a = a < 0 ? 0 : a + 2; let b = v.indexOf('\n\n', c); if (b < 0) b = v.length;
-    let t = v.slice(a, b); if (t.length < 40 && a > 0) { const a2 = v.lastIndexOf('\n\n', a - 3); t = v.slice(a2 < 0 ? 0 : a2 + 2, b); }
-    return t.slice(0, 3000);
-  }
-  async function askRefs(text, query) { return api(`${base()}/${q(D.id)}/refs`, {method: 'POST', body: {text, query}}); }
+  const REFS_HINT = '<p class="muted small">Put the cursor after a sentence, or select it: the papers that fit are shown here. Or type <code>[@</code> in the text. Matching is done on this computer.</p>';
+  // what the suggestions are for: the text up to the cursor (the server takes the sentence that ends there), or the selected words
+  const refsAt = ta => ({before: ta.value.slice(Math.max(0, ta.selectionStart - 6000), ta.selectionStart), after: ta.value.slice(ta.selectionEnd, ta.selectionEnd + 1000), selected: ta.value.slice(ta.selectionStart, ta.selectionEnd).slice(0, 3000)});
+  async function askRefs(at, query) { return api(`${base()}/${q(D.id)}/refs`, {method: 'POST', body: {...at, query}}); }
   function refsHtml(r) {
     const g = r.group.map(x => `<button class="dx-paper" data-dx-cite="${esc(x.label)}"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 100))}</span>${x.why.length ? `<small>matches: ${esc(x.why.join(', '))}</small>` : ''}<code>[@${esc(x.label)}]</code></button>`).join('');
     const l = r.library.map(x => `<div class="dx-paper lib"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 100))}</span>${x.why.length ? `<small>matches: ${esc(x.why.join(', '))}</small>` : ''}<button class="btn small" data-dx-addlib="${x.id}" data-title="${esc(x.title)}" title="Adds this paper to the group (title, authors and DOI, no PDF) and cites it">Add to group and cite</button></div>`).join('');
-    return (g || l) ? `${g}${l ? `<h4 class="dx-h">From your library, not in the group yet</h4>${l}` : ''}` : '<p class="muted small">Nothing fits this paragraph yet. Write a little more, or pick a paper from the list below.</p>';
+    const say = r.about ? `<p class="dx-about" title="${esc(r.about)}">${r.scope === 'paragraph' ? 'No paper fits this sentence, these fit its paragraph:' : 'For:'} <q>${r.about.length > 110 ? '… ' + esc(r.about.slice(-110).replace(/^\S*\s/, '')) : esc(r.about)}</q></p>` : '';
+    if (!r.about) return '<p class="muted small">Write a sentence, or put the cursor after one: the papers that fit it are shown here.</p>';
+    return (g || l) ? `${say}${g}${l ? `<h4 class="dx-h">From your library, not in the group yet</h4>${l}` : ''}` : `${say}<p class="muted small">None of your papers fits this text. Search above, or pick a paper from the list below.</p>`;
   }
   async function findPapers() {
     const v = (D.cq || '').trim(), box = $('#dx-qres', D.host); if (!box) return;
@@ -1778,15 +1779,26 @@ const Docs = (() => {
       box.innerHTML = D.cqHtml;
     } catch (err) { box.innerHTML = `<p class="muted small">${esc(err.message)}</p>`; }
   }
-  async function refsNow() {
-    const ta = $('#dx-text', D.host); if (!ta || !D.can) { toast('Switch to Edit and put the cursor in a paragraph first.'); return; }
+  let refsT = null, refsSeq = 0;
+  async function refsNow(auto) {
+    clearTimeout(refsT);
+    const ta = $('#dx-text', D.host); if (!ta || !D.can) { if (!auto) toast('Switch to Edit and put the cursor after a sentence first.'); return; }
     if (D.side !== 'cite') { D.side = 'cite'; paintSide(); }
-    const box = $('#dx-sugrefs', D.host); if (box) box.innerHTML = '<p class="muted small">Looking…</p>';
-    try { D.refsHtml = refsHtml(await askRefs(paraText(ta), '')); } catch (err) { D.refsHtml = `<p class="muted small">${esc(err.message)}</p>`; }
-    const b2 = $('#dx-sugrefs', D.host); if (b2) b2.innerHTML = D.refsHtml;
+    const at = refsAt(ta), key = JSON.stringify([D.id, D.tab, at]), box = $('#dx-sugrefs', D.host);
+    if (auto && key === D.refsKey) { box?.classList.remove('old'); return; }
+    if (auto && !ta.selectionEnd) { refsSeq++; D.refsHtml = ''; D.refsKey = null; if (box) { box.innerHTML = REFS_HINT; box.classList.remove('old'); } return; }      // the cursor was never put in the text
+    const seq = ++refsSeq; let html, k = key;
+    if (box) { box.classList.add('old'); if (!D.refsHtml) box.innerHTML = '<p class="muted small">Looking…</p>'; }
+    try { html = refsHtml(await askRefs(at, '')); } catch (err) { html = `<p class="muted small">${esc(err.message)}</p>`; k = null; }
+    if (seq !== refsSeq) return;      // the cursor moved on meanwhile
+    D.refsHtml = html; D.refsKey = k;
+    const b2 = $('#dx-sugrefs', D.host); if (b2) { b2.innerHTML = html; b2.classList.remove('old'); }
   }
-  let refsT = null;
-  function refsSoon() { if (D.side !== 'cite' || D.mode !== 'write') return; clearTimeout(refsT); refsT = setTimeout(refsNow, 900); }
+  function refsSoon(ms = 700) {
+    if (D.side !== 'cite' || !D.can) return; const ta = $('#dx-text', D.host); if (!ta) return;
+    if (JSON.stringify([D.id, D.tab, refsAt(ta)]) !== D.refsKey) $('#dx-sugrefs', D.host)?.classList.add('old');
+    clearTimeout(refsT); refsT = setTimeout(() => { if (D.side === 'cite') refsNow(true); }, ms);
+  }
   async function addLibrary(pid, title) {
     if (!D.ackLib) { if (!await confirmBox('Add this paper to the group?', 'The group will see its title, authors, year and DOI (never the PDF or your notes). Then it is cited like the others.', {ok: 'Add and cite'})) return; D.ackLib = true; }
     try { await api(`/api/shares/${q(D.sid)}/papers`, {method: 'POST', body: {paper_ids: [pid]}}); await pull(); } catch (err) { toast(err.message, 'error'); return; }
@@ -1815,7 +1827,7 @@ const Docs = (() => {
     const c = ta.selectionStart, m = /\[@([^\]\s;,]*)$/.exec(ta.value.slice(Math.max(0, c - 60), c));
     if (!m) return closePop();
     const seq = ++popSeq; let r;
-    try { r = await askRefs(m[1] ? '' : paraText(ta), m[1]); } catch (e) { return; }
+    try { r = await askRefs({...refsAt(ta), before: ta.value.slice(Math.max(0, c - 6000), c - m[0].length)}, m[1]); } catch (e) { return; }
     if (seq !== popSeq || ta.selectionStart !== c) return;
     let items = [...r.group, ...r.library.map(x => ({...x, lib: true}))];
     if (!items.length && !m[1]) items = (D.R.papers || []).slice(0, 6).map(p => ({label: p.label, cite: p.cite, title: p.title}));
@@ -2284,8 +2296,8 @@ const Docs = (() => {
         if (!D.cq.trim()) { D.cqHtml = ''; $('#dx-qres', host).innerHTML = ''; }
       }
     });
-    host.addEventListener('keyup', e => { if (e.target.id === 'dx-text' && /^(Arrow|Home|End|Page)/.test(e.key)) { refsSoon(); if (!D.pop) citePopup(e.target); } });
-    host.addEventListener('click', e => { if (e.target.id === 'dx-text') { refsSoon(); closePop(); } });
+    host.addEventListener('keyup', e => { if (e.target.id === 'dx-text' && /^(Arrow|Home|End|Page)/.test(e.key)) { refsSoon(350); if (!D.pop) citePopup(e.target); } });
+    host.addEventListener('click', e => { if (e.target.id === 'dx-text') { refsSoon(150); closePop(); } });
     host.addEventListener('beforeinput', onBeforeInput);
     host.addEventListener('compositionstart', e => { if (e.target.id === 'dx-src' || e.target.closest?.('#dx-src')) { const sel = getSelection(), r = sel.rangeCount ? sel.getRangeAt(0) : null; D.comp = r ? {s: posOf(r.startContainer, r.startOffset), e: posOf(r.endContainer, r.endOffset)} : null; } });
     host.addEventListener('compositionend', e => { if (D.mode === 'suggest' && D.comp && e.target.closest?.('#dx-src')) { const c = D.comp; D.comp = null; const data = clean(e.data || ''); repaintSuggest(null); if (c.s && c.e) applyEdit(c.s, c.e, data); } });
@@ -2398,17 +2410,17 @@ const Docs = (() => {
       if (mode) return gotoMode(mode);
       if (grantClick(t)) return;
       if (subClick(t)) return;
-      const side = t.closest('[data-dx-side]')?.dataset.dxSide; if (side) { D.side = side; return paintSide(); }
+      const side = t.closest('[data-dx-side]')?.dataset.dxSide; if (side) { D.side = side; paintSide(); return refsSoon(0); }
       const tb = t.closest('[data-tbl]')?.dataset.tbl; if (tb) return tblOp(tb);
       const fmt = t.closest('[data-fmt]')?.dataset.fmt;
-      if (fmt) { if (fmt === 'comment' || fmt === 'suggest') { D.sel = selection(); D.side = 'comments'; paintSide(); if (fmt === 'suggest') return addComment(true); $('#dx-cnew', host)?.focus(); return; } if (fmt === 'cite') { D.side = 'cite'; paintSide(); $('#dx-cq', host)?.focus(); return; } if (fmt === 'image') return pickImage(); return wrap(fmt); }
+      if (fmt) { if (fmt === 'comment' || fmt === 'suggest') { D.sel = selection(); D.side = 'comments'; paintSide(); if (fmt === 'suggest') return addComment(true); $('#dx-cnew', host)?.focus(); return; } if (fmt === 'cite') { D.side = 'cite'; paintSide(); refsSoon(0); $('#dx-cq', host)?.focus(); return; } if (fmt === 'image') return pickImage(); return wrap(fmt); }
       const imi = t.closest('[data-dx-imgins]')?.dataset.dxImgins; if (imi) { const [id, nm] = imi.split('|'); const ta = $('#dx-text', host); if (ta) { const v = ta.value, s2 = ta.selectionStart; insertAtCursor(`${s2 && v[s2 - 1] !== '\n' ? '\n\n' : ''}![${nm}](img:${id})\n\n`); } return; }
       if (t.closest('[data-dx="refcheck-online"]')) return checkOnline();
       const rtg = t.closest('[data-dx-rtoggle]')?.dataset.dxRtoggle; if (rtg) { D.rcOpen = D.rcOpen || new Set(); D.rcOpen.has(rtg) ? D.rcOpen.delete(rtg) : D.rcOpen.add(rtg); paintSide(); return; }
       const rfl = t.closest('[data-dx-rfill]')?.dataset.dxRfill; if (rfl) return fillRef(rfl);
       const imd = t.closest('[data-dx-imgdel]')?.dataset.dxImgdel; if (imd) { await deletePicture(imd); return; }
       const al = t.closest('[data-dx-addlib]'); if (al) return addLibrary(+al.dataset.dxAddlib, al.dataset.title);
-      if (t.closest('[data-dx="refs"]')) return refsNow();
+      if (t.closest('[data-dx="refs"]')) return refsNow(false);
       const pk = t.closest('[data-dx-pop]')?.dataset.dxPop; if (pk != null && t.closest('.dx-cpop')) { e.preventDefault(); return pickPop(+pk); }
       const cite = t.closest('[data-dx-cite]')?.dataset.dxCite; if (cite) { if (D.mode !== 'write') { toast('Switch to Write mode to insert a citation.'); return; } return insertCite(cite); }
       const res = t.closest('[data-dx-res]')?.dataset.dxRes; if (res) { const [id, st] = res.split('|'); return cmCall('POST', `/${q(id)}/resolve`, {state: st}); }

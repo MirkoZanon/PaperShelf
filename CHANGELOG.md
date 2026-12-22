@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.1.4 – 2026-12-22
+- **Fits what you are writing** (documents ▸ *Cite*) now follows the cursor: papers are chosen on the **sentence right before it**, no longer on the whole paragraph or on text further down. The sentence is quoted above the list, so you see what the suggestions are for. Select a passage to have papers for exactly that. The list that opens with `[@` works in the same way.
+- The rest of the paragraph only helps to order the papers; it is used by itself only when none fits the sentence, and the panel says so.
+- Better matches: *encode*, *encoded* and *encoding* count as the same word, expressions such as *prediction error* count more than single words, and papers with only common words in common are left out.
+- The suggestions are refreshed when you open *Cite* and as soon as you move the cursor. Before, those of the previous position could stay there.
+
 ## 4.1.3 – 2026-12-22
 - **Style next to the selected text**: moving the mouse back over a selection now also shows **bold, italic, underline, strikethrough and link**, together with the colours. The buttons show what the text already has, a second click takes it off, and *Clear* takes everything off. It stays open while the mouse is on it, to set more than one thing.
 - **Colours in plain sight in the toolbar**: a highlighter and an *A* with the colour last used under them (one click to use it again) and an arrow for the other colours. *Underline* (Ctrl/⌘+U) and *Strikethrough* are in the toolbar too.
