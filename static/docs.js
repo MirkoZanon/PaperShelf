@@ -469,6 +469,7 @@ const Docs = (() => {
     } catch (err) { toast(err.message, 'error'); D.id = null; await loadList(); paintList(); }
   }
   function closeDoc() {
+    chipsOff();
     flushAll().finally(() => { stopPoll(); D.id = null; D.R = null; D.view = null; hideBubble(); if (D.onBack) { const f = D.onBack; D.onBack = null; D.host = null; f(); return; } loadList().then(paintList); });
   }
   async function flushNow() { clearTimeout(D.flushT); for (let i = 0; i < 3 && D.R && ((D.R.ops[D.R.ok] || []).length > D.R.sent || D.flushing); i++) { if (!D.flushing) await flush(); else await new Promise(r => setTimeout(r, 300)); } }
@@ -501,7 +502,7 @@ const Docs = (() => {
     return head ? head.replace(/^#+\s*/, '').trim().slice(0, 40) : '';
   }
   function paint() {
-    if (!D.host) return;
+    if (!D.host) return; chipsOff();
     const R = D.R, W = D.can;
     root().innerHTML = `<div class="dx m-${D.mode}"><div class="dx-stick" id="dx-stick">
       <div class="dx-bar">
@@ -1102,14 +1103,14 @@ const Docs = (() => {
   }
   function citeHtml() {
     const P = D.R.papers || [];
-    const rs = D.R.refstyle || {id: ''}, ST = D.styles || [];
+    const rs = D.R.refstyle || {id: ''}, ST = D.styles || [], SD = subDraft();
     const styleBox = `<div class="dx-rstyle"><div class="dx-row"><b>Reference style</b><span class="grow"></span><small class="muted" id="dx-rshint">${rs.id ? (rs.numbered ? 'Numbered citations' : 'Author, year') : 'Author, year (default)'}</small></div>
       ${D.can ? `<select class="input" id="dx-rs" aria-label="Reference style"><option value="">Default – author, year</option>${ST.map(x => `<option value="${esc(x.id)}" ${rs.id === x.id ? 'selected' : ''}>${esc(x.name)}${x.numbered ? ' (numbered)' : ''}</option>`).join('')}</select>
         <input class="input" id="dx-rsj" list="dx-rsjl" placeholder="…or type the journal you write for" autocomplete="off" aria-label="Journal" value="${esc((D.rsjFor === D.id && D.rsjText != null) ? D.rsjText : (SD.journal || ''))}"><datalist id="dx-rsjl"></datalist>` : `<div class="small">${esc(ST.find(x => x.id === rs.id)?.name || 'Default')}</div>`}</div>`;
     return `${styleBox}${checkHtml()}${D.can ? `<div class="dx-sugrefs"><div class="dx-row"><b>Fits what you are writing</b><span class="grow"></span><button class="btn small" data-dx="refs" title="Find papers that fit the paragraph you are in">${ic('refresh')}Suggest</button></div><div id="dx-sugrefs">${D.refsHtml || '<p class="muted small">Put the cursor in a paragraph and press <b>Suggest</b>, or type <code>[@</code> in the text. Matching is done on this computer.</p>'}</div></div>` : ''}<p class="muted small">Click a paper to put its citation in the text. The reference list is written for you in Preview and when you export.</p>
       <input class="input" id="dx-cq" type="search" placeholder="Search by title, author, year or DOI" aria-label="Search papers" style="margin:8px 0" value="${esc(D.cq || '')}">
       <div id="dx-qres">${D.cqHtml || ''}</div>
-      <div id="dx-plist" ${D.cq ? 'hidden' : ''}>${P.map(p => `<button class="dx-paper" data-dx-cite="${esc(p.label)}" data-s="${esc((p.label + ' ' + p.title).toLowerCase())}"><b>${esc(p.cite)}</b><span>${esc(truncate(p.title, 110))}</span><code>[@${esc(p.label)}]</code></button>`).join('') || '<p class="muted small dx-none">The group has no papers yet. Add papers to the group in the library, then cite them here.</p>'}</div>`;
+      <div id="dx-plist" ${D.cq ? 'hidden' : ''}>${P.map(p => `<button class="dx-paper" data-dx-cite="${esc(p.label)}" data-s="${esc((p.label + ' ' + p.title).toLowerCase())}"><b>${esc(p.cite)}</b><span>${esc(truncate(p.title, 110))}</span><code>[@${esc(p.label)}]</code></button>`).join('') || '<p class="muted small dx-none">No papers cited or shared here yet. Type in the box above to search your library.</p>'}</div>`;
   }
   function sessions() {
     const R = D.R, all = [];
@@ -1567,17 +1568,40 @@ const Docs = (() => {
     setTimeout(() => document.addEventListener('click', () => pop.remove(), {once: true}), 0);
   }
   const COL = {yellow: '#ffe14d', green: '#7fdc85', blue: '#7ec0ff', pink: '#ff8cc5', orange: '#ffae5c'};
-  function selChips() {      // colors next to a selection: click one and the selected text is highlighted
+  /* the colors for a selection: they appear only when the mouse comes back over the selected text and go away when it leaves,
+     so they don't cover what is being read. The same colors are always in the toolbar (Highlight, Color). */
+  const chip = {armed: false, show: 0, hide: 0, key: '', rects: [], x: 0, y: 0, raf: 0};
+  function chipsOff(armed = false) { clearTimeout(chip.show); clearTimeout(chip.hide); chip.show = chip.hide = 0; chip.armed = armed; chip.key = ''; document.getElementById('dx-selhl')?.remove(); }
+  function chipLine() {      // the line of the selection under the mouse, or null
+    const ta = $('#dx-text', D.host); if (!ta || !D.can || D.mode !== 'write' || ta.selectionStart === ta.selectionEnd || document.activeElement !== ta) return null;
+    const key = [ta.selectionStart, ta.selectionEnd, ta.value.length, ta.clientWidth].join('|');
+    if (key !== chip.key) { chip.key = key; chip.rects = measure(ta, [{s: ta.selectionStart, e: ta.selectionEnd}])[0] || []; }
+    const b = ta.getBoundingClientRect(), x = chip.x - b.left, y = chip.y - b.top;
+    return chip.rects.find(r => x >= r.x - 2 && x <= r.x + r.w + 2 && y >= r.y - 4 && y <= r.y + r.h + 4) || null;
+  }
+  document.addEventListener('mousemove', e => {
+    if (!D.R || !D.host || D.mode !== 'write') return;
+    chip.x = e.clientX; chip.y = e.clientY; const drag = e.buttons !== 0, onEl = !!e.target.closest?.('#dx-selhl'), onText = e.target.id === 'dx-text';
+    if (chip.raf) cancelAnimationFrame(chip.raf);
+    chip.raf = requestAnimationFrame(() => {
+      chip.raf = 0; if (drag) return;
+      const open = !!document.getElementById('dx-selhl'), line = onText ? chipLine() : null;
+      if (onEl || (open && line)) { clearTimeout(chip.hide); chip.hide = 0; return; }
+      if (line) { if (chip.armed && !chip.show) chip.show = setTimeout(() => { chip.show = 0; const l = chipLine(); if (l) selChips(l); }, 180); return; }
+      clearTimeout(chip.show); chip.show = 0; chip.armed = true;
+      if (open && !chip.hide) chip.hide = setTimeout(() => chipsOff(true), 300);
+    });
+  });
+  function selChips(f) {      // f: the line of the selection to put them next to
     document.getElementById('dx-selhl')?.remove();
-    const ta = $('#dx-text', D.host); if (!ta || !D.can || D.mode !== 'write' || ta.selectionStart === ta.selectionEnd || document.activeElement !== ta) return;
-    const r = measure(ta, [{s: ta.selectionStart, e: ta.selectionEnd}])[0]; if (!r || !r.length) return;
-    const b = ta.getBoundingClientRect(), f = r[0], top = b.top + f.y - 40 < 70 ? b.top + f.y + f.h + 6 : b.top + f.y - 40;
+    const ta = $('#dx-text', D.host); if (!ta) return;
+    const b = ta.getBoundingClientRect(), top = b.top + f.y - 40 < 70 ? b.top + f.y + f.h + 6 : b.top + f.y - 40;
     const el = document.createElement('div'); el.id = 'dx-selhl'; el.className = 'dx-selhl'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', 'Highlight selection');
     el.innerHTML = Object.keys(COL).map(c => `<button data-hl="${c}" title="Highlight ${c}" style="background:${COL[c]}"></button>`).join('') + '<button data-hl="none" title="Remove highlight" class="none">None</button><span class="dx-selsep"></span>' + ['red', 'orange', 'green', 'blue', 'purple', 'grey'].map(c => `<button data-tc="${c}" title="Write in ${c}" class="dx-tcb" style="color:${TEXT_COLORS[c]}">A</button>`).join('');
     document.body.appendChild(el);
-    el.style.cssText = `top:${Math.round(top)}px;left:${Math.round(Math.max(8, Math.min(b.left + f.x, innerWidth - el.offsetWidth - 8)))}px`;
+    el.style.cssText = `top:${Math.round(top)}px;left:${Math.round(Math.max(8, Math.min(Math.max(b.left + f.x, chip.x - 60), innerWidth - el.offsetWidth - 8)))}px`;
     el.addEventListener('mousedown', e => e.preventDefault());
-    el.addEventListener('click', e => { const c = e.target.closest('[data-hl]')?.dataset.hl, tc = e.target.closest('[data-tc]')?.dataset.tc; if (tc) { el.remove(); textColor(tc); } else if (c) { el.remove(); highlight(c); } });
+    el.addEventListener('click', e => { const c = e.target.closest('[data-hl]')?.dataset.hl, tc = e.target.closest('[data-tc]')?.dataset.tc; if (tc) { chipsOff(); textColor(tc); } else if (c) { chipsOff(); highlight(c); } });
   }
   function highlight(color) {      // ==text== (yellow) or =={green}text==; again on a highlighted piece changes its color, "none" removes it
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
@@ -1681,7 +1705,7 @@ const Docs = (() => {
     if (!D.ackLib) { if (!await confirmBox('Add this paper to the group?', 'The group will see its title, authors, year and DOI (never the PDF or your notes). Then it is cited like the others.', {ok: 'Add and cite'})) return; D.ackLib = true; }
     try { await api(`/api/shares/${q(D.sid)}/papers`, {method: 'POST', body: {paper_ids: [pid]}}); await pull(); } catch (err) { toast(err.message, 'error'); return; }
     const hit = (D.R.papers || []).find(p => p.title === title);
-    if (hit) insertAtCursor(`[@${hit.label}]`); else toast('The paper was added to the group; cite it from the list below.');
+    if (hit) insertCite(hit.label); else toast('The paper was added to the group; cite it from the list below.');
     if ((D.cq || "").trim()) findPapers(); refsNow();
   }
   function caretXY(ta, pos) {
@@ -1722,6 +1746,15 @@ const Docs = (() => {
       if (!label) { toast('The paper was added; cite it from the list on the right.'); return; }
     }
     const v = ta.value, ins = `[@${label}]`; ta.value = v.slice(0, P.start) + ins + v.slice(P.end); const p = P.start + ins.length; ta.setSelectionRange(p, p); ta.focus(); editTo(ta.value); autosize(ta); paintSide();
+  }
+  // a citation in place of the selected text; when that is a whole highlighted placeholder (==REF==) its highlight marks go too
+  function insertCite(label) {
+    const ta = $('#dx-text', D.host);
+    if (ta && ta.selectionEnd > ta.selectionStart) {
+      const s = ta.selectionStart, e = ta.selectionEnd; HL_RE.lastIndex = 0; let m;
+      while ((m = HL_RE.exec(ta.value))) { const i = m.index + m[0].length - 2 - m[2].length; if (s === i && e === i + m[2].length) { ta.setSelectionRange(m.index, m.index + m[0].length); break; } }
+    }
+    insertAtCursor(`[@${label}]`);
   }
   function insertAtCursor(text) {
     const ta = $('#dx-text', D.host); if (!ta || !D.can) { toast('Switch to Write mode to insert text.'); return; }
@@ -2134,10 +2167,10 @@ const Docs = (() => {
       if (!c.md || c.md === (e.clipboardData.getData('text/plain') || '')) return;          // plain text: the browser does it
       e.preventDefault(); pasteMd(e.target, c.md);
     });
-    host.addEventListener('keyup', e => { if (e.target.id === 'dx-text') { setTimeout(selChips, 0); tblTools(); presSoon(); paintFloat(); caretComment(e.target); } });
+    host.addEventListener('keyup', e => { if (e.target.id === 'dx-text') { chipsOff(true); tblTools(); presSoon(); paintFloat(); caretComment(e.target); } });
     host.addEventListener('beforeinput', e => { if (e.target.id === 'dx-text' && (e.inputType === 'historyUndo' || e.inputType === 'historyRedo')) { e.preventDefault(); undo(e.inputType === 'historyRedo'); } });
-    host.addEventListener('mousedown', e => { if (e.target.id === 'dx-text') document.getElementById('dx-selhl')?.remove(); });
-    host.addEventListener('input', e => { if (e.target.id === 'dx-text') { document.getElementById('dx-selhl')?.remove(); remoteSoon(); } if (e.target.matches?.('[data-rbox]')) D.repDraft = e.target.value; });
+    host.addEventListener('mousedown', e => { if (e.target.id === 'dx-text') chipsOff(); });
+    host.addEventListener('input', e => { if (e.target.id === 'dx-text') { chipsOff(true); remoteSoon(); } if (e.target.matches?.('[data-rbox]')) D.repDraft = e.target.value; });
     host.addEventListener('keydown', e => { if (e.target.matches?.('[data-rbox]') && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('[data-dx-rsend]', host)?.click(); } });
     host.addEventListener('mousedown', e => { if (e.target.closest('#dx-count')) e.preventDefault(); });   // keep the selection
     host.addEventListener('dblclick', e => { const b = e.target.closest('.dx-tab.on [data-dx-tab]'); if (b && D.can && D.R && !D.R.gone) { e.preventDefault(); renameTab(D.R.tabs.findIndex(t => t.key === b.dataset.dxTab)); } });
@@ -2149,8 +2182,8 @@ const Docs = (() => {
       if (t.matches('[data-dx-asgon]')) { D.asg.on = t.checked; if (t.checked && !D.asg.to) D.asg.to = D.R.me || ''; paintSide(); }
       else if (t.id === 'dx-asg-to') D.asg.to = t.value; else if (t.id === 'dx-asg-due') D.asg.due = t.value;
     });
-    host.addEventListener('mouseup', e => { if (e.target.id === 'dx-text') { setTimeout(selChips, 0); tblTools(); presSoon(); paintFloat(); caretComment(e.target); } });
-    window.addEventListener('scroll', () => { document.getElementById('dx-selhl')?.remove(); if (D.R && D.host && document.body.contains(D.host)) placeFloat(); }, {passive: true, capture: true});
+    host.addEventListener('mouseup', e => { if (e.target.id === 'dx-text') { chipsOff(); tblTools(); presSoon(); paintFloat(); caretComment(e.target); } });
+    window.addEventListener('scroll', () => { if (document.getElementById('dx-selhl')) chipsOff(true); if (D.R && D.host && document.body.contains(D.host)) placeFloat(); }, {passive: true, capture: true});
     window.addEventListener('resize', () => { if (D.R && D.host && document.body.contains(D.host)) { placeFloat(); remoteSoon(); } });
     host.addEventListener('dragover', e => { if (e.target.id === 'dx-text' && [...(e.dataTransfer?.items || [])].some(x => x.type.startsWith('image/'))) e.preventDefault(); });
     host.addEventListener('drop', e => { const f = [...(e.dataTransfer?.files || [])].find(x => x.type.startsWith('image/')); if (f && e.target.id === 'dx-text') { e.preventDefault(); insertImage(f); } });
@@ -2281,7 +2314,7 @@ const Docs = (() => {
       const side = t.closest('[data-dx-side]')?.dataset.dxSide; if (side) { D.side = side; return paintSide(); }
       const tb = t.closest('[data-tbl]')?.dataset.tbl; if (tb) return tblOp(tb);
       const fmt = t.closest('[data-fmt]')?.dataset.fmt;
-      if (fmt) { if (fmt === 'comment' || fmt === 'suggest') { D.sel = selection(); D.side = 'comments'; paintSide(); if (fmt === 'suggest') return addComment(true); $('#dx-cnew', host)?.focus(); return; } if (fmt === 'cite') { D.side = 'cite'; return paintSide(); } if (fmt === 'image') return pickImage(); return wrap(fmt); }
+      if (fmt) { if (fmt === 'comment' || fmt === 'suggest') { D.sel = selection(); D.side = 'comments'; paintSide(); if (fmt === 'suggest') return addComment(true); $('#dx-cnew', host)?.focus(); return; } if (fmt === 'cite') { D.side = 'cite'; paintSide(); $('#dx-cq', host)?.focus(); return; } if (fmt === 'image') return pickImage(); return wrap(fmt); }
       const imi = t.closest('[data-dx-imgins]')?.dataset.dxImgins; if (imi) { const [id, nm] = imi.split('|'); const ta = $('#dx-text', host); if (ta) { const v = ta.value, s2 = ta.selectionStart; insertAtCursor(`${s2 && v[s2 - 1] !== '\n' ? '\n\n' : ''}![${nm}](img:${id})\n\n`); } return; }
       if (t.closest('[data-dx="refcheck-online"]')) return checkOnline();
       const rtg = t.closest('[data-dx-rtoggle]')?.dataset.dxRtoggle; if (rtg) { D.rcOpen = D.rcOpen || new Set(); D.rcOpen.has(rtg) ? D.rcOpen.delete(rtg) : D.rcOpen.add(rtg); paintSide(); return; }
@@ -2290,7 +2323,7 @@ const Docs = (() => {
       const al = t.closest('[data-dx-addlib]'); if (al) return addLibrary(+al.dataset.dxAddlib, al.dataset.title);
       if (t.closest('[data-dx="refs"]')) return refsNow();
       const pk = t.closest('[data-dx-pop]')?.dataset.dxPop; if (pk != null && t.closest('.dx-cpop')) { e.preventDefault(); return pickPop(+pk); }
-      const cite = t.closest('[data-dx-cite]')?.dataset.dxCite; if (cite) { if (D.mode !== 'write') { toast('Switch to Write mode to insert a citation.'); return; } return insertAtCursor(`[@${cite}]`); }
+      const cite = t.closest('[data-dx-cite]')?.dataset.dxCite; if (cite) { if (D.mode !== 'write') { toast('Switch to Write mode to insert a citation.'); return; } return insertCite(cite); }
       const res = t.closest('[data-dx-res]')?.dataset.dxRes; if (res) { const [id, st] = res.split('|'); return cmCall('POST', `/${q(id)}/resolve`, {state: st}); }
       const acc = t.closest('[data-dx-accept]')?.dataset.dxAccept; if (acc) return acceptSuggestion(acc);
       const go = t.closest('[data-dx-goto]')?.dataset.dxGoto; if (go) return gotoComment(go);

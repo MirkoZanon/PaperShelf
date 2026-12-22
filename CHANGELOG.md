@@ -2,6 +2,13 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.1.2 – 2026-12-22
+- **Colours next to the selected text**: in documents they no longer stay fixed over the text. They appear only when you move the mouse back over the selection and go away when you move it off. The same colours are always in the toolbar (*Highlight* and *Color*).
+
+## 4.1.1 – 2026-12-22
+- Fix: in documents, **Cite** (the toolbar button and the tab on the right) did nothing. It opens again, with the cursor in the search box, which also looks in your library.
+- The paper you choose takes the place of the selected text, for example a REF left as a reminder (its highlight goes too).
+
 ## 4.1 – 2026-12-22
 - **Layout tools in documents**: buttons to align the text **left, centre, right or justified**, for the paragraph with the cursor or all the selected ones (headings, lists, quotes and pictures too; in a table they align the column). The alignment is a small grey mark at the start of the paragraph (`{justify}`, `{center}`…), applied in Preview, Word and PDF.
 - **Layout** button, for the whole document: justified text, first-line indent, font, size, line spacing, margins and paper (A4 or US Letter). It is shared with everyone in the document and used by Preview, the page view, Word and PDF. In a grant proposal the funder's page format still decides font, size, spacing, margins and paper.
