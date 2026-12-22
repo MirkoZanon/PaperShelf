@@ -2168,6 +2168,7 @@ body.dx-split-on .lab-head, body.dx-split-on .lab-tabs { display: none; }
 .st-only { color: #c9811f; font-weight: 600; }
 
 /* 2.26 reference suggestions */
+#dx-sugrefs.old { opacity: .45; } .dx-about { margin: 6px 0 8px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; } .dx-about q { font-style: italic; }
 .dx-sugrefs { margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .dx-paper small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; } .dx-paper.lib { display: block; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 8px; margin: 4px 0; } .dx-paper.lib .btn { margin-top: 6px; }
 .dx-cpop { position: fixed; z-index: 90; width: 360px; max-height: 280px; overflow: auto; background: var(--bg-elev, var(--surface, #fff)); color: inherit; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.22); padding: 4px; }
