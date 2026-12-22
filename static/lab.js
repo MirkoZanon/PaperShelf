@@ -166,7 +166,7 @@ const Lab = (() => {
         <button class="lab-g ${S.sid || S.allcal ? '' : 'on'}" data-lg=""><span class="lab-g-ico">${ic('home', 17)}</span><span class="lab-g-name">Overview</span></button>
         <button class="lab-g ${!S.sid && S.allcal ? 'on' : ''}" data-lcal title="Experiments, meetings and deadlines of all your groups"><span class="lab-g-ico">${ic('calendar', 17)}</span><span class="lab-g-name">Calendar</span></button>
         <div class="lab-rail-sec">Groups</div>
-        ${G.map(g => `<button class="lab-g ${S.sid === g.id ? 'on' : ''}" data-lg="${esc(g.id)}" title="${esc(g.name)}">${gdot(g.id, g.name, g.color)}<span class="lab-g-name">${esc(g.name)}<small>${g.role === 'member' ? 'Editor' : 'Reader'}, ${plural(g.papers, 'paper')}</small></span></button>`).join('')
+        ${G.map(g => `<button class="lab-g ${S.sid === g.id ? 'on' : ''}" data-lg="${esc(g.id)}" title="${esc(g.name)}">${gdot(g.id, g.name, g.color)}<span class="lab-g-name">${esc(g.name)}<small>${g.role === 'member' ? 'Editor' : 'Reader'}, ${plural(g.papers, 'paper')}</small></span>${Live.count(g.id)}</button>`).join('')
           || '<div class="muted small lab-rail-empty">No groups yet.</div>'}
         <div class="lab-rail-acts"><button class="btn small" data-lnewgroup>${ic('plus', 14)}New group</button><button class="btn small" data-ljoin>Join</button></div>
       </nav>`;
@@ -228,7 +228,7 @@ const Lab = (() => {
     const open = d.tasks.filter(t => t.status !== 'done' && !t.archived).length;
     return `<div class="lab-head"><div class="lab-gh">${gdot(S.sid, d.group.name, g.color, 'big')}<div><h2>${esc(d.group.name)}</h2>
           <div class="muted small">${plural(d.people.length, 'member')}, ${plural(g.papers || 0, 'paper')}${W() ? '' : '. You are a reader: you can read, not write'}</div></div></div>
-        <span class="grow"></span><span class="lab-people">${d.people.slice(0, 8).map(p => av(p.id, p.name, 26)).join('')}${d.people.length > 8 ? `<span class="muted small">+${d.people.length - 8}</span>` : ''}</span>
+        <span class="grow"></span><span class="lab-people">${Live.count(S.sid)}${d.people.slice(0, 8).map(p => Live.mark(S.sid, p.id, av(p.id, p.name, 26))).join('')}${d.people.length > 8 ? `<span class="muted small">+${d.people.length - 8}</span>` : ''}${Live.stack(S.sid, '@readers', 26)}</span>
         <div class="lab-tools"><button class="btn small" data-lpapers title="The group's papers in the library">${ic('file', 15)}Papers</button><button class="btn small" data-ltable title="The group's review table">${ic('table', 15)}Table</button>
           <button class="btn small" data-lexport title="Download the lab as a Markdown report, for a meeting, the minutes or a lab notebook">${ic('download', 15)}Report</button>
           <button class="btn small" data-lsync title="Get the latest from the others now">${ic('refresh', 15)}Update</button></div></div>
@@ -245,7 +245,7 @@ const Lab = (() => {
     if (!L.length) return `<p class="muted small">No document yet.${W() ? ' Write one together: minutes, a protocol, a draft.' : ''}</p>`;
     return L.map(x => `<button class="lh-row" data-hdoc="${esc(x.id)}" title="Open it in Write">
         <span class="lh-t">${esc(x.title || 'Untitled')}</span>
-        <span class="lh-m muted small">${esc((x.authors || []).slice(0, 3).join(', ') || x.by_name || '')}${x.updated ? ' · ' + esc(ago(x.updated)) : ''} · ${plural(x.words || 0, 'word')}${x.open ? ` <span class="lab-chip">${plural(x.open, 'open comment')}</span>` : ''}</span></button>`).join('');
+        <span class="lh-m muted small">${esc((x.authors || []).slice(0, 3).join(', ') || x.by_name || '')}${x.updated ? ' · ' + esc(ago(x.updated)) : ''} · ${plural(x.words || 0, 'word')}${x.open ? ` <span class="lab-chip">${plural(x.open, 'open comment')}</span>` : ''} ${Live.stack(S.sid, x.id, 20)}</span></button>`).join('');
   };
   async function loadHomeDocs() {
     const sid = S.sid; if (!sid) return;
@@ -909,7 +909,10 @@ const Lab = (() => {
   }
   async function refresh() { if (state.tab === 'lab') { await load(); render(); } }
 
+  // somebody else changed these groups (Live asks only when nobody is typing here and no window is open)
+  async function news(sids) { if (state.tab === 'lab' && !S.composing && (S.sid ? sids.includes(S.sid) : true) && !S.allcal) await refresh(); }
+
   document.addEventListener('DOMContentLoaded', () => { if (main()) bind(); });
   function openCalendar() { S.sid = null; S.allcal = true; S.keepCal = true; S.data = null; save(); setTab('lab'); if (state.tab === 'lab') render(); }
-  return {show, openGroup, openCalendar, refresh, isOpen: () => state.tab === 'lab'};
+  return {show, openGroup, openCalendar, refresh, news, isOpen: () => state.tab === 'lab'};
 })();

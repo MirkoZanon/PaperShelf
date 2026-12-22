@@ -48,6 +48,7 @@ import pdffinder
 import people
 import report
 import sharing
+import live as livemod
 import notes as notesmod
 import pdfshare
 import sync as syncmod
@@ -302,7 +303,7 @@ def get_settings(db=None, secrets=True) -> dict:
          "auto_import": "", "remove_downloads": "", "watch_dir": str(Path.home() / "Downloads"), "openalex_key": "",
          "core_key": "", "sjr_auto": "", "update_check": "1", "update_cache": "",
          "update_auto": "1", "just_updated": "", "own_window": "1",
-         "share_repo": "", "share_token": "", "share_accounts": "", "share_auto": "1", "install_id": "", "share_user": "", "share_gist": "",
+         "share_repo": "", "share_token": "", "share_accounts": "", "share_auto": "1", "share_presence": "1", "install_id": "", "share_user": "", "share_gist": "",
          "display_name": "", "list_checkboxes": "", "start_page": "home", "stale_days": "60",
          "cal_notify": "1", "cal_done": "{}", "feed_topics": "[]", "feed_last": "", "lib_check": "1", "feed_muted": "[]", "look": "glass", "accent": "green"}
     for row in db.execute("SELECT key, value FROM settings"):
@@ -310,7 +311,7 @@ def get_settings(db=None, secrets=True) -> dict:
                                                 "auto_import", "remove_downloads", "openalex_key", "core_key", "sjr_auto",
                                                 "update_check", "update_cache", "update_auto", "just_updated", "own_window",
                                                 "share_repo", "share_token", "share_auto", "share_user", "share_gist", "display_name",
-                                                "list_checkboxes", "stale_days", "lib_check"):
+                                                "list_checkboxes", "stale_days", "lib_check", "share_presence"):
             s[row["key"]] = row["value"]
     try:
         s["proxies"] = json.loads(s["proxies"] or "[]")
@@ -2557,7 +2558,10 @@ def write_settings():
         set_setting(db, "sync_token", body["sync_token"].strip())
     if body.get("clear_sync_token"):
         set_setting(db, "sync_token", "")
-    for key in ("sync_pdfs", "sync_auto", "auto_import", "remove_downloads", "sjr_auto", "update_check", "update_auto", "own_window", "share_auto",
+    if "share_presence" in body and not body["share_presence"] and get_settings(db).get("share_presence") == "1":
+        LIVE.goodbye()          # disappear at once
+        LIVE.h._id_t = -1e9
+    for key in ("share_presence", "sync_pdfs", "sync_auto", "auto_import", "remove_downloads", "sjr_auto", "update_check", "update_auto", "own_window", "share_auto",
                 "list_checkboxes", "lib_check"):
         if key in body:
             set_setting(db, key, "1" if body[key] else "")
@@ -3751,6 +3755,25 @@ def _load_share(db, sid):
     return row, json.loads(row["state"])
 
 
+state_lock = threading.RLock()     # one change of a group's stored copy at a time (typing, updates and the others' latest words meet here)
+
+
+def _hold_state():
+    """This request is about to change a group: nobody else changes it until it is saved (or the request ends)."""
+    if not g.get("state_held"):
+        g.state_held = state_lock.acquire(timeout=20)
+
+
+def _free_state():
+    if g.pop("state_held", False):
+        state_lock.release()
+
+
+@app.teardown_appcontext
+def _free_state_at_end(_exc):
+    _free_state()
+
+
 def _save_share(db, sid, st, **fields):
     sets, vals = ["state=?"], [json.dumps(st, ensure_ascii=False)]
     for k, v in fields.items():
@@ -3935,11 +3958,25 @@ def _publish(db, gh, ident, sid, st, drop=()):
     files["index.json"] = _index_entries(db, gh, ident, drop)
     gh.publish(ident["src"], files)
 
+def _live_gists(db) -> dict:
+    """{GitHub account: its small gist that says who is online} (see live.py)."""
+    try:
+        d = json.loads(get_settings(db).get("share_live") or "{}")
+        return {str(k): str(v) for k, v in d.items() if sharing.GIST_RE.match(str(v))}
+    except (ValueError, AttributeError):
+        return {}
+
+
 def _apply_join_comments(st, sid, ident, joins):
     """Members who joined left a signed comment on your gist with the address of their own gist."""
     author = _my_author(st, ident)
     mem = sharing.members(st)
     for j in joins:
+        if "live" in j:                  # a reader who shows that they are online
+            if j["list"] == sid and author:
+                sharing.set_live(st, author, j["member"], j["live"])
+                j["used"] = True
+            continue
         if j["list"] == sid and j["member"] in mem and mem[j["member"]] != j["src"] and author:
             sharing.set_member(st, author, j["member"], j["src"])
             j["used"] = True
@@ -3958,6 +3995,29 @@ def _ts(iso) -> float:
         return 0.0
 
 
+RELAY = 600        # seconds: news of the others alone is not published again at once (everybody reads it from who wrote it)
+_DIRTY = {}        # group -> is there something of mine that my published copy doesn't have? (unknown at start: yes)
+
+
+def _not_docs(st) -> str:
+    return json.dumps({k: v for k, v in st.items() if k not in ("docs", "updated_at", "publisher", "clock")}, sort_keys=True)
+
+
+def _mine_missing(remote, st, me, ident) -> bool:
+    """Did another computer of mine overwrite the published copy without something I wrote on this one?"""
+    key = _opkey(me, ident)
+    for did, d in (st.get("docs") or {}).items():
+        r = (remote.get("docs") or {}).get(did) or {}
+        if sharing.is_gone(d) or sharing.is_gone(r):
+            continue
+        if len((d.get("ops") or {}).get(key) or []) > len((r.get("ops") or {}).get(key) or []):
+            return True
+        for cid, c in (d.get("cm") or {}).items():
+            if c.get("by") == me and sharing.newer(c.get("s"), ((r.get("cm") or {}).get(cid) or {}).get("s")):
+                return True
+    return False
+
+
 def sync_share(db, sid, ident=None, gh=None, joins=()) -> dict:
     """Read every member's copy of the list, merge, update the library and publish your copy."""
     ident = ident or share_identity(db)
@@ -3967,12 +4027,15 @@ def sync_share(db, sid, ident=None, gh=None, joins=()) -> dict:
         raise sharing.ShareError("Group not found.")
     me = _my_author(st, ident)
     before = json.loads(json.dumps(st))
+    dirty = _DIRTY.get(sid, True)
+    _DIRTY[sid] = False                  # what is written from here on sets it again
     own_remote = None
     errors, authority = [], [(me, json.loads(json.dumps(st)))] if me else []  # your own copy decides about your notes
     sources = {(n, rp) for n, rp in sharing.members(st).items() if rp}
     o_owner, o_src = _origin(row)
     if o_src:
         sources.add((o_owner, o_src))
+    gh.prefetch([src[5:] for _o, src in sources if sharing.is_gist(src)])
     for owner, src in sorted(sources):
         try:
             data = gh.read_src(owner, src, "list", sid, fresh=src == ident["src"])
@@ -3994,6 +4057,8 @@ def sync_share(db, sid, ident=None, gh=None, joins=()) -> dict:
     for owner, data in authority:  # each member's own copy decides about that member's notes
         sharing.trust_author_copy(st, owner, data, logs=owner != me)   # (not about your own document logs: your other computers write there too)
     st = _fold_local(db, sid, st)
+    who = lambda: json.dumps([st.get(k) for k in ("members", "profiles", "live", "aliases")], sort_keys=True)
+    who_before = who()
     _apply_join_comments(st, sid, ident, joins)
     if row["last_pull"]:   # not on the first update of a group you just joined: everything would be "new"
         record_activity(db, sid, before, st, {ident["user"], ident["local"]} - {""})
@@ -4011,8 +4076,24 @@ def sync_share(db, sid, ident=None, gh=None, joins=()) -> dict:
     dn = get_settings(db).get("display_name") or ""
     if me and dn:
         sharing.set_profile(st, me, dn)  # the others see the name you chose (only changes when you change it)
+    live_gist = _live_gists(db).get(ident["user"])
+    if me and me == ident["user"] and live_gist and get_settings(db).get("share_presence") == "1":
+        sharing.set_live(st, me, me, live_gist)      # where the others see that I am online
     stats = materialize_share(db, sid, st, row["group_id"])
-    fields = {"last_pull": now(), "last_error": "; ".join(errors)[:500]}
+    fields = {"last_error": "; ".join(errors)[:500]}
+    db.commit()
+    # what arrived is stored and shown before my copy is sent (sending can take seconds)
+    with state_lock:
+        st = _fold_local(db, sid, st)
+        _save_share(db, sid, st, last_pull=now(), last_error=fields["last_error"])
+        db.commit()
+    if who() != who_before:
+        dirty = True
+    other = _not_docs(st) != _not_docs(before)
+    if other:
+        LIVE.forget()
+    if other or json.dumps(st.get("docs"), sort_keys=True) != json.dumps(before.get("docs"), sort_keys=True):
+        LIVE.bump(sid, other)
     published = False
     if ident["can_publish"] and ident["user"] in sharing.members(st):
         st["publisher"] = ident["user"]
@@ -4026,12 +4107,16 @@ def sync_share(db, sid, ident=None, gh=None, joins=()) -> dict:
                 lost = _hh(sharing.merge(own_remote, st)) != _hh(own_remote)
         except (sharing.ShareError, KeyError, TypeError):
             lost = False
-        if h != row["published_hash"] or lost:
+        news = dirty or (own_remote is not None and _mine_missing(own_remote, st, ident["user"], ident))
+        if (h != row["published_hash"] or lost) and (news or time.time() - _ts(row["last_push"]) > RELAY):
             try:
                 _publish(db, gh, ident, sid, st)
                 fields.update(published_hash=h, last_push=now())
                 published = True
+                key = _opkey(ident["user"], ident)
+                LIVE.published(sid, {(did, key): len(d["ops"][key]) for did, d in (st.get("docs") or {}).items() if key in (d.get("ops") or {})}, news)
             except sharing.ShareError as exc:
+                _DIRTY[sid] = _DIRTY.get(sid) or dirty
                 fields["last_error"] = (fields["last_error"] + "; " if fields["last_error"] else "") + f"publishing: {exc}"
         if announce:  # tell the others where your copy is
             for name, src in sharing.members(st).items():
@@ -4045,8 +4130,7 @@ def sync_share(db, sid, ident=None, gh=None, joins=()) -> dict:
                     gh.comment(o_src, sharing.join_comment(ident["user"], ident["src"], sid))
                 except sharing.ShareError:
                     pass
-    st = _fold_local(db, sid, st)
-    _save_share(db, sid, st, **fields)
+    db.execute(f"UPDATE shares SET {', '.join(k + '=?' for k in fields)} WHERE id=?", [*fields.values(), sid])
     db.commit()
     return {**stats, "published": published, "errors": errors}
 
@@ -4164,6 +4248,7 @@ def _lab_payload(db, sid, st=None):
 
 
 def _lab_write(db, sid):
+    _hold_state()
     row, st = _load_share(db, sid)
     if not st:
         return None, None, error("Group not found.", 404)
@@ -4176,6 +4261,7 @@ def _lab_write(db, sid):
 def _lab_saved(db, sid, st):
     _save_share(db, sid, st)
     db.commit()
+    _free_state()
     publish_soon(sid)
     return _lab_payload(db, sid, st)
 
@@ -4686,12 +4772,17 @@ def _doc_payload(db, sid, did, have=None, st=None, **extra):
                       "issues": citations.check_meta(e.get("meta") or {}, rs) if rs else [],
                       "meta": {f: (e.get("meta") or {}).get(f) for f in citations.FILLABLE}} for k, e in items.items()), key=lambda p: p["label"].lower())
     gone = sharing.is_gone(d)
+    mine = _opkey(author, ident)
+    online = LIVE.online(sid)
+    now_in = {p["k"]: {"k": p["k"], "at": p["t"], "a": p["a"], "on": True, "n": p["name"], "reader": p["reader"]} for p in online if p["did"] == did}
+    pres = {k: {"k": k, "at": p.get("at"), "a": p.get("a")} for k, p in (d.get("pres") or {}).items()
+            if k != mine and sharing.au_base(k) != (author or ident["user"]) and not LIVE.known(sharing.au_base(k))}
     return jsonify(id=did, title=d["title"]["v"], arch=bool(d["arch"]["v"]), gone=gone, by=d["by"], by_name=who(d["by"]),
                    can_write=bool(author) and not gone, can_delete=bool(author) and (d["by"] in ({ident["user"], ident["local"]} - {""}) or len(sharing.people(st)) <= 1) and not gone,
                    me=author or ident["user"], ok=_opkey(author, ident) or ident["user"],
                    people=[{"id": a, "name": n} for a, n in names.items()], ops=ops,
-                   pres=[{"k": k, "at": p.get("at"), "a": p.get("a")} for k, p in (d.get("pres") or {}).items()
-                         if k != _opkey(author, ident) and sharing.au_base(k) != (author or ident["user"])],
+                   pres=list({**pres, **now_in}.values()), v=LIVE.v.get(sid, 0),
+                   left=[p["id"] for p in online if p["did"] != did],       # online, but no longer in this document
                    comments=[{**{k: c.get(k) for k in ("id", "body", "created", "at", "by", "anchor", "quote", "rep", "parent", "state", "ins")},
                               "assign": ({"to": c["assign"]["to"], "due": c["assign"]["due"], "by": c["assign"]["by"], "by_name": who(c["assign"]["by"]),
                                           "people": [{"id": a, "name": who(a), "me": a in ({ident["user"], ident["local"]} - {""})} for a in c["assign"]["to"]]}
@@ -4716,23 +4807,28 @@ def _doc_write(db, sid, did=None):
     return st, author, None
 
 
-_DOC_PUB = set()
-
-
-def _doc_saved(db, sid, st):
+def _doc_saved(db, sid, st, text=None):
+    """text: only words typed in a document, {(document, log): (from, to)}. They reach who is online through the small file (live.py),
+    so the complete copy can wait for a pause."""
     _save_share(db, sid, st)
     db.commit()
-    if sid in _DOC_PUB:          # typing: publish a few seconds after the first change, not after every keystroke
+    _free_state()
+    _DIRTY[sid] = True
+    if text is None:
+        _update_soon(sid, max(0.4, sharing.BUDGET.gap() - 1))
         return
-    _DOC_PUB.add(sid)
+    for (did, key), (a, b) in text.items():
+        LIVE.wrote(sid, did, key, a, b)
+    if _live_all(sid):
+        _update_soon(sid, 5, 25)
+    else:
+        _update_soon(sid, 1.2, max(2.0, sharing.BUDGET.gap()))
 
-    def later():
-        _DOC_PUB.discard(sid)
-        _DOC_SYNC[sid] = time.time()
-        publish_soon(sid)
-    t = threading.Timer(1.2, later)
-    t.daemon = True
-    t.start()
+
+def _live_all(sid) -> bool:
+    """Do all the members get the latest words through the small file? (Not with an older PaperShelf, or if I don't show that I am online.)"""
+    x = next((x for x in LIVE.groups() if x["sid"] == sid), None)
+    return bool(x and not x["old"] and LIVE.h.identity())
 
 
 def _doc_have(raw):
@@ -5017,16 +5113,17 @@ def doc_get(sid, did):
 
 @app.post("/api/shares/<sid>/docs/<did>/sync")
 def doc_sync(sid, did):
-    """While a document is open: fetch the others' latest work (at most every ~12 seconds) and return what is new."""
+    """While a document is open: what is new in it. The complete copies of the others are fetched in the background from time to time:
+    what they write arrives before that (see live.py), and a window is told when there is something to ask for."""
     db = get_db()
-    err = None
-    if time.time() - _DOC_SYNC.get(sid, 0) > 2.5 and share_identity(db)["can_publish"]:
-        _DOC_SYNC[sid] = time.time()
-        try:
-            sync_all_shares(db, only=sid)
-        except sharing.ShareError as exc:
-            err = str(exc)
-    return _doc_payload(db, sid, did, (request.get_json(silent=True) or {}).get("have"), sync_error=err)
+    signed = share_identity(db)["can_publish"]
+    if time.time() - _DOC_SYNC.get(sid, 0) > (90 if not signed else 30 if _live_all(sid) else 3):      # (without an account GitHub answers only a few times an hour)
+        _update_soon(sid, 0.1, reader=True)
+    row = db.execute("SELECT last_error FROM shares WHERE id=?", (sid,)).fetchone()
+    return _doc_payload(db, sid, did, (request.get_json(silent=True) or {}).get("have"), sync_error=(row["last_error"] if row else "") or None)
+
+
+_PRES_AT = {}
 
 
 @app.post("/api/shares/<sid>/docs/<did>/presence")
@@ -5036,6 +5133,9 @@ def doc_presence(sid, did):
     st, author, err = _doc_write(db, sid, did)
     if err:
         return err
+    if _live_all(sid) or time.time() - _PRES_AT.get(sid, 0) < 15:      # (the group's file only for members with an older PaperShelf)
+        return jsonify(ok=True)
+    _PRES_AT[sid] = time.time()
     sharing.doc_presence(st, _opkey(author, share_identity(db)), did, (request.get_json(silent=True) or {}).get("a"))
     _doc_saved(db, sid, st)
     return jsonify(ok=True)
@@ -5050,10 +5150,11 @@ def doc_ops(sid, did):
     b = request.get_json(silent=True) or {}
     try:
         ok = _opkey(author, share_identity(db))
+        had = len((st["docs"][did].get("ops") or {}).get(ok) or [])
         n = sharing.doc_append(st, ok, did, b.get("from"), b.get("ops"))
     except sharing.ShareError as exc:
         return error(str(exc), 409, n=len((st["docs"][did].get("ops") or {}).get(_opkey(author, share_identity(db)), [])))
-    _doc_saved(db, sid, st)
+    _doc_saved(db, sid, st, {(did, ok): (had, n)})
     return jsonify(ok=True, n=n)
 
 
@@ -5624,7 +5725,11 @@ def restore_my_shares(db, ident, gh, info=None) -> int:
     db.commit()
     return n
 
-def sync_all_shares(db, only=None) -> dict:
+_JOINS_AT = {}     # when the comments of those who join were last read
+
+
+def sync_all_shares(db, only=None, quick=False) -> dict:
+    """quick: one of the frequent updates in the background."""
     if not share_lock.acquire(timeout=120):
         raise sharing.ShareError("Groups are already being updated.")
     try:
@@ -5637,9 +5742,10 @@ def sync_all_shares(db, only=None) -> dict:
             except sharing.ShareError:
                 restored = 0
         joins = []
-        if ident["can_publish"]:
+        if ident["can_publish"] and not (quick and time.time() - _JOINS_AT.get(ident["src"], 0) < 30):
+            _JOINS_AT[ident["src"]] = time.time()
             for c in gh.comments(ident["src"]):
-                j = sharing.parse_join_comment(c["body"])
+                j = sharing.parse_join_comment(c["body"]) or sharing.parse_live_comment(c["body"])
                 if j and j["member"] == c["user"]:  # GitHub signs comments: nobody can join in someone else's name
                     joins.append({**j, "cid": c["id"]})
         res = {}
@@ -5661,22 +5767,211 @@ def sync_all_shares(db, only=None) -> dict:
     finally:
         share_lock.release()
 
-def publish_soon(sid):
-    """After a change you made: merge and publish in the background."""
+_WORK = {}          # group -> {"soon": when to update it, "pause": when at the latest a pause in the writing is over, "from": ...}
+_WORK_LOCK = threading.Lock()
+
+
+def _update_soon(sid, wait, at_most=None, reader=False):
+    """Update the group in the background, once however many times it is asked: `wait` seconds from now or, with `at_most`, after a
+    pause of `wait` seconds (but not later than `at_most` seconds from the first request)."""
     if not SHARE_BACKGROUND:
         return
+    t = time.monotonic()
+    with _WORK_LOCK:
+        w = _WORK.get(sid)
+        new = w is None
+        if new:
+            w = _WORK[sid] = {"soon": None, "pause": None, "from": t}
+        if at_most is None:
+            w["soon"] = min(w["soon"] or t + wait, t + wait)
+        else:
+            if w["pause"] is None:
+                w["from"] = t
+            w["pause"] = min(t + wait, w["from"] + at_most)
+        if not new:
+            return
 
     def run():
-        time.sleep(0.6)
+        while not STOP.is_set():
+            with _WORK_LOCK:
+                w = _WORK[sid]
+                left = min(x for x in (w["soon"], w["pause"]) if x is not None) - time.monotonic()
+                if left <= 0:
+                    _WORK.pop(sid)
+                    break
+            time.sleep(min(left, 0.2))
         db = connect()
         try:
-            if share_identity(db)["can_publish"]:
-                sync_all_shares(db, only=sid)
+            ident = share_identity(db)
+            if (ident["can_publish"] or reader) and not sharing.pause_left(ident["token"]):
+                _DOC_SYNC[sid] = time.time()
+                sync_all_shares(db, only=sid, quick=True)
         except Exception as exc:  # noqa: BLE001 - background task
-            logging.getLogger("papershelf").warning("publishing list failed: %s", exc)
+            logging.getLogger("papershelf").warning("updating the group failed: %s", exc)
         finally:
             db.close()
     threading.Thread(target=run, daemon=True).start()
+
+
+def publish_soon(sid):
+    """After a change you made: merge and publish in the background."""
+    _DIRTY[sid] = True
+    LIVE.forget()
+    _update_soon(sid, max(0.4, sharing.BUDGET.gap() - 1))
+
+
+# ---- who is online, and what is being written right now (see live.py)
+class _LiveHooks:
+    _id, _id_t = None, -1e9
+
+    def identity(self):
+        if time.monotonic() - self._id_t > 3:
+            db = connect()
+            try:
+                i = share_identity(db)
+                ok = i["can_publish"] and get_settings(db).get("share_presence") == "1" and SHARE_BACKGROUND
+                self._id = {**i, "name": _display_name(db, i)} if ok else None
+                self._id_t = time.monotonic()
+            finally:
+                db.close()
+        return self._id
+
+    def groups(self):
+        """What live.py needs to know of each group: who is in it, where they say that they are online."""
+        db, out = connect(), []
+        try:
+            ident = share_identity(db)
+            for row in db.execute("SELECT * FROM shares").fetchall():
+                try:
+                    st = json.loads(row["state"])
+                except ValueError:
+                    continue
+                me, mem, at = _my_author(st, ident), sharing.members(st), sharing.live_of(st)
+                joined = {m for m, src in mem.items() if src and m != ident["user"]}
+                o_owner, o_src = _origin(row)
+                out.append({"sid": row["id"], "me": ident["user"], "editor": bool(me), "live": at, "members": set(mem),
+                            "names": {p["id"]: p["name"] or p["id"] for p in sharing.people(st)}, "others": bool(joined or set(at) - {ident["user"]} or not me),
+                            "old": joined - set(at), "origin": o_src or mem.get(o_owner) or ""})
+        finally:
+            db.close()
+        return out
+
+    def get_gist(self, user):
+        db = connect()
+        try:
+            return _live_gists(db).get(user, "")
+        finally:
+            db.close()
+
+    def save_gist(self, user, gid):
+        db = connect()
+        try:
+            set_setting(db, "share_live", json.dumps({**_live_gists(db), user: gid}))
+            db.commit()
+        finally:
+            db.close()
+
+    def tell(self, group, user, gid):
+        """The group doesn't know yet where I say that I am online."""
+        if group["editor"]:
+            if time.time() - _TOLD.get(group["sid"], 0) > 60:
+                _TOLD[group["sid"]] = time.time()
+                publish_soon(group["sid"])
+            return
+        db = connect()
+        try:                                 # a reader tells the creator, once
+            told = insights.json_or(get_settings(db).get("share_live_told"), {})
+            if not sharing.is_gist(group["origin"]) or told.get(group["sid"]) == gid:
+                return
+            told[group["sid"]] = gid
+            set_setting(db, "share_live_told", json.dumps(told))
+            db.commit()
+            try:
+                sharing.GitHub(share_identity(db)["token"]).comment(group["origin"], sharing.live_comment(user, gid, group["sid"]))
+            except sharing.RateLimited:
+                told.pop(group["sid"])
+                set_setting(db, "share_live_told", json.dumps(told))
+                db.commit()
+            except sharing.ShareError:
+                pass                         # not possible for this group: the reader is just not shown
+        finally:
+            db.close()
+
+    def tail(self, sid, want):
+        db = connect()
+        try:
+            _row, st = _load_share(db, sid)
+        finally:
+            db.close()
+        out = {}
+        for (did, key), frm in want.items():
+            log = (((st or {}).get("docs") or {}).get(did) or {}).get("ops", {}).get(key) or []
+            if len(log) > frm:
+                out[(did, key)] = (frm, log[frm:])
+        return out
+
+    def apply(self, sid, did, key, frm, ops):
+        """Add what somebody just wrote to the stored copy. False if something before it is missing."""
+        db = connect()
+        try:
+            with state_lock:
+                _row, st = _load_share(db, sid)
+                d = ((st or {}).get("docs") or {}).get(did)
+                if not st or (d and sharing.is_gone(d)):
+                    return True
+                if not d:
+                    return False
+                n = len((d.get("ops") or {}).get(key) or [])
+                if n >= frm + len(ops):
+                    return True
+                if frm > n:
+                    return False
+                try:
+                    if sharing.doc_append(st, key, did, frm, ops) == n:
+                        return True
+                except sharing.ShareError:
+                    return False
+                _save_share(db, sid, st)
+                db.commit()
+            LIVE.bump(sid)
+            return True
+        finally:
+            db.close()
+
+    def kick(self, sid):
+        _update_soon(sid, 0.1 if time.time() - _DOC_SYNC.get(sid, 0) > 4 else 3)
+
+
+_TOLD = {}
+LIVE = livemod.Live(_LiveHooks(), STOP)
+
+
+@app.post("/api/live")
+def live_ping():
+    """A PaperShelf window says what it shows and gets who is online in each group, and which groups have something new."""
+    b = request.get_json(silent=True) or {}
+    sid, did = str(b.get("sid") or "")[:20], str(b.get("did") or "")[:40]
+    LIVE.ping(str(b.get("win") or "")[:20], b.get("vis") is True, sid, did, b.get("a") if sharing._id_ok(b.get("a")) else None, str(b.get("at") or "")[:30])
+    ids = [sid] if b.get("one") and sid else [x["sid"] for x in LIVE.groups()]
+    return jsonify(v={i: LIVE.v.get(i, 0) for i in ids}, g={i: LIVE.g.get(i, 0) for i in ids},
+                   online={i: [{k: p[k] for k in ("id", "name", "reader", "did")} for p in LIVE.online(i)] for i in ids})
+
+
+def live_loop():
+    """While PaperShelf is on the screen every group is looked at every minute and a half: for members whose PaperShelf can't tell
+    what is new (older than 4.2) and for people who have just joined. The others say themselves when there is something."""
+    LIVE.start()
+    seen = {}
+    while not STOP.wait(5):
+        try:
+            if not LIVE.visible():
+                continue
+            for x in LIVE.groups():
+                if x["others"] and time.time() - max(seen.get(x["sid"], 0), _DOC_SYNC.get(x["sid"], 0)) > (30 if _DIRTY.get(x["sid"]) else 90):
+                    seen[x["sid"]] = time.time()
+                    _update_soon(x["sid"], 0.1)
+        except Exception as exc:  # noqa: BLE001 - background task
+            logging.getLogger("papershelf").warning("groups: %s", exc)
 
 
 def share_loop():
@@ -6512,6 +6807,7 @@ def main():
     threading.Thread(target=auto_sync_loop, daemon=True).start()
     threading.Thread(target=calendar_loop, daemon=True).start()
     threading.Thread(target=share_loop, daemon=True).start()
+    threading.Thread(target=live_loop, daemon=True).start()
     threading.Thread(target=sjr_watch_loop, daemon=True).start()
     threading.Thread(target=fulltext_loop, daemon=True).start()
     WATCHER.start()
@@ -6527,6 +6823,7 @@ def main():
         return
     finally:
         srv.server_close()
+        LIVE.goodbye()
     STOP.set()
     WATCHER.stop()
     if not SERVER["restart"]:

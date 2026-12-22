@@ -2048,7 +2048,7 @@ button:empty > .ei { margin-right: 0; }
 .dx-title { flex: 1 1 220px; min-width: 160px; max-width: 520px; font-size: 18px; font-weight: 650; border: 1px solid transparent; background: none; border-radius: 8px; padding: 5px 9px; outline: none; }
 .dx-title:hover:not([readonly]) { border-color: var(--border-soft); } .dx-title:focus { border-color: var(--accent); background: var(--panel); box-shadow: 0 0 0 3px var(--accent-soft); }
 .dx-status { font-size: 12px; color: var(--faint); white-space: nowrap; } .dx-status.saving, .dx-status.offline { color: var(--warn); }
-.dx-now { display: inline-flex; align-items: center; gap: 6px; } .dx-live { position: relative; display: inline-flex; } .dx-live::after { content: ''; position: absolute; right: -1px; bottom: -1px; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px var(--bg); }
+.dx-now { display: inline-flex; align-items: center; gap: 6px; } .dx-live { display: inline-flex; } .dx-live-p { position: relative; display: inline-flex; flex: none; } .dx-live-p::after { content: ''; position: absolute; right: -1px; bottom: -1px; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px var(--bg); }
 .dx-menu { position: relative; }
 .dx-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 220px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: 5px; display: flex; flex-direction: column; }
 .dx-pop button { text-align: left; border: 0; background: none; padding: 8px 11px; border-radius: 8px; cursor: pointer; } .dx-pop button:hover { background: var(--hover); }
@@ -2946,3 +2946,11 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .dx-tools .dx-split .dx-car { min-width: 16px; padding: 5px 4px; font-size: 10px; color: var(--muted); }
 .dx-selhl { gap: 5px; } .dx-selhl button.st { width: 26px; border-radius: 7px; border: 0; background: none; color: var(--text); font-size: 14px; display: inline-flex; align-items: center; justify-content: center; } .dx-selhl button.st:hover { background: var(--hover); } .dx-selhl button.st.on { background: var(--accent-soft); color: var(--accent); } .dx-selhl .st .i { width: 15px; height: 15px; }
 .dx-selhl button[data-hl], .dx-selhl button[data-tc] { width: 22px; height: 22px; }
+
+/* 4.2 who is online */
+.lv-p { position: relative; display: inline-flex; flex: none; }
+.lv-p.on::after { content: ''; position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px var(--panel); z-index: 1; }
+.lab-people .lv-p { margin-left: -5px; } .lab-people .lv-p .lab-av { margin-left: 0; } .lab-people .lv-p.on { z-index: 1; margin-right: 3px; }
+.lv-stack { display: inline-flex; align-items: center; gap: 5px; } .lv-stack:empty { display: none; } .lab-people .lv-stack { margin-left: 8px; gap: 8px; }
+.lv-n { font-size: 11.5px; font-weight: 600; color: var(--ok); white-space: nowrap; } .lv-n:empty { display: none; }
+.lab-g .lv-n { margin-left: auto; padding-left: 6px; } .lab-people .lv-n { margin-right: 12px; font-size: 12.5px; }

@@ -170,8 +170,13 @@ export to Word / Markdown / text / PDF. Documents also hold tables and pictures,
 an edit, a deletion or an insertion; they show inline and as cards to accept or reject. Who is writing, and where, is
 shown live; the document can be opened in its own window or side by side with the library (an embedded second view of
 the app). The creator can delete a document: only a marker is published, the others keep a read-only copy until they
-remove it from their computer. It is near real time (the open document is refreshed every ~4 s while someone else is
-writing, else every ~12 s, through the members' gists), not instant. Nothing leaves the group's own gists.
+remove it from their computer. It is near real time: what someone writes reaches the others in about 2–3 seconds, through the
+members' gists (slower while somebody types for many minutes without a break, because GitHub limits how often an account can
+write). Nothing leaves the members' own gists.
+
+**Who is online** – a green dot in the Lab, in the group's page and in the lists of documents marks the people who have
+PaperShelf on their screen, and the lists show who is in which document. Readers appear too if they have connected a GitHub
+account. This lives in a second small secret gist per person (“PaperShelf online”); turn it off in ⚙︎ Settings → *Groups*.
 
 **Notifications** – the bell at the top shows what the other members of your groups did since the last
 update: *"Anna added a note on …"*, *"… added an entry in Method on …"*, *"… added a paper to the group"*.
@@ -363,7 +368,9 @@ Your library is never touched.
 - Groups contain only bibliographic details (title, authors, year, journal, DOI) and public notes, and
   live in secret gists on the editors' GitHub accounts: anyone with a group's code can read it, so send
   the code only to the people you invite. PaperShelf only reads the gists of the editors of the groups
-  you joined. Invitations open in your own e-mail app; PaperShelf sends no e-mails and stores no addresses.
+  you joined, and of the readers who show that they are online: a second small gist (“PaperShelf online”) says
+  whether PaperShelf is on your screen, which shared document you have open and what you wrote in the last moments. You can
+  turn it off in Settings → Groups. Invitations open in your own e-mail app; PaperShelf sends no e-mails and stores no addresses.
 - Researcher profiles hold public professional data, kept locally; ask before publishing someone
   else's publication page.
 
