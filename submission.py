@@ -411,6 +411,7 @@ def profile(style: str, atype: str = "") -> dict:
 
 
 def _norm(t: str) -> str:
+    t = re.sub(r"</?u>|~~|==(?:\{[a-z]+\})?|\{/?[a-z]*\}", "", t or "")      # underline, strikethrough, colors
     return re.sub(r"[^a-z0-9' ]+", " ", (t or "").lower().replace("’", "'").replace("**", "")).strip()
 
 

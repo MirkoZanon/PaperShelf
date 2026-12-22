@@ -2,6 +2,13 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.1.3 – 2026-12-22
+- **Style next to the selected text**: moving the mouse back over a selection now also shows **bold, italic, underline, strikethrough and link**, together with the colours. The buttons show what the text already has, a second click takes it off, and *Clear* takes everything off. It stays open while the mouse is on it, to set more than one thing.
+- **Colours in plain sight in the toolbar**: a highlighter and an *A* with the colour last used under them (one click to use it again) and an arrow for the other colours. *Underline* (Ctrl/⌘+U) and *Strikethrough* are in the toolbar too.
+- Styles on several lines, headings, lists and table cells are written on each piece, so they no longer break the heading or the list.
+- Fix: in the Word export, styles inside one another (a coloured bold word, bold around a citation) came out with their marks; strikethrough is exported too.
+- Fix: Undo pressed many times in a row could leave some earlier changes in the text.
+
 ## 4.1.2 – 2026-12-22
 - **Colours next to the selected text**: in documents they no longer stay fixed over the text. They appear only when you move the mouse back over the selection and go away when you move it off. The same colours are always in the toolbar (*Highlight* and *Color*).
 

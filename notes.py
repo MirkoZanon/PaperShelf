@@ -98,6 +98,7 @@ def _inline(t: str) -> str:
     t = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)", r"<em>\1</em>", t)
     t = re.sub(r"(?<![\w_])_(?!\s)(.+?)(?<!\s)_(?![\w_])", r"<em>\1</em>", t)
     t = re.sub(r"~~(.+?)~~", r"<del>\1</del>", t)
+    t = re.sub(r"&lt;u&gt;(.+?)&lt;/u&gt;", r"<u>\1</u>", t)
     t = re.sub(r"==(.+?)==", r"<mark>\1</mark>", t)
     t = re.sub(r"\{(red|orange|green|blue|purple|grey|gray)\}(.+?)\{/\}",
                lambda m: f'<span style="color:{COLORS[m.group(1)]}">{m.group(2)}</span>', t, flags=re.S)

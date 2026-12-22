@@ -246,7 +246,7 @@ def layout_md(text: str) -> str:
 
 
 TEXT_COLORS = {"red": "D64545", "orange": "D9822B", "green": "2F9E44", "blue": "2F6FD6", "purple": "8B5CF6", "grey": "808A96", "gray": "808A96"}
-COLOR_RE = re.compile(r"\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{/\}")
+COLOR_RE = re.compile(r"(?<!==(?=\{(?:green|blue|orange)\}))\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{/\}")
 
 
 # ---- tabs: a document can have several tabs (pages), each starting with a line "<!-- tab: Name -->" (see docs.js)
@@ -322,6 +322,9 @@ def plain(md: str) -> str:
     md = no_layout("\n".join(l for l in md.split("\n") if l != PAGE_BREAK))
     s = IMG_RE.sub(lambda m: f"[picture: {m.group(1)}]" if m.group(1) else "[picture]", md)
     s = COLOR_RE.sub(lambda m: m.group(2), s)
+    s = re.sub(r"</?u>", "", s)
+    s = re.sub(r"~~(.+?)~~", r"\1", s)
+    s = re.sub(r"==(?:\{(?:yellow|green|blue|pink|orange)\})?([^\n=][^\n]*?)==", r"\1", s)
     s = re.sub(r"^#{1,6}\s*", "", s, flags=re.M)
     s = re.sub(r"(\*\*|__)(.+?)\1", r"\2", s)
     s = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"\1", s)
@@ -365,16 +368,52 @@ def _cite_xml(g: dict) -> str:
     return run(g["text"])
 
 
-def _runs(s: str) -> str:
+# the inline marks, the ones that can hold others first
+_INLINE = re.compile(r"(`[^`]+`|\{(?:red|orange|green|blue|purple|grey|gray)\}.+?\{/\}|==(?:\{\w+\})?.+?==|<u>.+?</u>|~~.+?~~|\*\*\*(?!\s)[^*]+\*\*\*"
+                     r"|\*\*(?!\s)(?:\*[^*]+\*|[^*])+?\*\*(?!\*)|\*\*.+?\*\*|(?<![\w*])\*(?!\s)(?:\*\*.+?\*\*|[^*])+?(?<!\s)\*(?![\w*]))")
+_FILL = {"yellow": "FFF59D", "green": "BFF0C2", "blue": "BFE0FF", "pink": "FFC9E3", "orange": "FFD3A1"}
+
+
+def _runs(s: str, fmt: dict | None = None) -> str:
+    """The Word runs of a piece of text; fmt: the formatting around it (a mark inside another one adds to it)."""
+    fmt, out = fmt or {}, []
+    for part in _INLINE.split(s):
+        if not part:
+            continue
+        cm = re.match(r"^\{(red|orange|green|blue|purple|grey|gray)\}(.+?)\{/\}$", part)
+        hm = re.match(r"^==(?:\{(yellow|green|blue|pink|orange)\})?(.+?)==$", part)
+        if part.startswith("`") and part.endswith("`") and len(part) > 2:
+            out.append(_leaf(part[1:-1], {**fmt, "rFonts": 'w:ascii="Courier New" w:hAnsi="Courier New"'}))
+        elif cm:
+            out.append(_runs(cm.group(2), {**fmt, "color": f'w:val="{TEXT_COLORS[cm.group(1)]}"'}))
+        elif hm:
+            out.append(_runs(hm.group(2), {**fmt, "shd": f'w:val="clear" w:color="auto" w:fill="{_FILL[hm.group(1) or "yellow"]}"'}))
+        elif part.startswith("<u>") and part.endswith("</u>") and len(part) > 7:
+            out.append(_runs(part[3:-4], {**fmt, "u": 'w:val="single"'}))
+        elif part.startswith("~~") and part.endswith("~~") and len(part) > 4:
+            out.append(_runs(part[2:-2], {**fmt, "strike": ""}))
+        elif part.startswith("***") and part.endswith("***") and len(part) > 6:
+            out.append(_runs(part[3:-3], {**fmt, "b": "", "i": ""}))
+        elif part.startswith("**") and part.endswith("**") and len(part) > 4:
+            out.append(_runs(part[2:-2], {**fmt, "b": ""}))
+        elif _INLINE.fullmatch(part) and len(part) > 2:
+            out.append(_runs(part[1:-1], {**fmt, "i": ""}))
+        else:
+            out.append(_leaf(part, fmt))
+    return "".join(out)
+
+
+def _leaf(s: str, fmt: dict) -> str:
+    """Text without marks: the citations and the bookmarks of the references are put in here."""
     if not _TOK.search(s):
-        return _runs_plain(s)
+        return _run(s, fmt)
     out, pos = [], 0
     for m in _TOK.finditer(s):
         if m.start() > pos:
-            out.append(_runs_plain(s[pos:m.start()]))
+            out.append(_run(s[pos:m.start()], fmt))
         pos = m.end()
         if m.group(1) is not None:
-            out.append(_cite_xml(_W["groups"][int(m.group(1))]))
+            out.append(_cite_xml(_W["groups"][int(m.group(1))]).replace("<w:r><w:t ", f"<w:r>{_rpr(fmt)}<w:t "))
         elif m.group(2) is not None:
             n = int(m.group(2))
             out.append(f'<w:bookmarkStart w:id="{n + 1}" w:name="ref{n}"/><w:bookmarkEnd w:id="{n + 1}"/>' if _W.get("mode") != "text" else "")
@@ -384,33 +423,19 @@ def _runs(s: str) -> str:
             else:
                 out.append('<w:r><w:fldChar w:fldCharType="end"/></w:r>')
     if pos < len(s):
-        out.append(_runs_plain(s[pos:]))
+        out.append(_run(s[pos:], fmt))
     return "".join(out)
 
 
-def _runs_plain(s: str) -> str:
-    s = _TOK.sub(lambda m: _W["groups"][int(m.group(1))]["text"] if m.group(1) is not None and _W.get("groups") else "", s)      # a token where links cannot go: the plain text
-    out = []
-    for part in re.split(r"(\{(?:red|orange|green|blue|purple|grey|gray)\}.+?\{/\}|==(?:\{\w+\})?.+?==|\*\*.+?\*\*|(?<![\w*])\*(?!\s).+?(?<!\s)\*(?![\w*])|`[^`]+`)", s):
-        if not part:
-            continue
-        rp = ""
-        cm = re.match(r"^\{(red|orange|green|blue|purple|grey|gray)\}(.+?)\{/\}$", part)
-        hm = re.match(r"^==(?:\{(yellow|green|blue|pink|orange)\})?(.+?)==$", part)
-        if cm:
-            part, rp = cm.group(2), f'<w:color w:val="{TEXT_COLORS[cm.group(1)]}"/>'
-        elif hm:
-            fill = {"yellow": "FFF59D", "green": "BFF0C2", "blue": "BFE0FF", "pink": "FFC9E3", "orange": "FFD3A1"}[hm.group(1) or "yellow"]
-            part, rp = hm.group(2), f'<w:shd w:val="clear" w:color="auto" w:fill="{fill}"/>'
-        elif part.startswith("**") and part.endswith("**") and len(part) > 4:
-            part, rp = part[2:-2], "<w:b/>"
-        elif part.startswith("*") and part.endswith("*") and len(part) > 2:
-            part, rp = part[1:-1], "<w:i/>"
-        elif part.startswith("`") and part.endswith("`") and len(part) > 2:
-            part, rp = part[1:-1], '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/>'
-        part = re.sub(r"\[([^\]]+)\]\((https?://[^)]+)\)", r"\1 (\2)", part)
-        out.append(f'<w:r>{"<w:rPr>" + rp + "</w:rPr>" if rp else ""}<w:t xml:space="preserve">{escape(part)}</w:t></w:r>')
-    return "".join(out)
+def _rpr(fmt: dict) -> str:
+    """The run properties, in the order Word wants them."""
+    rp = "".join(f"<w:{k}{' ' + fmt[k] if fmt[k] else ''}/>" for k in ("rFonts", "b", "i", "strike", "color", "u", "shd") if k in fmt)
+    return f"<w:rPr>{rp}</w:rPr>" if rp else ""
+
+
+def _run(s: str, fmt: dict) -> str:
+    s = re.sub(r"\[([^\]]+)\]\((https?://[^)]+)\)", r"\1 (\2)", s)
+    return f'<w:r>{_rpr(fmt)}<w:t xml:space="preserve">{escape(s)}</w:t></w:r>'
 
 
 def _para(line: str, al: str = "", first: bool = False):
@@ -522,9 +547,7 @@ def _table(rows: list, align: list, nhead: int = 1) -> str:
         out.append("<w:tr>" + ("<w:trPr><w:tblHeader/></w:trPr>" if head else ""))
         ci = 0
         for txt, sp, grp in r:
-            runs = _runs(txt)
-            if head:
-                runs = runs.replace("<w:r>", "<w:r><w:rPr><w:b/></w:rPr>").replace("<w:r><w:rPr><w:b/></w:rPr><w:rPr>", "<w:r><w:rPr><w:b/>")
+            runs = _runs(txt, {"b": ""} if head else None)
             al = align[ci] if ci < len(align) else ""
             jc_xml = f'<w:jc w:val="{jc[al]}"/>' if al in jc else ""
             out.append(f'<w:tc><w:tcPr><w:tcW w:w="{w * sp}" w:type="dxa"/>' + (f'<w:gridSpan w:val="{sp}"/>' if sp > 1 else "")

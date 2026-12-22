@@ -18,7 +18,8 @@ const Notes = (() => {
       return `<a href="${esc(u)}" target="_blank" rel="noopener">${label}</a>`;
     });
     t = t.replace(/(^|[^"'>=\w])(https?:\/\/[^\s<]+[^\s<.,;:)\]])/g, (_, pre, u) => `${pre}<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
-    t = t.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/__(.+?)__/g, '<strong>$1</strong>');
+    t = t.replace(/&lt;u&gt;(.+?)&lt;\/u&gt;/g, '<u>$1</u>');
+    t = t.replace(/\*\*\*(?!\s)([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>').replace(/\*\*(.+?)\*\*(?!\*)/g, '<strong>$1</strong>').replace(/__(.+?)__/g, '<strong>$1</strong>');
     t = t.replace(/(^|[^\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)/g, '$1<em>$2</em>');
     t = t.replace(/(^|[^\w_/])_(?!\s)(.+?)(?<!\s)_(?![\w_])/g, '$1<em>$2</em>');
     t = t.replace(/~~(.+?)~~/g, '<del>$1</del>').replace(/==(?:\{(yellow|green|blue|pink|orange)\})?(.+?)==/g, (_, c, x) => c ? `<mark class="hl-${c}">${x}</mark>` : `<mark>${x}</mark>`);
@@ -89,7 +90,7 @@ const Notes = (() => {
     return out.join('\n');
   }
   const plain = s => String(s || '').replace(/\{(left|center|right|justify)\}[ \t]*/g, '').replace(/\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g, '$2')
-    .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, '$1').replace(/\*\*|__|~~|==|`/g, '').replace(/^#{1,3}\s+/gm, '').replace(/^\s*>\s?/gm, '');
+    .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, '$1').replace(/\*\*|__|~~|==|`|<\/?u>/g, '').replace(/^#{1,3}\s+/gm, '').replace(/^\s*>\s?/gm, '');
 
   /* ---------------------------------------------------------------- list row, detail panel */
   function counts(p) { return p.note_counts || {private: (p.note_list || []).length, public: 0}; }

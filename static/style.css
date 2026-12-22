@@ -2940,3 +2940,8 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .dx-pb { position: relative; border-top: 1px dashed var(--border); margin: 1.4em 0; } .dx-pb::after { content: "Page break"; position: absolute; right: 0; top: 2px; font: 10px system-ui, sans-serif; color: var(--muted); }
 .dx-sheet .dx-pb { border: 0; margin: 0; } .dx-sheet .dx-pb::after { content: none; }
 @media print { .dx-pb { break-after: page; border: 0; margin: 0; } .dx-pb::after { content: none; } }
+/* style buttons (4.1.3) */
+.dx-split { display: inline-flex; align-items: stretch; } .dx-split button:first-child { position: relative; height: 30px; padding-bottom: 8px; min-width: 28px; justify-content: center; } .dx-split button > i { position: absolute; left: 6px; right: 6px; bottom: 3px; height: 4px; border-radius: 2px; }
+.dx-tools .dx-split .dx-car { min-width: 16px; padding: 5px 4px; font-size: 10px; color: var(--muted); }
+.dx-selhl { gap: 5px; } .dx-selhl button.st { width: 26px; border-radius: 7px; border: 0; background: none; color: var(--text); font-size: 14px; display: inline-flex; align-items: center; justify-content: center; } .dx-selhl button.st:hover { background: var(--hover); } .dx-selhl button.st.on { background: var(--accent-soft); color: var(--accent); } .dx-selhl .st .i { width: 15px; height: 15px; }
+.dx-selhl button[data-hl], .dx-selhl button[data-tc] { width: 22px; height: 22px; }

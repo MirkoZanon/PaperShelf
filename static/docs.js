@@ -179,14 +179,16 @@ const Docs = (() => {
   }
   function invertEntry(en) {
     const R = D.R, inv = {del: [], ins: []}; let caret = null;
+    // a character brought back is a new one: older steps, which know it by its first id, find it here
+    const al = D.hist.alias || (D.hist.alias = new Map()), now = (c, a) => { let k = c + '|' + a; while (al.has(k)) k = al.get(k); const p = k.indexOf('|'); return [+k.slice(0, p), k.slice(p + 1)]; };
     for (const {c, a, n} of en.ins) {                       // take back what was typed: delete the characters that are still there
       const B = R.B, r = [];
-      for (let j = 0; j < n; j++) { const i = B.idx.get((c + j) + '|' + a); if (i == null || B.nodes[i].dead) continue; const l = r[r.length - 1]; if (l && l[0] + l[2] === c + j) l[2]++; else r.push([c + j, a, 1]); }
+      for (let j = 0; j < n; j++) { const [c1, a1] = now(c + j, a), i = B.idx.get(c1 + '|' + a1); if (i == null || B.nodes[i].dead) continue; const l = r[r.length - 1]; if (l && l[1] === a1 && l[0] + l[2] === c1) l[2]++; else r.push([c1, a1, 1]); }
       if (r.length) { const at = visBefore(B, [r[0][0], r[0][1]]); pushOp({k: 'd', c: R.max + 1, r, at: nowIso()}); rebuild(); inv.del.push(...r); caret = R.B.off[Math.min(at, R.B.vis.length)]; }
     }
     if (en.del.length) {                                     // bring back what was deleted, where it was
       const B0 = R.B, idxs = [];
-      for (const [c, a, n] of en.del) for (let j = 0; j < n; j++) { const i = B0.idx.get((c + j) + '|' + a); if (i != null && B0.nodes[i].dead) idxs.push(i); }
+      for (const [c, a, n] of en.del) for (let j = 0; j < n; j++) { const i = B0.idx.get(now(c + j, a).join('|')); if (i != null && B0.nodes[i].dead) idxs.push(i); }
       idxs.sort((x, y) => x - y);
       const runs = []; for (const i of idxs) { const l = runs[runs.length - 1]; if (l && l[l.length - 1] + 1 === i) l.push(i); else runs.push([i]); }
       const ids = runs.map(run => run.map(i => ({c: B0.nodes[i].c, a: B0.nodes[i].a, ch: B0.nodes[i].ch})));
@@ -194,6 +196,7 @@ const Docs = (() => {
         const B = R.B; let k = B.idx.get(run[0].c + '|' + run[0].a) - 1; while (k >= 0 && B.nodes[k].dead) k--;
         const anchor = k >= 0 ? [B.nodes[k].c, B.nodes[k].a] : (B.head || null), text = run.map(x => x.ch).join(''), c = R.max + 1;
         pushOp({k: 'i', c, a: anchor, t: text, at: nowIso()}); rebuild();
+        run.forEach((x, j) => al.set(x.c + '|' + x.a, (c + j) + '|' + R.ok));
         const n = Array.from(text).length; inv.ins.push({c, a: R.ok, n}); caret = R.B.off[visAfter(R.B, [c + n - 1, R.ok]) ?? 0];
       }
     }
@@ -524,7 +527,8 @@ const Docs = (() => {
       <div class="dx-tools" role="toolbar" aria-label="Formatting">${W && D.mode === 'write' ? `
         <button data-dx="undo" id="dx-undo" title="Undo (${MOD}+Z): takes back your last changes, not the ones of others" disabled>↶</button><button data-dx="redo" id="dx-redo" title="Redo (${MOD}+Shift+Z)" disabled>↷</button><span class="dx-sep"></span>
         <button data-fmt="h1" title="Heading 1"><b>H1</b></button><button data-fmt="h2" title="Heading 2"><b>H2</b></button><button data-fmt="h3" title="Heading 3"><b>H3</b></button><span class="dx-sep"></span>
-        <button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="code" title="Code"><code>&lt;/&gt;</code></button><button data-dx="hl-menu" title="Highlight the selected text in a color">Highlight</button><button data-dx="tc-menu" title="Write the selected text in a color">Color</button><span class="dx-sep"></span>
+        <button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="under" title="Underline (${MOD}+U)"><u>U</u></button><button data-fmt="strike" title="Strikethrough"><s>S</s></button><button data-fmt="code" title="Code"><code>&lt;/&gt;</code></button><span class="dx-sep"></span>
+        <span class="dx-split"><button data-dx="hl-last" title="Highlight the selected text in this color">${HL_ICON}<i id="dx-hlbar" style="background:${COL[lastCol('hl')]}"></i></button><button data-dx="hl-menu" class="dx-car" title="Highlight colors" aria-label="Highlight colors">▾</button></span><span class="dx-split"><button data-dx="tc-last" title="Write the selected text in this color"><b>A</b><i id="dx-tcbar" style="background:${TEXT_COLORS[lastCol('tc')]}"></i></button><button data-dx="tc-menu" class="dx-car" title="Text colors" aria-label="Text colors">▾</button></span><span class="dx-sep"></span>
         <button data-fmt="ul" title="Bulleted list">• List</button><button data-fmt="ol" title="Numbered list">1. List</button><button data-fmt="quote" title="Quote">❝</button><button data-fmt="link" title="Link">${ic('link')}</button><span class="dx-sep"></span>
         ${ALIGNS.map(([k, l]) => `<button data-al="${k}" title="${l}" aria-label="${l}">${alIcon(k)}</button>`).join('')}<button data-dx="page-break" title="Page break: what follows starts on a new page (Word, PDF and page view)">${PB_ICON}</button><button data-dx="layout" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper">${LAY_ICON}Layout</button><span class="dx-sep"></span>
         <button data-fmt="table" title="Insert a table">${ic('table')}Table</button><span class="dx-tt" id="dx-tt" hidden><button data-tbl="addrow" title="Add a row below the cursor">+ Row</button><button data-tbl="addcol" title="Add a column after the cursor">+ Column</button><button data-tbl="delrow" title="Delete the row with the cursor">− Row</button><button data-tbl="delcol" title="Delete the column with the cursor">− Column</button><button data-tbl="fmt" title="Line up the columns">Tidy</button></span><button data-fmt="image" title="Insert a picture (or paste / drop one into the text)">${ic('image')}Picture</button><span class="dx-tt" id="dx-it" hidden>${[25, 50, 75, 100].map(w => `<button data-imw="${w}" title="This picture as wide as ${w}% of the text">${w}%</button>`).join('')}<button data-imw="0" title="The picture's own size">Own size</button></span><span class="dx-sep"></span>
@@ -848,7 +852,7 @@ const Docs = (() => {
     m.parentNode.classList.toggle('rich', !!on);
     if (!on) { m.innerHTML = ''; return; }
     const col = new Array(n).fill(''), tok = new Uint8Array(n), who = new Array(n).fill(null), fresh = new Array(n).fill(-1);
-    const TCR = /\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g; let t;
+    const TCR = /(?<!==(?=\{(?:green|blue|orange)\}))\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g; let t;
     while ((t = TCR.exec(v))) { const o = t[1].length + 2, e = t.index + t[0].length; for (let k = t.index; k < t.index + o; k++) tok[k] = 1; for (let k = e - 3; k < e; k++) tok[k] = 1; for (let k = t.index + o; k < e - 3; k++) col[k] = TEXT_COLORS[t[1]]; }
     for (const x of v.matchAll(MARKS_G)) for (let k = x.index + (x[1] || '').length; k < x.index + x[0].length; k++) tok[k] = 1;
     if (D.auth && same) for (let i = 0; i < B.vis.length; i++) { const x = B.vis[i], o = B.off[i]; for (let k = o; k < o + x.ch.length && k < n; k++) who[k] = x.a; }
@@ -994,7 +998,7 @@ const Docs = (() => {
     const cl = $('#asg-clear', m.el); if (cl) cl.onclick = () => send({to: [], due: ''});
   }
   /* ---- words and characters, of everything and of the selection ---- */
-  const stripMd = t => noMarks(t).replace(/\[@[^\]]*\]/g, ' ').replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '').replace(/[*_`|~]/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
+  const stripMd = t => noMarks(t).replace(/<\/?u>|\{\/?(red|orange|green|blue|purple|grey|gray|yellow|pink)?\}/g, '').replace(/\[@[^\]]*\]/g, ' ').replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '').replace(/[*_`|~]/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
   function countOf(raw) {
     const t = stripMd(raw), words = (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’\-.,]*/gu) || []).length;
     const chars = Array.from(String(raw || '').replace(/\n/g, ' ')).length, noSp = Array.from(t.replace(/\s/g, '')).length;
@@ -1511,7 +1515,74 @@ const Docs = (() => {
       catch (err) { toast(err.message, 'error'); }
     };
   }
+  /* ---- bold, italic, underline, strikethrough, colors: marks around the selected text, line by line (a mark never runs over a line, a heading's # or a table cell) */
+  const INL = {bold: ['**', '**'], italic: ['*', '*'], under: ['<u>', '</u>'], strike: ['~~', '~~'], code: ['`', '`']};
+  const LAYERS = [['under', /<u>$/, /^<\/u>/, /^<u>/, /<\/u>$/], ['strike', /~~$/, /^~~/, /^~~/, /~~$/], ['code', /`$/, /^`/, /^`/, /`$/],
+    ['hl', /==(?:\{(?:yellow|green|blue|pink|orange)\})?$/, /^==/, /^==(?:\{(?:yellow|green|blue|pink|orange)\})?/, /==$/],
+    ['tc', /\{(?:red|orange|green|blue|purple|grey|gray)\}$/, /^\{\/\}/, /^\{(?:red|orange|green|blue|purple|grey|gray)\}/, /\{\/\}$/]];
+  // the marks around (or at the ends of) one piece of a line: [{k, a: [from, to], b: [from, to]}]
+  function layersOf(v, s, e) {
+    const ls = v.lastIndexOf('\n', s - 1) + 1, le = v.indexOf('\n', e) < 0 ? v.length : v.indexOf('\n', e), out = [];
+    const odd = (o, tok) => { const t = v.slice(ls, o).replace(/^\s*[-*+]\s/, '  '); return (tok[0] === '*' ? (t.match(/\*+/g) || []).filter(x => x.length === 3 || x.length === tok.length).length : t.split(tok).length - 1) % 2 === 1; };
+    const stars = (n, inner, oe, cs) => {      // n stars next to the text: 1 italic, 2 bold, 3 both (the italic ones inside)
+      if (n !== 2) out.push({k: 'italic', a: inner ? [oe - 1, oe] : [oe - 1, oe], b: [cs, cs + 1]});
+      if (n >= 2) { const d = n === 3 ? 1 : 0; out.push({k: 'bold', a: [oe - d - 2, oe - d], b: [cs + d, cs + d + 2]}); }
+    };
+    let a = s, b = e;
+    for (let go = true; go;) {      // inside the selection: the marks were selected too
+      go = false; const t = v.slice(a, b), x = /^\*+/.exec(t)?.[0].length || 0, y = /\*+$/.exec(t)?.[0].length || 0, n = Math.min(3, x, y);
+      if (n && t.length > 2 * n && !t.slice(n, -n).includes(n === 1 ? '*' : '**')) { stars(n, true, a + n, b - n); a += n; b -= n; go = true; continue; }
+      for (const [k, , , o, c] of LAYERS) { const p = o.exec(t)?.[0], q2 = c.exec(t)?.[0]; if (p && q2 && t.length > p.length + q2.length && !t.slice(p.length, -q2.length).includes(q2)) { out.push({k, a: [a, a + p.length], b: [b - q2.length, b]}); a += p.length; b -= q2.length; go = true; break; } }
+    }
+    const inner = [a, b]; a = s; b = e;
+    for (let go = true; go;) {      // around it
+      go = false; const L = v.slice(Math.max(ls, a - 12), a), Rt = v.slice(b, Math.min(le, b + 12)), x = /\*+$/.exec(L)?.[0].length || 0, y = /^\*+/.exec(Rt)?.[0].length || 0, n = Math.min(3, x, y);
+      if (n && odd(a, '*'.repeat(n === 3 ? 2 : n))) { stars(n, false, a, b); a -= n; b += n; go = true; continue; }
+      for (const [k, o, c] of LAYERS) { const p = o.exec(L)?.[0], q2 = c.exec(Rt)?.[0]; if (p && q2 && (k === 'tc' || k === 'under' || odd(a, q2))) { out.push({k, a: [a - p.length, a], b: [b, b + q2.length]}); a -= p.length; b += q2.length; go = true; break; } }
+    }
+    return {L: out, inner};
+  }
+  function pieces(v, s, e) {      // the selected text of each line, without the marks that start the line, spaces at the ends, table bars
+    const out = []; let o = 0;
+    for (const t of v.split('\n')) {
+      const ls = o, le = o + t.length; o = le + 1; if (le <= s || ls >= e || !t.trim() || /^<!--.*-->\s*$/.test(t)) continue;
+      const row = /^\s*\|/.test(t); if (row && /^[\s|:-]+$/.test(t)) continue;
+      const pre = row ? 0 : /^(#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|>\s?)?(\s*\{(?:left|center|right|justify)\}[ \t]*)?/.exec(t)[0].length;
+      const a = Math.max(s, ls + pre), b = Math.min(e, le); if (a >= b) continue;
+      let p = a; for (const c of row ? v.slice(a, b).split(/(?<!\\)\|/) : [v.slice(a, b)]) { const x = p + c.length - c.trimStart().length, y = p + c.trimEnd().length; if (y > x) out.push([x, y]); p += c.length + 1; }
+    }
+    if (out.length > 1) {      // a selection over several lines may begin right after an opening mark or end right before a closing one: take the whole mark
+      const f = out[0], l = out[out.length - 1], L = v.slice(v.lastIndexOf('\n', f[0] - 1) + 1, f[0]), Rt = v.slice(l[1], v.indexOf('\n', l[1]) < 0 ? v.length : v.indexOf('\n', l[1])), M = '(?:\\*+|<u>|~~|`|==(?:\\{\\w+\\})?|\\{(?:red|orange|green|blue|purple|grey|gray)\\})+';
+      const m1 = new RegExp('(?:^|[^\\w*~=`>}])(' + M + ')$').exec(L), m2 = /^((?:\*+|<\/u>|~~|`|==|\{\/\})+)(?!\w)/.exec(Rt);
+      if (m1 && !/^\s*\*$/.test(L)) f[0] -= m1[1].length; if (m2) l[1] += m2[1].length;
+    }
+    return out;
+  }
+  const inlineState = ta => { const P = pieces(ta.value, ta.selectionStart, ta.selectionEnd).map(([a, b]) => new Set(layersOf(ta.value, a, b).L.map(l => l.k))); return k => P.length > 0 && P.every(x => x.has(k)); };
+  // kind: a key of INL, 'hl' or 'tc' (with the opening and closing marks), or 'clear' (every mark goes)
+  function inlineMark(kind, open, close) {
+    const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
+    const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, P = pieces(v, s, e), on = open === undefined && kind !== 'clear' && inlineState(ta)(kind), ed = [];
+    if (open === undefined && INL[kind]) [open, close] = INL[kind];
+    for (const [a, b] of P) {
+      const {L, inner} = layersOf(v, a, b), mine = L.filter(l => kind === 'clear' || l.k === kind);
+      if (on || kind === 'clear') { for (const l of mine) ed.push({at: l.a[0], del: l.a[1] - l.a[0], ins: ''}, {at: l.b[0], del: l.b[1] - l.b[0], ins: '', end: 1}); continue; }
+      if (mine.length) { if (kind === 'hl' || kind === 'tc') ed.push({at: mine[0].a[0], del: mine[0].a[1] - mine[0].a[0], ins: open === '==' && v[mine[0].a[1]] === '{' ? '=={yellow}' : open}); continue; }
+      let [x, y] = kind === 'code' ? inner : [a, b], op = open;
+      // =={green} is a green highlight: a text color goes outside a plain ==, and a plain == before a colored text says {yellow}
+      if (kind === 'tc') { const h = L.find(l => l.k === 'hl' && l.a[1] === x); if (h && h.a[1] - h.a[0] === 2) { x = h.a[0]; y = h.b[1]; } }
+      if (kind === 'hl' && op === '==' && v[x] === '{') op = '=={yellow}';
+      ed.push({at: x, del: 0, ins: op}, {at: y, del: 0, ins: close, end: 1});
+    }
+    if (!ed.length) return;
+    ed.sort((p, q2) => p.at - q2.at || (q2.end || 0) - (p.end || 0));
+    const move = (p, end) => { let d = 0; for (const x of ed) { if (x.at > p || (end && x.at === p && !x.del)) break; d += (x.end && x.at >= p ? 0 : x.ins.length) - Math.min(x.del, p - x.at); } return p + d; };
+    const s2 = move(s, false), e2 = move(e, true);
+    if (editMany(ed)) { ta.value = D.R.B.text; autosize(ta); paintMirror(); paintSideSoon(); remoteSoon(); }
+    ta.setSelectionRange(s2, Math.max(s2, e2)); ta.focus({preventScroll: true}); D.sel = selection();
+  }
   function wrap(kind) {
+    { const t0 = $('#dx-text', D.host); if (t0 && D.can && INL[kind] && t0.selectionEnd > t0.selectionStart) return inlineMark(kind); }
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
     const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, sel = v.slice(s, e);
     let out, from = s, to = e;
@@ -1520,6 +1591,8 @@ const Docs = (() => {
     switch (kind) {
       case 'bold': out = v.slice(0, s) + '**' + (sel || 'bold text') + '**' + v.slice(e); from = s + 2; to = from + (sel || 'bold text').length; break;
       case 'italic': out = v.slice(0, s) + '*' + (sel || 'italic text') + '*' + v.slice(e); from = s + 1; to = from + (sel || 'italic text').length; break;
+      case 'under': out = v.slice(0, s) + '<u>underlined text</u>' + v.slice(e); from = s + 3; to = from + 15; break;
+      case 'strike': out = v.slice(0, s) + '~~struck text~~' + v.slice(e); from = s + 2; to = from + 11; break;
       case 'code': out = v.slice(0, s) + '`' + (sel || 'code') + '`' + v.slice(e); from = s + 1; to = from + (sel || 'code').length; break;
       case 'link': { const t = sel || 'link text'; out = v.slice(0, s) + `[${t}](https://)` + v.slice(e); from = s + t.length + 3; to = from + 8; break; }
       case 'h1': case 'h2': case 'h3': { const h = '#'.repeat(+kind[1]) + ' '; prefixLine(l => h + l.replace(/^#{1,6}\s+/, '')); break; }
@@ -1532,7 +1605,7 @@ const Docs = (() => {
     ta.value = out; ta.setSelectionRange(from, to); ta.focus(); editTo(out); autosize(ta); paintSide();
   }
   const TEXT_COLORS = {red: '#d64545', orange: '#d9822b', green: '#2f9e44', blue: '#2f6fd6', purple: '#8b5cf6', grey: '#808a96', gray: '#808a96'};
-  const TC_RE = /\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g;
+  const TC_RE = /(?<!==(?=\{(?:green|blue|orange)\}))\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g;
   function textColor(color) {      // {red}text{/}; again on a colored piece changes its color, "none" removes it
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
     const v = ta.value, s0 = ta.selectionStart, e0 = ta.selectionEnd; let out, from, to, m; TC_RE.lastIndex = 0;
@@ -1540,7 +1613,8 @@ const Docs = (() => {
     if (m) { const rep = color === 'none' ? m[2] : `{${color}}${m[2]}{/}`; out = v.slice(0, m.index) + rep + v.slice(m.index + m[0].length); from = m.index; to = m.index + rep.length; }
     else {
       if (color === 'none') return;
-      const sel = v.slice(s0, e0) || 'colored text', rep = sel.split('\n').map(l => l.trim() ? `{${color}}${l}{/}` : l).join('\n');
+      if (e0 > s0) { inlineMark('tc', `{${color}}`, '{/}'); return; }
+      const sel = 'colored text', rep = sel.split('\n').map(l => l.trim() ? `{${color}}${l}{/}` : l).join('\n');
       out = v.slice(0, s0) + rep + v.slice(e0); from = s0; to = s0 + rep.length;
     }
     ta.value = out; ta.setSelectionRange(from, to); ta.focus(); editTo(out); autosize(ta); paintSide(); paintMirror();
@@ -1552,7 +1626,7 @@ const Docs = (() => {
     document.body.appendChild(pop); const r = btn.getBoundingClientRect();
     pop.style.cssText = `position:fixed;z-index:200;top:${Math.round(r.bottom + 6)}px;left:${Math.round(Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)))}px`;
     pop.addEventListener('mousedown', e => e.preventDefault());
-    pop.addEventListener('click', e => { const c = e.target.closest('[data-tc]')?.dataset.tc; if (c) { e.stopPropagation(); pop.remove(); textColor(c); } });
+    pop.addEventListener('click', e => { const c = e.target.closest('[data-tc]')?.dataset.tc; if (c) { e.stopPropagation(); pop.remove(); setLast('tc', c); textColor(c); } });
     setTimeout(() => document.addEventListener('click', () => pop.remove(), {once: true}), 0);
   }
   const HL_RE = /==(?:\{(yellow|green|blue|pink|orange)\})?([^\n=][^\n]*?)==/g;
@@ -1564,12 +1638,17 @@ const Docs = (() => {
     document.body.appendChild(pop); const r = btn.getBoundingClientRect();
     pop.style.cssText = `position:fixed;z-index:200;top:${Math.round(r.bottom + 6)}px;left:${Math.round(Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)))}px`;
     pop.addEventListener('mousedown', e => e.preventDefault());
-    pop.addEventListener('click', e => { const c = e.target.closest('[data-hl]')?.dataset.hl; if (c) { e.stopPropagation(); pop.remove(); highlight(c); } });
+    pop.addEventListener('click', e => { const c = e.target.closest('[data-hl]')?.dataset.hl; if (c) { e.stopPropagation(); pop.remove(); setLast('hl', c); highlight(c); } });
     setTimeout(() => document.addEventListener('click', () => pop.remove(), {once: true}), 0);
   }
+  // the color last used, on the two buttons of the toolbar
+  const HL_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15l-2.5 3.5H4l2-3M8 13l8.5-9 4 4L11 16.5z"/></svg>';
+  const lastCol = k => { let c = ''; try { c = localStorage.getItem('papershelf-last-' + k) || ''; } catch (e) { /* ignore */ } return k === 'hl' ? (COL[c] ? c : 'yellow') : (TEXT_COLORS[c] ? c : 'red'); };
+  function setLast(k, c) { if (c === 'none') return; try { localStorage.setItem('papershelf-last-' + k, c); } catch (e) { /* ignore */ } const b = $(k === 'hl' ? '#dx-hlbar' : '#dx-tcbar', D.host); if (b) b.style.background = k === 'hl' ? COL[c] : TEXT_COLORS[c]; }
+  function useLast(k) { const ta = $('#dx-text', D.host); if (!ta) return; if (ta.selectionStart === ta.selectionEnd) return toast('Select the text to color first.', 'info'); k === 'hl' ? highlight(lastCol('hl')) : textColor(lastCol('tc')); }
   const COL = {yellow: '#ffe14d', green: '#7fdc85', blue: '#7ec0ff', pink: '#ff8cc5', orange: '#ffae5c'};
-  /* the colors for a selection: they appear only when the mouse comes back over the selected text and go away when it leaves,
-     so they don't cover what is being read. The same colors are always in the toolbar (Highlight, Color). */
+  /* the style and the colors for a selection: they appear only when the mouse comes back over the selected text and go away when it leaves,
+     so they don't cover what is being read. The same buttons are always in the toolbar. */
   const chip = {armed: false, show: 0, hide: 0, key: '', rects: [], x: 0, y: 0, raf: 0};
   function chipsOff(armed = false) { clearTimeout(chip.show); clearTimeout(chip.hide); chip.show = chip.hide = 0; chip.armed = armed; chip.key = ''; document.getElementById('dx-selhl')?.remove(); }
   function chipLine() {      // the line of the selection under the mouse, or null
@@ -1596,21 +1675,28 @@ const Docs = (() => {
     document.getElementById('dx-selhl')?.remove();
     const ta = $('#dx-text', D.host); if (!ta) return;
     const b = ta.getBoundingClientRect(), top = b.top + f.y - 40 < 70 ? b.top + f.y + f.h + 6 : b.top + f.y - 40;
-    const el = document.createElement('div'); el.id = 'dx-selhl'; el.className = 'dx-selhl'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', 'Highlight selection');
-    el.innerHTML = Object.keys(COL).map(c => `<button data-hl="${c}" title="Highlight ${c}" style="background:${COL[c]}"></button>`).join('') + '<button data-hl="none" title="Remove highlight" class="none">None</button><span class="dx-selsep"></span>' + ['red', 'orange', 'green', 'blue', 'purple', 'grey'].map(c => `<button data-tc="${c}" title="Write in ${c}" class="dx-tcb" style="color:${TEXT_COLORS[c]}">A</button>`).join('');
+    const el = document.createElement('div'); el.id = 'dx-selhl'; el.className = 'dx-selhl'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', 'Style of the selected text');
+    el.innerHTML = [['bold', '<b>B</b>', 'Bold'], ['italic', '<i>I</i>', 'Italic'], ['under', '<u>U</u>', 'Underline'], ['strike', '<s>S</s>', 'Strikethrough']].map(([k, h, l]) => `<button data-st="${k}" class="st" title="${l}" aria-label="${l}">${h}</button>`).join('') + `<button data-st="link" class="st" title="Link" aria-label="Link">${ic('link')}</button><span class="dx-selsep"></span>` + Object.keys(COL).map(c => `<button data-hl="${c}" title="Highlight ${c}" style="background:${COL[c]}"></button>`).join('') + '<span class="dx-selsep"></span>' + ['red', 'orange', 'green', 'blue', 'purple', 'grey'].map(c => `<button data-tc="${c}" title="Write in ${c}" class="dx-tcb" style="color:${TEXT_COLORS[c]}">A</button>`).join('') + '<span class="dx-selsep"></span><button data-st="clear" class="none" title="Remove bold, italic, underline, strikethrough and colors">Clear</button>';
+    const mark = () => { const on = inlineState(ta); el.querySelectorAll('[data-st]').forEach(b => b.classList.toggle('on', !!INL[b.dataset.st] && on(b.dataset.st))); }; mark();
     document.body.appendChild(el);
     el.style.cssText = `top:${Math.round(top)}px;left:${Math.round(Math.max(8, Math.min(Math.max(b.left + f.x, chip.x - 60), innerWidth - el.offsetWidth - 8)))}px`;
     el.addEventListener('mousedown', e => e.preventDefault());
-    el.addEventListener('click', e => { const c = e.target.closest('[data-hl]')?.dataset.hl, tc = e.target.closest('[data-tc]')?.dataset.tc; if (tc) { chipsOff(); textColor(tc); } else if (c) { chipsOff(); highlight(c); } });
+    el.addEventListener('click', e => {      // it stays open under the mouse, to set more than one thing
+      const c = e.target.closest('[data-hl]')?.dataset.hl, tc = e.target.closest('[data-tc]')?.dataset.tc, st = e.target.closest('[data-st]')?.dataset.st;
+      if (st === 'link') { chipsOff(); return wrap('link'); }
+      if (tc) { setLast('tc', tc); textColor(tc); } else if (c) { setLast('hl', c); highlight(c); } else if (st === 'clear') inlineMark('clear'); else if (st) inlineMark(st); else return;
+      mark();
+    });
   }
   function highlight(color) {      // ==text== (yellow) or =={green}text==; again on a highlighted piece changes its color, "none" removes it
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
     const v = ta.value, s0 = ta.selectionStart, e0 = ta.selectionEnd; let out, from, to, m; HL_RE.lastIndex = 0;
     while ((m = HL_RE.exec(v))) if (s0 >= m.index && e0 <= m.index + m[0].length) break;
-    if (m) { const rep = color === 'none' ? m[2] : hlMk(color, m[2]); out = v.slice(0, m.index) + rep + v.slice(m.index + m[0].length); from = m.index; to = m.index + rep.length; }
+    if (m) { const rep = color === 'none' ? m[2] : color === 'yellow' && m[2][0] === '{' ? `=={yellow}${m[2]}==` : hlMk(color, m[2]); out = v.slice(0, m.index) + rep + v.slice(m.index + m[0].length); from = m.index; to = m.index + rep.length; }
     else {
       if (color === 'none') return;
-      const sel = v.slice(s0, e0) || 'highlighted text', rep = sel.split('\n').map(l => l.trim() ? hlMk(color, l) : l).join('\n');
+      if (e0 > s0) { inlineMark('hl', color === 'yellow' ? '==' : `=={${color}}`, '=='); return; }
+      const sel = 'highlighted text', rep = sel.split('\n').map(l => l.trim() ? hlMk(color, l) : l).join('\n');
       out = v.slice(0, s0) + rep + v.slice(e0); from = s0; to = s0 + rep.length;
     }
     ta.value = out; ta.setSelectionRange(from, to); ta.focus(); editTo(out); autosize(ta); paintSide();
@@ -2250,7 +2336,7 @@ const Docs = (() => {
         if (e.key === 'Escape') { e.preventDefault(); return closePop(); }
       }
       if (e.target.id === 'dx-text' && (e.metaKey || e.ctrlKey) && !e.altKey) {
-        const k = e.key.toLowerCase(); if (k === 'b') { e.preventDefault(); wrap('bold'); } else if (k === 'i') { e.preventDefault(); wrap('italic'); }
+        const k = e.key.toLowerCase(); if (k === 'b') { e.preventDefault(); wrap('bold'); } else if (k === 'i') { e.preventDefault(); wrap('italic'); } else if (k === 'u') { e.preventDefault(); wrap('under'); }
       }
       if (e.target.id === 'dx-text' && (e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyZ' || (e.code === 'KeyY' && e.ctrlKey && !e.metaKey))) { e.preventDefault(); undo(e.code === 'KeyY' || e.shiftKey); return; }
       if (D.R && !D.view && (e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyP') { e.preventDefault(); togglePreview(); return; }
@@ -2277,6 +2363,7 @@ const Docs = (() => {
       if (dx === 'tab-menu') { e.stopPropagation(); return tabMenu(t.closest('button')); }
       const top = t.closest('[data-dx-tabop]'); if (top) { $('.dx-pop')?.remove(); const i = +top.dataset.i, op = top.dataset.dxTabop; if (op === 'rename') return renameTab(i); if (op === 'delete') return deleteTab(i); return moveTab(i, op === 'left' ? -1 : 1); }
       if (dx === 'fab') return togglePreview();
+      if (dx === 'hl-last' || dx === 'tc-last') return useLast(dx.slice(0, 2));
       if (dx === 'tc-menu') { e.stopPropagation(); return tcMenu(t.closest('button')); }
       if (dx === 'hl-menu') { e.stopPropagation(); return hlMenu(t.closest('button')); }
       const hlc = t.closest('[data-hl]')?.dataset.hl; if (hlc) { $('.dx-pop')?.remove(); return highlight(hlc); }
