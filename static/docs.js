@@ -222,7 +222,7 @@ const Docs = (() => {
   const setStatus = s => { D.status = s; const el = $('#dx-status', D.host); if (el) { el.textContent = {saved: 'Saved', saving: 'Saving…', offline: 'Not saved yet, retrying…', read: 'Read only'}[s] || ''; el.className = 'dx-status ' + s; } };
   function schedule() {
     setStatus('saving'); clearTimeout(D.flushT);
-    D.flushT = setTimeout(flush, D.R && activeAuthors().length ? 500 : 1200);
+    D.flushT = setTimeout(flush, D.R && activeAuthors().length ? 250 : 1000);
     if (!D.firstEdit) D.firstEdit = Date.now();
     if (Date.now() - D.firstEdit > 5000) { clearTimeout(D.flushT); flush(); }
   }
@@ -269,7 +269,7 @@ const Docs = (() => {
       const out = r.comments.filter(c => !dels.has(c.id)).map(c => keep.get(c.id) || c);
       keep.forEach((c, id) => { if (!r.comments.some(x => x.id === id)) out.push(c); });
       R.comments = out; }
-    R.pres = r.pres || []; R.snaps = r.snaps; R.images = r.images || []; R.papers = r.papers; R.people = r.people; D.can = r.can_write;
+    R.pres = r.pres || []; R.left = r.left || []; R.v = r.v; R.snaps = r.snaps; R.images = r.images || []; R.papers = r.papers; R.people = r.people; D.can = r.can_write;
     if (JSON.stringify(R.refstyle || null) !== JSON.stringify(r.refstyle || null)) { R.refstyle = r.refstyle; changed = true; D.subKey = null; }
     if (r.sub && JSON.stringify(R.sub || null) !== JSON.stringify(r.sub)) { R.sub = r.sub; if (!D.sdDirty) D.sd = null; }
     if (r.lay && JSON.stringify(R.lay || {}) !== JSON.stringify(r.lay)) { R.lay = r.lay; changed = true; }
@@ -282,6 +282,11 @@ const Docs = (() => {
   }
   async function pull() {
     if (!D.R || !D.host || !document.body.contains(D.host)) return stopPoll();
+    if (D.pulling) { D.pullMore = true; return; }        // one at a time; what arrives meanwhile is asked for right after
+    D.pulling = true;
+    try { do { D.pullMore = false; await pullOnce(); } while (D.pullMore && D.R); } finally { D.pulling = false; }
+  }
+  async function pullOnce() {
     try {
       const r = await api(`${base()}/${q(D.id)}/sync`, {method: 'POST', body: {have: D.R.have}});
       if (!D.R || r.id !== D.id) return;
@@ -290,7 +295,18 @@ const Docs = (() => {
       if (r.sync_error) $('#dx-net', D.host)?.setAttribute('title', r.sync_error);
     } catch (err) { /* offline: try again later */ }
   }
-  // the faster someone else is writing, the faster we look (about every 4 s), otherwise every 12 s
+  // Live tells when there is something new (see live.js), usually within a second or two of its arrival; this is the slower round that also keeps the group up to date
+  function news(v) { if (D.R && !D.R.gone && v !== D.R.v) pull(); }
+  // what this window shows: the document and the character my cursor is after (null: no document on the screen)
+  function here() {
+    const R = D.R; if (!R || !D.id || R.gone || !D.host || !document.body.contains(D.host) || D.host.offsetParent === null) return null;
+    if (!D.view && R.B) {
+      const B = R.B, S = D.mode === 'write' ? selection() : null; let a = null;
+      if (S && S.a > 0 && S.a <= B.vis.length) a = [B.vis[S.a - 1].c, B.vis[S.a - 1].a]; else if (B.head) a = B.head;
+      const key = D.id + JSON.stringify(a); if (key !== D.hereKey) { D.hereKey = key; D.hereA = a; D.hereAt = nowIso(); }
+    }
+    return {sid: D.sid, did: D.id, a: D.hereA || null, at: D.hereAt || nowIso()};
+  }
   function startPoll() {
     stopPoll(); D.pollOn = true;
     const tick = async () => {
@@ -315,7 +331,7 @@ const Docs = (() => {
           <span class="dx-card-t">${esc(d.title)}</span>
           <span class="dx-card-m">${num(d.words)} word${d.words === 1 ? '' : 's'}${d.updated ? ` · edited ${esc(ago(d.updated))}` : ''}</span>
           <span class="dx-card-f"><span class="dx-who">${(d.authors.length ? d.authors : [d.by_name]).slice(0, 5).map(n => av(n, n, 20)).join('')}</span>
-            ${d.open ? `<span class="dx-badge" title="Open comments and suggestions">${ic('chat')}${d.open}</span>` : ''}</span></button></div>`;
+            ${typeof Live !== 'undefined' ? Live.stack(D.sid, d.id, 20) : ''}${d.open ? `<span class="dx-badge" title="Open comments and suggestions">${ic('chat')}${d.open}</span>` : ''}</span></button></div>`;
   }
   function listHtml() {
     const all = D.list || [], live = all.filter(d => !d.gone), gone = all.filter(d => d.gone);
@@ -481,21 +497,27 @@ const Docs = (() => {
   // writers get well-separated colours (the n-th writer: golden-angle steps around the colour wheel)
   const auHue = a => { a = String(a).split('~')[0]; const ids = [...new Set([...(D.R.people || []).map(p => p.id), ...Object.keys(D.R.ops).map(k => k.split('~')[0])])].sort(); const i = Math.max(0, ids.indexOf(a)); return Math.round((i * 137.508 + 150) % 360); };
   function au(a) { return String(a).split('~')[0]; }   // the person behind an operation log ('name~computer')
-  function peopleName(a) { a = au(a); return (D.R.people.find(p => p.id === a) || {}).name || a; }
+  function peopleName(a) { a = au(a); return (D.R.people.find(p => p.id === a) || {}).name || (D.R.pres || []).find(p => p.n && au(p.k) === a)?.n || a; }
   const presOf = a => (D.R.pres || []).find(p => p.k === a);
   function lastAt(a) {      // when somebody last wrote or moved the cursor (their own clock)
     const log = D.R.ops[a] || [], op = log[log.length - 1], p = presOf(a);
     return Math.max(op ? Date.parse(op.at) || 0 : 0, p ? Date.parse(p.at) || 0 : 0);
   }
-  const typingNow = a => { const log = D.R.ops[a] || [], op = log[log.length - 1]; return !!op && Date.now() - Date.parse(op.at) < 20000; };
+  const typingNow = a => { const log = D.R.ops[a] || [], op = log[log.length - 1]; return !!op && Date.now() - Date.parse(op.at) < 10000; };
   function activeAuthors(ms = 150000) {
     const R = D.R, out = [];
-    for (const a of new Set([...Object.keys(R.ops), ...(R.pres || []).map(p => p.k)])) { const t = lastAt(a); if (a !== R.ok && au(a) !== R.me && t && Date.now() - t < ms) out.push(a); }
+    for (const a of new Set([...Object.keys(R.ops), ...(R.pres || []).map(p => p.k)])) {
+      if (a === R.ok || au(a) === R.me) continue;
+      if (presOf(a)?.on) { out.push(a); continue; }                       // the document is on their screen right now
+      if ((R.pres || []).some(p => p.on && au(p.k) === au(a)) || ((R.left || []).includes(au(a)) && !typingNow(a))) continue;      // on another computer, or gone somewhere else
+      const t = lastAt(a); if (t && Date.now() - t < ms) out.push(a);
+    }
     return out;
   }
   // where somebody is (cursor) or wrote last: a visible index in the text
   function lastSpot(a, B = D.R.B) {
     const log = D.R.ops[a] || [], op = log[log.length - 1], p = presOf(a);
+    if (p && p.reader) return null;                       // somebody who only reads has no cursor
     if (p && (!op || Date.parse(p.at) >= Date.parse(op.at))) return p.a ? (visAfter(B, p.a) ?? (B.tab ? null : 0)) : (B.head ? null : 0);   // in a tab: only when they are in that tab
     if (!op) return null;
     if (op.k === 'i') { const n = Array.from(op.t).length; return visAfter(B, [op.c + n - 1, a]); }
@@ -624,7 +646,7 @@ const Docs = (() => {
     const act = activeAuthors();
     el.innerHTML = act.slice(0, 3).map(a => {
       const typing = typingNow(a), sp = lastSpot(a), sec = sp == null ? '' : sectionAt(sp);
-      return `<span class="dx-live ${typing ? 'typing' : ''}" title="${esc(peopleName(a))}${typing ? ' is writing' : ' was here a moment ago'}">${av(a, peopleName(a), 22)}<span class="dx-live-t"><b>${esc(peopleName(a).split(' ')[0])}</b>${typing ? ' is writing' : ' is here'}${sec ? ` · ${esc(sec)}` : ''}</span></span>`;
+      return `<span class="dx-live ${typing ? 'typing' : ''}" title="${esc(peopleName(a))}${typing ? ' is writing' : presOf(a)?.on ? (presOf(a).reader ? ' is reading this document' : ' has this document open') : ' was here a moment ago'}"><span class="dx-live-p">${av(au(a), peopleName(a), 22)}</span><span class="dx-live-t"><b>${esc(peopleName(a).split(' ')[0])}</b>${typing ? ' is writing' : presOf(a)?.reader ? ' is reading' : ' is here'}${sec ? ` · ${esc(sec)}` : ''}</span></span>`;
     }).join('') + (act.length > 3 ? `<span class="muted small">+${act.length - 3}</span>` : '');
     if (!$('.dx-tabpop', D.host)) paintTabs();
     paintFloat();
@@ -645,7 +667,7 @@ const Docs = (() => {
       const sp = lastSpot(a); if (sp == null) return '';
       const off = B.off[Math.min(sp, B.vis.length)], pr = paraRange(B.text, off), who = peopleName(a).split(' ')[0], sec = sectionAt(sp);
       const near = !!mine && pr[0] === mine[0] && (typingNow(a) || Date.now() - lastAt(a) < 30000); if (near) warn = warn || who;
-      return `<button class="dx-pr ${near ? 'warn' : typingNow(a) ? 'typing' : ''}" data-dx-pres="${off}" title="Go to where ${esc(peopleName(a))} is">${av(a, peopleName(a), 20)}<span><b>${esc(who)}</b> ${near ? 'is writing in your paragraph' : typingNow(a) ? 'is writing' : 'is here'}${sec ? ` · ${esc(sec)}` : ''}</span></button>`;
+      return `<button class="dx-pr ${near ? 'warn' : typingNow(a) ? 'typing' : ''}" data-dx-pres="${off}" title="Go to where ${esc(peopleName(a))} is">${av(au(a), peopleName(a), 20)}<span><b>${esc(who)}</b> ${near ? 'is writing in your paragraph' : typingNow(a) ? 'is writing' : 'is here'}${sec ? ` · ${esc(sec)}` : ''}</span></button>`;
     }).join('');
     const key = warn ? warn + (mine ? mine[0] : '') : ''; if (key && key !== D.warned) toast(`${warn} is writing in this paragraph. Your edits will merge, but you may want to wait or move on.`); D.warned = key;
     const prev = D.mode === 'preview' || (D.mode === 'marks' && D.can);
@@ -2482,5 +2504,5 @@ const Docs = (() => {
     const qs = new URLSearchParams(location.search), d = qs.get('doc');
     if (d && d.includes('/')) { const [sid, did] = d.split('/'); standalone(sid, did); }
   });
-  return {mount, busy, leave, pull, count: () => (D.list || []).filter(d => !d.arch && !d.gone).length};
+  return {mount, busy, leave, pull, news, here, count: () => (D.list || []).filter(d => !d.arch && !d.gone).length};
 })();

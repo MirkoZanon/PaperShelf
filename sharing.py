@@ -47,9 +47,13 @@ import base64
 import hashlib
 import json
 import re
+import threading
+import time
 import unicodedata
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from urllib.parse import urlparse
 
 import requests
@@ -188,7 +192,7 @@ def clock(st: dict) -> int:
         c = max(c, _lab_stamps(st["lab"]))
     if st.get("docs"):
         c = max(c, _doc_stamps(st["docs"]))
-    for x in (st.get("aliases") or {}).values():
+    for x in list((st.get("aliases") or {}).values()) + list((st.get("live") or {}).values()):
         c = max(c, (x.get("s") or [0])[0])
     for e in st.get("items", {}).values():
         for cell in (e.get("cells") or {}).values():
@@ -232,6 +236,23 @@ def set_profile(st, author, name) -> bool:
         return False
     st.setdefault("profiles", {})[author] = {"name": name, "since": cur.get("since") or _now(), "s": tick(st, author)}
     return True
+
+
+def set_live(st, author, who, gid) -> bool:
+    """Where `who` tells the group that they are online: a small gist of theirs (see live.py). True if changed."""
+    cur = (st.get("live") or {}).get(who) or {}
+    if not GIST_RE.match(gid or "") or cur.get("g") == gid:
+        return False
+    if len(st.get("live") or {}) >= MAX_MEMBERS and who not in st["live"]:
+        return False
+    st.setdefault("live", {})[who] = {"g": gid, "s": tick(st, author)}
+    return True
+
+
+def live_of(st) -> dict:
+    """{person: gist id} of the members and readers who can show that they are online (not of people who left)."""
+    raw = st.get("members") or {}
+    return {w: x["g"] for w, x in (st.get("live") or {}).items() if w not in raw or present(raw[w])}
 
 
 def profiles(st) -> dict:
@@ -1481,6 +1502,12 @@ def merge(a: dict, b: dict) -> dict:
                     if newer(c.get("s"), best.get("s")):
                         best = c
                 out["profiles"][who] = dict(best)
+    if a.get("live") or b.get("live"):
+        la, lb = a.get("live") or {}, b.get("live") or {}
+        out["live"] = {}
+        for who in set(la) | set(lb):
+            x, y = la.get(who), lb.get(who)
+            out["live"][who] = dict(y if y and (not x or newer(y.get("s"), x.get("s"))) else x)
     out["items"] = {}
     for key in set(a.get("items", {})) | set(b.get("items", {})):
         x, y = a["items"].get(key), b["items"].get(key)
@@ -1589,6 +1616,11 @@ def validate(data) -> dict:
         if stp and stp[1] == who and (NAME_RE.match(str(who)) or str(who).startswith("local-")):
             st.setdefault("profiles", {})[str(who)] = {"name": " ".join(str(pr.get("name") or "").split())[:60],
                                                        "since": str(pr.get("since") or "")[:40], "s": stp}
+    raw_live = data.get("live") if isinstance(data.get("live"), dict) else {}
+    for who, x in list(raw_live.items())[:MAX_MEMBERS]:
+        stp = _stamp(x.get("s")) if isinstance(x, dict) else None
+        if stp and NAME_RE.match(str(who)) and GIST_RE.match(str(x.get("g") or "")):
+            st.setdefault("live", {})[str(who)] = {"g": str(x["g"]), "s": stp}
     raw_cols = data.get("cols") if isinstance(data.get("cols"), dict) else {}
     for cid, col in list(raw_cols.items())[:MAX_COLS * 2]:
         stp = _stamp(col.get("s")) if isinstance(col, dict) else None
@@ -1724,6 +1756,79 @@ def parse_join_comment(body: str):
     return d
 
 
+def _wait_text(sec) -> str:
+    return f"{max(1, round(sec))} seconds" if sec < 90 else f"{round(sec / 60)} minutes"
+
+
+LIVE_PREFIX = "PaperShelf online:"
+
+
+def live_comment(member: str, gid: str, list_id: str) -> str:
+    """A reader is in no list of the group: they tell its creator where they show that they are online."""
+    return LIVE_PREFIX + " " + json.dumps({"member": member, "live": gid, "list": list_id})
+
+
+def parse_live_comment(body: str):
+    body = (body or "").strip()
+    if not body.startswith(LIVE_PREFIX):
+        return None
+    try:
+        d = json.loads(body[len(LIVE_PREFIX):].strip())
+    except ValueError:
+        return None
+    if not (isinstance(d, dict) and NAME_RE.match(str(d.get("member") or "")) and GIST_RE.match(str(d.get("live") or ""))
+            and ID_RE.match(str(d.get("list") or ""))):
+        return None
+    return {"member": d["member"], "live": d["live"], "list": d["list"]}
+
+
+class RateLimited(ShareError):
+    """GitHub asked to slow down: nothing is lost, the work goes on when the pause is over."""
+
+
+class WriteBudget:
+    """GitHub accepts about 500 writes an hour from one account (and 80 a minute). Writes are quick as long as there are few of
+    them and get slower while somebody writes without a break, so that GitHub never has to stop them."""
+    CAP, PER_HOUR = 110, 370
+
+    def __init__(self):
+        self.left, self.t, self.lock = float(self.CAP), time.monotonic(), threading.Lock()
+
+    def _fill(self):
+        t = time.monotonic()
+        self.left = min(self.CAP, self.left + (t - self.t) * self.PER_HOUR / 3600)
+        self.t = t
+
+    def spend(self):
+        with self.lock:
+            self._fill()
+            self.left -= 1
+
+    def gap(self) -> float:
+        """Seconds to leave between two writes right now."""
+        with self.lock:
+            self._fill()
+            n = self.left
+        return 1.0 if n > 70 else 2.0 if n > 45 else 4.0 if n > 25 else 7.0 if n > 8 else 10.0 if n > 0 else 20.0
+
+
+BUDGET = WriteBudget()
+_HTTP = requests.Session()          # connections stay open: no new handshake for every request
+_HTTP.mount("https://", requests.adapters.HTTPAdapter(pool_connections=8, pool_maxsize=24))
+_PAUSE = {}                         # token -> until when GitHub asked not to be called
+_ETAGS = {}                         # (gist, token) -> (etag, files, owner): what did not change is not downloaded again
+_CLOCK = {"off": 0.0}               # GitHub's clock minus this computer's
+
+
+def github_time() -> float:
+    """The time on GitHub's clock: the same for everybody, also when a computer's clock is wrong."""
+    return time.time() + _CLOCK["off"]
+
+
+def pause_left(token: str) -> float:
+    return max(0.0, _PAUSE.get(token or "", 0) - time.time())
+
+
 class GitHub:
     """Reads and writes the small JSON files of the shared labels (gists; 1.9 repositories read-only)."""
 
@@ -1731,6 +1836,7 @@ class GitHub:
         self.token = (token or "").strip()
         self.timeout = timeout
         self._gists = {}  # gist id -> files, cached for one update round
+        self._pre = {}     # gist id -> files (or the error), read ahead all together
         self._owners = {}  # gist id -> GitHub login of its owner (checked when reading a member's copy)
 
     def _headers(self, auth=True):
@@ -1740,10 +1846,37 @@ class GitHub:
         return h
 
     def _req(self, method, url, **kw):
+        key = self.token if "Authorization" in (kw.get("headers") or {}) else ""
+        left = pause_left(key)
+        if left:
+            raise RateLimited(f"GitHub asked PaperShelf to slow down. It goes on by itself in {_wait_text(left)}; nothing is lost.")
+        if method != "GET":
+            BUDGET.spend()
+        for attempt in (0, 1):
+            try:
+                r = _HTTP.request(method, url, timeout=self.timeout, **kw)
+                break
+            except requests.exceptions.ConnectionError as exc:
+                if attempt or method == "POST" or isinstance(exc, requests.exceptions.ConnectTimeout):       # (a connection kept open may have been closed by the other side: once more)
+                    raise ShareError(f"Could not reach GitHub ({exc.__class__.__name__}). Check your internet connection.") from exc
+            except requests.exceptions.RequestException as exc:
+                raise ShareError(f"Could not reach GitHub ({exc.__class__.__name__}). Check your internet connection.") from exc
         try:
-            return requests.request(method, url, timeout=self.timeout, **kw)
-        except requests.exceptions.RequestException as exc:
-            raise ShareError(f"Could not reach GitHub ({exc.__class__.__name__}). Check your internet connection.") from exc
+            _CLOCK["off"] = parsedate_to_datetime(r.headers["Date"]).timestamp() - time.time() if abs(
+                parsedate_to_datetime(r.headers["Date"]).timestamp() - time.time()) > 3 else 0.0
+        except (KeyError, TypeError, ValueError):
+            pass
+        if r.status_code in (403, 429):
+            after, gone = r.headers.get("Retry-After") or "", r.headers.get("X-RateLimit-Remaining") == "0"
+            if r.status_code == 429 or after or gone or "rate limit" in r.text[:2000].lower():
+                try:
+                    wait = float(after) if after else float(r.headers.get("X-RateLimit-Reset") or 0) - time.time() if gone else 60.0
+                except ValueError:
+                    wait = 60.0
+                wait = min(3600.0, max(5.0, wait))
+                _PAUSE[key] = time.time() + wait
+                raise RateLimited(f"GitHub asked PaperShelf to slow down. It goes on by itself in {_wait_text(wait)}; nothing is lost.")
+        return r
 
     def _json(self, raw, where):
         try:
@@ -1762,8 +1895,8 @@ class GitHub:
             raise ShareError(f"GitHub answered {r.status_code}.")
         return r.json().get("login") or ""
 
-    def find_or_create_gist(self) -> str:
-        """Your shared-labels gist: found among your gists, or created (secret)."""
+    def find_or_create_gist(self, description: str = GIST_DESCRIPTION, files: dict | None = None) -> str:
+        """Your shared-labels gist (or the one with this description): found among your gists, or created (secret)."""
         page = 1
         while page <= 10:
             r = self._req("GET", f"{API}/gists", headers=self._headers(), params={"per_page": 100, "page": page})
@@ -1773,13 +1906,13 @@ class GitHub:
                 raise ShareError(f"GitHub answered {r.status_code}.")
             batch = r.json()
             for g in batch:
-                if g.get("description") == GIST_DESCRIPTION:
+                if g.get("description") == description:
                     return g["id"]
             if len(batch) < 100:
                 break
             page += 1
-        body = {"description": GIST_DESCRIPTION, "public": False, "files": {"index.json": {"content": json.dumps(
-            {"papershelf_shared": FORMAT, "lists": []}, indent=1) + "\n"}}}
+        body = {"description": description, "public": False, "files": {n: {"content": json.dumps(d) + "\n"} for n, d in (
+            files or {"index.json": {"papershelf_shared": FORMAT, "lists": []}}).items()}}
         r = self._req("POST", f"{API}/gists", headers=self._headers(), json=body)
         if r.status_code in (401, 403, 404, 422):
             raise ShareError(NEEDS_GISTS)
@@ -1787,29 +1920,64 @@ class GitHub:
             raise ShareError(f"GitHub answered {r.status_code} while creating the gist.")
         return r.json()["id"]
 
+    def prefetch(self, gids):
+        """Read several gists at the same time; the next read of each one uses what arrived here."""
+        gids = [x for x in dict.fromkeys(gids) if x not in self._gists and x not in self._pre]
+        if len(gids) < 2 or not self.token:
+            return
+
+        def one(gid):
+            try:
+                return gid, self._gist_get(gid)
+            except ShareError as exc:
+                return gid, exc
+        with ThreadPoolExecutor(max_workers=min(8, len(gids))) as ex:
+            self._pre.update(ex.map(one, gids))
+
     def _gist_files(self, gid: str, fresh: bool):
+        if gid in self._pre:
+            got = self._pre.pop(gid)
+            if isinstance(got, ShareError):
+                raise got
+            self._gists[gid] = got
+            return got
         if gid in self._gists and not fresh:
             return self._gists[gid]
-        r = self._req("GET", f"{API}/gists/{gid}", headers=self._headers())
+        self._gists[gid] = files = self._gist_get(gid)
+        return files
+
+    def _gist_get(self, gid: str):
+        """The files of a gist, None if it doesn't exist. What did not change since the last time costs nothing (ETag)."""
+        key, auth = (gid, self.token), True
+        old = _ETAGS.get(key)
+        h = self._headers()
+        r = self._req("GET", f"{API}/gists/{gid}", headers={**h, "If-None-Match": old[0]} if old else h)
+        if r.status_code == 304 and old:
+            self._owners[gid] = old[2]
+            return old[1]
         if r.status_code == 401 and self.token:      # the saved token is refused: a secret gist can still be read without it
-            self.token_refused = True
+            self.token_refused, auth = True, False
             r = self._req("GET", f"{API}/gists/{gid}", headers=self._headers(auth=False))
             if r.status_code == 401:
                 raise ShareError(TOKEN_REFUSED)
         if r.status_code == 404:
-            self._gists[gid] = None
             return None
         if r.status_code != 200:
-            raise ShareError(f"GitHub answered {r.status_code}" + (" (too many requests without a token – try later)" if r.status_code == 403 else ""))
-        files = {}
-        self._owners[gid] = ((r.json().get("owner") or {}).get("login") or "")
-        for name, f in (r.json().get("files") or {}).items():
+            raise ShareError(f"GitHub answered {r.status_code}")
+        files, data = {}, r.json()
+        self._owners[gid] = ((data.get("owner") or {}).get("login") or "")
+        whole = True
+        for name, f in (data.get("files") or {}).items():
             if f.get("truncated") and f.get("raw_url"):
                 rr = self._req("GET", f["raw_url"], headers={"User-Agent": "PaperShelf-sharing"})
                 files[name] = rr.text if rr.status_code == 200 else None
+                whole = whole and rr.status_code == 200
             else:
                 files[name] = f.get("content")
-        self._gists[gid] = files
+        if auth and whole and r.headers.get("ETag"):
+            if len(_ETAGS) > 300:
+                _ETAGS.clear()
+            _ETAGS[key] = (r.headers["ETag"], files, self._owners[gid])
         return files
 
     def read_src(self, owner: str, src: str, kind: str, list_id: str = "", fresh: bool = False):
@@ -1841,8 +2009,11 @@ class GitHub:
         if not (self.token and is_gist(src)):
             raise ShareError("GitHub is not connected for groups (Settings → Groups).")
         gid = src[5:]
-        body = {"files": {n: {"content": json.dumps(d, indent=1, sort_keys=True, ensure_ascii=False) + "\n"} for n, d in files.items()}}
+        body = {"files": {n: {"content": json.dumps(d, separators=(",", ":"), sort_keys=True, ensure_ascii=False) + "\n"} for n, d in files.items()}}
         r = self._req("PATCH", f"{API}/gists/{gid}", headers=self._headers(), json=body)
+        if r.status_code == 409:                # two writes at the same moment
+            time.sleep(0.8)
+            r = self._req("PATCH", f"{API}/gists/{gid}", headers=self._headers(), json=body)
         if r.status_code in (200, 201):
             self._gists.pop(gid, None)
             return True

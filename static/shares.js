@@ -22,15 +22,15 @@ const Shares = (() => {
   const pname = p => p.id.startsWith('local-') ? (p.you ? (state.settings.display_name || 'You') : 'someone (not online)') : (p.name || p.id);
   const pTip = p => [p.id.startsWith('local-') ? '' : `GitHub: ${p.id}`, p.creator ? 'created this group' : '', p.joined ? (p.since ? `editor since ${new Date(p.since).toLocaleDateString()}` : 'editor') : 'invited as editor – not joined yet',
     `${p.papers} paper${p.papers === 1 ? '' : 's'} added`, `${p.notes} public note${p.notes === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
-  function personChip(p, {remove = false} = {}) {
-    return `<span class="person ${p.joined ? '' : 'invited'}" title="${esc(pTip(p))}"><span class="p-av" style="background:hsl(${hue(p.id)} 55% 46%)">${esc(initials(pname(p)))}</span>
+  function personChip(p, {remove = false, sid = ''} = {}) {
+    return `<span class="person ${p.joined ? '' : 'invited'}" title="${esc(pTip(p))}">${Live.mark(sid, p.id, `<span class="p-av" style="background:hsl(${hue(p.id)} 55% 46%)">${esc(initials(pname(p)))}</span>`)}
       <span class="p-name">${esc(pname(p))}</span>${p.you ? '<span class="p-tag">you</span>' : ''}${p.creator ? '<span class="p-tag">creator</span>' : ''}${p.joined ? '' : '<span class="p-tag">invited</span>'}
       ${remove && !p.you && !p.id.startsWith('local-') ? `<button data-mrm="${esc(p.id)}" title="Remove this editor">×</button>` : ''}</span>`;
   }
   function peopleList(x, opts = {}) {
-    const P = x.people || [];
-    return `<div class="people-list">${P.map(p => `<div class="person-row">${personChip(p, opts)}<span class="muted small">${esc(p.id.startsWith('local-') ? '' : '@' + p.id)}${p.joined ? '' : ' · not joined yet'} · ${p.papers} paper${p.papers === 1 ? '' : 's'} · ${p.notes} note${p.notes === 1 ? '' : 's'}</span></div>`).join('')}</div>
-      <p class="muted small">These are the <b>editors</b>. Readers aren't listed: they only read, so nothing of theirs is published.</p>`;
+    const P = x.people || [], online = Live.online(x.id).filter(p => p.reader);
+    return `<div class="people-list">${P.map(p => `<div class="person-row">${personChip(p, {...opts, sid: x.id})}<span class="muted small">${esc(p.id.startsWith('local-') ? '' : '@' + p.id)}${p.joined ? '' : ' · not joined yet'} · ${p.papers} paper${p.papers === 1 ? '' : 's'} · ${p.notes} note${p.notes === 1 ? '' : 's'}</span></div>`).join('')}</div>
+      <p class="muted small">These are the <b>editors</b>. Readers aren't listed: they only read, so nothing of theirs is published.${online.length ? ` Online now as readers: ${esc(online.map(p => p.name).join(', '))}.` : ''}</p>`;
   }
   const roleTag = x => x.role === 'member' ? '' : '<span class="role-tag" title="You can see the papers and public notes but not change them">reader</span>';
 
@@ -44,7 +44,7 @@ const Shares = (() => {
       return `<div class="nav-item share-item ${x.role === 'member' ? 'editable' : 'reader'} ${active ? 'active' : ''}" data-share="${esc(x.id)}"
           title="${x.role === 'member' ? 'Group – drag papers here to share them' : 'Group – you are a reader (read-only)'}${x.creator && x.creator.by ? '\nCreated by ' + esc(x.creator.name || x.creator.by) : ''}${x.last_error ? '\n⚠ ' + esc(x.last_error) : ''}">
           <span class="caret invisible"></span><span class="ico">${labelIcon(x.color, 'group')}</span><span class="label">${esc(x.name)}</span>
-          ${x.last_error ? '<span class="warn-dot" title="Last update had a problem">!</span>' : ''}<span class="count">${n}</span>
+          ${x.last_error ? '<span class="warn-dot" title="Last update had a problem">!</span>' : ''}${Live.count(x.id)}<span class="count">${n}</span>
           <span class="g-actions"><button title="Colour (only on this computer)" data-sact="color" data-id="${esc(x.id)}">🎨</button>${x.role === 'member' ? `<button title="Invite someone" data-sact="invite" data-id="${esc(x.id)}">＋👤</button>` : ''}<button title="People and options" data-sact="manage" data-id="${esc(x.id)}">⚙︎</button></span></div>`;
     }).join('') : '<div class="empty-hint">Share papers and notes with other people. ＋ to create a group or join one.</div>';
   }
@@ -52,7 +52,7 @@ const Shares = (() => {
   function viewSub(id) {
     const x = byId(id); if (!x) return '';
     const P = x.people || [];
-    const ppl = P.length ? `<span class="share-people" data-sact="people" data-id="${esc(id)}" title="Who takes part – click for details">${P.slice(0, 8).map(p => personChip(p)).join('')}${P.length > 8 ? `<span class="muted small">+${P.length - 8}</span>` : ''}</span>` : '';
+    const ppl = P.length ? `<span class="share-people" data-sact="people" data-id="${esc(id)}" title="Who takes part – click for details">${P.slice(0, 8).map(p => personChip(p, {sid: id})).join('')}${P.length > 8 ? `<span class="muted small">+${P.length - 8}</span>` : ''}</span>` : '';
     return `<span class="share-sub">${ppl}${x.role === 'member' ? (P.length > 1 ? '' : 'Only you so far · ') : '<b>You are a reader</b> (read-only) · '}updated ${ago(x.last_pull || x.updated_at)}
       ${x.last_error ? ` · <span class="warn-txt" title="${esc(x.last_error)}">⚠ ${esc(truncate(x.last_error, 70))}</span>` : ''}
       · <button class="linklike" data-sact="manage" data-id="${esc(id)}">People & options</button>
@@ -480,7 +480,8 @@ const Shares = (() => {
       <div class="section-label">Your name in groups</div>
       <input class="input wide" id="set-dispname" maxlength="60" value="${esc(s.display_name || '')}" placeholder="e.g. Mirko Z., MZ or a nickname">
       <p class="muted small">Shown to group members. Empty = your GitHub username.</p>
-      <label class="opt"><input type="checkbox" id="set-share-auto" ${s.share_auto !== '' ? 'checked' : ''}><span>Update groups automatically<small>At start-up and every 15 minutes.</small></span></label>`;
+      <label class="opt"><input type="checkbox" id="set-share-auto" ${s.share_auto !== '' ? 'checked' : ''}><span>Update groups automatically<small>At start-up and every 15 minutes; while you work with others, within seconds.</small></span></label>
+      <label class="opt"><input type="checkbox" id="set-share-pres" ${s.share_presence !== '' ? 'checked' : ''}><span>Show the people of my groups when I am online<small>They see a green dot on your picture while PaperShelf is on your screen, and which shared document you have open. If you turn it off you don't see them either, and working together is slower.</small></span></label>`;
   }
   function settingsBind(m) {
     const panel = $('[data-panel=sharing]', m.el);
@@ -515,7 +516,7 @@ const Shares = (() => {
     });
   }
   function settingsValues(m) {
-    return {share_auto: $('#set-share-auto', m.el)?.checked, share_token: $('#set-share-token', m.el)?.value || '',
+    return {share_auto: $('#set-share-auto', m.el)?.checked, share_presence: $('#set-share-pres', m.el)?.checked, share_token: $('#set-share-token', m.el)?.value || '',
       display_name: $('#set-dispname', m.el)?.value};
   }
 
@@ -543,13 +544,17 @@ const Shares = (() => {
       if (e.target.matches('[data-share-add]') && e.target.value && state.openId) { const v = e.target.value; e.target.value = ''; addPapers(v, [state.openId]); }
     });
     // pick up changes made by the background updates
-    setInterval(() => { if (!document.hidden && (state.shares || []).length) api('/api/shares').then(d => {
-      const before = JSON.stringify((state.shares || []).map(x => [x.id, x.papers, x.last_pull]));
-      if (JSON.stringify(d.shares.filter(x => x.kind !== 'doc').map(x => [x.id, x.papers, x.last_pull])) !== before) loadLibrary().catch(() => {});
-    }).catch(() => {}); }, 60000);
+    setInterval(() => { if (!document.hidden && (state.shares || []).length) check(); }, 60000);
+  }
+  function check() {
+    api('/api/shares').then(d => {
+      const key = L => JSON.stringify(L.map(x => [x.id, x.name, x.papers, x.notes, x.last_error, (x.people || []).map(p => [p.id, p.name, p.joined])])), L = d.shares.filter(x => x.kind !== 'doc');
+      if (key(L) !== key(state.shares || [])) loadLibrary().catch(() => {});
+      else for (const x of state.shares) x.last_pull = L.find(y => y.id === x.id)?.last_pull || x.last_pull;      // nothing new: only when it was last looked at
+    }).catch(() => {});
   }
   init();
 
-  return {page, renderSidebar, viewSub, bulkOptions, bulk, detailField, addPapers, removePapers, syncNow, newDialog, joinDialog,
+  return {page, check, renderSidebar, viewSub, bulkOptions, bulk, detailField, addPapers, removePapers, syncNow, newDialog, joinDialog,
     manageDialog, inviteDialog, peopleDialog, startMenu, settingsHtml, settingsBind, settingsValues, invitation};
 })();
