@@ -2153,7 +2153,7 @@ function bind() {
 
   // Keyboard
   document.addEventListener('keydown', e => {
-    const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+    const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || !!document.activeElement?.isContentEditable;
     if (e.key === 'Escape') {
       const m = topModal();
       if (Help.isOpen()) { Help.close(); return; }

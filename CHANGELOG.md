@@ -2,6 +2,16 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.5 – 2026-12-26
+- **Write with the formatting in view**: in *Edit*, documents now show bold, italics, titles, lists, highlights, colours, links and alignment as they are, as in Word, without `**` and `##`. Citations appear as (Smith et al., 2020), or with their number in numbered styles, and pictures are shown in place.
+- The buttons of the toolbar show what the text at the cursor already is; a second click takes it off. With nothing selected, bold and the others apply to the word with the cursor. **Double-click a citation** to edit it, for example to add a page.
+- **The document itself has not changed**: it is saved as before, so comments, live cursors, live text, tabs, versions, Word and PDF work as they did, also with people on an older version.
+- Do you prefer to see the marks? **Marks**, in the toolbar, switches between the two views at any time. You can still type `**`, `#` or `- ` if you are used to it.
+- Tables are still written as text in *Edit*, and *Suggest* still shows the marks.
+- Copying from a document gives formatted text to Word and other programs.
+- Italics apply to whole words.
+- Fix: in *Suggest*, typing `/` or `n` could be taken as a shortcut of the library. Very long pasted texts (over 20,000 characters) are now saved. In the Word export, italics that begin with a bold word came out with their marks.
+
 ## 4.4 – 2026-12-26
 - **Zoom of the text in documents**: **− 100% +** in the toolbar makes the text smaller or larger, from 75% to 200%. A click on the percentage goes back to 100%. **Ctrl + mouse wheel** over the text, or two fingers on the trackpad, does the same.
 - It works in Edit, Suggest and Preview, and keeps the point you are reading in place. In *Page view* the whole page is enlarged, so lines and number of pages stay the same.
