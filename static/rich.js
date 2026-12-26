@@ -16,7 +16,7 @@ const Rich = (() => {
        k 'line'            the mark that begins a line: # title, - item, > quote, {center}
        k 'atom'            something shown in its own way: a citation, a picture, a page break
        k 'url'             the address of a link */
-  const FILL = '\u0001';
+  const FILL = '\u0001', J = '\u2060', WORD = /[\p{L}\p{N}_]/u;      // J: an invisible joiner next to the star of italics inside a word (*N*s is not italic for Markdown, with it it is, in older versions too)
   const PAIRS = [      // [style, pattern, length of the opening mark, of the closing one]; group 1: what comes before
     ['under', /()<u>(.+?)<\/u>/g, () => 3, 4],
     ['bi', /()\*\*\*(?!\s)([^*]+)\*\*\*/g, () => 3, 3],
@@ -26,14 +26,15 @@ const Rich = (() => {
     ['hl', /()==(\{(?:yellow|green|blue|pink|orange)\})?(.+?)==/g, m => 2 + (m[2] || '').length, 2],
     ['tc', /()\{(red|orange|green|blue|purple|grey|gray)\}(.+?)\{\/\}/g, m => m[2].length + 2, 3]];
   const memo = new Map();
-  function inlineTokens(line, caret) {      // caret: the cursor in this line (-1: elsewhere): a space just typed at the end of an italic piece must not undo it
-    const key = caret >= 0 && /\*/.test(line) && /\s/.test(line[caret - 1] || '') && line[caret] === '*' ? line + '\u0002' + caret : line;
-    let out = memo.get(key); if (out) return out;
-    if (key !== line && (out = inlineTokens(line, -1)).some(k => k.f <= caret && caret < k.t)) return out;      // that star is the beginning of something
+  function inlineTokens(line, caret, cell) {      // caret: the cursor in this line (-1: elsewhere): a space just typed at the end of an italic piece must not undo it
+    const key = caret >= 0 && /\*/.test(line) && /\s/.test(line[caret - 1] || '') && line[caret] === '*' ? line + '\u0002' + caret : line, mk = cell ? key + '\u0003' : key;
+    let out = memo.get(mk); if (out) return out;
+    if (key !== line && (out = inlineTokens(line, -1, cell)).some(k => k.f <= caret && caret < k.t)) return out;      // that star is the beginning of something
     out = []; let s = line;
     const blank = (a, b) => { s = s.slice(0, a) + FILL.repeat(b - a) + s.slice(b); };
     const each = (re, fn) => { for (const m of [...s.matchAll(re)]) fn(m, m.index, m.index + m[0].length); };
     each(/!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)(?:\{(\d{1,3})%\})?/g, (m, a, b) => { out.push({f: a, t: b, k: 'atom', w: 'img', id: m[2], alt: m[1], pc: +m[3] || 0}); blank(a, b); });
+    if (cell) { each(/<br>/g, (m, a, b) => { out.push({f: a, t: b, k: 'atom', w: 'br'}); blank(a, b); }); each(/\\(?=\|)/g, (m, a, b) => { out.push({f: a, t: b, k: 'esc'}); }); }
     each(/`([^`\n]+)`/g, (m, a, b) => { const p = {s: 'code'}; out.push({f: a, t: a + 1, k: 'open', p}, {f: b - 1, t: b, k: 'close', p}); blank(a, b); });
     each(/\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:|doi:)[^)\s]*)\)/g, (m, a, b) => { const p = {s: 'link', url: m[2]}, u = a + 1 + m[1].length; out.push({f: a, t: a + 1, k: 'open', p}, {f: u, t: b, k: 'close', p, url: 1}); blank(a, a + 1); blank(u, b); });
     each(/\[([^\]\n]{0,60}?-?@[^\]\n]{1,200})\](?!\()/g, (m, a, b) => { out.push({f: a, t: b, k: 'atom', w: 'cite', raw: m[0]}); blank(a, b); });
@@ -41,47 +42,89 @@ const Rich = (() => {
     let c = key === line ? -1 : caret;
     if (c >= 0) { const n = /\s+$/.exec(s.slice(0, c))[0].length; if (s[c - n - 1] === '*') c = -1; else s = s.slice(0, c - n) + 'x'.repeat(n) + s.slice(c); }
     for (const [st, re, on, cn] of PAIRS) each(re, (m, a0, b) => {
-      const a = a0 + m[1].length, n = on(m), p = {s: st}; if (a + n >= b - cn) return;
+      const a = a0 + m[1].length, n = on(m), p = {s: st}; if (a + n >= b - cn) return; const j0 = s[a - 1] === J ? 1 : 0, j1 = s[b] === J ? 1 : 0;
       if (st === 'hl') p.c = (m[2] || '{yellow}').slice(1, -1); if (st === 'tc') p.c = m[2];
-      out.push({f: a, t: a + n, k: 'open', p}, {f: b - cn, t: b, k: 'close', p}); blank(a, a + n); blank(b - cn, b);
+      out.push({f: a - j0, t: a + n, k: 'open', p}, {f: b - cn, t: b + j1, k: 'close', p}); blank(a - j0, a + n); blank(b - cn, b + j1);
     });
     out.sort((x, y) => x.f - y.f || x.t - y.t);
     for (const x of out) if (x.p) x.p[x.k] = x;
-    if (memo.size > 6000) memo.clear(); memo.set(key, out); return out;
+    if (memo.size > 6000) memo.clear(); memo.set(mk, out); return out;
   }
   const SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/, AL = /^\s*\{(left|center|right|justify)\}[ \t]*/;
-  // the whole text: {lines: [{f, t, cls, …}], toks: [...]} with places counted from the start of the text
-  function scan(text, caret) {
-    const L = text.split('\n'), lines = [], toks = []; let o = 0, code = false, table = false, al = '';
+  /* tables: lines with a bar at both ends, the second one of dashes. The bars are hidden and every cell is drawn as a box, but the text stays
+     the text: cursors, comments and suggestions work inside a cell as everywhere else. */
+  const isRow = l => /^\s*\|.*\|\s*$/.test(l) && !/^\s*\|\s*$/.test(l), isSep = l => /^\s*\|[\s:|-]+\|\s*$/.test(l) && l.includes('-'), MID = /^\s*\|(\s*:?-{3,}:?\s*\|?)+\s*$/;
+  const bars = l => { const o = []; for (let i = 0; i < l.length; i++) if (l[i] === '|' && l[i - 1] !== '\\') o.push(i); return o; };
+  const alignOf = c => { c = c.trim(); return /^:-*:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : 'left'; };
+  const PRE = /^(?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|\s*>\s?|\{(?:left|center|right|justify)\}[ \t]*)+$/;
+  const PRE2 = /^(?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|\s*>\s?)?(?:\s*\{(?:left|center|right|justify)\}[ \t]*)?/;
+  function tableFrom(L, i, at, caret, add, struckAt) {      // L[i]: its first line, at: where it begins
+    const rows = [], al = bars(L[i + 1]).slice(0, -1).map((b, k, B) => alignOf(L[i + 1].slice(b + 1, B[k + 1] ?? L[i + 1].lastIndexOf('|')))); let o = at, n = i, end = at, lastMid = -1;
+    const T = {f: at, rows, al, sep: null, mids: []};
+    for (; n < L.length && (n === i || n === i + 1 || isRow(L[n])); n++) {
+      const l = L[n], f = o; o += l.length + 1; end = f + l.length;
+      if (n === i + 1 || (n > i + 1 && MID.test(l))) { if (n === i + 1) T.sep = {f, t: end}; else { lastMid = rows.length; T.mids.push({f, t: end}); } const r = rows[rows.length - 1]; r.closing.t = end; r.tail = end; continue; }
+      const B = bars(l), r = {f, t: end, tail: end, cells: [], B: B.map(b => f + b)}; rows.push(r);
+      for (let c = 0; c < B.length - 1; c++) {
+        const p = f + B[c], q = f + B[c + 1], raw = l.slice(B[c] + 1, B[c + 1]), blank = !raw.trim(), lead = /^\s/.test(raw) && (raw.length > 1 || !blank) ? 1 : 0, x = {f: p + 1 + lead, raw, col: c, from: c ? p : f, to: q, span: 1};
+        let e = blank ? Math.min(q, x.f) : p + 1 + raw.trimEnd().length; const base = e; if (caret > e && caret <= q && caret >= x.f) e = caret; x.t = e; x.e = base; x.ext = e > base;
+        const show = blank ? Math.min(q, Math.max(e, x.f + 1)) : e; add({f: x.from, t: x.f, k: 'bar'}); if (q > show) add({f: show, t: q, k: 'bar', pad: 1}); r.cells.push(x);
+      }
+      r.closing = {f: f + B[B.length - 1], t: end, k: 'bar'};
+    }
+    for (const [k, r] of rows.entries()) {
+      add(r.closing); r.head = k === 0 || k < lastMid;
+      if (r.head) for (let c = r.cells.length - 1; c > 0; c--) if (r.cells[c].raw === '') { const y = r.cells[c]; r.cells[c - 1].span += y.span; r.cells[c - 1].to = y.to; r.cells.splice(c, 1); }      // "Monday||": one cell over two columns
+    }
+    T.t = end; T.n = n - i; const cols = Math.max(...rows.map(r => r.cells.reduce((a, x) => a + x.span, 0)), 1), w = new Array(cols).fill(5);
+    for (const r of rows) for (const x of r.cells) if (x.span === 1) w[x.col] = Math.max(w[x.col], Math.min(46, ...[Math.max(...x.raw.trim().split('<br>').map(y => y.length))]) + 3);
+    const sum = w.reduce((a, b) => a + b, 0); T.cols = cols; T.w = w.map(x => 100 * x / sum); T.em = Math.max(16, sum * 0.62); return T;
+  }
+  // the whole text: {lines: [{f, t, cls, …}], toks: [...], tables} with places counted from the start of the text.
+  // struck: the pieces that a suggestion deletes [[from, to]]: they are read by themselves, as if they were not part of the line
+  function scan(text, caret, struck = []) {
+    const L = text.split('\n'), lines = [], toks = [], tables = []; let o = 0, code = false, table = 0, al = '';
+    const put = k => { if (k.t > k.f) toks.push(k); };
+    const words = (s, f, c, cell) => {      // the marks inside a piece of a line
+      const cut = struck.filter(([a, b]) => a < f + s.length && b > f).map(([a, b]) => [Math.max(0, a - f), Math.min(s.length, b - f)]);
+      let m = s; for (const [a, b] of cut) m = m.slice(0, a) + FILL.repeat(b - a) + m.slice(b);
+      for (const [q, d] of [[m, 0], ...cut.map(([a, b]) => [s.slice(a, b), a])]) {
+        const map = new Map();
+        for (const k of inlineTokens(q, d || q !== m ? -1 : c, cell)) { const y = {...k, f: f + d + k.f, t: f + d + k.t}; if (k.p) { let z = map.get(k.p); if (!z) map.set(k.p, z = {...k.p}); z[k.k] = y; y.p = z; } toks.push(y); }
+      }
+    };
     for (let i = 0; i < L.length; i++) {
       const s = L[i], x = {f: o, t: o + s.length, cls: ''}; lines.push(x); const at = o; o += s.length + 1;
       const add = k => { toks.push({...k, f: at + k.f, t: at + k.t}); };
+      if (table > 0) { table--; const T = tables[tables.length - 1], r = T.rows.find(y => y.f === at); if (r) { x.row = r; x.table = T; } continue; }
       if (/^\s*```/.test(s)) { code = !code; x.cls = 'dx-r-code dx-r-dim'; al = ''; continue; }
       if (code) { x.cls = 'dx-r-code'; continue; }
-      if (table && !(s.trim() && s.includes('|'))) table = false;
-      if (!table && s.includes('|') && (L[i + 1] || '').includes('|') && SEP.test(L[i + 1])) table = true;
-      if (table) { x.cls = 'dx-r-table'; al = ''; continue; }
+      if (isRow(s) && isSep(L[i + 1] || '') && !isSep(s)) {
+        const T = tableFrom(L, i, at, caret, put); tables.push(T); table = T.n - 1; al = ''; x.row = T.rows[0]; x.table = T;
+        for (const r of T.rows) for (const c of r.cells) if (c.t > c.f) words(text.slice(c.f, c.t), c.f, caret >= c.f && caret <= c.t ? caret - c.f : -1, true);
+        continue;
+      }
+      if (s.includes('|') && (L[i + 1] || '').includes('|') && SEP.test(L[i + 1] || '')) { let n = i; while (n < L.length && L[n].trim() && L[n].includes('|')) n++; x.cls = 'dx-r-table'; x.raw = n; al = ''; continue; }
+      const up = lines[lines.length - 2]; if (up?.raw > i) { x.cls = 'dx-r-table'; x.raw = up.raw; continue; }
       if (!s.trim()) { al = ''; continue; }
       if (/^<!-- page break -->\s*$/.test(s)) { add({f: 0, t: s.length, k: 'atom', w: 'pb'}); al = ''; continue; }
       if (/^<!--.*-->\s*$/.test(s)) { x.cls = 'dx-r-dim'; al = ''; continue; }
       if (/^\s*(-{3,}|\*{3,})\s*$/.test(s)) { add({f: 0, t: s.length, k: 'atom', w: 'hr'}); al = ''; continue; }
       let p = 0, m;
-      if ((m = /^(#{1,6})\s+/.exec(s))) { x.cls = 'dx-r-h' + Math.min(4, m[1].length); x.block = 'h'; x.lvl = m[1].length; p = m[0].length; add({f: 0, t: p, k: 'line', h: 1}); al = ''; }
-      else if ((m = /^(\s*)([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/.exec(s))) {
-        const num = /\d/.test(m[2]); x.block = num ? 'ol' : 'ul'; x.cls = 'dx-r-li'; x.ind = Math.min(6, m[1].replace(/\t/g, '  ').length >> 1); p = m[0].length; al = '';
-        add({f: 0, t: p, k: 'line', w: 'li', lab: m[3] ? (/x/i.test(m[3]) ? '☑' : '☐') : num ? m[2] : '•', box: m[3] ? m[0].indexOf('[') + 1 : 0});
+      for (const [a, b] of struck) if (a === at + p && b < at + s.length && PRE.test(text.slice(a, b))) { add({f: p, t: b - at, k: 'line', gone: 1}); p = b - at; }      // a title's mark that a suggestion takes away
+      const s1 = s.slice(p), q0 = p;
+      if ((m = /^(#{1,6})\s+/.exec(s1))) { x.cls = 'dx-r-h' + Math.min(4, m[1].length); x.block = 'h'; x.lvl = m[1].length; p += m[0].length; add({f: q0, t: p, k: 'line', h: 1}); al = ''; }
+      else if ((m = /^(\s*)([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/.exec(s1))) {
+        const num = /\d/.test(m[2]); x.block = num ? 'ol' : 'ul'; x.cls = 'dx-r-li'; x.ind = Math.min(6, m[1].replace(/\t/g, '  ').length >> 1); p += m[0].length; al = '';
+        add({f: q0, t: p, k: 'line', w: 'li', lab: m[3] ? (/x/i.test(m[3]) ? '☑' : '☐') : num ? m[2] : '•', box: m[3] ? m[0].indexOf('[') + 1 : 0});
       }
-      else if ((m = /^\s*>\s?/.exec(s))) { x.cls = 'dx-r-quote'; x.block = 'quote'; p = m[0].length; add({f: 0, t: p, k: 'line'}); al = ''; }
+      else if ((m = /^\s*>\s?/.exec(s1))) { x.cls = 'dx-r-quote'; x.block = 'quote'; p += m[0].length; add({f: q0, t: p, k: 'line'}); al = ''; }
       if ((m = AL.exec(s.slice(p)))) { add({f: p, t: p + m[0].length, k: 'line'}); if (x.block) x.al = m[1]; else al = m[1]; p += m[0].length; }
+      { const g = struck.find(([a, b]) => a === at + q0 && b > at + p && b < at + s.length), r = g && PRE2.exec(text.slice(g[1], at + s.length)); if (r?.[0]) add({f: g[1] - at, t: g[1] - at + r[0].length, k: 'line'}); }      // the whole line rewritten: the mark of the new one
       if (!x.block && al) x.al = al;
-      const c = caret >= at && caret <= at + s.length ? caret - at - p : -1, map = new Map();
-      for (const k of inlineTokens(s.slice(p), c)) {
-        const y = {...k, f: at + p + k.f, t: at + p + k.t};
-        if (k.p) { let q = map.get(k.p); if (!q) map.set(k.p, q = {...k.p}); q[k.k] = y; y.p = q; }
-        toks.push(y);
-      }
+      words(s.slice(p), at + p, caret >= at && caret <= at + s.length ? caret - at - p : -1);
     }
-    return {lines, toks};
+    toks.sort((x, y) => x.f - y.f || x.t - y.t); return {lines, toks, tables};
   }
 
   /* ------------------------------------------------------------- what is drawn instead of a mark */
@@ -94,7 +137,8 @@ const Rich = (() => {
   const el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text != null) e.textContent = text; return e; };
 
   function create(parent, opts) {
-    const can = !opts.readOnly, ext = Annotation.define(), setMarks = StateEffect.define(), redraw = StateEffect.define();
+    const can = !opts.readOnly, ext = Annotation.define(), setMarks = StateEffect.define(), redraw = StateEffect.define(), setStruck = StateEffect.define();
+    const K = StateField.define({create: () => opts.struck || [], update(v, tr) { for (const e of tr.effects) if (e.is(setStruck)) return e.value; return tr.docChanged ? v.map(([a, b]) => [tr.changes.mapPos(a, 1), tr.changes.mapPos(b, -1)]).filter(([a, b]) => b > a) : v; }});
     // a citation, or the address of a link, with the cursor inside is shown as it is written, to change it
     const openAt = (k, sel) => k.k === 'line' ? false : sel.from > k.f && sel.to < k.t;
     const widget = (k, cites) => {
@@ -105,6 +149,7 @@ const Rich = (() => {
       }, !!k.box);
       if (k.w === 'cite') { const c = cites.get(k.f) || {t: k.raw}; return new Item('c' + c.t + k.raw, view => { const e = el('span', 'dx-r-cite' + (c.bad ? ' bad' : ''), c.t); e.title = (c.title || k.raw) + (can ? ' – double-click to edit' : ''); if (can) e.addEventListener('dblclick', ev => { ev.preventDefault(); const at = view.posAtDOM(e); view.dispatch({selection: {anchor: at + k.raw.length - (k.raw[0] === '[' ? 1 : 0)}}); view.focus(); }); return e; }); }
       if (k.w === 'img') return new Item(`i${k.id}|${k.pc}|${k.alt}`, view => { const e = el('img', 'dx-r-img'); e.alt = k.alt; e.src = opts.img(k.id); if (k.pc) e.style.width = Math.min(100, Math.max(5, k.pc)) + '%'; e.addEventListener('load', () => view.requestMeasure()); e.addEventListener('error', () => { e.classList.add('gone'); view.requestMeasure(); }); return e; });
+      if (k.w === 'br') return new Item('br', () => document.createElement('br'));
       if (k.w === 'pb') return new Item('pb', () => el('span', 'dx-r-pb', 'Page break'));
       return new Item('hr', () => el('span', 'dx-r-hr', ''));
     };
@@ -112,7 +157,7 @@ const Rich = (() => {
     const styleMark = p => { const key = p.s + (p.c || ''); let d = markOf.get(key); if (!d) markOf.set(key, d = Decoration.mark(p.s === 'tc' ? {attributes: {style: `color:${COLORS[p.c]}`}} : {class: `dx-r-${p.s}${p.s === 'hl' ? ' hl-' + p.c : ''}`})); return d; };
     const lineMark = x => { const key = x.cls + (x.al || '') + (x.ind || 0); let d = lineOf.get(key); if (!d) lineOf.set(key, d = Decoration.line({attributes: {class: x.cls + (x.al ? ' al-' + x.al : ''), ...(x.ind ? {style: `--ind:${x.ind}`} : {})}})); return d; };
     function read(state) {
-      const text = state.doc.toString(), sel = state.selection.main, S = scan(text, sel.empty ? sel.head : -1), cites = opts.cites ? opts.cites(S.toks.filter(k => k.w === 'cite')) : new Map(), all = [], hid = [];
+      const text = state.doc.toString(), sel = state.selection.main, S = scan(text, sel.empty ? sel.head : -1, state.field(K)), cites = opts.cites ? opts.cites(S.toks.filter(k => k.w === 'cite')) : new Map(), all = [], hid = [];
       S.toks = S.toks.filter(k => k.w !== 'cite' || cites.has(k.f));      // not one of our papers and not written as a citation: plain text
       for (const x of S.lines) if (x.cls || x.al) all.push(lineMark(x).range(x.f));
       for (const k of S.toks) {
@@ -120,16 +165,22 @@ const Rich = (() => {
         k.shown = (k.w === 'cite' || k.url) && openAt(k, sel); if (k.shown) { all.push(Decoration.mark({class: 'dx-r-raw'}).range(k.f, k.t)); continue; }
         const r = (k.w ? Decoration.replace({widget: widget(k, cites)}) : HIDE).range(k.f, k.t); all.push(r); hid.push(r);
       }
-      return {text, toks: S.toks, lines: S.lines, deco: Decoration.set(all, true), hid: Decoration.set(hid, true)};
+      const box = [];
+      for (const T of S.tables) T.rows.forEach((r, i) => {
+        all.push(Decoration.line({attributes: {class: 'dx-r-tr' + (r.head ? ' head' : '') + (i ? '' : ' first'), style: `--tw:${T.em.toFixed(1)}em`}}).range(r.f));
+        for (const c of r.cells) { let w = 0; for (let q = 0; q < c.span; q++) w += T.w[c.col + q] || 0; if (c === r.cells[r.cells.length - 1]) for (let q = c.col + c.span; q < T.cols; q++) w += T.w[q]; if (c.to > c.from) box.push(Decoration.mark({inclusive: true, attributes: {class: 'dx-r-td al-' + (T.al[c.col] || 'left'), style: `width:${w.toFixed(2)}%`}}).range(c.from, c.to)); }
+      });
+      return {text, toks: S.toks, lines: S.lines, tables: S.tables, box: Decoration.set(box, true), deco: Decoration.set(all, true), hid: Decoration.set(hid, true)};
     }
     const F = StateField.define({
       create: read,
       update(v, tr) {
-        if (tr.docChanged || tr.effects.some(e => e.is(redraw))) return read(tr.state);
+        if (tr.docChanged || tr.effects.some(e => e.is(redraw) || e.is(setStruck))) return read(tr.state);
+        if (tr.selection && v.tables.some(T => T.rows.some(r => r.cells.some(c => c.ext)))) return read(tr.state);
         if (tr.selection) { const a = tr.startState.selection.main, b = tr.state.selection.main; if (v.toks.some(k => ((k.w === 'cite' || k.url) && openAt(k, b) !== !!k.shown) || (k.p?.s === 'italic' && k.k === 'close' && (k.f === a.head || k.f === b.head)))) return read(tr.state); }
         return v;
       },
-      provide: f => [EditorView.decorations.from(f, v => v.deco), EditorView.atomicRanges.of(view => view.state.field(f).hid)]
+      provide: f => [EditorView.decorations.from(f, v => v.deco), Prec.lowest(EditorView.decorations.from(f, v => v.box)), EditorView.atomicRanges.of(view => view.state.field(f).hid)]
     });
     // what the group does in the text: comments, other people's cursors, what they just wrote, who wrote what
     const M = StateField.define({
@@ -139,10 +190,42 @@ const Rich = (() => {
     });
     const info = state => state.field(F);
 
+    /* ---- tables: the cell with a place of the text in it, and the nearest place where one can write */
+    const tableOf = (st, p) => info(st).tables.find(T => p >= T.f && p <= T.t);
+    const cellAt = (st, p) => { const T = tableOf(st, p); if (!T) return null; const r = T.rows.find(x => p >= x.f && p <= x.tail); if (!r) return null; let c = r.cells.find(x => p >= x.f && p <= x.t) || r.cells.find(x => p <= x.to) || r.cells[r.cells.length - 1]; return c && {T, r, c, ri: T.rows.indexOf(r), ok: p >= c.f && p <= c.t}; };
+    function snap(st, p, dir) {      // dir: where the cursor comes from (0: the nearest)
+      const X = cellAt(st, p); if (!X || X.ok) return p; const all = X.T.rows.flatMap(r => r.cells), n = st.doc.length;
+      if (dir > 0) { const c = all.find(x => x.f >= p); return c ? c.f : X.T.t < n ? X.T.t + 1 : all[all.length - 1].t; }
+      if (dir < 0) { const c = all.slice().reverse().find(x => x.t <= p); return c ? c.t : X.T.f > 0 ? X.T.f - 1 : all[0].f; }
+      return p > X.c.t ? X.c.t : X.c.f;
+    }
+    const cellText = t => t.replace(/^\n+|\n+$/g, m => t === m ? '\n' : '').replace(/\n+/g, '<br>').replace(/(^|[^\\])\|/g, '$1\\|').replace(/(^|[^\\])\|/g, '$1\\|');
     /* ---- typing and deleting next to hidden marks: a mark never loses its other half, and what is deleted is what you see */
     const inside = (k, f, t) => k.f >= f && k.t <= t;
     function adjust(state, f, t, ins, ev) {      // -> {ch: [{from, to, insert}], caret} (places in the text before the change)
+      const I = info(state), text = I.text, NO = {ch: [], caret: null}, a = cellAt(state, f), b = cellAt(state, t);
+      if (!ins && t > f && state.field(K).length) {      // what is already struck out is passed over: the next thing goes
+        const run = state.field(K).slice().sort((x, y) => x[0] - y[0]), back = !/forward/.test(ev); if (/^delete/.test(ev) && run.some(([x, y]) => x <= f && y >= t)) {
+          let p = back ? f : t; for (let go = true; go;) { go = false; for (const [x, y] of run) if (back ? x < p && y >= p : x <= p && y > p) { p = back ? x : y; go = true; } }
+          if (back ? p <= 0 : p >= text.length) return NO; const q = back ? p - 1 : p + 1; f = Math.min(p, q); t = Math.max(p, q);
+        }
+      }
+      if (!I.tables.length) return adjustText(state, f, t, ins, ev);
+      if (ins[0] === '\n' && t > f && a?.ok && /^\s+$/.test(text.slice(f, t))) return adjust(state, f, f, ins, ev);      // Enter: the editor takes the spaces after the cursor too
+      if (a?.ok && b?.ok && a.c === b.c) { const r = adjustText(state, f, t, ins ? cellText(ins) : '', ev); return r; }
+      const cut = I.tables.filter(T => T.t >= f && T.f <= t && !(f <= T.f && t >= T.t && t > f));
+      if (!cut.length) return adjustText(state, f, t, ins, ev);
+      if (t === f) { const p = snap(state, f, 0); return p === f && !a ? adjustText(state, f, t, ins, ev) : adjustText(state, p, p, cellText(ins), ev); }
+      // the frame of a table stays: only what is written in the cells goes
+      const parts = []; let q = f;
+      for (const T of cut) { if (q < T.f) parts.push([q, T.f - 1 >= q && !(T.f - 1 === q && !state.doc.lineAt(q).length) ? T.f - 1 : T.f]); for (const c of T.rows.flatMap(r => r.cells)) { const x = Math.max(c.f, f), y = Math.min(c.t, t); if (y > x) parts.push([x, y]); } q = T.t + 1; }
+      if (q <= t) { const nx = state.doc.lineAt(Math.min(q, state.doc.length)); if (t > q) parts.push([q, t]); else if (!nx.length && cut[cut.length - 1].t === f) parts.push([f, t]); }
+      const ch = []; let caret = null; for (const [i, [x, y]] of parts.filter(z => z[1] > z[0]).entries()) { const c = cellAt(state, x), r = adjustText(state, x, y, i ? '' : c?.ok ? cellText(ins) : ins, 'cut'); ch.push(...r.ch); if (!i) caret = r.caret; }
+      return ch.length ? {ch, caret} : {ch, caret: null, go: f === t - 1 || !ins ? snap(state, /forward/.test(ev) ? t : f, /forward/.test(ev) ? 1 : -1) : null};
+    }
+    function adjustText(state, f, t, ins, ev) {
       const {toks, lines, text} = info(state), lineAt = p => lines.find(x => p <= x.t), hid = toks.filter(k => !k.shown), P = hid.filter(k => k.k === 'open').map(k => k.p).filter(p => !p.close.shown);
+      { const e = hid.find(k => k.k === 'esc' && k.t === t && k.f <= f); if (e && t === f) f = t = e.f; else if (e && f === e.f && !ins) { if (/forward/.test(ev)) t = e.t + 1; else if (/^delete/.test(ev)) { t = e.f; f = t - 1; } } }      // never between \\ and |
       if (!ins && t > f && /^delete/.test(ev)) {      // only marks in the way: go on to the first thing that is seen
         const cover = hid.filter(k => k.p && inside(k, f, t)); let n = 0; for (const k of cover) n += k.t - k.f;
         if (n === t - f) {
@@ -150,6 +233,8 @@ const Rich = (() => {
           for (;;) {
             const k = hid.find(y => (back ? y.t : y.f) === p && y.t > y.f);
             if (k && k.p) { p = back ? k.f : k.t; continue; }
+            if (k?.k === 'bar') return {ch: [], caret: null};
+            if (k && k.k === 'esc') { p = back ? k.f : k.t; continue; }
             if (k) { f = k.f; t = k.t; break; }
             if (back ? p <= 0 : p >= text.length) return {ch: [], caret: null};
             const x = state.doc.lineAt(p), nl = back ? p === x.from : p === x.to, q = nl ? (back ? p - 1 : p + 1) : (back ? x.from + findClusterBreak(x.text, p - x.from, false) : x.from + findClusterBreak(x.text, p - x.from, true));
@@ -157,6 +242,7 @@ const Rich = (() => {
           }
         }
       }
+      { const e = hid.find(k => k.k === 'esc' && k.t === f && t > f); if (e) f = e.f; }      // \\| goes together
       if (t > f) {
         if (text[t - 1] === '\n' && f > lineAt(f).f && !ins.includes('\n')) for (const k of hid) if (k.k === 'line' && k.f === t) t = k.t;      // two lines become one: the mark of the second goes
         if (ins) for (const k of hid) if (k.k === 'line' && k.f === f && k.t < t && t <= lineAt(f).t) f = k.t;      // writing over a whole title: still a title
@@ -170,16 +256,21 @@ const Rich = (() => {
           if (!left) { if (!a) cut.push(p.open); if (!b) cut.push(p.close); } else { if (a) keep.push(p.open); if (b) keep.push(p.close); }
         }
         const ch = cut.filter(k => !inside(k, f, t)).map(k => ({from: k.f, to: k.t, insert: ''})); keep.sort((x, y) => x.f - y.f); let p = f;
-        const w = ins ? around(f, ins) : null;
+        const w = ins ? around(f, ins) : null, it = p2 => p2.s === 'italic' || p2.s === 'bi';
+        const glue = !ins && P.find(k => it(k) && ((k.close.t === f && WORD.test(text[t] || '') && text[f - 1] !== J) || (k.open.f === t && WORD.test(text[f - 1] || '') && text[t] !== J)));
         for (const k of keep) { if (k.f > p) ch.push({from: p, to: k.f, insert: ''}); p = k.t; }
         if (t > p) ch.push({from: p, to: t, insert: ''});
         ch.sort((x, y) => x.from - y.from);
         if (w) { if (!keep.length && w.at === f && ch.length === 1) ch[0].insert = w.ins; else ch.unshift({from: w.at, to: w.at, insert: w.ins}); ch.sort((x, y) => x.from - y.from || x.to - y.to); }
+        if (glue && ch.length === 1) ch[0].insert = J;
         return {ch, caret: w ? w : {at: f, add: 0}, first: f};
       }
       if (!ins) return {ch: [], caret: null};
       if (ins[0] !== '\n') for (const k of hid) if (k.k === 'line' && k.f === f) f = k.t;      // before a bullet or a title's mark: after it
       if (ins[0] === '\n') { const x = lineAt(f), pre = hid.filter(k => k.k === 'line' && k.f >= x.f && k.t <= f), h = pre.find(k => k.h); if (h && pre[pre.length - 1].t === f && f < x.t) return {ch: [{from: h.f, to: h.f, insert: ins}], caret: {at: h.f, add: ins.length + f - h.f}}; }      // Enter before a title pushes it down
+      { const n = ins.length, it = P.filter(k => k.s === 'italic' || k.s === 'bi');      // a letter right next to italics
+        if (it.some(k => k.close.t === f) && WORD.test(ins[0]) && text[f - 1] !== J) return {ch: [{from: f, to: f, insert: J + ins}], caret: {at: f, add: n + 1}};
+        if (it.some(k => k.open.f === f) && WORD.test(ins[n - 1]) && text[f] !== J) return {ch: [{from: f, to: f, insert: ins + J}], caret: {at: f, add: n}}; }
       const w = around(f, ins); return {ch: [{from: w.at, to: w.at, insert: w.ins}], caret: w};
       // a line break inside a formatted piece: the marks are closed before it and opened again after it
       function around(at, s) {
@@ -199,16 +290,20 @@ const Rich = (() => {
       if (tr.annotation(ext)) return tr;
       if (!tr.docChanged) {      // the cursor is never before the bullet or the mark of a title
         if (!tr.selection || !tr.newSelection.main.empty) return tr;
-        const h = tr.newSelection.main.head, k = info(tr.startState).toks.filter(x => x.k === 'line' && x.f <= h && x.t > h); if (!k.length) return tr;
+        const h0 = tr.newSelection.main.head, h = info(tr.startState).toks.find(x => x.k === 'esc' && x.t === h0)?.f ?? h0; if (h !== h0) return [tr, {selection: {anchor: h}, sequential: true}];
+        const h2 = snap(tr.startState, h, Math.sign(h - tr.startState.selection.main.head) * (/pointer/.test(ev) ? 0 : 1)); if (h2 !== h) return [tr, {selection: {anchor: h2}, sequential: true}];
+        const k = info(tr.startState).toks.filter(x => x.k === 'line' && x.f <= h && x.t > h); if (!k.length) return tr;
         let p = h; for (const x of info(tr.startState).toks) if (x.k === 'line' && x.f <= p && x.t > p) p = x.t; return [tr, {selection: {anchor: p}, sequential: true}];
       }
       if (!/^(input|delete|move)/.test(ev) || /compose|box/.test(ev)) return tr;
       const list = []; tr.changes.iterChanges((a, b, _c, _d, ins) => list.push([a, b, ins.toString()]), true); if (list.length !== 1) return tr;
       const [f, t, ins] = list[0], r = adjust(tr.startState, f, t, ins, ev);
-      if (r.ch.length === 1 && r.ch[0].from === f && r.ch[0].to === t && r.ch[0].insert === ins) return tr;
-      if (!r.ch.length) return [];
+      if (r.ch.length === 1 && r.ch[0].from === f && r.ch[0].to === t && r.ch[0].insert === ins && !info(tr.startState).tables.length) return tr;
+      if (!r.ch.length) return r.go != null ? {selection: {anchor: r.go}, scrollIntoView: true} : [];
       const set = tr.startState.changes(r.ch), at = ins ? set.mapPos(r.caret.at, -1) + r.caret.add : set.mapPos(r.caret.at, -1);
-      return {changes: set, selection: {anchor: at}, scrollIntoView: true, annotations: Transaction.userEvent.of(ev)};
+      const sp = {changes: set, selection: {anchor: at}, scrollIntoView: true, annotations: Transaction.userEvent.of(ev)};
+      if (info(tr.startState).tables.length) { const st = tr.startState.update({...sp, filter: false}).state, p = snap(st, at, 0); if (p !== at) sp.selection = {anchor: p}; }
+      return sp;
     });
 
     /* ---- one press of an arrow moves over one thing that is seen */
@@ -217,7 +312,7 @@ const Rich = (() => {
       const hid = info(state).toks.filter(k => !k.shown); let r = EditorSelection.cursor(S.head, S.assoc), p = S.head;
       for (let i = 0; i < 12; i++) {
         const n = view.moveByChar(r, dir > 0); if (n.head === r.head) break; const a = Math.min(n.head, r.head), b = Math.max(n.head, r.head); r = n; p = n.head;
-        let c = 0, atom = false; for (const k of hid) if (k.f >= a && k.t <= b) { c += k.t - k.f; if (k.k === 'atom') atom = true; } if (c < b - a || atom) break;
+        let c = 0, atom = false; for (const k of hid) if (k.f >= a && k.t <= b) { c += k.t - k.f; if (k.k === 'atom' || (k.k === 'bar' && !k.pad)) atom = true; } if (c < b - a || atom) break;
         if (dir > 0 && p === state.doc.length) break;
       }
       const s2 = extend ? EditorSelection.range(S.anchor, p) : EditorSelection.cursor(p, r.assoc);
@@ -230,19 +325,51 @@ const Rich = (() => {
       if (p !== S.head) view.dispatch({selection: {anchor: p}}); return false;
     };
     const rtl = v => v.textDirectionAt(v.state.selection.main.head) === 1, side = (d, x) => v => step(rtl(v) ? -d : d, x)(v);
-    const keys = [{key: 'ArrowRight', run: side(1), shift: side(1, true)}, {key: 'ArrowLeft', run: side(-1), shift: side(-1, true)},
+    const caretAt = (x, y) => { const d = document, r = d.caretPositionFromPoint?.(x, y) || d.caretRangeFromPoint?.(x, y); if (!r) return null; const n = r.offsetNode || r.startContainer, o = r.offset ?? r.startOffset; if (!view.contentDOM.contains(n)) return null; try { return view.posAtDOM(n, o); } catch (e) { return null; } };
+    const boxOf = c => { const d = view.domAtPos(c.f); return (d.node.nodeType === 3 ? d.node.parentElement : d.node.childNodes[d.offset]?.closest?.('.dx-r-td') || d.node)?.closest?.('.dx-r-td') || [...view.contentDOM.querySelectorAll('.dx-r-td')].find(e => { try { const p = view.posAtDOM(e); return p >= c.from && p <= c.to; } catch (x) { return false; } }); };
+    // up and down inside a table: the next line of the cell, then the same column of the next row
+    const vert = dir => v => {
+      const S = v.state.selection.main, X = S.empty && cellAt(v.state, S.head); if (!X) return false;
+      const c = v.coordsAtPos(S.head) , e = boxOf(X.c), go = p => { v.dispatch({selection: {anchor: p}, scrollIntoView: true, userEvent: 'select'}); return true; }; if (!c || !e) return false;
+      const b = e.getBoundingClientRect(), h = c.bottom - c.top, y = dir > 0 ? c.bottom + h * 0.6 : c.top - h * 0.6;
+      if (y > b.top + 3 && y < b.bottom - 3) { const p = caretAt(c.left, y); if (p != null && p >= X.c.f && p <= X.c.t && (dir > 0 ? p > S.head : p < S.head)) return go(p); }
+      const r = X.T.rows[X.ri + dir]; if (r) { const n = r.cells.find(q => q.col + q.span > X.c.col) || r.cells[r.cells.length - 1], b2 = boxOf(n)?.getBoundingClientRect(), p = b2 && caretAt(Math.max(b2.left + 4, Math.min(b2.right - 4, c.left)), dir > 0 ? b2.top + h * 0.9 : b2.bottom - h * 0.9); return go(p != null && p >= n.f && p <= n.t ? p : n.t); }
+      if (dir > 0) { if (X.T.t < v.state.doc.length) return go(X.T.t + 1); if (can) v.dispatch({changes: {from: X.T.t, insert: '\n'}, selection: {anchor: X.T.t + 1}, userEvent: 'input.box', scrollIntoView: true}); return true; }
+      return X.T.f > 0 ? go(X.T.f - 1) : true;
+    };
+    const tab = dir => v => {      // Tab: the next cell (a new row after the last one); in a list, one level in or out
+      const S = v.state.selection.main, X = cellAt(v.state, S.head);
+      if (X) { const all = X.T.rows.flatMap(r => r.cells), n = all[all.indexOf(X.c) + dir]; if (n) v.dispatch({selection: {anchor: n.f, head: n.t}, scrollIntoView: true, userEvent: 'select'}); else if (dir > 0 && can) ta.tableOp('addrow'); return true; }
+      if (!can) return false; const x = info(v.state).lines.find(l => S.head <= l.t); if (x?.cls !== 'dx-r-li') return false; const pre = /^\s*/.exec(info(v.state).text.slice(x.f, x.t))[0].length;
+      if (dir > 0) ta.user([{at: x.f, del: 0, ins: '  '}], [S.anchor + 2, S.head + 2]); else if (pre) ta.user([{at: x.f, del: Math.min(2, pre), ins: ''}], [S.anchor - Math.min(2, pre), S.head - Math.min(2, pre)]); return true;
+    };
+    const edge = (dir, ext) => v => {      // Home and End: the line of the cell
+      const S = v.state.selection.main, X = cellAt(v.state, S.head); if (!X) return false; const s = info(v.state).text.slice(X.c.f, X.c.e), h = S.head - X.c.f;
+      const p = X.c.f + (dir < 0 ? (s.lastIndexOf('<br>', h - 4) < 0 || h < 4 ? 0 : s.lastIndexOf('<br>', h - 4) + 4) : (s.indexOf('<br>', h) < 0 ? s.length : s.indexOf('<br>', h)));
+      v.dispatch({selection: {anchor: ext ? S.anchor : p, head: p}, scrollIntoView: true, userEvent: 'select'}); return true;
+    };
+    const keys = [...[['Home', -1], ['End', 1], ['Cmd-ArrowLeft', -1], ['Cmd-ArrowRight', 1]].map(([key, d]) => ({[key[0] === 'C' ? 'mac' : 'key']: key, run: edge(d), shift: edge(d, true)})), {key: 'ArrowDown', run: vert(1)}, {key: 'ArrowUp', run: vert(-1)}, {key: 'Tab', run: tab(1), shift: tab(-1)}, {key: 'ArrowRight', run: side(1), shift: side(1, true)}, {key: 'ArrowLeft', run: side(-1), shift: side(-1, true)},
       ...['Mod-', 'Alt-', 'Ctrl-'].flatMap(m => [{key: m + 'Backspace', run: past(-1)}, {key: m + 'Delete', run: past(1)}])];
 
     /* ---- copying: with the formatting for other programs, with our own marks for PaperShelf */
     function piece(from, to) {      // the text with its marks, also when only a part of a formatted piece was selected
-      const {toks, text} = info(view.state); let a = '', b = '';
+      const {toks, text, tables} = info(view.state); let a = '', b = '';
+      if (tables.some(T => (from > T.f || to < T.t) && toks.some(k => k.k === 'bar' && !k.pad && k.f >= from && k.t <= to && k.f >= T.f && k.t <= T.t))) {      // some cells of a table: a small table
+        let md = '', plain = '', q = from; const lines = (x, y) => { if (y > x) { md += text.slice(x, y); plain += piece(x, y).plain; } };
+        for (const T of tables) {
+          if (T.t < from || T.f > to) continue; lines(q, Math.min(T.f, to)); const R0 = T.rows.map(r => r.cells.filter(c => c.t >= from && c.f <= to).map(c => piece(Math.max(c.f, from), Math.min(c.t, to)))).filter(r => r.length);
+          if (R0.length) { const n = Math.max(...R0.map(r => r.length)); md += R0.map((r, i) => '| ' + r.map(c => c.md.trim()).concat(Array(n - r.length).fill(' ')).join(' | ') + ' |' + (i ? '' : '\n|' + '---|'.repeat(n))).join('\n') + '\n'; plain += R0.map(r => r.map(c => c.plain.trim()).join('\t')).join('\n') + '\n'; }
+          q = T.t + 1;
+        }
+        lines(q, to); return {raw: '', md, plain: plain.replace(/\n$/, '')};
+      }
       const one = !text.slice(from, to).includes('\n'), H = toks.filter(k => k.k === 'open').map(k => k.p);
       if (one) for (const p of H) { const o = p.open.f >= from, c = p.close.t <= to; if (o && c) continue; if (p.close.f <= from || p.open.t >= to) continue; if (!o && p.open.t <= from) a += text.slice(p.open.f, p.open.t); if (!c && p.close.f >= to) b = text.slice(p.close.f, p.close.t) + b; }
       let s = '', plain = '', q = from; const cites = opts.cites ? opts.cites(toks.filter(k => k.w === 'cite')) : new Map();
       for (const k of toks) {
         if (k.f < from || k.t > to) continue; const lone = one && k.p && !(k.p.open.f >= from && k.p.close.t <= to) && !(k.k === 'open' ? k.p.close.f >= to : k.p.open.t <= from);
         s += text.slice(q, k.f); plain += text.slice(q, k.f); q = k.t; const c = k.w === 'cite' ? cites.get(k.f)?.t : null;
-        if (!lone) s += c || text.slice(k.f, k.t); plain += c || (k.w === 'li' ? k.lab + ' ' : k.w === 'img' ? k.alt : '');
+        if (!lone) s += c || text.slice(k.f, k.t); plain += c || (k.k === 'bar' ? (k.pad || k.f === tables.find(T => k.f >= T.f && k.f <= T.t)?.rows.find(r => k.f >= r.f && k.f <= r.t)?.f || k.t - k.f > 3 || text[k.t] === '\n' ? '' : '\t') : k.w === 'br' ? ' ' : k.w === 'li' ? k.lab + ' ' : k.w === 'img' ? k.alt : '');
       }
       s += text.slice(q, to); plain += text.slice(q, to);
       let raw = text.slice(from, to); if (one) { let r = '', q2 = from; for (const k of toks) { if (!k.p || k.f < from || k.t > to) continue; const both = k.p.open.f >= from && k.p.close.t <= to; const closes = k.k === 'close' ? k.p.open.t <= from : k.p.close.f >= to; if (both || closes) continue; r += text.slice(q2, k.f); q2 = k.t; } raw = r + text.slice(q2, to); }
@@ -250,16 +377,16 @@ const Rich = (() => {
     }
     const copy = (e, cut) => {
       const S = view.state.selection.main; if (S.empty || !e.clipboardData) return false;
-      const x = piece(S.from, S.to); e.clipboardData.clearData(); e.clipboardData.setData('text/plain', x.plain); e.clipboardData.setData('text/x-papershelf', x.raw);
+      const x = piece(S.from, S.to); e.clipboardData.clearData(); e.clipboardData.setData('text/plain', x.plain); if (x.raw) e.clipboardData.setData('text/x-papershelf', x.raw);
       if (opts.html) e.clipboardData.setData('text/html', opts.html(x.md)); e.preventDefault();
       if (cut && can) view.dispatch({changes: {from: S.from, to: S.to}, selection: {anchor: S.from}, userEvent: 'delete.cut', scrollIntoView: true}); return true;
     };
 
     let ta = null, busy = false;
-    const tell = (type, inputType) => { const e = new InputEvent(type, {bubbles: true, inputType}); e.dxRich = true; ta.dispatchEvent(e); };
+    const tell = (type, inputType, ch, ev) => { const e = new InputEvent(type, {bubbles: true, inputType}); e.dxRich = true; e.dxChanges = ch; e.dxEvent = ev; ta.dispatchEvent(e); };
     const hand = name => (e) => { opts[name]?.(e); return e.defaultPrevented; };
     const view = new EditorView({parent, state: EditorState.create({doc: opts.text || '', extensions: [
-      F, M, guard, EditorView.lineWrapping, EditorState.lineSeparator.of('\n'), EditorState.readOnly.of(!can), EditorView.editable.of(can),
+      K, F, M, guard, EditorView.lineWrapping, EditorState.lineSeparator.of('\n'), EditorState.readOnly.of(!can), EditorView.editable.of(can),
       Prec.highest(EditorView.domEventHandlers({keydown: hand('onKey'), paste: hand('onPaste'), drop: hand('onDrop'), copy: e => copy(e), cut: e => copy(e, true)})),
       Prec.high(keymap.of(keys)), keymap.of(standardKeymap),
       EditorView.contentAttributes.of({id: 'dx-text', class: 'dx-text dx-rich', spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences', 'aria-label': 'Document text', ...(can ? {} : {tabindex: '0'})}),
@@ -267,7 +394,7 @@ const Rich = (() => {
       EditorView.updateListener.of(u => {
         if (!ta) return;
         const own = u.transactions.some(t => t.docChanged && !t.annotation(ext));
-        if (own) { const ev = u.transactions.map(t => t.annotation(Transaction.userEvent) || '').join(' '); tell('input', /paste/.test(ev) ? 'insertFromPaste' : /drop/.test(ev) ? 'insertFromDrop' : /^delete/.test(ev) ? 'deleteContent' : 'insertText'); }
+        if (own) { const ev = u.transactions.map(t => t.annotation(Transaction.userEvent) || '').join(' ').trim(), ch = []; u.changes.iterChanges((a, b, _c, _d, ins) => ch.push({at: a, del: b - a, ins: ins.toString()}), true); tell('input', /paste/.test(ev) ? 'insertFromPaste' : /drop/.test(ev) ? 'insertFromDrop' : /^delete/.test(ev) ? 'deleteContent' : 'insertText', ch, ev); }
         if (u.selectionSet) { opts.onSelect?.(); if (!own && !busy && can) tidy(u); }
       })]})});
     // the cursor left an italic piece that ends with a space ("*word *" is not italic for Markdown): the space goes after the mark
@@ -292,9 +419,17 @@ const Rich = (() => {
       swap(a, old.length - b, v.slice(a, v.length - b));
     });
     D('selectionStart', () => view.state.selection.main.from); D('selectionEnd', () => view.state.selection.main.to);
-    ta.setSelectionRange = (a, b) => { a = clamp(a); b = clamp(b == null ? a : b); const m = view.state.selection.main; if (m.from !== a || m.to !== b) view.dispatch({selection: {anchor: a, head: b}, annotations: ext.of(true)}); };
+    const offEsc = p => { const k = info(view.state).toks.find(x => x.k === 'esc' && x.t === p); return k ? k.f : p; };
+    ta.setSelectionRange = (a, b) => { a = offEsc(clamp(a)); b = offEsc(clamp(b == null ? a : b)); if (a === b) { a = b = snap(view.state, a, 0); const k = info(view.state).toks.find(x => x.p && !x.shown && x.f < a && a < x.t); if (k) a = b = k.k === 'open' ? k.t : k.f; } const m = view.state.selection.main; if (m.from !== a || m.to !== b) view.dispatch({selection: {anchor: a, head: b}, annotations: ext.of(true)}); };
     ta.setRangeText = (s, a, b) => swap(clamp(a), clamp(b), s, {anchor: clamp(a) + s.length});
-    ta.type = (s, ev = 'input.type') => { const m = view.state.selection.main; view.dispatch({changes: {from: m.from, to: m.to, insert: view.state.toText(s)}, selection: {anchor: m.from + s.length}, userEvent: ev, scrollIntoView: true}); };
+    ta.user = (ed, sel, ev = 'input.box') => { if (ed.length) view.dispatch({changes: ed.map(x => ({from: x.at, to: x.at + (x.del || 0), insert: view.state.toText(x.ins || '')})), ...(sel ? {selection: {anchor: sel[0], head: sel[1] ?? sel[0]}} : {}), userEvent: ev, scrollIntoView: !!sel}); else if (sel) ta.setSelectionRange(sel[0], sel[1]); };
+    // Suggest: another text with other pieces struck out, in one go
+    ta.show = (v, struck, a, b) => {
+      const old = info(view.state).text; let i = 0; const n = Math.min(old.length, v.length); while (i < n && old.charCodeAt(i) === v.charCodeAt(i)) i++; let j = 0; while (j < n - i && old.charCodeAt(old.length - 1 - j) === v.charCodeAt(v.length - 1 - j)) j++;
+      const same = JSON.stringify(view.state.field(K)) === JSON.stringify(struck), m = view.state.selection.main; if (old === v && same && (a == null || (m.anchor === a && m.head === (b ?? a)))) return;
+      view.dispatch({changes: old === v ? [] : {from: i, to: old.length - j, insert: view.state.toText(v.slice(i, v.length - j))}, ...(a != null ? {selection: {anchor: Math.min(a, v.length), head: Math.min(b ?? a, v.length)}} : {}), effects: same && old === v ? [] : setStruck.of(struck), annotations: ext.of(true)}); if (a != null) ta.setSelectionRange(view.state.selection.main.anchor, view.state.selection.main.head);
+    };
+    ta.type = (s, ev = 'input.type') => { const m = view.state.selection.main; view.dispatch({changes: {from: m.from, to: m.to, insert: view.state.toText(s)}, userEvent: ev, scrollIntoView: true, ...(ev === 'input.box' ? {selection: {anchor: m.from + s.length}} : {selection: {anchor: m.from + s.length}})}); };
     let foc = false; const nat = HTMLElement.prototype.focus;
     ta.focus = o => { if (foc) return nat.call(ta, o); foc = true; try { view.focus(); } finally { foc = false; } };
     // where a place of the text is on the screen; the boxes of a piece of it
@@ -307,29 +442,50 @@ const Rich = (() => {
     // the styles at the cursor, for the buttons of the toolbar; the formatted piece of one style around it
     ta.stylesAt = p => { const {toks, lines} = info(view.state), s = new Set(), x = lines.find(l => p <= l.t); for (const k of toks) if (k.k === 'open' && k.t <= p && p <= k.p.close.f) { if (k.p.s === 'bi') { s.add('bold'); s.add('italic'); } else s.add(k.p.s); } if (x?.block) s.add(x.block === 'h' ? 'h' + x.lvl : x.block); return s; };
     ta.pairAt = (p, st) => { const k = info(view.state).toks.find(x => x.k === 'open' && x.t <= p && p <= x.p.close.f && (x.p.s === st || (x.p.s === 'bi' && (st === 'bold' || st === 'italic')))); return k ? {from: k.f, start: k.t, end: k.p.close.f, to: k.p.close.t, both: k.p.s === 'bi', url: k.p.url} : null; };
+    /* ---- rows and columns: only the lines and the bars that change, so what the others are writing in the other cells stays */
+    ta.cell = p => { const X = cellAt(view.state, p); return X && {al: X.T.al[X.c.col] || 'left', from: X.c.f, to: X.c.t}; };
+    ta.tableOp = op => {
+      const X = cellAt(view.state, view.state.selection.main.head); if (!X) return 'Put the cursor inside a table first.';
+      const {T, r, c, ri} = X, text = ta.value, n = T.cols, col = c.col + (op === 'addcol' ? c.span - 1 : 0), L = [...T.rows, T.sep, ...T.mids].map(l => ({f: l.f, s: text.slice(l.f, l.t), head: l.head, sep: !l.cells})).map(l => ({...l, B: bars(l.s)})), raw = (l, k) => l.B[k + 1] == null ? null : l.s.slice(l.B[k] + 1, l.B[k + 1]);
+      if (op === 'addrow') { const at = r.tail; ta.user([{at, del: 0, ins: '\n|' + '   |'.repeat(n)}], [at + 3]); return ''; }
+      if (op === 'delrow') { if (!ri) return 'The first row is the header; it cannot be deleted.'; if (T.rows.length <= 2) return 'A table needs a header row and at least one more row.'; ta.user([{at: r.f - 1, del: r.tail - r.f + 1, ins: ''}], [T.rows[ri - 1].cells[0].f]); return ''; }
+      if (op === 'deltable') { const e = T.t < text.length ? T.t + 1 : T.t; ta.user([{at: T.f, del: e - T.f, ins: ''}], [T.f]); return ''; }
+      if (op === 'addcol') { ta.user(L.map(l => ({at: l.f + (l.B[col + 1] ?? l.B[l.B.length - 1]) + 1, del: 0, ins: l.sep ? '---|' : l.head && raw(l, col + 1) === '' ? '|' : '   |'})).sort((a, b) => a.at - b.at)); const y = cellAt(view.state, view.state.selection.main.head), z = y && y.T.rows[y.ri].cells.find(q => q.col > y.c.col); if (z) ta.setSelectionRange(z.f, z.f); return ''; }
+      if (op === 'delcol') { if (n <= 1) return 'A table needs at least one column.'; ta.user(L.filter(l => l.B[col + 1] != null).map(l => { const k = l.head && raw(l, col + 1) === '' ? col + 1 : col; return {at: l.f + l.B[k], del: l.B[k + 1] - l.B[k], ins: ''}; }).sort((a, b) => a.at - b.at)); const Y = cellAt(view.state, view.state.selection.main.head); if (Y) ta.setSelectionRange(Math.min(Y.c.e, Math.max(Y.c.f, view.state.selection.main.head))); return ''; }
+      if (/^al-/.test(op)) { const l = L.find(y => y.sep && y.f === T.sep.f); if (l.B[col + 1] == null) return ''; const w = Math.max(3, raw(l, col).trim().replace(/:/g, '').length), k = op.slice(3); ta.user([{at: l.f + l.B[col] + 1, del: l.B[col + 1] - l.B[col] - 1, ins: k === 'center' ? ':' + '-'.repeat(w) + ':' : k === 'right' ? '-'.repeat(w) + ':' : '-'.repeat(w)}]); return ''; }
+      return '';
+    };
+    ta.fill = rows => {      // a copied table: its cells go into the cells from here on; rows and columns are added when they are missing
+      const X = () => cellAt(view.state, view.state.selection.main.head), at0 = X(); if (!at0) return; const col = at0.c.col, ri = at0.ri, need = col + Math.max(...rows.map(r => r.length));
+      for (let k = 0; k < 40 && X().T.cols < need; k++) { const l = X().r.cells; ta.setSelectionRange(l[l.length - 1].f, l[l.length - 1].f); ta.tableOp('addcol'); }
+      const T = X().T, n = T.cols, ed = []; let more = ''; const cell = t => cellText(t.trim());
+      rows.forEach((r, i) => { const R0 = T.rows[ri + i]; if (!R0) { more += '\n|' + Array.from({length: n}, (_, c) => ` ${cell(r[c - col] || '')} |`).join(''); return; } r.forEach((t, j) => { const c = R0.cells.find(y => y.col === col + j); if (c) ed.push({at: c.f, del: c.t - c.f, ins: cell(t)}); }); });
+      if (more) ed.push({at: T.t, del: 0, ins: more}); ta.user(ed.filter(x => x.del || x.ins), null, 'input.box.paste'); const Y = cellAt(view.state, T.rows[ri].cells.find(c => c.col >= col)?.f ?? T.f); if (Y) ta.setSelectionRange(Y.c.t, Y.c.t);
+    };
     /* ---- giving a style to a selection (bold, highlight…). The marks are hidden, so a selection can begin or end inside another formatted
        piece: the marks of the style are written again so that they never cross those of the others.
        P: the pieces selected, one or more for each line; st: the style; c: its color; off: take it away.  -> [{at, del, ins}] */
     const WRAP = {bold: ['**', '**'], italic: ['*', '*'], under: ['<u>', '</u>'], strike: ['~~', '~~']}, has = (p, st) => p.s === st || (p.s === 'bi' && (st === 'bold' || st === 'italic'));
+    const shadow = () => { let v = ta.value; for (const [a, b] of view.state.field(K)) v = v.slice(0, a) + v.slice(a, b).replace(/[^\n]/g, FILL) + v.slice(b); return v; };      // what is struck out is not read
     const rowOf = q => { const v = ta.value, f = v.lastIndexOf('\n', q - 1) + 1, t = v.indexOf('\n', q) < 0 ? v.length : v.indexOf('\n', q); return [f, t]; };
     // the marks of one line (of a table too, where they are shown), with their places in the text
-    const rowMarks = (s, f = 0) => { const map = new Map(), toks = inlineTokens(s, -1).map(k => { const y = {...k, f: f + k.f, t: f + k.t}; if (k.p) { let q = map.get(k.p); if (!q) map.set(k.p, q = {...k.p}); q[k.k] = y; y.p = q; } return y; }); return {toks, pairs: [...map.values()]}; };
+    const rowMarks = (s, f = 0, cells = isRow(s)) => { const map = new Map(), B = cells ? bars(s) : null, list = B ? B.slice(0, -1).flatMap((b, i) => inlineTokens(s.slice(b + 1, B[i + 1]), -1, true).map(k => ({...k, f: k.f + b + 1, t: k.t + b + 1}))) : inlineTokens(s, -1), toks = list.map(k => { const y = {...k, f: f + k.f, t: f + k.t}; if (k.p) { let q = map.get(k.p); if (!q) map.set(k.p, q = {...k.p}); q[k.k] = y; y.p = q; } return y; }); return {toks, pairs: [...map.values()]}; };
     const coversRow = (s, a, b, st, c) => { const {toks, pairs} = rowMarks(s), R = pairs.filter(p => has(p, st) && (!c || p.c === c)); let any = false, all = true; for (let q = a; q < b; q++) { const k = toks.find(x => x.p && x.f <= q && q < x.t); if (k) { q = k.t - 1; continue; } if (/\s/.test(s[q])) continue; if (R.some(p => p.open.t <= q && q < p.close.f)) any = true; else all = false; } return {any, all}; };
-    ta.covered = (P, st) => P.length > 0 && P.every(([a, b]) => { const [f, t] = rowOf(a); return coversRow(ta.value.slice(f, t), a - f, b - f, st).all; });
+    ta.covered = (P, st) => P.length > 0 && P.every(([a, b]) => { const [f, t] = rowOf(a); return coversRow(shadow().slice(f, t), a - f, b - f, st).all; });
     const seen = s => { let o = '', q = 0; for (const k of rowMarks(s).toks) { if (k.p) { o += s.slice(q, k.f); q = k.t; } } return o + s.slice(q); };
     const apply = (v, ed) => { let o = '', q = 0; for (const x of ed) { o += v.slice(q, x.at) + x.ins; q = x.at + x.del; } return o + v.slice(q); };
     // Markdown can't write everything (italics on half a word, for one): when what comes out is not read back as what was asked for,
     // whole words are taken, then the whole of the pieces the selection cuts
     ta.restyle = (P, st, c, off) => {
-      const W = /[\p{L}\p{N}_]/u, v = ta.value, word = ([a, b]) => { const [f, t] = rowOf(a), k = rowMarks(v.slice(f, t), f).toks.filter(x => x.p), hop = (q, d) => { for (;;) { const x = k.find(y => (d < 0 ? y.t : y.f) === q); if (!x) return q; q = d < 0 ? x.f : x.t; } };
+      const W = WORD, v = shadow(), word = ([a, b]) => { const [f, t] = rowOf(a), k = rowMarks(v.slice(f, t), f).toks.filter(x => x.p), hop = (q, d) => { for (;;) { const x = k.find(y => (d < 0 ? y.t : y.f) === q); if (!x) return q; q = d < 0 ? x.f : x.t; } };
         const wide = off ? -1 : 1; if (wide) { for (let q; W.test(v[a] || '') && (q = hop(a, -1)) > f && W.test(v[q - 1]); ) a = q - 1; for (let q; W.test(v[b - 1] || '') && (q = hop(b, 1)) < t && W.test(v[q]); ) b = q + 1; } return [a, b]; };
       const whole = ([a, b]) => { const [f, t] = rowOf(a), {pairs} = rowMarks(v.slice(f, t), f); for (let go = true; go;) { go = false; for (const p of pairs) if (p.close.t > a && p.open.f < b && (p.open.f < a || p.close.t > b)) { a = Math.min(a, p.open.f); b = Math.max(b, p.close.t); go = true; } } return [a, b]; };
       const join = L => { const o = []; for (const x of L.sort((p, q) => p[0] - q[0])) { const l = o[o.length - 1]; if (l && x[0] <= l[1]) l[1] = Math.max(l[1], x[1]); else o.push(x.slice()); } return o; };
       const out = [], rows = new Map(); for (const x of P) { const [f] = rowOf(x[0]); (rows.get(f) || rows.set(f, []).get(f)).push(x); }
       for (const [f, sel] of rows) {      // each line by itself
         const t = rowOf(f)[1], s = v.slice(f, t), was = seen(s);
-        for (const mk of [x => x, word, x => whole(word(x))]) {
-          const Q = join(sel.map(mk)), ed = marksFor(Q, st, c, off), n = apply(s, ed.map(e => ({...e, at: e.at - f})));
+        for (const [mk, jn] of [[x => x], [x => x, 1], [word], [word, 1], [x => whole(word(x)), 1]]) {
+          const Q = join(sel.map(mk)), ed = marksFor(Q, st, c, off, jn), n = apply(s, ed.map(e => ({...e, at: e.at - f})));
           if (seen(n) !== was) continue;
           const at = p => { let d = 0; for (const x of ed) { if (x.at > p) break; d += x.ins.length - Math.min(x.del, p - x.at); } return p + d - f; };
           if (sel.every(([a, b]) => { const r = coversRow(n, at(a), Math.max(at(a), at(b)), st, off ? '' : st === 'hl' || st === 'tc' ? c : ''); return off ? !r.any : r.all; })) { out.push(...ed); break; }
@@ -337,8 +493,9 @@ const Rich = (() => {
       }
       return out;
     };
-    const marksFor = (P, st, c, off) => {
-      const v = ta.value, dels = new Map(), adds = [];
+    const marksFor = (P, st, c, off, jn) => {
+      const v = shadow(), dels = new Map(), adds = [];
+      const glued = (x, y, [o, e], ls, le) => jn && o === '*' ? [(x > ls && !/\s/.test(v[x - 1]) ? J : '') + o, e + (y < le && !/\s/.test(v[y]) ? J : '')] : [o, e];
       const lines = new Map(); for (const [a, b] of P) { const l = v.lastIndexOf('\n', a - 1) + 1; (lines.get(l) || lines.set(l, []).get(l)).push([a, b]); }
       for (const [ls, sel] of lines) {
         const le = v.indexOf('\n', ls) < 0 ? v.length : v.indexOf('\n', ls), L = rowMarks(v.slice(ls, le), ls).pairs, solid = L.filter(p => p.s === 'code' || p.s === 'link');
@@ -356,13 +513,13 @@ const Rich = (() => {
             const cuts = []; for (const p of rest) { const x = p.open.f >= a && p.open.t <= b, y = p.close.f >= a && p.close.t <= b; if (x !== y) cuts.push(x ? p.open : p.close); } cuts.sort((x, y) => x.f - y.f);
             let q = a; for (const k of [...cuts, {f: b, t: b}]) {
               let x = q, y = k.f; q = k.t; if (st === 'bold' || st === 'italic' || cuts.length === 0) { while (x < y && (/\s/.test(v[x]) || skip[x - ls])) x++; while (y > x && (/\s/.test(v[y - 1]) || skip[y - 1 - ls])) y--; }
-              if (y <= x || !/\S/.test(v.slice(x, y))) continue; adds.push([x, y, ...wrap(g2.c)]);
+              if (y <= x || !/\S/.test(v.slice(x, y))) continue; adds.push([x, y, ...glued(x, y, wrap(g2.c), ls, le)]);
             }
           }
         };
         const wr = st === 'hl' ? k => [k === 'yellow' ? '==' : `=={${k}}`, '=='] : st === 'tc' ? k => [`{${k}}`, '{/}'] : () => WRAP[st];
         const bi = mine.filter(p => p.s === 'bi'), other = st === 'bold' ? 'italic' : 'bold';
-        for (const p of bi) adds.push([p.open.t, p.close.f, ...WRAP[other], 1]);      // bold and italic together: the other one stays
+        for (const p of bi) adds.push([p.open.t, p.close.f, ...(other === 'italic' ? glued(p.open.t, p.close.f, WRAP[other], ls, le) : WRAP[other]), 1]);      // bold and italic together: the other one stays
         runs(want, wr);
       }
       const ed = [...dels].map(([at, del]) => ({at, del, ins: '', o: 1}));
@@ -380,14 +537,16 @@ const Rich = (() => {
     ta.mark = items => {
       const key = JSON.stringify(items); if (last && last.key === key && last.doc === view.state.doc) return; const n = len(), toks = info(view.state).toks, out = [];
       for (const x of items) {
-        if (x.at != null) { let p = clamp(x.at); const k = toks.find(y => !y.shown && y.f < p && p < y.t); if (k) p = k.t; out.push(Decoration.widget({side: -1, widget: new Item(x.key + x.cls + x.style, () => { const e = el('span', x.cls); e.setAttribute('style', x.style); if (x.name) e.dataset.n = x.name; e.setAttribute('aria-hidden', 'true'); return e; })}).range(p)); }
-        else if (x.s < x.e && x.e <= n) out.push(Decoration.mark({attributes: {class: x.cls, ...(x.style ? {style: x.style} : {})}}).range(x.s, x.e));
+        if (x.at != null) { let p = snap(view.state, clamp(x.at), 0); const k = toks.find(y => !y.shown && y.k !== 'bar' && y.f < p && p < y.t); if (k) p = k.t; out.push(Decoration.widget({side: -1, widget: new Item(x.key + x.cls + x.style, () => { const e = el('span', x.cls); e.setAttribute('style', x.style); if (x.name) e.dataset.n = x.name; e.setAttribute('aria-hidden', 'true'); return e; })}).range(p)); }
+        else if (x.line != null) out.push(Decoration.line({attributes: {class: x.cls, ...(x.ref ? {'data-cmref': x.ref} : {})}}).range(view.state.doc.lineAt(clamp(x.line + (view.state.doc.sliceString(x.line, x.line + 1) === '\n' ? 1 : 0))).from));
+        else if (x.s < x.e && x.e <= n) out.push(Decoration.mark({attributes: {class: x.cls, ...(x.style ? {style: x.style} : {}), ...(x.ref ? {'data-cmref': x.ref} : {})}}).range(x.s, x.e));
       }
       view.dispatch({effects: setMarks.of(Decoration.set(out, true)), annotations: ext.of(true)}); last = {key, doc: view.state.doc};
     };
+    ta.unseen = (a, b) => { const t = info(view.state); let p = a; if (t.text[p] === '\n') p++; for (const k of t.toks) if (!k.shown && k.k !== 'atom' && k.f <= p && k.t > p) p = k.t; return p >= b; };      // only hidden marks
     ta.repaint = () => view.dispatch({effects: redraw.of(null), annotations: ext.of(true)});
     ta.destroy = () => { window.removeEventListener('afterprint', afterPrint); view.destroy(); };
     return ta;
   }
-  return {create, scan};
+  return {create, scan, J};
 })();

@@ -2,6 +2,15 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.6 – 2026-12-26
+- **Tables are real tables while you write**: in *Edit* you see the grid and type straight into the cells. **Tab** goes to the next cell and adds a row after the last one, **Shift + Tab** goes back, the arrows move between cells, **Enter** starts a new line inside the cell.
+- With the cursor in a table the toolbar has **+ Row, + Column, − Row, − Column** and **− Table**, and the alignment buttons set the column. They change only that row or column, so what somebody else is writing in the table stays. A table copied from Excel, Word or a web page and pasted in a cell fills the cells from there.
+- **Suggest shows the formatting too**: titles, bold, lists, citations, pictures and tables as in *Edit*, with your new words in green and the deleted ones struck out in the text. The whole toolbar works there, and **Undo** takes back your suggestions.
+- A change of style is one suggestion for each line, in words: “Format **bold** on …”, “Format **Heading 2**”. A title or list has no new words to show, so a small green bar marks its line. To add or delete a column, switch to *Edit*.
+- **Italics on part of a word** (*N*s, in*fer*) now work, in Preview, Word and PDF too.
+- In lists, **Tab** and **Shift + Tab** move the item one level in or out.
+- The saved text is the same as before: comments, live cursors, live text and versions work as they did, also with people on an older version. They see a new line inside a cell as `<br>`.
+
 ## 4.5 – 2026-12-26
 - **Write with the formatting in view**: in *Edit*, documents now show bold, italics, titles, lists, highlights, colours, links and alignment as they are, as in Word, without `**` and `##`. Citations appear as (Smith et al., 2020), or with their number in numbered styles, and pictures are shown in place.
 - The buttons of the toolbar show what the text at the cursor already is; a second click takes it off. With nothing selected, bold and the others apply to the word with the cursor. **Double-click a citation** to edit it, for example to add a page.
