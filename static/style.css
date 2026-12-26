@@ -2058,15 +2058,15 @@ button:empty > .ei { margin-right: 0; }
 .dx-sep { width: 1px; height: 18px; background: var(--border-soft); margin: 0 5px; }
 .dx-main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
 .dx-page { min-width: 0; background: var(--panel); border: 1px solid var(--border-soft); border-radius: 14px; padding: 22px 28px; min-height: 480px; }
-.dx-text { display: block; width: 100%; border: 0; outline: none; resize: none; background: none; font: calc(16px * var(--dx-z, 1))/1.7 Georgia, "Iowan Old Style", "Times New Roman", serif; min-height: 420px; overflow: hidden; }
-.dx-src { white-space: pre-wrap; overflow-wrap: anywhere; font: calc(16px * var(--dx-z, 1))/1.7 Georgia, "Iowan Old Style", "Times New Roman", serif; }
+.dx-text { display: block; width: 100%; border: 0; outline: none; resize: none; background: none; font: calc(16px * var(--dx-z, 1))/1.7 var(--dx-font, Georgia, "Iowan Old Style", "Times New Roman", serif); min-height: 420px; overflow: hidden; }
+.dx-src { white-space: pre-wrap; overflow-wrap: anywhere; font: calc(16px * var(--dx-z, 1))/1.7 var(--dx-font, Georgia, "Iowan Old Style", "Times New Roman", serif); }
 .dx-au { background: hsl(var(--c) 70% 60% / .13); } .dx-readonly { background: none; }
 .dx-cm { border-bottom: 2px solid #e0a82e; background: rgba(240, 190, 60, .28); cursor: pointer; border-radius: 2px; } .dx-cm.sel { background: rgba(240, 190, 60, .55); }
 .dx-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border-soft); font-size: 12.5px; color: var(--muted); }
 .dx-legend span { display: inline-flex; align-items: center; gap: 6px; } .dx-legend i { width: 11px; height: 11px; border-radius: 3px; }
 .dx-viewbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 12px; margin: -6px -10px 16px; background: var(--accent-soft); border-radius: 10px; font-size: 13px; }
 .dx-viewbar .i { width: 15px; height: 15px; vertical-align: -2px; }
-.dx-prev { font: calc(16px * var(--dx-z, 1))/1.7 Georgia, "Iowan Old Style", serif; max-width: 70ch; } .dx-prev h1 { font-size: calc(28px * var(--dx-z, 1)); line-height: 1.25; margin: 0 0 .6em; } .dx-prev h2 { font-size: calc(21px * var(--dx-z, 1)); margin: 1.4em 0 .4em; } .dx-prev h3 { font-size: calc(17px * var(--dx-z, 1)); }
+.dx-prev { font: calc(16px * var(--dx-z, 1))/1.7 var(--dx-font, Georgia, "Iowan Old Style", serif); max-width: 70ch; } .dx-prev h1 { font-size: calc(28px * var(--dx-z, 1)); line-height: 1.25; margin: 0 0 .6em; } .dx-prev h2 { font-size: calc(21px * var(--dx-z, 1)); margin: 1.4em 0 .4em; } .dx-prev h3 { font-size: calc(17px * var(--dx-z, 1)); }
 .dx-prev p, .dx-prev li { white-space: pre-wrap; tab-size: 3em; } .dx-src, .dx-mirror, .dx-tawrap .dx-text { tab-size: 3em !important; }      /* a tab as wide as in Word */ .dx-ind { display: inline-block; white-space: pre; text-indent: 0; } .dx-empty + * { margin-top: 0 !important; }      /* spaces and empty lines as typed */
 .dx-prev blockquote { margin: 1em 0; padding-left: 14px; border-left: 3px solid var(--border); color: var(--muted); } .dx-refs { padding-left: 1.4em; font-size: calc(14px * var(--dx-z, 1)); } .dx-refs li { margin: .35em 0; }
 /* side panel */
@@ -2551,7 +2551,7 @@ body.look-glass.dark .dx-pr.warn, :root[data-theme="dark"] .dx-pr.warn { backgro
 .dx-tools { min-height: 38px; }
 
 /* Authors in colour while writing */
-.dx-tawrap { position: relative; } .dx-mirror { position: absolute; inset: 0; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; word-wrap: break-word; color: transparent; font: calc(16px * var(--dx-z, 1))/1.7 Georgia, "Iowan Old Style", "Times New Roman", serif; padding: 0; margin: 0; }
+.dx-tawrap { position: relative; } .dx-mirror { position: absolute; inset: 0; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; word-wrap: break-word; color: transparent; font: calc(16px * var(--dx-z, 1))/1.7 var(--dx-font, Georgia, "Iowan Old Style", "Times New Roman", serif); padding: 0; margin: 0; }
 .dx-mirror .dx-au { border-radius: 2px; } .dx-tawrap .dx-text { position: relative; background: transparent; padding: 0; margin: 0; white-space: pre-wrap; overflow-wrap: break-word; }
 .dx-tools .dx-authbtn { margin-left: 0; } .dx-tools .dx-authbtn.on { color: var(--accent, #2f7d57); background: color-mix(in srgb, var(--accent, #2f7d57) 12%, transparent); }
 .dx-leg { padding: 4px 8px 2px; } .dx-legend-bar { margin: 0; padding: 0; border: 0; font-size: 12.5px; }
@@ -3041,3 +3041,9 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .dx-size { display: inline-flex; align-items: center; } .dx-tools .dx-size button { min-width: 28px; justify-content: center; padding: 5px 6px; } .dx-size #dx-sz-v { min-width: 1.4em; text-align: right; font-variant-numeric: tabular-nums; }
 .dx-pop.dx-szpop { min-width: 0; width: 190px; background: var(--bg, #fff); } .dx-szl { display: grid; grid-template-columns: repeat(5, 1fr); } .dx-pop.dx-szpop .dx-szl button { padding: 7px 0; text-align: center; font-variant-numeric: tabular-nums; } .dx-pop.dx-szpop button.on { background: var(--accent-soft); color: var(--accent); }
 .dx-szpop label { display: flex; align-items: center; gap: 6px; padding: 7px 11px; font-size: 13px; } .dx-szpop label input { width: 62px; padding: 4px 8px; } .dx-selhl button.st[data-sz] { width: 28px; font-size: 13px; }
+
+/* ===== Font of a piece of text, or of the whole document (--dx-font, set on .dx-page) ===== */
+.dx-tools .dx-fnbtn { justify-content: space-between; width: 146px; } .dx-fnbtn #dx-fn-v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dx-pop.dx-fnpop { min-width: 0; width: 230px; max-height: 70vh; overflow: auto; background: var(--bg, #fff); } .dx-pop.dx-fnpop [data-fn] { font-size: 15px; } .dx-pop.dx-fnpop [data-fn].on { background: var(--accent-soft); color: var(--accent); }
+.dx-pop.dx-fnpop button:disabled { opacity: .45; cursor: default; } .dx-fnpop p { margin: 6px 11px; }
+.dx-fnseg { display: flex; gap: 2px; margin: 4px 4px 6px; padding: 2px; border-radius: 8px; background: var(--hover); } .dx-pop.dx-fnpop .dx-fnseg button { flex: 1; padding: 6px 4px; text-align: center; font-size: 12.5px; white-space: nowrap; border-radius: 6px; } .dx-pop.dx-fnpop .dx-fnseg button.on { background: var(--bg, #fff); box-shadow: 0 1px 2px rgba(0,0,0,.18); font-weight: 600; }

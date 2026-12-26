@@ -2,6 +2,14 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.10 – 2026-12-26
+- **Font in documents**: a new menu in the toolbar, next to the size of the text, with a short list of well-known fonts, each shown as it looks: Arial, Calibri, Cambria, Courier New, Georgia, Helvetica, Times New Roman and Verdana.
+- Choose if it is for the **Selected text** or for the **Whole document**; with nothing selected it is for the whole document. **Default** goes back to the usual font.
+- The font is part of the document: the others see it, and it is kept in *Preview*, page view, PDF, Word and Markdown. In *Suggest* the font of a piece of text is a suggestion like the others (“Format font Arial on …”).
+- The font chosen for the whole document (also in **Layout**) now shows while you write, not only in *Preview*. In a grant proposal with the page format of its funder, the font of the whole document stays the funder's.
+- A font that is not installed on a computer is shown there with a similar one; the Word file keeps the name of the font you chose.
+- People in the group with an older version see the marks `{font:Arial}` and `{/font}` around that text until they update.
+
 ## 4.9.1 – 2026-12-26
 - **Fold the sections of the outline**: the small arrow next to a section hides or shows its subsections, and the one next to a tab all its sections. **Collapse all** leaves only the main sections, **Expand all** opens everything again.
 - If the section you are in is folded away, the one that contains it is marked. Folding changes only the outline: the text stays as it is and where it is.

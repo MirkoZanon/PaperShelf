@@ -457,7 +457,7 @@ def info(sid: str, pages: dict | None = None) -> dict:
 
 # ---------------------------------------------------------------- finding the sections in the text
 def _norm(t: str) -> str:
-    t = re.sub(r"</?u>|~~|==(?:\{[a-z]+\})?|\{/?[a-z]*\}|\{[\d.]+pt\}", "", t or "")      # underline, strikethrough, colors, size
+    t = re.sub(r"</?u>|~~|==(?:\{[a-z]+\})?|\{/?[a-z]*\}|\{[\d.]+pt\}|\{font:[\w ]+\}", "", t or "")      # underline, strikethrough, colors, size
     t = (t or "").lower().replace("’", "'").replace("**", "").replace("–", "-").replace("—", "-")
     t = re.sub(r"^\s*(?:section\s+)?(?:[0-9]+(?:\.[0-9]+)*\.?|[ivx]+\.|[a-z]\))\s*", "", t)       # leading numbering: 1.1, 2., iv., a)
     t = re.sub(r"\s*\((?:max(?:imum)?|up to|\d+)[^)]*\)\s*$", "", t)                              # "(max 5 pages)"
@@ -555,7 +555,7 @@ def _clean(s: str) -> str:
     s = _IMG.sub("", s)
     s = _CITE.sub("[12]", s)
     s = _BAREC.sub("Smith (2020)", s)
-    s = re.sub(r"\{/?[a-z]*[^}\n]{0,12}\}", "", s)
+    s = re.sub(r"\{font:[\w ]+\}|\{/?[a-z]*[^}\n]{0,12}\}", "", s)
     s = re.sub(r"</?u>|[*_`=~]+", "", s)
     s = re.sub(r"\[([^\]\n]+)\]\([^)\n]+\)", r"\1", s)
     return s
