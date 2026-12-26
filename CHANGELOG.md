@@ -2,6 +2,14 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.8 – 2026-12-26
+- **Empty lines and indentation stay as you typed them** in *Preview*, page view and PDF: several empty lines in a row, spaces or tabs at the start of a line, and spaces inside it were lost. One empty line is still the normal space between two paragraphs; each one after it adds a line.
+- **Lists keep their levels** in *Preview*, PDF and Word: items moved in with **Tab** were shown all at the same level, and the numbers of the main list went on from the ones inside it.
+- **Word**: tabs are real tabs, and empty lines after a page break are kept, for example to move a title down the page. In a funder's format the empty lines after the first one now count, also in the estimate of the pages.
+- An indented paragraph keeps its indentation when you justify or align it.
+- **Esc in *Preview* goes back to editing**, where you were (to *Suggest*, if you came from there). If a menu or a window is open, Esc closes that first.
+- Documents that already had extra spaces or empty lines now show them, so their pages can change a little.
+
 ## 4.7.1 – 2026-12-26
 - Fix: **numbered lists keep their numbers** when there is text between the items. *Preview*, page view and PDF started again from 1 at every item (1. 1. 1.) even if you had written 1. 2. 3.; the same happened when copying from a document to another program and back.
 - The **1. List** button goes on from the number above, also when there are paragraphs in between; after a new heading it starts from 1.

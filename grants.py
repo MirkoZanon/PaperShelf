@@ -582,10 +582,13 @@ def lines_of(md: str, fmt: dict) -> float:
             total += math.ceil(len(_clean(" ".join(para))) / cpl) + 0.35
             para = []
     rows = [x for x in re.sub(r"<!--.*?-->", "", no_marks(md), flags=re.S).split("\n")]
-    k = 0
+    k = empty = 0
     while k < len(rows):
         ln = rows[k].rstrip()
         s = ln.strip()
+        if s:
+            total += max(0, empty - 1) if total else 0         # the first empty line only separates two paragraphs, the others stay in the document
+        empty = 0 if s else empty + 1
         if not s or _NOTE.match(s) or s in ("<!-- authors -->", "<!-- /authors -->"):
             flush()
         elif s.startswith("#"):

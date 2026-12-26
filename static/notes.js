@@ -27,19 +27,27 @@ const Notes = (() => {
     return t.replace(/\u2060/g, '').replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`).replace(/\u0001(\d+)\u0001/g, (_, i) => imgs[+i]);
   }
   // layout marks of the documents: {center} (left, right, justify) at the start of a paragraph, heading, list item or quote; <!-- page break -->
-  const ALIGN = /^\s*\{(left|center|right|justify)\}[ \t]*/;
+  const ALIGN = /^\s*\{(left|center|right|justify)\}(?:[ \t](?![ \t]))?/;
   const alOf = t => { const m = ALIGN.exec(t); return m ? [` class="al-${m[1]}"`, t.slice(m[0].length)] : ['', t]; };
-  function md(src) {
+  // spaces: the documents show the spaces as they were typed: the empty lines after the first one, the indentation, the levels of a list
+  function md(src, {spaces = false} = {}) {
     const lines = String(src || '').replace(/\r\n/g, '\n').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split('\n');
-    const out = []; let para = [], pAl = '', list = null, quote = [], inCode = false, code = [];
-    const fPara = () => { if (para.length) { out.push(`<p${pAl}>` + para.map(inline).join('<br>').replace(/(<img class="dx-img"[^>]*>)<br>/g, '$1') + '</p>'); para = []; } pAl = ''; };
-    const fList = () => { if (list) { out.push(`<${list.k}${list.start !== 1 ? ` start="${list.start}"` : ''}>${list.items.join('')}</${list.k}>`); list = null; } };
-    const fQuote = () => { if (quote.length) { out.push('<blockquote>' + md(quote.join('\n').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&')) + '</blockquote>'); quote = []; } };
+    const out = []; let para = [], pAl = '', list = null, quote = [], inCode = false, code = [], empty = 0;
+    const line = t => { const n = spaces ? /^\s*/.exec(t)[0].length : 0; return (n ? `<span class="dx-ind">${t.slice(0, n)}</span>` : '') + inline(t.slice(n)); };
+    const fPara = () => { if (para.length) { out.push(`<p${pAl}>` + para.map(line).join('<br>').replace(/(<img class="dx-img"[^>]*>)<br>/g, '$1') + '</p>'); para = []; } pAl = ''; };
+    const listHtml = l => { const by = l.lvl - (l.up ? l.up.lvl + 1 : 0); return `<${l.k}${l.start !== 1 ? ` start="${l.start}"` : ''}${by ? ` style="margin-left:${by * 1.6}em"` : ''}>${l.items.join('')}</${l.k}>`; };
+    const endList = () => { const l = list; list = l.up; if (list) list.items.push(list.items.pop().replace(/<\/li>$/, () => listHtml(l) + '</li>')); else out.push(listHtml(l)); };      // a list inside another one goes in its last item
+    const fList = () => { while (list) endList(); };
+    const fQuote = () => { if (quote.length) { out.push('<blockquote>' + md(quote.join('\n').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&'), {spaces}) + '</blockquote>'); quote = []; } };
     const raw = r => r.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/);
     const cells = r => raw(r).map(c => c.trim().replace(/\\\|/g, '|'));
     const SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
     for (let i = 0; i < lines.length; i++) {
       const ln = lines[i];
+      if (spaces && !inCode) {
+        if (!ln.trim()) empty++;
+        else { if (empty > 1 && !/^&lt;!-- page break --&gt;\s*$/.test(ln)) out.push(`<div class="dx-empty">${'<br>'.repeat(empty - 1)}</div>`); empty = 0; }
+      }
       if (!inCode && ln.includes('|') && i + 1 < lines.length && lines[i + 1].includes('|') && SEP.test(lines[i + 1])) {   // a table
         fPara(); fList(); fQuote();
         const al = cells(lines[i + 1]).map(c => /^:-*:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : /^:-/.test(c) ? 'left' : '');
@@ -71,14 +79,15 @@ const Notes = (() => {
       if (h) { fPara(); fList(); const k = h[1].length + 2, [al, t] = alOf(h[2]); out.push(`<h${k}${al}>${inline(t)}</h${k}>`); continue; }
       if (/^&lt;!-- page break --&gt;\s*$/.test(ln)) { fPara(); fList(); out.push('<div class="dx-pb"></div>'); continue; }
       if (/^\s*(-{3,}|\*{3,})\s*$/.test(ln)) { fPara(); fList(); out.push('<hr>'); continue; }
-      const l = ln.match(/^\s*([-*+]|\d+[.)])\s+(.*)$/);
+      const l = ln.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
       if (l) {
         fPara();
-        const k = /\d/.test(l[1][0]) ? 'ol' : 'ul';
-        const num = k === 'ol' ? Math.min(parseInt(l[1], 10), 999999) : 1;
-        if (!list || list.k !== k) { fList(); list = {k, items: [], start: num, n: num - 1}; }      // a list goes on from the number that was typed, also after a paragraph
+        const k = /\d/.test(l[2][0]) ? 'ol' : 'ul', lvl = spaces ? Math.min(6, l[1].replace(/\t/g, '  ').length >> 1) : 0;      // the levels as in Edit (rich.js)
+        const num = k === 'ol' ? Math.min(parseInt(l[2], 10), 999999) : 1;
+        while (list && (list.lvl > lvl || (list.lvl === lvl && list.k !== k))) endList();
+        if (!list || list.lvl < lvl) list = {k, lvl, up: list, items: [], start: num, n: num - 1};      // a list goes on from the number that was typed, also after a paragraph
         const val = k === 'ol' && num > list.n + 1 ? ` value="${num}"` : ''; list.n = val ? num : list.n + 1;
-        const [al, lt] = alOf(l[2]);
+        const [al, lt] = alOf(l[3]);
         const c = lt.match(/^\[( |x|X)\]\s+(.*)$/);
         list.items.push(c ? `<li${val} class="task${al ? ' ' + al.slice(8, -1) : ''}">${c[1].toLowerCase() === 'x' ? '☑' : '☐'} ${inline(c[2])}</li>` : `<li${val}${al}>${inline(lt)}</li>`);
         continue;

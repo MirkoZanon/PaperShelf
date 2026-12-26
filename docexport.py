@@ -178,7 +178,7 @@ SEP_RE = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 
 # ---- layout: {center} (left, right, justify) at the start of a paragraph, heading, list item or quote aligns it; ![name](img:id){50%} is the
 # width of a picture; a line with only <!-- page break --> starts a new page (see docs.js). The layout of the whole document is d["lay"].
-ALIGN_RE = re.compile(r"^((?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+|>\s?)?)\s*\{(left|center|right|justify)\}[ \t]*")
+ALIGN_RE = re.compile(r"^((?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+|>\s?)?)\s*\{(left|center|right|justify)\}(?:[ \t](?![ \t]))?")
 WIDTH_RE = re.compile(r"(!\[[^\]\n]*\]\(img:[0-9a-f]{16}\))\{(\d{1,3})%\}")
 BREAK_RE = re.compile(r"^<!-- page break -->[ \t]*$")
 LAY_FONTS = ("Arial", "Calibri", "Cambria", "Georgia", "Times New Roman")
@@ -444,7 +444,7 @@ def _rpr(fmt: dict) -> str:
 
 def _run(s: str, fmt: dict) -> str:
     s = re.sub(r"\[([^\]]+)\]\((https?://[^)]+)\)", r"\1 (\2)", s)
-    t = escape(s.replace(JOIN, "")).replace(LINE, '</w:t><w:br/><w:t xml:space="preserve">')
+    t = escape(s.replace(JOIN, "")).replace(LINE, '</w:t><w:br/><w:t xml:space="preserve">').replace("\t", '</w:t><w:tab/><w:t xml:space="preserve">')
     return f'<w:r>{_rpr(fmt)}<w:t xml:space="preserve">{t}</w:t></w:r>'
 
 
@@ -454,11 +454,12 @@ def _para(line: str, al: str = "", first: bool = False):
     m = re.match(r"^(#{1,3})\s+(.*)$", line)
     if m:
         return f'<w:p><w:pPr><w:pStyle w:val="Heading{len(m.group(1))}"/>{jc}</w:pPr>{_runs(m.group(2))}</w:p>'
-    m = re.match(r"^\s*([-*]|\d+[.)])\s+(.*)$", line)
+    m = re.match(r"^(\s*)([-*+]|\d+[.)])\s+(.*)$", line)
     if m:
-        lead = "•\t" if m.group(1) in "-*" else m.group(1) + "\t"
-        return (f'<w:p><w:pPr><w:ind w:left="567" w:hanging="283"/>{jc}</w:pPr><w:r><w:t xml:space="preserve">{escape(lead)}</w:t></w:r>'
-                f'{_runs(m.group(2))}</w:p>')
+        lead = "•\t" if m.group(2) in "-*+" else m.group(2) + "\t"
+        lvl = min(6, len(m.group(1).replace("\t", "  ")) // 2)          # the level in the list, as in the editor (rich.js)
+        return (f'<w:p><w:pPr><w:ind w:left="{567 + 425 * lvl}" w:hanging="283"/>{jc}</w:pPr><w:r><w:t xml:space="preserve">{escape(lead)}</w:t></w:r>'
+                f'{_runs(m.group(3))}</w:p>')
     m = re.match(r"^>\s?(.*)$", line)
     if m:
         return f'<w:p><w:pPr><w:pStyle w:val="Quote"/>{jc}</w:pPr>{_runs(m.group(1))}</w:p>'
@@ -622,6 +623,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
     room = int(((215.9 if letter else 210) - sum((mm["margins"][1], mm["margins"][3]))) * 36000) if mm.get("margins") else 5_400_000
     dflt = lay.get("align") or ""
     body, media, i = [], [], 0
+    empty = 0          # how many empty lines in a row
     al, run, brk = dflt, False, False          # the alignment of the paragraph being written, whether we are inside one, a page break to come
     if title:
         body.append(f'<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{_runs(title)}</w:p>')
@@ -636,18 +638,19 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             last_mid = max([k for k, l in enumerate(tl) if _MID_RE.match(l)] or [-1])   # a second dashed line: the rows above it are header rows too
             rows = [_spans(ln)] + [_spans(l, merge=k < last_mid) for k, l in enumerate(tl) if not _MID_RE.match(l)]
             nhead = 1 + sum(1 for k, l in enumerate(tl) if k < last_mid and not _MID_RE.match(l))
-            i, run = j, False
+            i, run, empty = j, False, 0
             tbl = _table(rows, cal, nhead)
             body.append(_break_before(tbl) if brk else tbl)
             brk = False
             continue
         if ln == PAGE_BREAK or BREAK_RE.match(ln):             # a new tab on a new page, or a page break in the text: the next paragraph starts the page
-            brk, run = True, False
+            brk, run, empty = True, False, 0
             while body and body[-1] == "<w:p/>":      # an empty line at the foot of a full page would make an empty page
                 body.pop()
             i += 1
             continue
-        if not ln.strip() and brk:
+        empty = 0 if ln.strip() else empty + 1
+        if empty == 1 and brk:           # after a page break the first empty line only separates; the others move the text down
             i += 1
             continue
         by = re.fullmatch(r"_(.+)_", ln) if len(body) <= 2 and not media else None       # the line with the authors and the date, under the title
@@ -678,8 +681,8 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             body.append(_picture(len(media), f"rIdImg{len(media)}", m.group(1), raw, al, min(100, max(5, int(wm.group(2)))) if wm else 0, room))
         elif m:
             body.append(f"<w:p>{_runs('[picture: ' + m.group(1) + ']')}</w:p>")
-        elif opts.get("fmt") and not ln.strip():
-            pass                     # funder formats: the paragraph spacing is enough, no empty lines that eat the page limit
+        elif opts.get("fmt") and empty == 1:
+            pass                     # funder formats: the paragraph spacing is enough, the line between two paragraphs must not eat the page limit
         else:
             body.append(_para(ln, "" if ln.startswith("#") and not am else al, bool(lay.get("indent")) and first))
         if brk and len(body) > n0:
