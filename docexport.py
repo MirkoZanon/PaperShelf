@@ -462,9 +462,12 @@ def _run(s: str, fmt: dict) -> str:
 def _para(line: str, al: str = "", first: bool = False):
     """al: the alignment of this line ('' = as the document); first: indent its first line."""
     jc = f'<w:jc w:val="{"both" if al == "justify" else al}"/>' if al else ""
-    m = re.match(r"^(#{1,3})\s+(.*)$", line)
+    m = re.match(r"^(#{1,6})\s+(.*)$", line)
     if m:
-        return f'<w:p><w:pPr><w:pStyle w:val="Heading{len(m.group(1))}"/>{jc}</w:pPr>{_runs(m.group(2))}</w:p>'
+        lvl, runs = min(4, len(m.group(1))), _runs(m.group(2))
+        if lvl == 4:          # the style is in italics: what is in italics inside it stands upright
+            runs = runs.replace("<w:i/>", '<w:i w:val="0"/>')
+        return f'<w:p><w:pPr><w:pStyle w:val="Heading{lvl}"/>{jc}</w:pPr>{runs}</w:p>'
     m = re.match(r"^(\s*)([-*+]|\d+[.)])\s+(.*)$", line)
     if m:
         lead = "•\t" if m.group(2) in "-*+" else m.group(2) + "\t"
@@ -726,9 +729,11 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
               '<w:pPrDefault><w:pPr><w:spacing w:after="' + ("80" if G else "120") + '" w:line="' + line + '" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
               '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>'
               + (style("Title", "Title", big(5), True, after=160) + style("Heading1", "heading 1", big(3), True, before=200, after=80)
-                 + style("Heading2", "heading 2", big(1), True, before=160, after=60) + style("Heading3", "heading 3", hs, True, before=120, after=40) if G else
+                 + style("Heading2", "heading 2", big(1), True, before=160, after=60) + style("Heading3", "heading 3", hs, True, before=120, after=40)
+                 + style("Heading4", "heading 4", hs, True, True, before=100, after=40) if G else
                  style("Title", "Title", sz(44), True, after=240) + style("Heading1", "heading 1", sz(32), True, before=280)
-                 + style("Heading2", "heading 2", sz(28), True, before=220) + style("Heading3", "heading 3", sz(24), True, before=160))
+                 + style("Heading2", "heading 2", sz(28), True, before=220) + style("Heading3", "heading 3", sz(24), True, before=160)
+                 + style("Heading4", "heading 4", hs, True, True, before=140))
               + style("Quote", "Quote", hs, italic=True, ind=567) + "</w:styles>")
     ct = ('<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
           '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'

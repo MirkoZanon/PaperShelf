@@ -80,8 +80,8 @@ const Notes = (() => {
       if (q) { fPara(); fList(); quote.push(q[1]); continue; }
       fQuote();
       if (!ln.trim()) { fPara(); fList(); continue; }
-      const h = ln.match(/^(#{1,3})\s+(.*)$/);
-      if (h) { fPara(); fList(); const k = h[1].length + 2, [al, t] = alOf(h[2]); out.push(`<h${k}${al}>${inline(t)}</h${k}>`); continue; }
+      const h = ln.match(/^(#{1,6})\s+(.*)$/);
+      if (h) { fPara(); fList(); const k = Math.min(6, h[1].length + 2), [al, t] = alOf(h[2]); out.push(`<h${k}${al}>${inline(t)}</h${k}>`); continue; }
       if (/^&lt;!-- page break --&gt;\s*$/.test(ln)) { fPara(); fList(); out.push('<div class="dx-pb"></div>'); continue; }
       if (/^\s*(-{3,}|\*{3,})\s*$/.test(ln)) { fPara(); fList(); out.push('<hr>'); continue; }
       const l = ln.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
@@ -106,7 +106,7 @@ const Notes = (() => {
     return out.join('\n');
   }
   const plain = s => String(s || '').replace(/\{(left|center|right|justify)\}[ \t]*/g, '').replace(/\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g, '$2')
-    .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, '$1').replace(/\*\*|__|~~|==|`|<\/?u>/g, '').replace(/^#{1,3}\s+/gm, '').replace(/^\s*>\s?/gm, '');
+    .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, '$1').replace(/\*\*|__|~~|==|`|<\/?u>/g, '').replace(/^#{1,6}\s+/gm, '').replace(/^\s*>\s?/gm, '');
 
   /* ---------------------------------------------------------------- list row, detail panel */
   function counts(p) { return p.note_counts || {private: (p.note_list || []).length, public: 0}; }
