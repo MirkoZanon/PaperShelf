@@ -2753,7 +2753,7 @@ const Docs = (() => {
     host.addEventListener('mousedown', e => { if (D.olPop && !e.target.closest('#dx-ol, #dx-olbtn')) closeOutlinePop(); });
     host.addEventListener('keydown', e => { if (e.key === 'Escape' && D.olPop) { closeOutlinePop(); $('#dx-olbtn', host)?.focus(); } });
     window.addEventListener('scroll', () => { if (document.getElementById('dx-selhl')) chipsOff(true); if (D.R && D.host && document.body.contains(D.host)) placeFloat(); }, {passive: true, capture: true});
-    window.addEventListener('resize', () => { if (D.R && D.host && document.body.contains(D.host)) { placeFloat(); remoteSoon(); } });
+    window.addEventListener('resize', () => { if (D.R && D.host && document.body.contains(D.host)) { const ta = $('#dx-text', D.host); if (ta) autosize(ta); placeFloat(); remoteSoon(); } });      // the lines wrap at another width: the box needs another height
     host.addEventListener('dragover', e => { if (inTx(e.target) && [...(e.dataTransfer?.items || [])].some(x => x.type.startsWith('image/'))) e.preventDefault(); });
     host.addEventListener('drop', onDrop);
     host.addEventListener('input', e => {
