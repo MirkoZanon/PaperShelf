@@ -126,7 +126,7 @@ const Docs = (() => {
   function pushOp(op) {
     if (op.r) op = {...op, r: op.r.map(x => x.slice())};      // its own copy: a growing deletion must not change what Undo remembers
     const R = D.R, log = R.ops[R.ok] || (R.ops[R.ok] = []), last = log[log.length - 1], unsent = log.length - 1 >= Math.max(R.sent, R.fl || 0);   // an operation already on its way never grows
-    if (unsent && last && last.k === 'i' && op.k === 'i' && !op.p && !last.p && op.a && op.a[0] === opEnd(last) && op.a[1] === R.ok && op.c === R.max + 1 && R.max === opEnd(last)) {
+    if (unsent && last && last.k === 'i' && op.k === 'i' && !op.p && !last.p && op.a && op.a[0] === opEnd(last) && op.a[1] === R.ok && op.c === R.max + 1 && R.max === opEnd(last) && last.t.length + op.t.length < 9000) {
       last.t += op.t; last.at = op.at; R.max = opEnd(last); return;               // typing: one operation grows
     }
     if (unsent && last && last.k === 'd' && op.k === 'd' && last.r.length + op.r.length < 380) {
@@ -134,6 +134,11 @@ const Docs = (() => {
       last.at = op.at; return;                                                       // backspacing: one operation grows
     }
     log.push(op); R.max = Math.max(R.max, opEnd(op));
+  }
+  // new text: a long one (pasted) goes in pieces, each after the previous (the group's copy takes at most 20000 characters at a time)
+  function pushIns(op) {
+    const ch = op.t.length > 9000 ? Array.from(op.t) : null; if (!ch) return pushOp(op);
+    for (let k = 0; k < ch.length; k += 9000) pushOp({...op, c: op.c + k, a: k ? [op.c + k - 1, D.R.ok] : op.a, t: ch.slice(k, k + 9000).join('')});
   }
   // turn "the text became newText" into operations (common start and end are kept)
   function editTo(newText, pasted) {
@@ -151,7 +156,7 @@ const Docs = (() => {
       for (let i = i0; i < i1; i++) { const x = B.vis[i], l = r[r.length - 1]; if (l && l[1] === x.a && l[0] + l[2] === x.c) l[2]++; else r.push([x.c, x.a, 1]); }
       entry.del = r.slice(0, 399); pushOp({k: 'd', c: R.max + 1, r: entry.del, at: nowIso()});
     }
-    if (ins) { const a = i0 ? [B.vis[i0 - 1].c, B.vis[i0 - 1].a] : (B.head || null); entry.ins.push({c: R.max + 1, a: R.ok, n: Array.from(ins).length}); pushOp({k: 'i', c: R.max + 1, a, t: ins, at: nowIso(), ...(pasted && ins.length >= 20 ? {p: 1} : {})}); }
+    if (ins) { const a = i0 ? [B.vis[i0 - 1].c, B.vis[i0 - 1].a] : (B.head || null); entry.ins.push({c: R.max + 1, a: R.ok, n: Array.from(ins).length}); pushIns({k: 'i', c: R.max + 1, a, t: ins, at: nowIso(), ...(pasted && ins.length >= 20 ? {p: 1} : {})}); }
     rebuild(); schedule(); if (!D.histBusy) recordHist(entry); return true;
   }
   // several small changes at once ([{at, del, ins}], offsets in the text, in order): each stays where it is, so the text in between keeps its writers and its comments. One step of Undo.
@@ -161,7 +166,7 @@ const Docs = (() => {
     for (const x of edits) {
       const i0 = offToIdx(B, x.at), i1 = offToIdx(B, x.at + (x.del || 0));
       if (i1 > i0) { const r = []; for (let i = i0; i < i1; i++) { const v = B.vis[i], l = r[r.length - 1]; if (l && l[1] === v.a && l[0] + l[2] === v.c) l[2]++; else r.push([v.c, v.a, 1]); } pushOp({k: 'd', c: R.max + 1, r, at: nowIso()}); en.del.push(...r.map(q => q.slice())); }
-      if (x.ins) { const c = R.max + 1; pushOp({k: 'i', c, a: id(i0), t: x.ins, at: nowIso()}); en.ins.push({c, a: R.ok, n: Array.from(x.ins).length}); }
+      if (x.ins) { const c = R.max + 1; pushIns({k: 'i', c, a: id(i0), t: x.ins, at: nowIso()}); en.ins.push({c, a: R.ok, n: Array.from(x.ins).length}); }
     }
     rebuild(); schedule(); recordHist(en); D.hist.undo[D.hist.undo.length - 1].t = 0; return true;
   }
@@ -263,6 +268,7 @@ const Docs = (() => {
         if (au(a) !== R.me) for (const op of fresh) (D.fresh || (D.fresh = [])).push({a, op, t: Date.now()});
       }
     }
+    const ck = x => JSON.stringify([x.refstyle, (x.papers || []).map(p => [p.label, p.cite, p.title])]), sameCites = ck(R) === ck(r);
     R.title = r.title; R.arch = r.arch; R.gone = r.gone; R.canDelete = r.can_delete;
     { const keep = new Map(), dels = new Set();      // the suggestions I am typing right now are newer than what the server sent
       for (const [id, qq] of D.sq) { if (qq.del) dels.add(id); else if (qq.dirty || !qq.created) { const c = (R.comments || []).find(x => x.id === id); if (c) keep.set(id, c); } }
@@ -270,6 +276,7 @@ const Docs = (() => {
       keep.forEach((c, id) => { if (!r.comments.some(x => x.id === id)) out.push(c); });
       R.comments = out; }
     R.pres = r.pres || []; R.left = r.left || []; R.v = r.v; R.snaps = r.snaps; R.images = r.images || []; R.papers = r.papers; R.people = r.people; D.can = r.can_write;
+    if (!sameCites) { const ta = $('#dx-text', D.host); if (ta?.rich) setTimeout(() => { if (ta.isConnected && !D.composing) ta.repaint(); }, 0); }
     if (JSON.stringify(R.refstyle || null) !== JSON.stringify(r.refstyle || null)) { R.refstyle = r.refstyle; changed = true; D.subKey = null; }
     if (r.sub && JSON.stringify(R.sub || null) !== JSON.stringify(r.sub)) { R.sub = r.sub; if (!D.sdDirty) D.sd = null; }
     if (r.lay && JSON.stringify(R.lay || {}) !== JSON.stringify(r.lay)) { R.lay = r.lay; changed = true; }
@@ -528,7 +535,7 @@ const Docs = (() => {
     return head ? head.replace(/^#+\s*/, '').trim().slice(0, 40) : '';
   }
   function paint() {
-    if (!D.host) return; chipsOff();
+    if (!D.host) return; chipsOff(); dropBox();
     const R = D.R, W = D.can;
     root().innerHTML = `<div class="dx m-${D.mode}"><div class="dx-stick" id="dx-stick">
       <div class="dx-bar">
@@ -558,7 +565,7 @@ const Docs = (() => {
         <button data-fmt="cite" title="Cite a paper of the group">${ic('book')}Cite</button>
         <button data-fmt="comment" title="Comment on the selected text (${MOD}+Alt+M)">${ic('chat')}Comment</button>
         <button data-fmt="suggest" title="Suggest a change to the selected text">${ic('pen')}Suggest</button>
-      ` : ''}<span class="grow"></span>${W && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="Add a tab: a separate page of this document, for a section, a part of a proposal or someone's contribution, as in Google Docs. Word and PDF put the tabs together, each on a new page.">${ic('plus')}<span>Tab</span></button>` : ''}<span class="dx-zoom" role="group" aria-label="Text size"><button data-dx-zoom="-1" title="Smaller text" aria-label="Smaller text">−</button><button data-dx-zoom="0" id="dx-zoom-v" title="Text size on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Larger text" aria-label="Larger text">+</button></span><button class="dx-count dx-authbtn ${D.auth ? 'on' : ''}" id="dx-authbtn" data-dx="authors" title="Show who wrote what: each person's text in their own color">${ic('users')}<span>Authors</span></button><button class="dx-count" data-dx="count" title="Words and characters of the document, and of the text you have selected">${ic('note')}<span id="dx-count-t">– words</span></button></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
+      ` : ''}<span class="grow"></span>${W && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="Add a tab: a separate page of this document, for a section, a part of a proposal or someone's contribution, as in Google Docs. Word and PDF put the tabs together, each on a new page.">${ic('plus')}<span>Tab</span></button>` : ''}<span class="dx-zoom" role="group" aria-label="Text size"><button data-dx-zoom="-1" title="Smaller text" aria-label="Smaller text">−</button><button data-dx-zoom="0" id="dx-zoom-v" title="Text size on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Larger text" aria-label="Larger text">+</button></span>${D.mode === 'write' && typeof Rich !== 'undefined' && Rich ? `<button class="dx-count dx-marksbtn ${plainBox() ? 'on' : ''}" data-dx="marks" aria-pressed="${plainBox()}" title="Show the formatting marks (**bold**, # title) in the text, as it is saved. Off: you see the formatting itself.">**<span>Marks</span></button>` : ''}<button class="dx-count dx-authbtn ${D.auth ? 'on' : ''}" id="dx-authbtn" data-dx="authors" title="Show who wrote what: each person's text in their own color">${ic('users')}<span>Authors</span></button><button class="dx-count" data-dx="count" title="Words and characters of the document, and of the text you have selected">${ic('note')}<span id="dx-count-t">– words</span></button></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
       <div class="dx-main"><nav class="dx-ol" id="dx-ol" aria-label="Outline of the document" hidden></nav><div class="dx-page" id="dx-page"></div><aside class="dx-side" id="dx-side"></aside></div>
       <div class="dx-float" id="dx-float"></div></div>`;
     applyZoom(); paintPage(); paintSide(); paintNow(); fitStick(); countSoon();
@@ -600,6 +607,7 @@ const Docs = (() => {
     const R = D.R; if (!R || !D.can) return;
     const name = tabName(await window.askText('New tab', {label: 'A separate page of this document: a section, a part of a proposal, or the contribution of one person. In Word and PDF each tab starts on a new page.', placeholder: 'Name of the tab', value: `Tab ${R.tabs.length + 1}`, ok: 'Add tab'}));
     if (!name) return;
+    await new Promise(r => setTimeout(r, 0));      // the Enter that closed the window must not be typed in the new tab
     if (D.mode === 'suggest') await flushAll();
     const parts = tabParts();
     if (!hasTabs(R) && !parts[0].body.trim()) parts.splice(0, 1);       // an empty document: the new tab is the first one
@@ -676,9 +684,58 @@ const Docs = (() => {
     placeFloat(); remoteLayer();
   }
   function scroller() { for (let e = D.host; e && e !== document.body; e = e.parentElement) { const o = getComputedStyle(e).overflowY; if (o === 'auto' || o === 'scroll') return e; } return document.scrollingElement; }
+  /* ---- the writing box: Rich (rich.js) shows the formatting, a plain <textarea> shows the marks (** and #). Both answer to the same names. */
+  const inTx = t => !!t?.closest?.('#dx-text'), theTx = t => t.closest('#dx-text');
+  const plainBox = () => { if (typeof Rich === 'undefined' || !Rich) return true; try { return localStorage.getItem('papershelf-marks') === '1'; } catch (e) { return !!D.marksOn; } };
+  function dropBox() { const ta = $('#dx-text', D.host); if (ta?.rich) ta.destroy(); }
+  function richBox(parent) {
+    const W = D.can;
+    return Rich.create(parent, {text: D.R.B.text, readOnly: !W, placeholder: W ? 'Start writing…  Use the toolbar for titles, bold and lists, and [@ to cite a paper.' : '', img: id => `${base()}/${q(D.id)}/images/${id}`,
+      cites: citeLabels, html: md => mdHtml(md), onKey, onPaste, onDrop, onSelect: () => { if (D.R) D.sel = selection(); }, top: () => $('#dx-stick', D.host)?.getBoundingClientRect().height || 0});
+  }
+  // what a citation looks like in the text: numbered over the whole document, as in Preview. Map: where it is -> {t, title, bad}
+  function citeLabels(toks) {
+    const R = D.R, out = new Map(); if (!R || !toks.length) return out;
+    const C = citer(), t = R.refstyle?.numbered && hasTabs(R) ? curTab() : null; if (t && t.s > 0) resolveWith(R.F.text.slice(0, t.s), C);
+    for (const k of toks) {
+      const g = k.raw[0] === '[' ? k.raw.slice(1, -1) : null, x = g == null ? C.bare(k.raw.slice(1)) : C.group(g); if (x == null) continue;
+      const ps = (g == null ? [{key: k.raw.slice(1)}] : citeSegs(g)).map(y => y.key && C.by.get(y.key)), known = ps.filter(Boolean);
+      out.set(k.f, {t: x, title: known.map(p => p.title).join(' · '), bad: known.length < ps.length});
+    }
+    return out;
+  }
+  async function toggleMarks() {
+    const on = !plainBox(), ta = $('#dx-text', D.host), sel = ta && [ta.selectionStart, ta.selectionEnd]; D.marksOn = on; try { localStorage.setItem('papershelf-marks', on ? '1' : '0'); } catch (e) { /* ignore */ }
+    if (D.mode !== 'write') return gotoMode('write');
+    const y = ta && sel ? spotY(ta, sel[0]) : 0; paint(); const t2 = $('#dx-text', D.host); if (!t2) return;
+    if (sel) t2.setSelectionRange(sel[0], sel[1]); t2.focus({preventScroll: true}); D.sel = selection(); tblTools();
+    settle(() => { scroller().scrollTop += spotY(t2, sel[0]) - y; });
+  }
+  // the height on the screen of a place of the text; scrolling that is corrected once the box has measured its lines
+  const spotY = (ta, p) => ta.rich ? ta.spot(p).top : ta.getBoundingClientRect().top + (measure(ta, [{s: p, e: p}])[0][0]?.y || 0);
+  function settle(fn) { fn(); const ta = $('#dx-text', D.host); if (ta?.rich) requestAnimationFrame(() => requestAnimationFrame(() => { if (ta.isConnected) fn(); })); }
+  function richMarks(ta) {      // comments, suggestions, cursors, fresh words and writers, drawn inside the text
+    const R = D.R, B = R && R.B; if (!B || D.composing || ta.value !== B.text) return;
+    if (D.fresh) D.fresh = D.fresh.filter(f => Date.now() - f.t < FRESH_MS);
+    const out = [], now = Date.now();
+    if (D.auth) { let i = 0; const n = B.vis.length; while (i < n) { let j = i + 1; while (j < n && B.vis[j].a === B.vis[i].a) j++; out.push({s: B.off[i], e: B.off[j], cls: 'dx-aut', style: `--c:${auHue(B.vis[i].a)}`}); i = j; } }
+    for (const f of D.fresh || []) {
+      const op = f.op, age = (now - f.t) / 1000;
+      if (op.k === 'i') { const n = Array.from(op.t).length, s0 = visBefore(B, [op.c, f.a]), e0 = visAfter(B, [op.c + n - 1, f.a]); if (!D.auth && s0 != null && e0 != null && e0 > s0) out.push({s: B.off[s0], e: B.off[e0], cls: 'dx-newt', style: `--c:${auHue(f.a)};animation-delay:-${Math.floor(age / 5) * 5}s`}); }
+      else if (op.r && op.r.length && age < 12) { const p = visBefore(B, [op.r[0][0], op.r[0][1]]); if (p != null) out.push({at: B.off[p], key: 'del' + op.c + f.a, cls: 'dx-rdel', style: `--c:${auHue(f.a)}`}); }
+    }
+    for (const a of activeAuthors(90000)) { const sp = lastSpot(a); if (sp != null) out.push({at: B.off[Math.min(sp, B.vis.length)], key: 'cur' + a, cls: 'dx-rcur' + (typingNow(a) ? ' typing' : ''), style: `--c:${auHue(a)}`, name: peopleName(a).split(' ')[0]}); }
+    for (const c of R.comments) {
+      if (c.parent || c.state !== 'open' || !c.anchor || c.ins) continue;
+      const a = visBefore(B, c.anchor[0]), b = visAfter(B, c.anchor[1]); if (a == null || b == null || b <= a) continue;
+      out.push({s: B.off[a], e: B.off[b], cls: 'dx-rm ' + (D.selCm === c.id ? 'sel' : c.rep != null ? 'sg' : 'cm')});
+    }
+    ta.mark(out);
+  }
   /* ---- other people's cursors and their latest changes, drawn over the text box (Edit mode); the changes fade after a few seconds */
   const FRESH_MS = 45000;      // what others just wrote stays in their color for this long, then fades back to normal
   function measure(ta, items) {     // items: [{s, e}] sorted, not overlapping (offsets in ta.value) -> the rectangles of each, relative to the text box
+    if (ta.rich) { const o = ta.getBoundingClientRect(); return items.map(it => ta.rects(it.s, it.e).map(r => ({x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height}))); }
     let m = D.mirror; if (!m) { m = D.mirror = document.createElement('div'); m.setAttribute('aria-hidden', 'true'); document.body.appendChild(m); }
     const cs = getComputedStyle(ta);
     m.style.cssText = `position:absolute;left:-99999px;top:0;visibility:hidden;white-space:pre-wrap;overflow-wrap:break-word;word-break:${cs.wordBreak};box-sizing:border-box;border:0;width:${ta.clientWidth}px;padding:${cs.paddingTop} ${cs.paddingRight} ${cs.paddingBottom} ${cs.paddingLeft};font-family:${cs.fontFamily};font-size:${cs.fontSize};font-weight:${cs.fontWeight};font-style:${cs.fontStyle};letter-spacing:${cs.letterSpacing};line-height:${cs.lineHeight};tab-size:${cs.tabSize};text-indent:${cs.textIndent}`;
@@ -689,6 +746,7 @@ const Docs = (() => {
   }
   function remoteLayer() {
     const host = D.host, ta = $('#dx-text', host), pg = $('#dx-page', host); let lay = $('#dx-rem', host);
+    if (ta?.rich) { lay && lay.remove(); if (D.mode === 'write' && !D.view) richMarks(ta); return; }
     const R = D.R, B = R && R.B;
     if (!ta || !pg || !B || D.mode !== 'write' || D.view || ta.value !== B.text) { lay && lay.remove(); if (D.recent?.length) { D.recent = []; paintMirror(); } return; }
     if (D.fresh) D.fresh = D.fresh.filter(f => Date.now() - f.t < FRESH_MS);
@@ -751,6 +809,7 @@ const Docs = (() => {
   const togglePreview = () => gotoMode(D.mode === 'marks' && D.can ? 'write' : D.mode === 'preview' ? (D.prevMode && D.prevMode !== 'preview' && (D.can || D.prevMode !== 'suggest') ? D.prevMode : D.can ? 'write' : 'marks') : 'preview');
   function jumpToOffset(off) {
     const ta = $('#dx-text', D.host);
+    if (ta && ta.rich && D.mode === 'write') return settle(() => { const sc = scroller(); sc.scrollTop = Math.max(0, sc.scrollTop + ta.spot(off).top - scTop(sc) - sc.clientHeight / 3); });
     if (ta && D.mode === 'write') { const r = ta.getBoundingClientRect(), len = Math.max(1, ta.value.length); const sc = scroller(); sc.scrollTop = Math.max(0, sc.scrollTop + r.top - scTop(sc) + (off / len) * r.height - sc.clientHeight / 3); return; }
     const fl = $('.dx-flag', D.host); if (fl) fl.scrollIntoView({block: 'center', behavior: 'smooth'});
   }
@@ -802,7 +861,7 @@ const Docs = (() => {
   function headingSpots() {
     const pg = $('#dx-page', D.host), T = D.olData || outlineData(), cur = T.find(t => t.cur); if (!pg || !cur) return [];
     const o = pg.getBoundingClientRect().top, B = D.R.B, ta = $('#dx-text', pg), src = $('#dx-src', pg);
-    if (ta) { const y0 = ta.getBoundingClientRect().top - o; return measure(ta, cur.hs).map((r, i) => ({key: cur.key, i, y: y0 + r[0].y, h: r[0].h})); }
+    if (ta) { const y0 = ta.getBoundingClientRect().top - o; return measure(ta, ta.rich ? cur.hs.map(x => ({s: x.e, e: x.e})) : cur.hs).map((r, i) => ({key: cur.key, i, y: y0 + r[0].y, h: r[0].h})); }
     if (src) {
       const spans = [...src.querySelectorAll('.dx-t[data-a]')]; let k = 0; const out = [];
       cur.hs.forEach((x, i) => {
@@ -923,13 +982,14 @@ const Docs = (() => {
   function citeSegs(g) {
     return g.split(/;|,(?=\s*-?@)/).map(x => x.trim()).filter(Boolean).map(seg => { const m = /^([^@]*?)(-?)@([A-Za-z0-9]+)(?:[ \t]*,?[ \t]*([^@]*))?$/.exec(seg); return m ? {pre: m[1].trim(), neg: !!m[2], key: m[3], loc: (m[4] || '').trim().replace(/^[,;\s]+|[,;\s]+$/g, '')} : {pre: seg, key: null}; });
   }
-  function resolveCites(text) {
+  // the citations of one document, in the order they come: group('@a; @b'), bare('a') -> what is written in their place (null: not a citation)
+  function citer() {
     const by = new Map((D.R.papers || []).map(p => [p.label, p])), used = [], rs = D.R.refstyle || {}, br = rs.br || ['[', ']'];
     const num = p => { if (!used.includes(p)) used.push(p); return used.indexOf(p) + 1; };
     const yr = p => p.cite.slice(p.cite.lastIndexOf(', ') + 2), au = p => p.cite.slice(0, p.cite.lastIndexOf(', '));
-    let out = text.replace(/<!-- \/?authors -->[ \t]*\n?/g, '').replace(/\][ \t]*[;,]?[ \t]*\[@/g, '; @').replace(/\[([^\]\n]{0,60}?-?@[^\]\n]{1,200})\](?!\()/g, (m, g) => {
+    const group = g => {
       const segs = citeSegs(g);
-      if (!/^\s*-?@/.test(g) && !segs.some(s => s.key && by.has(s.key))) return m;
+      if (!/^\s*-?@/.test(g) && !segs.some(s => s.key && by.has(s.key))) return null;
       if (rs.numbered) {
         const items = [], bad = []; let plain = true;
         for (const s of segs) { const p = s.key && by.get(s.key); if (!p) { bad.push(s.key ? (s.pre || s.key) + '?' : s.pre); continue; } if (s.pre || s.loc) plain = false; items.push({n: num(p), pre: s.pre, loc: s.loc}); }
@@ -937,10 +997,16 @@ const Docs = (() => {
         return br[0] + body.join(', ') + br[1];
       }
       return '(' + segs.map(s => { const p = s.key && by.get(s.key); if (!p) return s.key ? (s.pre || s.key) + '?' : s.pre; if (!used.includes(p)) used.push(p); return (s.pre ? s.pre + ' ' : '') + (s.neg ? yr(p) : p.cite) + (s.loc ? ', ' + s.loc : ''); }).join('; ') + ')';
-    });
-    out = out.replace(/(^|[^\w@.\-\/])@([A-Za-z][A-Za-z0-9]*)(?![\w@])/g, (m, pre, key) => { const p = by.get(key); if (!p) return m; if (rs.numbered) return pre + au(p) + ' ' + br[0] + num(p) + br[1]; if (!used.includes(p)) used.push(p); return pre + au(p) + ' (' + yr(p) + ')'; });
-    return {text: out, used};
+    };
+    const bare = key => { const p = by.get(key); if (!p) return null; if (rs.numbered) return au(p) + ' ' + br[0] + num(p) + br[1]; if (!used.includes(p)) used.push(p); return au(p) + ' (' + yr(p) + ')'; };
+    return {by, used, group, bare};
   }
+  function resolveWith(text, C) {
+    let out = text.replace(/<!-- \/?authors -->[ \t]*\n?/g, '').replace(/\][ \t]*[;,]?[ \t]*\[@/g, '; @').replace(/\[([^\]\n]{0,60}?-?@[^\]\n]{1,200})\](?!\()/g, (m, g) => C.group(g) ?? m);
+    out = out.replace(/(^|[^\w@.\-\/])@([A-Za-z][A-Za-z0-9]*)(?![\w@])/g, (m, pre, key) => { const x = C.bare(key); return x == null ? m : pre + x; });
+    return {text: out, used: C.used};
+  }
+  const resolveCites = text => resolveWith(text, citer());
   const mdHtml = t => (typeof Notes !== 'undefined' && Notes.md) ? Notes.md(t) : esc(t).replace(/\n/g, '<br>');
   // a text cut at its tab lines: [{name, body}] (the same tabs as parseTabs)
   function splitTabsText(text) {
@@ -1019,7 +1085,7 @@ const Docs = (() => {
   }
   // "Authors": every writer's text in their own color, also while writing (a layer behind the text box)
   function paintMirror() {
-    const ta = $('#dx-text', D.host), m = $('#dx-mirror', D.host); paintLegend();
+    const ta = $('#dx-text', D.host), m = $('#dx-mirror', D.host); paintLegend(); if (ta?.rich) return remoteSoon();
     if (!ta || !m) return;
     const v = ta.value, B = D.R?.B, same = !!B && B.text === v, n = v.length, big = n > 150000;
     const rec = same ? (D.recent || []) : [], hasTC = v.includes('{/}') || MARK_RE.test(v);
@@ -1059,7 +1125,7 @@ const Docs = (() => {
   }
   function paintPage() {
     const pg = $('#dx-page', D.host); if (!pg) return;
-    const R = D.R, W = D.can; outlineSoon();
+    const R = D.R, W = D.can; outlineSoon(); dropBox();
     if (D.view) {   // looking at an older version
       const B = D.view.B;
       pg.innerHTML = `<div class="dx-viewbar"><span>${ic('clock')} You are looking at <b>${esc(D.view.label)}</b>. Nothing was changed.</span><span class="grow"></span>
@@ -1067,7 +1133,8 @@ const Docs = (() => {
         <div class="dx-src dx-readonly">${esc(B.text).replace(/^&lt;!-- tab: (.*?) --&gt;$/gm, '<span class="dx-tabsep">$1</span>') || '<span class="muted">Empty at that point.</span>'}</div>`;
       return;
     }
-    if (D.mode === 'write') {
+    if (D.mode === 'write' && !plainBox()) { pg.innerHTML = '<div class="dx-tawrap dx-richwrap"></div>'; richBox(pg.firstChild); remoteSoon(); }
+    else if (D.mode === 'write') {
       pg.innerHTML = `<div class="dx-tawrap"><div class="dx-mirror" id="dx-mirror" aria-hidden="true"></div><textarea id="dx-text" class="dx-text" spellcheck="true" ${W ? '' : 'readonly'} placeholder="${W ? 'Start writing…  Use # for headings, **bold**, - for lists, [@Smith2020] to cite a paper.' : ''}" aria-label="Document text"></textarea></div>`;
       const ta = $('#dx-text', pg); ta.value = R.B.text; autosize(ta); paintMirror();
     } else if (D.mode === 'suggest' && W) {
@@ -1103,12 +1170,18 @@ const Docs = (() => {
     };
     run(); if (window.ResizeObserver) { D.pvRo?.disconnect(); D.pvRo = new ResizeObserver(() => { clearTimeout(D.pvT); D.pvT = setTimeout(() => { D.pvRo.disconnect(); run(); D.pvRo.observe(sh); }, 120); }); D.pvRo.observe(sh); }
   }
-  const autosize = ta => {      // the box is collapsed to measure it: keep the scroll position or the page jumps while typing
+  const autosize = ta => { if (ta.rich) return;      // the box is collapsed to measure it: keep the scroll position or the page jumps while typing
     const sc = scroller(), top = sc.scrollTop;
     ta.style.height = 'auto'; ta.style.height = Math.max(ta.scrollHeight + 4, 420) + 'px';
     if (sc.scrollTop !== top) sc.scrollTop = top;
   };
 
+  // the character at the top of the window: what somebody else writes above it must not move what I am reading
+  function firstSeen(ta, B) {
+    const top = ($('#dx-stick', D.host)?.getBoundingClientRect().bottom || 0) + 4, r = ta.getBoundingClientRect(); if (r.top >= top || !B.vis.length) return null;
+    const p = ta.view.posAtCoords({x: r.left + 4, y: top}, false), i = Math.min(B.vis.length, Math.max(1, offToIdx(B, p)));
+    return {id: [B.vis[i - 1].c, B.vis[i - 1].a], y: ta.spot(B.off[i]).top};
+  }
   // a remote change arrived: new text, keep the cursor where it was (by character, not by number)
   function applyRemote() {
     const R = D.R, old = R.B;
@@ -1123,10 +1196,10 @@ const Docs = (() => {
     if (ta && D.mode === 'write') {
       if (D.composing) { D.late = true; paintSide(); return; }
       if (ta.value !== R.B.text) {
-        const sct = scroller(), sc = sct.scrollTop, top = ta.scrollTop; ta.value = R.B.text; autosize(ta);
+        const sct = scroller(), sc = sct.scrollTop, top = ta.scrollTop, see = ta.rich ? firstSeen(ta, old) : null; ta.value = R.B.text; autosize(ta);
         const pos = id => id ? (visAfter(R.B, id) ?? 0) : 0;
         if (focus) { const a = R.B.off[pos(selA)], b = R.B.off[pos(selB)]; ta.setSelectionRange(a, Math.max(a, b)); }
-        ta.scrollTop = top; if (sct.scrollTop !== sc) sct.scrollTop = sc;
+        if (ta.rich) { if (see) sct.scrollTop += ta.spot(R.B.off[visAfter(R.B, see.id) ?? 0]).top - see.y; } else { ta.scrollTop = top; if (sct.scrollTop !== sc) sct.scrollTop = sc; }
       }
     } else if (prevText !== R.B.text || D.mode !== 'write') { if (D.mode === 'suggest' && $('#dx-src', D.host)) repaintSuggest(caret); else paintPage(); }
     paintSide(); paintNow();
@@ -1227,7 +1300,7 @@ const Docs = (() => {
         <div class="dx-c-h">${av(c.by, c.name, 22)}<b>${esc(c.name)}</b><span class="muted small">${esc(ago(c.created))}</span>${sug ? '<span class="dx-tag">suggestion</span>' : ''}${c.state !== 'open' ? `<span class="dx-tag ${c.state}">${c.state}</span>` : ''}${tb ? `<button class="dx-tag dx-tabtag" data-dx-tab="${esc(tb.key)}" data-dx-tabcm="${esc(c.id)}" title="Open the tab with this comment">${ic('note')}${esc(truncate(tabLabel(tb), 24))}</button>` : ''}</div>
         ${sug ? `<button class="dx-sugline ${gone ? 'gone' : ''}" data-dx-goto="${esc(c.id)}" title="Show in the text">${c.ins ? `<span class="muted small">Insert</span> <ins>${esc(truncate(c.rep, 300))}</ins>`
             : `<span class="muted small">${c.rep ? 'Replace' : 'Delete'}</span> <del>${esc(truncate(gone ? c.quote : now, 160))}</del>${c.rep ? ` <span class="muted small">with</span> <ins>${esc(truncate(c.rep, 300))}</ins>` : ''}`}</button>`
-          : c.anchor ? `<button class="dx-quote ${gone ? 'gone' : ''}" data-dx-goto="${esc(c.id)}" title="${gone ? 'The text was deleted' : 'Show in the text'}">${gone ? `<i>${esc(c.quote || 'Text deleted')}</i>` : esc(truncate(now, 140))}</button>` : ''}
+          : c.anchor ? `<button class="dx-quote ${gone ? 'gone' : ''}" data-dx-goto="${esc(c.id)}" title="${gone ? 'The text was deleted' : 'Show in the text'}">${gone ? `<i>${esc(c.quote || 'Text deleted')}</i>` : esc(truncate(headText(now), 140))}</button>` : ''}
         ${c.body ? `<div class="dx-c-b">${esc(c.body).replace(/\n/g, '<br>')}</div>` : ''}
         ${c.assign ? asgChip(c) : ''}
         ${kids(c.id).map(k => `<div class="dx-reply"><div class="dx-c-h">${av(k.by, k.name, 18)}<b>${esc(k.name)}</b><span class="muted small">${esc(ago(k.created))}</span>${k.mine && W ? `<button class="dx-x" data-dx-cdel="${esc(k.id)}" title="Delete">✕</button>` : ''}</div><div class="dx-c-b">${esc(k.body).replace(/\n/g, '<br>')}</div></div>`).join('')}
@@ -1649,7 +1722,7 @@ const Docs = (() => {
     if (editMany(ed)) { ta.value = D.R.B.text; autosize(ta); paintMirror(); paintSideSoon(); remoteSoon(); }
     ta.setSelectionRange(s2, Math.max(s2, e2)); ta.focus({preventScroll: true}); D.sel = selection(); tblTools();
     let told = 1; try { told = localStorage.getItem('papershelf-altip'); localStorage.setItem('papershelf-altip', '1'); } catch (err) { /* ignore */ }
-    if (!told && ed.length) toast('The mark at the start of the paragraph sets its alignment: you see it applied in Preview, Word and PDF.', 'info', 7000);
+    if (!told && ed.length && !ta.rich) toast('The mark at the start of the paragraph sets its alignment: you see it applied in Preview, Word and PDF.', 'info', 7000);
   }
   function pageBreak() {
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
@@ -1735,10 +1808,11 @@ const Docs = (() => {
     }
     return out;
   }
-  const inlineState = ta => { const P = pieces(ta.value, ta.selectionStart, ta.selectionEnd).map(([a, b]) => new Set(layersOf(ta.value, a, b).L.map(l => l.k))); return k => P.length > 0 && P.every(x => x.has(k)); };
+  const inlineState = ta => { if (ta.rich) { const P = pieces(ta.value, ta.selectionStart, ta.selectionEnd); return k => ta.covered(P, k); } const P = pieces(ta.value, ta.selectionStart, ta.selectionEnd).map(([a, b]) => new Set(layersOf(ta.value, a, b).L.map(l => l.k))); return k => P.length > 0 && P.every(x => x.has(k)); };
   // kind: a key of INL, 'hl' or 'tc' (with the opening and closing marks), or 'clear' (every mark goes)
   function inlineMark(kind, open, close) {
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
+    if (ta.rich && kind !== 'code') return richStyle(ta, kind, open);
     const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, P = pieces(v, s, e), on = open === undefined && kind !== 'clear' && inlineState(ta)(kind), ed = [];
     if (open === undefined && INL[kind]) [open, close] = INL[kind];
     for (const [a, b] of P) {
@@ -1758,9 +1832,30 @@ const Docs = (() => {
     if (editMany(ed)) { ta.value = D.R.B.text; autosize(ta); paintMirror(); paintSideSoon(); remoteSoon(); }
     ta.setSelectionRange(s2, Math.max(s2, e2)); ta.focus({preventScroll: true}); D.sel = selection();
   }
+  function richStyle(ta, kind, open) {      // the same with the marks hidden: only what is selected changes, whatever it is part of
+    const color = open ? (/\{(\w+)\}/.exec(open)?.[1] || (kind === 'hl' ? 'yellow' : '')) : '', h = D.hist.undo.length; let n = 0;
+    for (const k of kind === 'clear' ? ['bold', 'italic', 'under', 'strike', 'hl', 'tc'] : [kind]) {
+      const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, P = pieces(v, s, e); if (!P.length) return;
+      const off = kind === 'clear' || color === 'none' || (!open && ta.covered(P, k)), ed = ta.restyle(P, k, color, off); if (!ed.length) { if (kind !== 'clear') toast('This style can’t be given to just that part. Select whole words.', 'info'); continue; }
+      const move = (p, end) => { let d = 0; for (const x of ed) { if (x.at > p || (end && x.at === p && !x.del)) break; d += x.ins.length - Math.min(x.del, p - x.at); } return p + d; };
+      const s2 = move(s, false), e2 = move(e, true); if (editMany(ed)) { n++; ta.value = D.R.B.text; } ta.setSelectionRange(s2, Math.max(s2, e2));
+    }
+    if (n > 1) { const u = D.hist.undo, g = u.splice(u.length - n, n); u.push({t: 0, e: g.flatMap(x => x.e)}); }      // one step of Undo
+    if (n) { paintMirror(); paintSideSoon(); } ta.focus({preventScroll: true}); D.sel = selection(); tblTools();
+  }
   function wrap(kind) {
     { const t0 = $('#dx-text', D.host); if (t0 && D.can && INL[kind] && t0.selectionEnd > t0.selectionStart) return inlineMark(kind); }
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
+    if (ta.rich && ta.selectionStart === ta.selectionEnd && (INL[kind] || kind === 'link')) {      // nothing selected, as in Word: at the end of a bold piece go on without bold, inside a word the whole word
+      const p = ta.selectionStart, x = ta.pairAt(p, kind), v0 = ta.value;
+      if (x && kind === 'link') { ta.setSelectionRange(x.end + 2, x.to - 1); ta.focus(); return; }      // an existing link: its address, ready to change
+      if (x && p === x.end && !x.both) { ta.setSelectionRange(x.to, x.to); ta.focus(); D.sel = selection(); return tblTools(); }
+      const a = p - /[\p{L}\p{N}_'’-]*$/u.exec(v0.slice(Math.max(0, p - 60), p))[0].length, b = p + /^[\p{L}\p{N}_'’-]*/u.exec(v0.slice(p, p + 60))[0].length;
+      if (kind !== 'link' && (x || (a < p && b > p))) {
+        const from = x ? x.start : a, to = x ? x.end : b, L0 = v0.length; ta.setSelectionRange(from, to); inlineMark(kind);
+        const c = Math.max(0, p + (ta.selectionStart - from)); if (ta.value.length !== L0) ta.setSelectionRange(c, c); D.sel = selection(); return tblTools();
+      }
+    }
     const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, sel = v.slice(s, e);
     let out, from = s, to = e;
     const lineStart = v.lastIndexOf('\n', s - 1) + 1;
@@ -1772,19 +1867,21 @@ const Docs = (() => {
       case 'strike': out = v.slice(0, s) + '~~struck text~~' + v.slice(e); from = s + 2; to = from + 11; break;
       case 'code': out = v.slice(0, s) + '`' + (sel || 'code') + '`' + v.slice(e); from = s + 1; to = from + (sel || 'code').length; break;
       case 'link': { const t = sel || 'link text'; out = v.slice(0, s) + `[${t}](https://)` + v.slice(e); from = s + t.length + 3; to = from + 8; break; }
-      case 'h1': case 'h2': case 'h3': { const h = '#'.repeat(+kind[1]) + ' '; prefixLine(l => h + l.replace(/^#{1,6}\s+/, '')); break; }
-      case 'ul': prefixLine(l => l.startsWith('- ') ? l.slice(2) : '- ' + l); break;
-      case 'ol': { let n = 0; prefixLine(l => /^\d+\.\s/.test(l) ? l.replace(/^\d+\.\s/, '') : `${++n}. ${l}`); break; }
+      case 'h1': case 'h2': case 'h3': { const h = '#'.repeat(+kind[1]) + ' '; const all = v.slice(lineStart, e).split('\n').every(l => l.startsWith(h)); prefixLine(l => (all ? '' : h) + l.replace(/^#{1,6}\s+/, '')); break; }      // the same button again: normal text
+      case 'ul': prefixLine(l => l.startsWith('- ') ? l.slice(2) : '- ' + l.replace(/^\d+\.\s/, '')); break;
+      case 'ol': { let n = 0; prefixLine(l => /^\d+\.\s/.test(l) ? l.replace(/^\d+\.\s/, '') : `${++n}. ${l.replace(/^- (?!\[)/, '')}`); break; }
       case 'table': { const T = '| Column 1 | Column 2 | Column 3 |\n|----------|----------|----------|\n|          |          |          |\n|          |          |          |'; const pre = s && v[s - 1] !== '\n' ? '\n\n' : s && v[s - 2] !== '\n' ? '\n' : '', post = v[e] === '\n' ? '\n' : '\n\n'; out = v.slice(0, s) + pre + T + post + v.slice(e); from = s + pre.length + 2; to = from + 8; break; }
       case 'quote': prefixLine(l => l.startsWith('> ') ? l.slice(2) : '> ' + l); break;
       default: return;
     }
-    ta.value = out; ta.setSelectionRange(from, to); ta.focus(); editTo(out); autosize(ta); paintSide();
+    if (ta.rich && s === e && /^(h\d|ul|ol|quote)$/.test(kind)) { const le = v.indexOf('\n', e) < 0 ? v.length : v.indexOf('\n', e), left = le - s; from = to = Math.max(lineStart, (out.indexOf('\n', lineStart) < 0 ? out.length : out.indexOf('\n', lineStart)) - left); }      // the cursor stays where it was
+    ta.value = out; ta.setSelectionRange(from, to); ta.focus(); editTo(out); autosize(ta); paintSide(); tblTools();
   }
   const TEXT_COLORS = {red: '#d64545', orange: '#d9822b', green: '#2f9e44', blue: '#2f6fd6', purple: '#8b5cf6', grey: '#808a96', gray: '#808a96'};
   const TC_RE = /(?<!==(?=\{(?:green|blue|orange)\}))\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g;
   function textColor(color) {      // {red}text{/}; again on a colored piece changes its color, "none" removes it
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
+    if (ta.rich && ta.selectionEnd > ta.selectionStart) return richStyle(ta, 'tc', `{${color}}`);
     const v = ta.value, s0 = ta.selectionStart, e0 = ta.selectionEnd; let out, from, to, m; TC_RE.lastIndex = 0;
     while ((m = TC_RE.exec(v))) if (s0 >= m.index && e0 <= m.index + m[0].length) break;
     if (m) { const rep = color === 'none' ? m[2] : `{${color}}${m[2]}{/}`; out = v.slice(0, m.index) + rep + v.slice(m.index + m[0].length); from = m.index; to = m.index + rep.length; }
@@ -1837,7 +1934,7 @@ const Docs = (() => {
   }
   document.addEventListener('mousemove', e => {
     if (!D.R || !D.host || D.mode !== 'write') return;
-    chip.x = e.clientX; chip.y = e.clientY; const drag = e.buttons !== 0, onEl = !!e.target.closest?.('#dx-selhl'), onText = e.target.id === 'dx-text';
+    chip.x = e.clientX; chip.y = e.clientY; const drag = e.buttons !== 0, onEl = !!e.target.closest?.('#dx-selhl'), onText = inTx(e.target);
     if (chip.raf) cancelAnimationFrame(chip.raf);
     chip.raf = requestAnimationFrame(() => {
       chip.raf = 0; if (drag) return;
@@ -1867,6 +1964,7 @@ const Docs = (() => {
   }
   function highlight(color) {      // ==text== (yellow) or =={green}text==; again on a highlighted piece changes its color, "none" removes it
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
+    if (ta.rich && ta.selectionEnd > ta.selectionStart) return richStyle(ta, 'hl', `{${color}}`);
     const v = ta.value, s0 = ta.selectionStart, e0 = ta.selectionEnd; let out, from, to, m; HL_RE.lastIndex = 0;
     while ((m = HL_RE.exec(v))) if (s0 >= m.index && e0 <= m.index + m[0].length) break;
     if (m) { const rep = color === 'none' ? m[2] : color === 'yellow' && m[2][0] === '{' ? `=={yellow}${m[2]}==` : hlMk(color, m[2]); out = v.slice(0, m.index) + rep + v.slice(m.index + m[0].length); from = m.index; to = m.index + rep.length; }
@@ -1983,6 +2081,7 @@ const Docs = (() => {
     if ((D.cq || "").trim()) findPapers(); refsNow();
   }
   function caretXY(ta, pos) {
+    if (ta.rich) { const r = ta.spot(pos); return {x: r.left, y: r.bottom + 4}; }
     const cs = getComputedStyle(ta), d = document.createElement('div');
     ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderTopWidth', 'tabSize'].forEach(k => { d.style[k] = cs[k]; });
     d.style.cssText += `;position:absolute;visibility:hidden;white-space:pre-wrap;overflow-wrap:break-word;box-sizing:border-box;width:${ta.clientWidth + parseFloat(cs.borderLeftWidth) * 2}px`;
@@ -2099,7 +2198,7 @@ const Docs = (() => {
     if (D.mode === 'preview') { D.mode = D.can ? 'write' : 'marks'; paint(); }
     if (D.mode === 'write') {
       const ta = $('#dx-text', D.host);
-      if (ta && !c.ins) { ta.focus({preventScroll: true}); ta.setSelectionRange(B.off[a], B.off[b]); const mid = B.off[a] / Math.max(1, ta.value.length), sc = scroller(), r = ta.getBoundingClientRect(); sc.scrollTo({top: Math.max(0, sc.scrollTop + r.top - scTop(sc) + mid * r.height - sc.clientHeight / 3), behavior: 'smooth'}); }
+      if (ta && !c.ins) { ta.focus({preventScroll: true}); ta.setSelectionRange(B.off[a], B.off[b]); if (ta.rich) jumpToOffset(B.off[a]); else { const mid = B.off[a] / Math.max(1, ta.value.length), sc = scroller(), r = ta.getBoundingClientRect(); sc.scrollTo({top: Math.max(0, sc.scrollTop + r.top - scTop(sc) + mid * r.height - sc.clientHeight / 3), behavior: 'smooth'}); } }
       remoteSoon();
     } else { paintPage(); ($('.dx-ins.sel', D.host) || $('.dx-t.sel', D.host))?.scrollIntoView({block: 'center', behavior: 'smooth'}); }
     paintSide();
@@ -2427,36 +2526,70 @@ const Docs = (() => {
     editTo(ta.value, true); autosize(ta); paintNow(); D.sel = selection(); refsSoon(); tblTools();
     toast('Pasted with its formatting (headings, lists, tables).');
   }
-  function tblTools() { const ta = $('#dx-text', D.host), tt = $('#dx-tt', D.host), it = $('#dx-it', D.host); if (it) it.hidden = !(ta && imgAt(ta)); if (ta && tt) { const T = Clip.tableAt(ta.value, ta.selectionStart), k = T ? T.al[T.col] || 'left' : curAlign(ta); $$('[data-al]', D.host).forEach(b => { b.classList.toggle('on', b.dataset.al === k); b.setAttribute('aria-pressed', b.dataset.al === k); }); } if (tt) tt.hidden = !(ta && Clip.tableAt(ta.value, ta.selectionStart)); }
+  function fmtState() {      // the buttons show what the text at the cursor already has (its marks are hidden)
+    const ta = $('#dx-text', D.host); if (!ta?.rich) return; let on = ta.stylesAt(ta.selectionStart);
+    if (ta.selectionEnd > ta.selectionStart) { const f = inlineState(ta), b = [...on].filter(k => !INL[k]); on = new Set([...b, ...Object.keys(INL).filter(f)]); }
+    $$('.dx-tools [data-fmt]', D.host).forEach(b => { if (['h1', 'h2', 'h3', 'bold', 'italic', 'under', 'strike', 'code', 'ul', 'ol', 'quote', 'link'].includes(b.dataset.fmt)) b.classList.toggle('on', on.has(b.dataset.fmt)); });
+  }
+  function tblTools() { fmtState(); const ta = $('#dx-text', D.host), tt = $('#dx-tt', D.host), it = $('#dx-it', D.host); if (it) it.hidden = !(ta && imgAt(ta)); if (ta && tt) { const T = Clip.tableAt(ta.value, ta.selectionStart), k = T ? T.al[T.col] || 'left' : curAlign(ta); $$('[data-al]', D.host).forEach(b => { b.classList.toggle('on', b.dataset.al === k); b.setAttribute('aria-pressed', b.dataset.al === k); }); } if (tt) tt.hidden = !(ta && Clip.tableAt(ta.value, ta.selectionStart)); }
   function tblOp(op) {
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
     const r = Clip.edit(ta.value, ta.selectionStart, op); if (!r) return toast('Put the cursor inside a table first.', 'info'); if (r.error) return toast(r.error, 'info');
     ta.value = r.text; ta.setSelectionRange(r.caret, r.caret); ta.focus(); editTo(r.text); autosize(ta); paintSide(); tblTools();
   }
+  // Rich calls these itself, before its own keys; the event then comes here too, already done
+  function onPaste(e) {                 // formatted text (Word, web, Excel) becomes Markdown; a picture only when there is no text with it
+    if (!inTx(e.target) || !D.can || e.dxDone) return; e.dxDone = true;
+    const ta = theTx(e.target), own = e.clipboardData.getData('text/x-papershelf');      // copied from a document of PaperShelf: with its marks, as it was
+    if (own && ta.rich) { e.preventDefault(); ta.type(own, 'input.paste'); return; }
+    const c = Clip.fromClipboard(e.clipboardData);
+    if (c.image) { e.preventDefault(); return insertImage(c.image); }
+    if (!c.md || c.md === (e.clipboardData.getData('text/plain') || '')) return;          // plain text: the browser does it
+    e.preventDefault(); pasteMd(ta, c.md);
+  }
+  function onDrop(e) { if (e.dxDone) return; const f = [...(e.dataTransfer?.files || [])].find(x => x.type.startsWith('image/')); if (f && inTx(e.target)) { e.dxDone = true; e.preventDefault(); insertImage(f); } }
+  function onKey(e) {
+      if (e.dxDone) return; e.dxDone = true; const host = D.host; if (D.composing || e.isComposing) return;
+      if (D.pop && inTx(e.target)) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); D.pop.sel = (D.pop.sel + (e.key === 'ArrowDown' ? 1 : D.pop.items.length - 1)) % D.pop.items.length; drawPop(); return; }
+        if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); return pickPop(D.pop.sel); }
+        if (e.key === 'Escape') { e.preventDefault(); return closePop(); }
+      }
+      if (inTx(e.target) && (e.metaKey || e.ctrlKey) && !e.altKey) {
+        const k = e.key.toLowerCase(); if (k === 'b') { e.preventDefault(); wrap('bold'); } else if (k === 'i') { e.preventDefault(); wrap('italic'); } else if (k === 'u') { e.preventDefault(); wrap('under'); }
+      }
+      if (inTx(e.target) && (e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyZ' || (e.code === 'KeyY' && e.ctrlKey && !e.metaKey))) { e.preventDefault(); undo(e.code === 'KeyY' || e.shiftKey); return; }
+      if (D.R && !D.view && (e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyP') { e.preventDefault(); togglePreview(); return; }
+      if (inTx(e.target) && (e.metaKey || e.ctrlKey) && e.altKey && e.key.toLowerCase() === 'm') { e.preventDefault(); D.side = 'comments'; paintSide(); $('#dx-cnew', host)?.focus(); }
+      if (inTx(e.target) && e.key === 'Enter' && D.can && !e.shiftKey && !e.metaKey && !e.ctrlKey) {   // continue a list
+        const t = theTx(e.target), s = t.selectionStart, ls = t.value.lastIndexOf('\n', s - 1) + 1, line = t.value.slice(ls, s), m = line.match(/^(\s*)(- \[[ x]\] |[-*] |(\d+)\. |> )(.*)$/);
+        if (m && s === t.selectionEnd) {
+          e.preventDefault();
+          if (!m[4].trim()) { t.value = t.value.slice(0, ls) + t.value.slice(s); t.setSelectionRange(ls, ls); editTo(t.value); autosize(t); tblTools(); return; }   // an empty item ends the list
+          const nxt = m[3] ? `${m[1]}${+m[3] + 1}. ` : m[2].startsWith('- [') ? `${m[1]}- [ ] ` : m[1] + m[2];
+          if (t.rich) return t.type('\n' + nxt);
+          t.value = t.value.slice(0, s) + '\n' + nxt + t.value.slice(t.selectionEnd); const p = s + 1 + nxt.length; t.setSelectionRange(p, p); editTo(t.value); autosize(t);
+        }
+      }
+  }
   function bind(host) {
-    host.addEventListener('paste', e => {                 // formatted text (Word, web, Excel) becomes Markdown; a picture only when there is no text with it
-      if (e.target.id !== 'dx-text' || !D.can) return;
-      const c = Clip.fromClipboard(e.clipboardData);
-      if (c.image) { e.preventDefault(); return insertImage(c.image); }
-      if (!c.md || c.md === (e.clipboardData.getData('text/plain') || '')) return;          // plain text: the browser does it
-      e.preventDefault(); pasteMd(e.target, c.md);
-    });
-    host.addEventListener('keyup', e => { if (e.target.id === 'dx-text') { chipsOff(true); tblTools(); presSoon(); paintFloat(); caretComment(e.target); } });
-    host.addEventListener('beforeinput', e => { if (e.target.id === 'dx-text' && (e.inputType === 'historyUndo' || e.inputType === 'historyRedo')) { e.preventDefault(); undo(e.inputType === 'historyRedo'); } });
-    host.addEventListener('mousedown', e => { if (e.target.id === 'dx-text') chipsOff(); });
-    host.addEventListener('input', e => { if (e.target.id === 'dx-text') { chipsOff(true); remoteSoon(); } if (e.target.matches?.('[data-rbox]')) D.repDraft = e.target.value; });
+    host.addEventListener('paste', onPaste);
+    host.addEventListener('keyup', e => { if (inTx(e.target)) { chipsOff(true); tblTools(); presSoon(); paintFloat(); caretComment(theTx(e.target)); } });
+    host.addEventListener('beforeinput', e => { if (inTx(e.target) && (e.inputType === 'historyUndo' || e.inputType === 'historyRedo')) { e.preventDefault(); undo(e.inputType === 'historyRedo'); } });
+    host.addEventListener('mousedown', e => { if (inTx(e.target)) chipsOff(); });
+    host.addEventListener('input', e => { if (inTx(e.target)) { chipsOff(true); remoteSoon(); } if (e.target.matches?.('[data-rbox]')) D.repDraft = e.target.value; });
     host.addEventListener('keydown', e => { if (e.target.matches?.('[data-rbox]') && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('[data-dx-rsend]', host)?.click(); } });
     host.addEventListener('mousedown', e => { if (e.target.closest('#dx-count, .dx-zoom')) e.preventDefault(); });   // keep the selection
     host.addEventListener('dblclick', e => { const b = e.target.closest('.dx-tab.on [data-dx-tab]'); if (b && D.can && D.R && !D.R.gone) { e.preventDefault(); renameTab(D.R.tabs.findIndex(t => t.key === b.dataset.dxTab)); } });
     document.addEventListener('selectionchange', () => { if (D.host && document.contains(D.host)) countSoon(); });
     host.addEventListener('input', subInput); host.addEventListener('change', subInput);
-    host.addEventListener('input', e => { countSoon(); if (e.target.id === 'dx-text') { const w = e.target.parentNode; if (w.classList.contains('rich') || e.target.value.includes('{/}') || MARK_RE.test(e.target.value)) paintMirror(); } });
+    host.addEventListener('input', e => { countSoon(); if (inTx(e.target) && !theTx(e.target).rich) { const w = e.target.parentNode; if (w.classList.contains('rich') || e.target.value.includes('{/}') || MARK_RE.test(e.target.value)) paintMirror(); } });
     host.addEventListener('change', e => {
       const t = e.target;
       if (t.matches('[data-dx-asgon]')) { D.asg.on = t.checked; if (t.checked && !D.asg.to) D.asg.to = D.R.me || ''; paintSide(); }
       else if (t.id === 'dx-asg-to') D.asg.to = t.value; else if (t.id === 'dx-asg-due') D.asg.due = t.value;
     });
-    host.addEventListener('mouseup', e => { if (e.target.id === 'dx-text') { chipsOff(); tblTools(); presSoon(); paintFloat(); caretComment(e.target); } });
+    host.addEventListener('mouseup', e => { if (inTx(e.target)) { chipsOff(); tblTools(); presSoon(); paintFloat(); caretComment(theTx(e.target)); } });
     let wh = 0, whT = 0; host.addEventListener('wheel', e => {      // Ctrl + wheel, or two fingers on a trackpad (the browser sends the same event)
       if (!e.ctrlKey || !D.R || !e.target.closest('#dx-page')) return; e.preventDefault();
       if (e.timeStamp - whT > 400 || wh * e.deltaY < 0) wh = 0; whT = e.timeStamp; wh += e.deltaY * (e.deltaMode ? 33 : 1);
@@ -2467,12 +2600,12 @@ const Docs = (() => {
     host.addEventListener('keydown', e => { if (e.key === 'Escape' && D.olPop) { closeOutlinePop(); $('#dx-olbtn', host)?.focus(); } });
     window.addEventListener('scroll', () => { if (document.getElementById('dx-selhl')) chipsOff(true); if (D.R && D.host && document.body.contains(D.host)) placeFloat(); }, {passive: true, capture: true});
     window.addEventListener('resize', () => { if (D.R && D.host && document.body.contains(D.host)) { placeFloat(); remoteSoon(); } });
-    host.addEventListener('dragover', e => { if (e.target.id === 'dx-text' && [...(e.dataTransfer?.items || [])].some(x => x.type.startsWith('image/'))) e.preventDefault(); });
-    host.addEventListener('drop', e => { const f = [...(e.dataTransfer?.files || [])].find(x => x.type.startsWith('image/')); if (f && e.target.id === 'dx-text') { e.preventDefault(); insertImage(f); } });
+    host.addEventListener('dragover', e => { if (inTx(e.target) && [...(e.dataTransfer?.items || [])].some(x => x.type.startsWith('image/'))) e.preventDefault(); });
+    host.addEventListener('drop', onDrop);
     host.addEventListener('input', e => {
-      if (e.target.id === 'dx-text') {
+      if (inTx(e.target)) {
         if (D.composing) return; if (!D.can) return;
-        editTo(e.target.value, /^insertFrom(Paste|Drop)/.test(e.inputType || '')); autosize(e.target); paintNow(); D.sel = selection(); citePopup(e.target); refsSoon();
+        editTo(e.target.value, /^insertFrom(Paste|Drop)/.test(e.inputType || '')); autosize(e.target); paintNow(); D.sel = selection(); citePopup(theTx(e.target)); refsSoon();
         const open = D.R.comments.length; if (open) paintSideSoon();
       } else if (e.target.id === 'dx-cq') {
         D.cq = e.target.value; clearTimeout(D.cqT); D.cqT = setTimeout(findPapers, 250);
@@ -2480,13 +2613,16 @@ const Docs = (() => {
         if (!D.cq.trim()) { D.cqHtml = ''; $('#dx-qres', host).innerHTML = ''; }
       }
     });
-    host.addEventListener('keyup', e => { if (e.target.id === 'dx-text' && /^(Arrow|Home|End|Page)/.test(e.key)) { refsSoon(350); if (!D.pop) citePopup(e.target); } });
-    host.addEventListener('click', e => { if (e.target.id === 'dx-text') { refsSoon(150); closePop(); } });
+    host.addEventListener('keyup', e => { if (inTx(e.target) && /^(Arrow|Home|End|Page)/.test(e.key)) { refsSoon(350); if (!D.pop) citePopup(theTx(e.target)); } });
+    host.addEventListener('click', e => { if (inTx(e.target)) { refsSoon(150); closePop(); } });
     host.addEventListener('beforeinput', onBeforeInput);
     host.addEventListener('compositionstart', e => { if (e.target.id === 'dx-src' || e.target.closest?.('#dx-src')) { const sel = getSelection(), r = sel.rangeCount ? sel.getRangeAt(0) : null; D.comp = r ? {s: posOf(r.startContainer, r.startOffset), e: posOf(r.endContainer, r.endOffset)} : null; } });
     host.addEventListener('compositionend', e => { if (D.mode === 'suggest' && D.comp && e.target.closest?.('#dx-src')) { const c = D.comp; D.comp = null; const data = clean(e.data || ''); repaintSuggest(null); if (c.s && c.e) applyEdit(c.s, c.e, data); } });
-    host.addEventListener('compositionstart', e => { if (e.target.id === 'dx-text') D.composing = true; });
-    host.addEventListener('compositionend', e => { if (e.target.id === 'dx-text') { D.composing = false; editTo(e.target.value); autosize(e.target); if (D.late) { D.late = false; applyRemote(); } } });
+    host.addEventListener('compositionstart', e => { if (inTx(e.target)) { clearTimeout(D.compT); D.composing = true; } });
+    host.addEventListener('compositionend', e => {
+      if (!inTx(e.target)) return; const ta = theTx(e.target), done = () => { D.composing = false; if (!D.R || !ta.isConnected) return; editTo(ta.value); autosize(ta); if (D.late) { D.late = false; applyRemote(); } if (ta.rich) { paintNow(); D.sel = selection(); } };
+      clearTimeout(D.compT); if (ta.rich) D.compT = setTimeout(done, 80); else done();      // Rich reads the last letter a moment later
+    });
     host.addEventListener('mouseup', e => { if ((D.mode === 'marks' || D.mode === 'suggest') && e.target.closest('#dx-src') && !e.target.closest('[data-cmref]')) setTimeout(showBubble, 10); });
     host.addEventListener('keyup', e => { if ((D.mode === 'marks' || D.mode === 'suggest') && e.shiftKey && e.target.closest?.('#dx-src, body')) setTimeout(showBubble, 10); });
     document.addEventListener('mousedown', e => { if (!e.target.closest('.dx-bubble, .dx-comp') && !e.target.closest('#dx-src')) hideBubble(); });
@@ -2496,9 +2632,9 @@ const Docs = (() => {
       if (e.target.id === 'dx-pv') { try { localStorage.setItem('papershelf-pageview', e.target.checked ? '1' : '0'); } catch (err) { /* ignore */ } paintPage(); return; }
       if (e.target.id === 'dx-spc') { D.spacing = e.target.value; try { localStorage.setItem('papershelf-spacing', e.target.value); } catch (err) { /* ignore */ } paintPage(); return; }
       if (e.target.matches('[data-dx-auth]')) { D.auth = e.target.checked; paintPage(); paintLegend(); } if (e.target.matches('[data-dx-paste]')) { D.pasted = e.target.checked; paintPage(); } });
-    host.addEventListener('select', e => { if (e.target.id === 'dx-text') D.sel = selection(); });
-    host.addEventListener('keyup', e => { if (e.target.id === 'dx-text') D.sel = selection(); });
-    host.addEventListener('mouseup', e => { if (e.target.id === 'dx-text') D.sel = selection(); });
+    host.addEventListener('select', e => { if (inTx(e.target)) D.sel = selection(); });
+    host.addEventListener('keyup', e => { if (inTx(e.target)) D.sel = selection(); });
+    host.addEventListener('mouseup', e => { if (inTx(e.target)) D.sel = selection(); });
     host.addEventListener('input', async e => {      // the journal field: complete the name while typing
       if (e.target.dataset?.dxRf) { (D.rcDraft = D.rcDraft || {})[e.target.dataset.dxRf] = e.target.value; return; }
       if (e.target.id !== 'dx-rsj') return;
@@ -2525,28 +2661,7 @@ const Docs = (() => {
         try { await api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {title: e.target.value}}); D.R.title = e.target.value.trim() || 'Untitled document'; } catch (err) { toast(err.message, 'error'); }
       }
     });
-    host.addEventListener('keydown', e => {
-      if (D.pop && e.target.id === 'dx-text') {
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); D.pop.sel = (D.pop.sel + (e.key === 'ArrowDown' ? 1 : D.pop.items.length - 1)) % D.pop.items.length; drawPop(); return; }
-        if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); return pickPop(D.pop.sel); }
-        if (e.key === 'Escape') { e.preventDefault(); return closePop(); }
-      }
-      if (e.target.id === 'dx-text' && (e.metaKey || e.ctrlKey) && !e.altKey) {
-        const k = e.key.toLowerCase(); if (k === 'b') { e.preventDefault(); wrap('bold'); } else if (k === 'i') { e.preventDefault(); wrap('italic'); } else if (k === 'u') { e.preventDefault(); wrap('under'); }
-      }
-      if (e.target.id === 'dx-text' && (e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyZ' || (e.code === 'KeyY' && e.ctrlKey && !e.metaKey))) { e.preventDefault(); undo(e.code === 'KeyY' || e.shiftKey); return; }
-      if (D.R && !D.view && (e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyP') { e.preventDefault(); togglePreview(); return; }
-      if (e.target.id === 'dx-text' && (e.metaKey || e.ctrlKey) && e.altKey && e.key.toLowerCase() === 'm') { e.preventDefault(); D.side = 'comments'; paintSide(); $('#dx-cnew', host)?.focus(); }
-      if (e.target.id === 'dx-text' && e.key === 'Enter' && D.can && !e.shiftKey && !e.metaKey && !e.ctrlKey) {   // continue a list
-        const t = e.target, s = t.selectionStart, ls = t.value.lastIndexOf('\n', s - 1) + 1, line = t.value.slice(ls, s), m = line.match(/^(\s*)(- \[[ x]\] |[-*] |(\d+)\. |> )(.*)$/);
-        if (m && s === t.selectionEnd) {
-          e.preventDefault();
-          if (!m[4].trim()) { t.value = t.value.slice(0, ls) + t.value.slice(s); t.setSelectionRange(ls, ls); editTo(t.value); autosize(t); return; }   // an empty item ends the list
-          const nxt = m[3] ? `${m[1]}${+m[3] + 1}. ` : m[2].startsWith('- [') ? `${m[1]}- [ ] ` : m[1] + m[2];
-          t.value = t.value.slice(0, s) + '\n' + nxt + t.value.slice(t.selectionEnd); const p = s + 1 + nxt.length; t.setSelectionRange(p, p); editTo(t.value); autosize(t);
-        }
-      }
-    });
+    host.addEventListener('keydown', onKey);
     host.addEventListener('click', async e => {
       const t = e.target;
       const ddel = t.closest('[data-dx-del]'); if (ddel) { e.stopPropagation(); return deleteDocId(ddel.dataset.dxDel); }
@@ -2559,6 +2674,7 @@ const Docs = (() => {
       if (dx === 'tab-menu') { e.stopPropagation(); return tabMenu(t.closest('button')); }
       const top = t.closest('[data-dx-tabop]'); if (top) { $('.dx-pop')?.remove(); const i = +top.dataset.i, op = top.dataset.dxTabop; if (op === 'rename') return renameTab(i); if (op === 'delete') return deleteTab(i); return moveTab(i, op === 'left' ? -1 : 1); }
       if (dx === 'fab') return togglePreview();
+      if (dx === 'marks') return toggleMarks();
       if (dx === 'outline') return toggleOutline();
       const zm = t.closest('[data-dx-zoom]')?.dataset.dxZoom; if (zm != null) return setZoom(+zm);
       const olg = t.closest('[data-dx-ol]')?.dataset.dxOl; if (olg) { const i = olg.lastIndexOf('|'); return gotoHeading(olg.slice(0, i), +olg.slice(i + 1)); }

@@ -368,8 +368,10 @@ def _cite_xml(g: dict) -> str:
     return run(g["text"])
 
 
+# italics that begin with a bold piece: ***bold** and more*
+_IT_BOLD = r"(?<![\w*])\*(?=\*\*[^\s*])(?:\*\*[^*]+\*\*(?!\*)|\*\*[^*]+\*\*(?=\*(?!\*))|[^*])+(?<!\s)\*(?![\w*])"
 # the inline marks, the ones that can hold others first
-_INLINE = re.compile(r"(`[^`]+`|\{(?:red|orange|green|blue|purple|grey|gray)\}.+?\{/\}|==(?:\{\w+\})?.+?==|<u>.+?</u>|~~.+?~~|\*\*\*(?!\s)[^*]+\*\*\*"
+_INLINE = re.compile(r"(`[^`]+`|\{(?:red|orange|green|blue|purple|grey|gray)\}.+?\{/\}|==(?:\{\w+\})?.+?==|<u>.+?</u>|~~.+?~~|" + _IT_BOLD + r"|\*\*\*(?!\s)[^*]+\*\*\*"
                      r"|\*\*(?!\s)(?:\*[^*]+\*|[^*])+?\*\*(?!\*)|\*\*.+?\*\*|(?<![\w*])\*(?!\s)(?:\*\*.+?\*\*|[^*])+?(?<!\s)\*(?![\w*]))")
 _FILL = {"yellow": "FFF59D", "green": "BFF0C2", "blue": "BFE0FF", "pink": "FFC9E3", "orange": "FFD3A1"}
 
@@ -392,6 +394,8 @@ def _runs(s: str, fmt: dict | None = None) -> str:
             out.append(_runs(part[3:-4], {**fmt, "u": 'w:val="single"'}))
         elif part.startswith("~~") and part.endswith("~~") and len(part) > 4:
             out.append(_runs(part[2:-2], {**fmt, "strike": ""}))
+        elif part.startswith("***") and not re.fullmatch(r"\*{3}[^*]+\*{3}", part) and re.fullmatch(_IT_BOLD, part):
+            out.append(_runs(part[1:-1], {**fmt, "i": ""}))
         elif part.startswith("***") and part.endswith("***") and len(part) > 6:
             out.append(_runs(part[3:-3], {**fmt, "b": "", "i": ""}))
         elif part.startswith("**") and part.endswith("**") and len(part) > 4:
