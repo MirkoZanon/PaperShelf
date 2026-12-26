@@ -6,7 +6,7 @@ Private notes live in the paper itself (column note_list, a JSON list) and stay 
 and are stored in that label's state (see sharing.py), so every member of the label sees them.
 
 Notes are written in a small, safe Markdown:
-  # Heading  ## Heading  ### Heading
+  # Heading  ## Heading  ### Heading  #### Heading
   **bold**  *italic*  ~~strike~~  `code`  ==highlight==
   {red}coloured text{/}   (red, orange, green, blue, purple, grey)
   - list / 1. list / - [ ] to do / - [x] done
@@ -146,10 +146,10 @@ def to_html(src: str) -> str:
         if not ln.strip():
             flush_para(); flush_list()
             continue
-        m_h = re.match(r"^(#{1,3})\s+(.*)$", ln)
+        m_h = re.match(r"^(#{1,6})\s+(.*)$", ln)
         if m_h:
             flush_para(); flush_list()
-            k = len(m_h.group(1)) + 2  # h3..h5: notes are small
+            k = min(6, len(m_h.group(1)) + 2)  # h3..h6: notes are small
             out.append(f"<h{k}>{_inline(m_h.group(2))}</h{k}>")
             continue
         if re.match(r"^\s*(-{3,}|\*{3,})\s*$", ln):
@@ -190,7 +190,7 @@ def to_text(src: str) -> str:
     t = re.sub(r"==(.+?)==", r"\1", t)
     t = re.sub(r"`([^`\n]+)`", r"\1", t)
     t = re.sub(r"^```.*$", "", t, flags=re.M)
-    t = re.sub(r"^(#{1,3})\s+(.*)$", lambda m: m.group(2).upper() if len(m.group(1)) == 1 else m.group(2), t, flags=re.M)
+    t = re.sub(r"^(#{1,6})\s+(.*)$", lambda m: m.group(2).upper() if len(m.group(1)) == 1 else m.group(2), t, flags=re.M)
     t = re.sub(r"^(\s*)[-*+]\s+\[( |x|X)\]\s+", lambda m: m.group(1) + ("[x] " if m.group(2).lower() == "x" else "[ ] "), t, flags=re.M)
     t = re.sub(r"^(\s*)[*+]\s+", r"\1- ", t, flags=re.M)
     return t.strip()
@@ -229,7 +229,7 @@ def export(entries: list, fmt: str = "md", title: str = "Notes") -> str:
         for n in e["notes"]:
             meta = f"{n['who']} · {n['date']} · {n['where']}"
             if fmt == "md":  # headings inside a note go below the paper's heading
-                body = re.sub(r"^(#{1,3})(\s)", lambda m: "#" * (len(m.group(1)) + 2) + m.group(2), n["body"].strip(), flags=re.M)
+                body = re.sub(r"^(#{1,6})(\s)", lambda m: "#" * min(6, len(m.group(1)) + 2) + m.group(2), n["body"].strip(), flags=re.M)
                 out += [f"**{meta}**", "", body, ""]
             else:
                 out += [f"   [{meta}]"] + ["   " + x for x in to_text(n["body"]).split("\n")] + [""]

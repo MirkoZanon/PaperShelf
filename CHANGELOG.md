@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.11 – 2026-12-26
+- **A fourth level of titles in documents**: **H4** in the toolbar, next to H1, H2 and H3, or `####` and a space at the start of a line. It is in bold italics, so it can be told from the level above it.
+- It works in *Edit*, *Suggest*, *Preview*, page view and PDF, in the outline, and in Word, where it is a real “Heading 4”. Until now a line with `####` looked like a title only while writing: *Preview* and Word showed the signs.
+- In the outline, a click on a title of the fourth level now goes to that title in *Preview* too, not to the one above it.
+- Deeper titles (`#####`, for example pasted from Word) look like the fourth level. Notes have the fourth level too.
+
 ## 4.10.1 – 2026-12-26
 - Fix: the **layout of the whole document** (**Layout** in the toolbar) now shows while you write too, in every tab: justified text, first-line indent and line spacing were visible only in *Preview*. With *Justified text* on, the justify button seemed to do nothing in *Edit*, except where a paragraph had been justified by itself.
 - It works in *Edit* and *Suggest*, and a change made by someone else in the group shows at once. The alignment given to a single paragraph still wins. Size, margins and paper show in page view, Word and PDF as before.

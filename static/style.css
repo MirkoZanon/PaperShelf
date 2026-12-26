@@ -696,8 +696,8 @@ mark { background: color-mix(in srgb, #f5c542 55%, transparent); color: inherit;
 .nb-body { margin-top: 3px; }
 .md { overflow-wrap: anywhere; }
 .md p { margin: 4px 0; }
-.md h3, .md h4, .md h5 { margin: 8px 0 4px; }
-.md h3 { font-size: 16px; } .md h4 { font-size: 14.5px; } .md h5 { font-size: 13.5px; }
+.md h3, .md h4, .md h5, .md h6 { margin: 8px 0 4px; }
+.md h3 { font-size: 16px; } .md h4 { font-size: 14.5px; } .md h5, .md h6 { font-size: 13.5px; } .md h6, .dx-prev h6 { font-style: italic; } .md h6 em, .dx-prev h6 em { font-style: normal; }
 .md ul, .md ol { margin: 4px 0; padding-left: 20px; }
 .md li.task { list-style: none; margin-left: -16px; }
 .md blockquote { margin: 4px 0; padding: 2px 10px; border-left: 3px solid var(--border); color: var(--muted); }
@@ -2066,7 +2066,7 @@ button:empty > .ei { margin-right: 0; }
 .dx-legend span { display: inline-flex; align-items: center; gap: 6px; } .dx-legend i { width: 11px; height: 11px; border-radius: 3px; }
 .dx-viewbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 12px; margin: -6px -10px 16px; background: var(--accent-soft); border-radius: 10px; font-size: 13px; }
 .dx-viewbar .i { width: 15px; height: 15px; vertical-align: -2px; }
-.dx-prev { font: calc(16px * var(--dx-z, 1))/1.7 var(--dx-font, Georgia, "Iowan Old Style", serif); max-width: 70ch; } .dx-prev h1 { font-size: calc(28px * var(--dx-z, 1)); line-height: 1.25; margin: 0 0 .6em; } .dx-prev h2 { font-size: calc(21px * var(--dx-z, 1)); margin: 1.4em 0 .4em; } .dx-prev h3 { font-size: calc(17px * var(--dx-z, 1)); }
+.dx-prev { font: calc(16px * var(--dx-z, 1))/1.7 var(--dx-font, Georgia, "Iowan Old Style", serif); max-width: 70ch; } .dx-prev h1 { font-size: calc(28px * var(--dx-z, 1)); line-height: 1.25; margin: 0 0 .6em; } .dx-prev h2 { font-size: calc(21px * var(--dx-z, 1)); margin: 1.4em 0 .4em; } .dx-prev h3 { font-size: calc(17px * var(--dx-z, 1)); } .dx-prev h6 { font-size: .83em; margin: 1.67em 0; }
 .dx-prev p, .dx-prev li { white-space: pre-wrap; tab-size: 3em; } .dx-src, .dx-mirror, .dx-tawrap .dx-text { tab-size: 3em !important; }      /* a tab as wide as in Word */ .dx-ind { display: inline-block; white-space: pre; text-indent: 0; } .dx-empty + * { margin-top: 0 !important; }      /* spaces and empty lines as typed */
 .dx-prev blockquote { margin: 1em 0; padding-left: 14px; border-left: 3px solid var(--border); color: var(--muted); } .dx-refs { padding-left: 1.4em; font-size: calc(14px * var(--dx-z, 1)); } .dx-refs li { margin: .35em 0; }
 /* side panel */
@@ -2990,7 +2990,7 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .dx-tawrap .dx-text.dx-rich { white-space: break-spaces; overflow: visible; min-height: 420px; padding: 0; caret-color: var(--text, #222); }
 .dx-rich .cm-line { padding: 0; } .dx-richwrap .cm-placeholder { color: var(--muted); }
 .dx-rich .dx-r-h1, .dx-rich .dx-r-h2, .dx-rich .dx-r-h3, .dx-rich .dx-r-h4 { font-weight: 700; line-height: 1.35; padding-top: .35em; }
-.dx-rich .dx-r-h1 { font-size: 1.6em; } .dx-rich .dx-r-h2 { font-size: 1.32em; } .dx-rich .dx-r-h3 { font-size: 1.13em; } .dx-rich .dx-r-h4 { font-size: 1em; }
+.dx-rich .dx-r-h1 { font-size: 1.6em; } .dx-rich .dx-r-h2 { font-size: 1.32em; } .dx-rich .dx-r-h3 { font-size: 1.13em; } .dx-rich .dx-r-h4 { font-size: 1em; font-style: italic; } .dx-r-h4 .dx-r-italic, .dx-r-h4 .dx-r-bi { font-style: normal; }
 .dx-r-bold { font-weight: 700; } .dx-r-italic { font-style: italic; } .dx-r-bi { font-weight: 700; font-style: italic; } .dx-r-under { text-decoration: underline; text-underline-offset: 2px; } .dx-r-strike { text-decoration: line-through; } .dx-r-under .dx-r-strike, .dx-r-strike .dx-r-under { text-decoration: underline line-through; }
 .dx-r-code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .88em; background: color-mix(in srgb, currentColor 7%, transparent); border-radius: 3px; } .dx-r-link { color: var(--accent, #2f6fd6); text-decoration: underline; text-underline-offset: 2px; }
 .dx-r-hl { background: #ffe14d99; border-radius: 3px; } .dx-r-hl.hl-green { background: #7fdc8599; } .dx-r-hl.hl-blue { background: #7ec0ff99; } .dx-r-hl.hl-pink { background: #ff8cc599; } .dx-r-hl.hl-orange { background: #ffae5c99; }
