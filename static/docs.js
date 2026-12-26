@@ -70,7 +70,7 @@ const Docs = (() => {
   const ALIGNS = [['left', 'Align left'], ['center', 'Centre'], ['right', 'Align right'], ['justify', 'Justify: both margins straight']];
   const svgI = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
   const alIcon = k => svgI({left: 'M4 6h16M4 10h10M4 14h16M4 18h10', center: 'M4 6h16M7 10h10M4 14h16M7 18h10', right: 'M4 6h16M10 10h10M4 14h16M10 18h10', justify: 'M4 6h16M4 10h16M4 14h16M4 18h16'}[k]);
-  const PB_ICON = svgI('M6 9V4h12v5M6 15v5h12v-5M3 12h3M9 12h2M14 12h2M19 12h2'), LAY_ICON = svgI('M5 4h14v16H5zM8 8h8M8 11h8M8 14h5');
+  const OL_ICON = svgI('M4 6h11M8 11h11M8 16h11M4 20h7'), PB_ICON = svgI('M6 9V4h12v5M6 15v5h12v-5M3 12h3M9 12h2M14 12h2M19 12h2'), LAY_ICON = svgI('M5 4h14v16H5zM8 8h8M8 11h8M8 14h5');
   const TAB_RE = /^<!-- tab: (.*?) -->$/;
   const tabName = s => String(s || '').replace(/<!--|-->/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
   const tabLine = name => `<!-- tab: ${tabName(name) || 'Untitled tab'} -->`;
@@ -547,7 +547,7 @@ const Docs = (() => {
         ${W || R.canDelete ? `<span class="dx-menu"><button class="btn small" data-dx="more-menu" title="More">⋯</button></span>` : ''}
       </div>
       ${R.gone ? `<div class="dx-gonebar">${ic('alert')}<span><b>${esc(R.byName)}</b> deleted this document for the group. It is no longer shared or updated: this copy stays on your computer only.</span><span class="grow"></span><button class="btn small" data-dx-exp="docx">Export</button><button class="btn small danger" data-dx="purge">Remove from this computer</button></div>` : ''}
-      <div class="dx-tools" role="toolbar" aria-label="Formatting">${W && D.mode === 'write' ? `
+      <div class="dx-tools" role="toolbar" aria-label="Formatting"><button class="dx-olbtn" id="dx-olbtn" data-dx="outline" aria-expanded="false" title="Outline: the headings of the document, to see its structure and jump to a section">${OL_ICON}<span>Outline</span></button>${W && D.mode === 'write' ? `
         <button data-dx="undo" id="dx-undo" title="Undo (${MOD}+Z): takes back your last changes, not the ones of others" disabled>↶</button><button data-dx="redo" id="dx-redo" title="Redo (${MOD}+Shift+Z)" disabled>↷</button><span class="dx-sep"></span>
         <button data-fmt="h1" title="Heading 1"><b>H1</b></button><button data-fmt="h2" title="Heading 2"><b>H2</b></button><button data-fmt="h3" title="Heading 3"><b>H3</b></button><span class="dx-sep"></span>
         <button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="under" title="Underline (${MOD}+U)"><u>U</u></button><button data-fmt="strike" title="Strikethrough"><s>S</s></button><button data-fmt="code" title="Code"><code>&lt;/&gt;</code></button><span class="dx-sep"></span>
@@ -559,7 +559,7 @@ const Docs = (() => {
         <button data-fmt="comment" title="Comment on the selected text (${MOD}+Alt+M)">${ic('chat')}Comment</button>
         <button data-fmt="suggest" title="Suggest a change to the selected text">${ic('pen')}Suggest</button>
       ` : ''}<span class="grow"></span>${W && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="Add a tab: a separate page of this document, for a section, a part of a proposal or someone's contribution, as in Google Docs. Word and PDF put the tabs together, each on a new page.">${ic('plus')}<span>Tab</span></button>` : ''}<button class="dx-count dx-authbtn ${D.auth ? 'on' : ''}" id="dx-authbtn" data-dx="authors" title="Show who wrote what: each person's text in their own color">${ic('users')}<span>Authors</span></button><button class="dx-count" data-dx="count" title="Words and characters of the document, and of the text you have selected">${ic('note')}<span id="dx-count-t">– words</span></button></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
-      <div class="dx-main"><div class="dx-page" id="dx-page"></div><aside class="dx-side" id="dx-side"></aside></div>
+      <div class="dx-main"><nav class="dx-ol" id="dx-ol" aria-label="Outline of the document" hidden></nav><div class="dx-page" id="dx-page"></div><aside class="dx-side" id="dx-side"></aside></div>
       <div class="dx-float" id="dx-float"></div></div>`;
     paintPage(); paintSide(); paintNow(); fitStick(); countSoon();
   }
@@ -649,7 +649,7 @@ const Docs = (() => {
       return `<span class="dx-live ${typing ? 'typing' : ''}" title="${esc(peopleName(a))}${typing ? ' is writing' : presOf(a)?.on ? (presOf(a).reader ? ' is reading this document' : ' has this document open') : ' was here a moment ago'}"><span class="dx-live-p">${av(au(a), peopleName(a), 22)}</span><span class="dx-live-t"><b>${esc(peopleName(a).split(' ')[0])}</b>${typing ? ' is writing' : presOf(a)?.reader ? ' is reading' : ' is here'}${sec ? ` · ${esc(sec)}` : ''}</span></span>`;
     }).join('') + (act.length > 3 ? `<span class="muted small">+${act.length - 3}</span>` : '');
     if (!$('.dx-tabpop', D.host)) paintTabs();
-    paintFloat();
+    paintFloat(); outlineSoon();
   }
   /* ---- always at hand, bottom of the page: who is working where (warns when it is your paragraph) and the Preview switch */
   const paraRange = (text, off) => { const a = text.lastIndexOf('\n\n', off - 1), b = text.indexOf('\n\n', off); return [a < 0 ? 0 : a + 2, b < 0 ? text.length : b]; };
@@ -739,6 +739,7 @@ const Docs = (() => {
     D.selCm = hit; D.side = 'comments'; paintSide(); $(`.dx-c[data-cm="${CSS.escape(hit)}"]`, D.host)?.scrollIntoView({block: 'nearest', behavior: 'smooth'});
   }
   const remoteSoon = () => { if (D.remT) return; D.remT = requestAnimationFrame(() => { D.remT = 0; if (D.R) remoteLayer(); }); };
+  const scTop = sc => sc === document.scrollingElement ? 0 : sc.getBoundingClientRect().top;      // where the scrolling area begins on the screen (the page itself: 0)
   function scrollRatio() { const sc = scroller(), m = sc.scrollHeight - sc.clientHeight; return m > 0 ? sc.scrollTop / m : 0; }
   async function gotoMode(mode) {
     const host = D.host, ratio = scrollRatio();
@@ -750,8 +751,116 @@ const Docs = (() => {
   const togglePreview = () => gotoMode(D.mode === 'marks' && D.can ? 'write' : D.mode === 'preview' ? (D.prevMode && D.prevMode !== 'preview' && (D.can || D.prevMode !== 'suggest') ? D.prevMode : D.can ? 'write' : 'marks') : 'preview');
   function jumpToOffset(off) {
     const ta = $('#dx-text', D.host);
-    if (ta && D.mode === 'write') { const r = ta.getBoundingClientRect(), len = Math.max(1, ta.value.length); const sc = scroller(); sc.scrollTop = Math.max(0, sc.scrollTop + r.top - sc.getBoundingClientRect().top + (off / len) * r.height - sc.clientHeight / 3); return; }
+    if (ta && D.mode === 'write') { const r = ta.getBoundingClientRect(), len = Math.max(1, ta.value.length); const sc = scroller(); sc.scrollTop = Math.max(0, sc.scrollTop + r.top - scTop(sc) + (off / len) * r.height - sc.clientHeight / 3); return; }
     const fl = $('.dx-flag', D.host); if (fl) fl.scrollIntoView({block: 'center', behavior: 'smooth'});
+  }
+  /* ---- outline: the headings of the document, next to the text (over it when there is no room); a click goes there */
+  // [{s, e, lvl, text}] in the order of the text: the same headings as Preview (none inside code), plus the deeper ones (####)
+  function headingsOf(text) {
+    const out = [], lines = text.split('\n'); let at = 0, code = false;
+    lines.forEach((l, i) => {
+      if (/^\s*```/.test(l)) code = !code;
+      else if (!code) {
+        const m = /^(#{1,6})\s+(.*)$/.exec(l), table = m && l.includes('|') && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/.test(lines[i + 1] || '');
+        if (m && !table) out.push({s: at, e: at + l.length, lvl: m[1].length, text: headText(m[2])});
+      }
+      at += l.length + 1;
+    });
+    return out;
+  }
+  // a heading without its marks: alignment, bold, colors, links, citations
+  const headText = t => t.replace(AL_MARK, '').replace(/!\[([^\]]*)\]\([^)]*\)(\{\d{1,3}%\})?/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s*\[[^\]\n]*@[^\]\n]*\]/g, '')
+    .replace(/<\/?u>|==(\{(green|blue|pink|orange|yellow)\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\*\*|~~|`/g, '').replace(/(^|[^\w*])[*_](\S(?:.*?\S)?)[*_](?![\w*])/g, '$1$2').replace(/\s+#+\s*$/, '').trim();
+  const olWanted = () => { try { return localStorage.getItem('papershelf-outline') === '1'; } catch (e) { return !!D.olOn; } };
+  const olShown = () => !D.view && (D.olSide ? olWanted() : !!D.olPop);
+  // every tab with its headings; the tab on screen from the text in the editor
+  function outlineData() {
+    const R = D.R, cur = curTab();
+    return R.tabs.map(t => ({key: t.key, name: tabLabel(t), cur: t.key === cur.key, hs: headingsOf(t.key === cur.key ? R.B.text : R.F.text.slice(t.s, t.e))}));
+  }
+  let olT = 0; const outlineSoon = () => { clearTimeout(olT); olT = setTimeout(() => { if (D.host && D.R && document.contains(D.host)) paintOutline(); }, 120); };
+  function placeOutline() {      // beside the text when it leaves enough room for writing, otherwise over it
+    const main = $('.dx-main', D.host), dx = $('.dx', D.host); if (!main || !dx || !D.R) return;
+    D.olSide = !D.split && window.innerWidth > 1000 && main.clientWidth >= 1020;
+    const on = olShown(), was = dx.className, btn = $('#dx-olbtn', D.host), nav = $('#dx-ol', D.host);
+    dx.classList.toggle('ol-side', on && D.olSide); dx.classList.toggle('ol-over', on && !D.olSide); nav.hidden = !on;
+    btn.classList.toggle('on', on); btn.setAttribute('aria-expanded', on); btn.hidden = !!D.view;
+    if (was !== dx.className) { const ta = $('#dx-text', D.host); if (ta) autosize(ta); remoteSoon(); placeFloat(); if (on) paintOutline(); }      // the text has another width now
+  }
+  function paintOutline() {
+    placeOutline(); const el = $('#dx-ol', D.host); if (!el || el.hidden) return;
+    const T = outlineData(), multi = hasTabs(D.R), any = T.some(t => t.hs.length); D.olData = T; D.olPos = null;
+    const h = `<div class="dx-ol-h"><b>Outline</b><button data-dx="outline" title="Hide the outline" aria-label="Hide the outline">×</button></div><div class="dx-ol-l">${T.map(t => {
+      const min = Math.min(...t.hs.map(x => x.lvl));
+      return (multi ? `<button class="dx-ol-tab ${t.cur ? 'on' : ''}" data-dx-ol="${esc(t.key)}|-1" title="${esc(t.name)}"><span>${esc(t.name)}</span></button>` : '')
+        + t.hs.map((x, i) => x.text ? `<button class="dx-ol-i l${Math.min(4, x.lvl - min + 1)}" data-dx-ol="${esc(t.key)}|${i}" title="${esc(x.text)}"><span>${esc(x.text)}</span></button>` : '').join('');
+    }).join('')}${any ? '' : `<p class="muted small">No headings yet. ${D.can ? 'Start a line with <code>#</code>, <code>##</code> or <code>###</code>, or use <b>H1</b>, <b>H2</b> and <b>H3</b> in the toolbar: the sections appear here.' : 'The sections appear here when the document has headings.'}</p>`}</div>`;
+    if (el.dataset.h !== h) { const top = $('.dx-ol-l', el)?.scrollTop ?? D.olTop ?? 0, f = el.contains(document.activeElement) ? document.activeElement.dataset.dxOl : null; el.innerHTML = h; el.dataset.h = h; $('.dx-ol-l', el).scrollTop = top; if (f) $(`[data-dx-ol="${CSS.escape(f)}"]`, el)?.focus({preventScroll: true}); D.olMark = null; }
+    markOutline();
+  }
+  // where the headings on screen are: [{key, i, y, h}], y from the top of the text's page
+  function headingSpots() {
+    const pg = $('#dx-page', D.host), T = D.olData || outlineData(), cur = T.find(t => t.cur); if (!pg || !cur) return [];
+    const o = pg.getBoundingClientRect().top, B = D.R.B, ta = $('#dx-text', pg), src = $('#dx-src', pg);
+    if (ta) { const y0 = ta.getBoundingClientRect().top - o; return measure(ta, cur.hs).map((r, i) => ({key: cur.key, i, y: y0 + r[0].y, h: r[0].h})); }
+    if (src) {
+      const spans = [...src.querySelectorAll('.dx-t[data-a]')]; let k = 0; const out = [];
+      cur.hs.forEach((x, i) => {
+        const a = offToIdx(B, x.s); while (k < spans.length && +spans[k].dataset.b <= a) k++;
+        const sp = spans[k], n = sp?.firstChild; if (!n) return;
+        const r = document.createRange(), p = Math.max(0, Math.min(B.off[a] - B.off[+sp.dataset.a], n.length - 1)); r.setStart(n, p); r.setEnd(n, Math.min(n.length, p + 1));
+        const b = r.getBoundingClientRect(); out.push({key: cur.key, i, y: b.top - o, h: b.height});
+      });
+      return out;
+    }
+    const parts = [...pg.querySelectorAll('.dx-tabpart')];
+    return (parts.length ? T : [cur]).flatMap((t, k) => {
+      const box = parts.length ? parts[k] : $('.dx-prev', pg); if (!box) return [];
+      const els = [...box.querySelectorAll('h3, h4, h5')].filter(e => !e.closest('blockquote')), out = []; let n = -1;
+      if (parts.length) { const b = box.getBoundingClientRect(); out.push({key: t.key, i: -1, y: b.top - o, h: 24}); }
+      t.hs.forEach((x, i) => { if (x.lvl <= 3) n++; const b = els[Math.max(0, n)]?.getBoundingClientRect(); if (b) out.push({key: t.key, i, y: b.top - o, h: b.height}); });      // #### is plain text in Preview: the heading above it
+      return out;
+    });
+  }
+  // the section at the top of the window is marked in the outline
+  function markOutline() {
+    const el = $('#dx-ol', D.host), pg = $('#dx-page', D.host); if (!el || el.hidden || !pg) return;
+    let key = D.olPin;
+    if (!key) {
+      const w = pg.clientWidth + 'x' + pg.scrollHeight; if (!D.olPos || D.olPos.w !== w) D.olPos = {w, l: headingSpots()};
+      const line = ($('#dx-stick', D.host)?.getBoundingClientRect().bottom || 0) + 60 - pg.getBoundingClientRect().top; let hit = null;
+      for (const p of D.olPos.l) if (p.y <= line) hit = p;
+      key = hit ? hit.key + '|' + hit.i : '';
+    }
+    if (key === D.olMark) return; D.olMark = key;
+    el.querySelectorAll('.dx-ol-i.on').forEach(b => { b.classList.remove('on'); b.removeAttribute('aria-current'); });
+    const b = key && $(`.dx-ol-i[data-dx-ol="${CSS.escape(key)}"]`, el); if (!b) return;
+    b.classList.add('on'); b.setAttribute('aria-current', 'location');
+    const l = $('.dx-ol-l', el), r = b.getBoundingClientRect(), q0 = l.getBoundingClientRect(); if (r.top < q0.top) l.scrollTop -= q0.top - r.top + 30; else if (r.bottom > q0.bottom) l.scrollTop += r.bottom - q0.bottom + 30;
+  }
+  let olRaf = 0;
+  function outlineScroll(e) {
+    const l = e.target?.classList?.contains('dx-ol-l'); if (l) { D.olTop = e.target.scrollTop; return; }
+    if (olRaf || !D.R || !D.host || !document.contains(D.host)) return;
+    olRaf = requestAnimationFrame(() => { olRaf = 0; if (!D.R || !D.host) return; if (D.olPin && Date.now() - D.olPinT > 250) D.olPin = null; markOutline(); });
+  }
+  function toggleOutline() {
+    if (D.olSide) { D.olOn = !olWanted(); try { localStorage.setItem('papershelf-outline', D.olOn ? '1' : '0'); } catch (e) { /* ignore */ } } else D.olPop = !D.olPop;
+    placeOutline();
+  }
+  function closeOutlinePop() { D.olPop = false; placeOutline(); }
+  async function gotoHeading(key, i) {
+    if (D.olPop) closeOutlinePop();
+    const all = !!$('.dx-tabpart', D.host);
+    if (!all && key !== curTab().key) { if (D.mode === 'suggest') await flushAll(); if (!D.R.tabs.some(t => t.key === key)) return; selectTab(key, {focus: false}); }
+    D.olData = outlineData();
+    const pg = $('#dx-page', D.host), sc = scroller(), ta = $('#dx-text', D.host), x = D.olData.find(t => t.key === key)?.hs[i];
+    if (ta && D.can) { ta.focus({preventScroll: true}); const at = x ? x.e : 0; ta.setSelectionRange(at, at); D.sel = selection(); presSoon(); }      // ready to write there
+    const p = headingSpots().find(s => s.key === key && s.i === i);
+    if (!p && i >= 0) return;
+    const y = p ? p.y : 0; sc.scrollTop = Math.max(0, sc.scrollTop + pg.getBoundingClientRect().top - scTop(sc) + y - ($('#dx-stick', D.host)?.offsetHeight || 0) - 14);
+    D.olPin = key + '|' + i; D.olPinT = Date.now(); D.olMark = null; paintOutline();
+    if (p) { $('.dx-olflash', pg)?.remove(); const f = document.createElement('i'); f.className = 'dx-olflash'; f.style.cssText = `top:${p.y - 3}px;height:${p.h + 6}px`; f.addEventListener('animationend', () => f.remove()); pg.appendChild(f); }
   }
   /* where my cursor is, told to the group (only inside the group) so that the others can keep away from my paragraph */
   function presSend() {
@@ -907,7 +1016,7 @@ const Docs = (() => {
   }
   function paintPage() {
     const pg = $('#dx-page', D.host); if (!pg) return;
-    const R = D.R, W = D.can;
+    const R = D.R, W = D.can; outlineSoon();
     if (D.view) {   // looking at an older version
       const B = D.view.B;
       pg.innerHTML = `<div class="dx-viewbar"><span>${ic('clock')} You are looking at <b>${esc(D.view.label)}</b>. Nothing was changed.</span><span class="grow"></span>
@@ -1057,6 +1166,7 @@ const Docs = (() => {
   }
   function fitStick() {   // the side panel sticks right under the two bars
     const st = $('#dx-stick', D.host), dx = $('.dx', D.host); if (st && dx) dx.style.setProperty('--dx-sh', st.offsetHeight + 'px');
+    placeOutline();
   }
   window.addEventListener('resize', () => { if (D.host && document.contains(D.host)) fitStick(); });
   function commentsHtml() {
@@ -1945,7 +2055,7 @@ const Docs = (() => {
     if (D.mode === 'preview') { D.mode = D.can ? 'write' : 'marks'; paint(); }
     if (D.mode === 'write') {
       const ta = $('#dx-text', D.host);
-      if (ta && !c.ins) { ta.focus({preventScroll: true}); ta.setSelectionRange(B.off[a], B.off[b]); const mid = B.off[a] / Math.max(1, ta.value.length), sc = scroller(), r = ta.getBoundingClientRect(); sc.scrollTo({top: Math.max(0, sc.scrollTop + r.top - sc.getBoundingClientRect().top + mid * r.height - sc.clientHeight / 3), behavior: 'smooth'}); }
+      if (ta && !c.ins) { ta.focus({preventScroll: true}); ta.setSelectionRange(B.off[a], B.off[b]); const mid = B.off[a] / Math.max(1, ta.value.length), sc = scroller(), r = ta.getBoundingClientRect(); sc.scrollTo({top: Math.max(0, sc.scrollTop + r.top - scTop(sc) + mid * r.height - sc.clientHeight / 3), behavior: 'smooth'}); }
       remoteSoon();
     } else { paintPage(); ($('.dx-ins.sel', D.host) || $('.dx-t.sel', D.host))?.scrollIntoView({block: 'center', behavior: 'smooth'}); }
     paintSide();
@@ -2303,6 +2413,9 @@ const Docs = (() => {
       else if (t.id === 'dx-asg-to') D.asg.to = t.value; else if (t.id === 'dx-asg-due') D.asg.due = t.value;
     });
     host.addEventListener('mouseup', e => { if (e.target.id === 'dx-text') { chipsOff(); tblTools(); presSoon(); paintFloat(); caretComment(e.target); } });
+    window.addEventListener('scroll', outlineScroll, {passive: true, capture: true});
+    host.addEventListener('mousedown', e => { if (D.olPop && !e.target.closest('#dx-ol, #dx-olbtn')) closeOutlinePop(); });
+    host.addEventListener('keydown', e => { if (e.key === 'Escape' && D.olPop) { closeOutlinePop(); $('#dx-olbtn', host)?.focus(); } });
     window.addEventListener('scroll', () => { if (document.getElementById('dx-selhl')) chipsOff(true); if (D.R && D.host && document.body.contains(D.host)) placeFloat(); }, {passive: true, capture: true});
     window.addEventListener('resize', () => { if (D.R && D.host && document.body.contains(D.host)) { placeFloat(); remoteSoon(); } });
     host.addEventListener('dragover', e => { if (e.target.id === 'dx-text' && [...(e.dataTransfer?.items || [])].some(x => x.type.startsWith('image/'))) e.preventDefault(); });
@@ -2397,6 +2510,8 @@ const Docs = (() => {
       if (dx === 'tab-menu') { e.stopPropagation(); return tabMenu(t.closest('button')); }
       const top = t.closest('[data-dx-tabop]'); if (top) { $('.dx-pop')?.remove(); const i = +top.dataset.i, op = top.dataset.dxTabop; if (op === 'rename') return renameTab(i); if (op === 'delete') return deleteTab(i); return moveTab(i, op === 'left' ? -1 : 1); }
       if (dx === 'fab') return togglePreview();
+      if (dx === 'outline') return toggleOutline();
+      const olg = t.closest('[data-dx-ol]')?.dataset.dxOl; if (olg) { const i = olg.lastIndexOf('|'); return gotoHeading(olg.slice(0, i), +olg.slice(i + 1)); }
       if (dx === 'hl-last' || dx === 'tc-last') return useLast(dx.slice(0, 2));
       if (dx === 'tc-menu') { e.stopPropagation(); return tcMenu(t.closest('button')); }
       if (dx === 'hl-menu') { e.stopPropagation(); return hlMenu(t.closest('button')); }

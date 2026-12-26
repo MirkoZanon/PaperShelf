@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.3 – 2026-12-26
+- **Outline of a document**: the new **Outline** button, first in the toolbar, shows the headings of the document on the left of the text, so you see its structure at a glance. **Click a heading to go straight there**, ready to write. The section you are in is marked while you scroll.
+- In a document with tabs it lists every tab with its headings: a click opens the right tab at the right point.
+- It works in Edit, Suggest and Preview (page view and *All tabs* too), follows the headings as you write, and stays open until you close it. In a narrow window, or with the library next to the document, it opens over the text and closes after the click.
+- Fix: in a document open in its own window, clicking a comment or a collaborator could scroll to the wrong point.
+
 ## 4.2 – 2026-12-22
 - **Working together is faster**: what someone writes in a shared document now reaches the others in about 2–3 seconds (before: 5–10, sometimes much more). Only the latest words travel, in a small file of their own, instead of the whole group every time.
 - **No more blocks by GitHub**: GitHub accepts about 500 writes an hour from an account, and typing together for a while could go beyond it: updates then stopped, with a misleading message about the token. PaperShelf now stays below the limit (when you type for many minutes without a break, the text goes out in larger steps, up to about 10 seconds apart) and, if GitHub asks to wait, it says so and goes on by itself.
