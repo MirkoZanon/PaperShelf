@@ -2,6 +2,13 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.7 – 2026-12-26
+- **PaperShelf uses the whole window on wide screens**: the start page, the list of documents and the documents had a fixed width, made for a laptop, and left the sides empty on a larger screen.
+- **Documents**: the page, the outline and the comments grow with the window, and the toolbar needs fewer lines. On a very wide screen the lines of text stop at a length that is still easy to read, in the middle of the page; with the zoom of the text they get longer too. *Preview* has the same width as *Edit*. A document in its own window does the same.
+- **Start page**: the cards are in three columns on a wide window and four on a very wide one, so more fits without scrolling. The **list of documents** goes in two or more columns, and the groups in the Lab overview fill the row.
+- On a small screen documents and the start page look as before. Page view, Word and PDF do not change.
+- Fix: with *Marks* on, making the window narrower could hide the last lines of a document until you typed.
+
 ## 4.6 – 2026-12-26
 - **Tables are real tables while you write**: in *Edit* you see the grid and type straight into the cells. **Tab** goes to the next cell and adds a row after the last one, **Shift + Tab** goes back, the arrows move between cells, **Enter** starts a new line inside the cell.
 - With the cursor in a table the toolbar has **+ Row, + Column, − Row, − Column** and **− Table**, and the alignment buttons set the column. They change only that row or column, so what somebody else is writing in the table stays. A table copied from Excel, Word or a web page and pasted in a cell fills the cells from there.
