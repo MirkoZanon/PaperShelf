@@ -280,7 +280,7 @@ const Docs = (() => {
     if (!sameCites) { const ta = $('#dx-text', D.host); if (ta?.rich) setTimeout(() => { if (ta.isConnected && !D.composing) ta.repaint(); }, 0); }
     if (JSON.stringify(R.refstyle || null) !== JSON.stringify(r.refstyle || null)) { R.refstyle = r.refstyle; changed = true; D.subKey = null; }
     if (r.sub && JSON.stringify(R.sub || null) !== JSON.stringify(r.sub)) { R.sub = r.sub; if (!D.sdDirty) D.sd = null; }
-    if (r.lay && JSON.stringify(R.lay || {}) !== JSON.stringify(r.lay)) { R.lay = r.lay; changed = true; }
+    if (r.lay && JSON.stringify(R.lay || {}) !== JSON.stringify(r.lay)) { R.lay = r.lay; changed = true; setTimeout(() => { if (D.R === R && D.host) tblTools(); }, 0); }
     if (r.credit) R.credit = r.credit;
     return changed;
   }
@@ -560,6 +560,7 @@ const Docs = (() => {
         <button data-fmt="h1" title="Heading 1"><b>H1</b></button><button data-fmt="h2" title="Heading 2"><b>H2</b></button><button data-fmt="h3" title="Heading 3"><b>H3</b></button><span class="dx-sep"></span>
         <button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="under" title="Underline (${MOD}+U)"><u>U</u></button><button data-fmt="strike" title="Strikethrough"><s>S</s></button><button data-fmt="code" title="Code"><code>&lt;/&gt;</code></button><span class="dx-sep"></span>
         <span class="dx-split"><button data-dx="hl-last" title="Highlight the selected text in this color">${HL_ICON}<i id="dx-hlbar" style="background:${COL[lastCol('hl')]}"></i></button><button data-dx="hl-menu" class="dx-car" title="Highlight colors" aria-label="Highlight colors">▾</button></span><span class="dx-split"><button data-dx="tc-last" title="Write the selected text in this color"><b>A</b><i id="dx-tcbar" style="background:${TEXT_COLORS[lastCol('tc')]}"></i></button><button data-dx="tc-menu" class="dx-car" title="Text colors" aria-label="Text colors">▾</button></span><span class="dx-sep"></span>
+        <button data-dx="fn-menu" class="dx-fnbtn" title="Font: of the selected text or of the whole document, also in Word and PDF" aria-label="Font" aria-haspopup="true"><span id="dx-fn-v">${docFont() || 'Default'}</span> ▾</button>
         <span class="dx-size" role="group" aria-label="Size of the text"><button data-dx="sz-down" title="Smaller: the selected text, or the word with the cursor (${MOD}+Shift+,)" aria-label="Smaller size">A−</button><button data-dx="sz-menu" title="Size of the text in points, also in Word and PDF" aria-haspopup="true"><span id="dx-sz-v">12</span> ▾</button><button data-dx="sz-up" title="Larger: the selected text, or the word with the cursor (${MOD}+Shift+.)" aria-label="Larger size">A+</button></span><span class="dx-sep"></span>
         <button data-fmt="ul" title="Bulleted list">• List</button><button data-fmt="ol" title="Numbered list">1. List</button><button data-fmt="quote" title="Quote">❝</button><button data-fmt="link" title="Link">${ic('link')}</button><span class="dx-sep"></span>
         ${ALIGNS.map(([k, l]) => `<button data-al="${k}" title="${l}" aria-label="${l}">${alIcon(k)}</button>`).join('')}<button data-dx="page-break" title="Page break: what follows starts on a new page (Word, PDF and page view)">${PB_ICON}</button><button data-dx="layout" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper">${LAY_ICON}Layout</button><span class="dx-sep"></span>
@@ -854,7 +855,7 @@ const Docs = (() => {
   }
   // a heading without its marks: alignment, bold, colors, links, citations
   const headText = t => t.replace(AL_MARK, '').replace(/!\[([^\]]*)\]\([^)]*\)(\{\d{1,3}%\})?/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s*\[[^\]\n]*@[^\]\n]*\]/g, '')
-    .replace(/<\/?u>|==(\{(green|blue|pink|orange|yellow)\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\{[\d.]+pt\}|\{\/pt\}|\*\*|~~|`/g, '').replace(/(^|[^\w*])[*_](\S(?:.*?\S)?)[*_](?![\w*])/g, '$1$2').replace(/\s+#+\s*$/, '').trim();
+    .replace(/<\/?u>|==(\{(green|blue|pink|orange|yellow)\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\{[\d.]+pt\}|\{font:[\w ]+\}|\{\/(?:pt|font)\}|\*\*|~~|`/g, '').replace(/(^|[^\w*])[*_](\S(?:.*?\S)?)[*_](?![\w*])/g, '$1$2').replace(/\s+#+\s*$/, '').trim();
   const olWanted = () => { try { return localStorage.getItem('papershelf-outline') === '1'; } catch (e) { return !!D.olOn; } };
   const olShown = () => !D.view && (D.olSide ? olWanted() : !!D.olPop);
   // every tab with its headings; the tab on screen from the text in the editor
@@ -990,7 +991,9 @@ const Docs = (() => {
   }
   // one point of the document on this screen (--dx-pt): the normal text is 16 px large here, whatever its size in points; in page view points are points
   const basePt = () => sheetFormat()?.pt || D.R?.lay?.pt || 12;
-  function setPt() { const pg = $('#dx-page', D.host); if (!pg || !D.R) return; const v = `calc(${+(16 / basePt()).toFixed(4)}px * var(--dx-z, 1))`; if (pg.style.getPropertyValue('--dx-pt') !== v) pg.style.setProperty('--dx-pt', v); }
+  function setPt() { const pg = $('#dx-page', D.host); if (!pg || !D.R) return; const v = `calc(${+(16 / basePt()).toFixed(4)}px * var(--dx-z, 1))`; if (pg.style.getPropertyValue('--dx-pt') !== v) pg.style.setProperty('--dx-pt', v);
+    const f = docFont(); if (f) pg.style.setProperty('--dx-font', FONTS[f]); else pg.style.removeProperty('--dx-font'); }
+  const docFont = () => { const f = sheetFormat() ? '' : D.R?.lay?.font; return FONTS[f] ? f : ''; };      // the font chosen for the whole document; with a funder's page format it is the funder's
   // the pages of the page view are enlarged as a picture, so that their lines and their number stay the same
   function fitSheet() {
     const box = $('#dx-sheetbox', D.host), sh = $('#dx-sheet', D.host); if (!box || !sh) return;
@@ -1148,14 +1151,14 @@ const Docs = (() => {
     const ta = $('#dx-text', D.host), m = $('#dx-mirror', D.host); paintLegend(); if (ta?.rich) return remoteSoon();
     if (!ta || !m) return;
     const v = ta.value, B = D.R?.B, same = !!B && B.text === v, n = v.length, big = n > 150000;
-    const rec = same ? (D.recent || []) : [], hasTC = v.includes('{/}') || v.includes('{/pt}') || MARK_RE.test(v);
+    const rec = same ? (D.recent || []) : [], hasTC = v.includes('{/}') || v.includes('{/pt}') || v.includes('{/font}') || MARK_RE.test(v);
     const on = !big && ((D.auth && same) || hasTC || rec.length);
     m.parentNode.classList.toggle('rich', !!on);
     if (!on) { m.innerHTML = ''; return; }
     const col = new Array(n).fill(''), tok = new Uint8Array(n), who = new Array(n).fill(null), fresh = new Array(n).fill(-1);
     const TCR = /(?<!==(?=\{(?:green|blue|orange)\}))\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g; let t;
     while ((t = TCR.exec(v))) { const o = t[1].length + 2, e = t.index + t[0].length; for (let k = t.index; k < t.index + o; k++) tok[k] = 1; for (let k = e - 3; k < e; k++) tok[k] = 1; for (let k = t.index + o; k < e - 3; k++) col[k] = TEXT_COLORS[t[1]]; }
-    for (const x of v.matchAll(/\{(?:[\d.]+|\/)pt\}/g)) for (let k = x.index; k < x.index + x[0].length; k++) tok[k] = 1;
+    for (const x of v.matchAll(/\{(?:(?:[\d.]+|\/)pt|font:[\w ]+|\/font)\}/g)) for (let k = x.index; k < x.index + x[0].length; k++) tok[k] = 1;
     for (const x of v.matchAll(MARKS_G)) for (let k = x.index + (x[1] || '').length; k < x.index + x[0].length; k++) tok[k] = 1;
     if (D.auth && same) for (let i = 0; i < B.vis.length; i++) { const x = B.vis[i], o = B.off[i]; for (let k = o; k < o + x.ch.length && k < n; k++) who[k] = x.a; }
     rec.forEach((r, i) => { for (let k = r.s; k < r.e && k < n; k++) fresh[k] = i; });
@@ -1319,7 +1322,7 @@ const Docs = (() => {
     const cl = $('#asg-clear', m.el); if (cl) cl.onclick = () => send({to: [], due: ''});
   }
   /* ---- words and characters, of everything and of the selection ---- */
-  const stripMd = t => noMarks(t).replace(/\u2060/g, '').replace(/<br>/g, ' ').replace(/<\/?u>|\{\/?(red|orange|green|blue|purple|grey|gray|yellow|pink|pt|[\d.]+pt)?\}/g, '').replace(/\[@[^\]]*\]/g, ' ').replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '').replace(/[*_`|~]/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
+  const stripMd = t => noMarks(t).replace(/\u2060/g, '').replace(/<br>/g, ' ').replace(/<\/?u>|\{\/?(red|orange|green|blue|purple|grey|gray|yellow|pink|pt|[\d.]+pt|font(?::[\w ]+)?)?\}/g, '').replace(/\[@[^\]]*\]/g, ' ').replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '').replace(/[*_`|~]/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
   function countOf(raw) {
     const t = stripMd(raw), words = (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’\-.,]*/gu) || []).length;
     const chars = Array.from(String(raw || '').replace(/\n/g, ' ')).length, noSp = Array.from(t.replace(/\s/g, '')).length;
@@ -1808,7 +1811,7 @@ const Docs = (() => {
     const ins = w ? `{${w}%}` : ''; if (ins === x.old) return;
     const p = x.at + ins.length; put(ta, [{at: x.at, del: x.old.length, ins}], p); tblTools();
   }
-  const FONTS = {Arial: 'Arial, Helvetica, sans-serif', Calibri: 'Calibri, Carlito, sans-serif', Cambria: 'Cambria, Caladea, Georgia, serif', Georgia: 'Georgia, serif', 'Times New Roman': "'Times New Roman', Times, serif"};
+  const FONTS = Notes.FONTS;
   // the page of a document that has a layout of its own (a grant proposal uses the funder's: sheetFormat)
   function layFormat() {
     const L = D.R?.lay || {}, [w, h] = L.paper === 'letter' ? [215.9, 279.4] : [210, 297], m = L.margin || 25;
@@ -1832,7 +1835,7 @@ const Docs = (() => {
       if ($('#ly-just', m.el).checked) lay.align = 'justify'; if ($('#ly-ind', m.el).checked) lay.indent = true;
       if (g('ly-font')) lay.font = g('ly-font'); if (g('ly-pp')) lay.paper = g('ly-pp');
       for (const [id, k] of [['ly-pt', 'pt'], ['ly-sp', 'spacing'], ['ly-mg', 'margin']]) if (g(id)) lay[k] = +g(id);
-      try { await api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {lay}}); D.R.lay = lay; m.close(true); if (D.mode === 'preview') paintPage(); else tblTools(); toast(D.mode === 'preview' ? 'Layout applied.' : 'Layout saved: you see it in Preview, Word and PDF.', 'ok'); }
+      try { await api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {lay}}); D.R.lay = lay; m.close(true); if (D.mode === 'preview') paintPage(); else tblTools(); toast(D.mode === 'preview' ? 'Layout applied.' : 'Layout saved. The font shows here too, the rest in Preview, Word and PDF.', 'ok'); }
       catch (err) { toast(err.message, 'error'); }
     };
   }
@@ -1841,7 +1844,8 @@ const Docs = (() => {
   const LAYERS = [['under', /<u>$/, /^<\/u>/, /^<u>/, /<\/u>$/], ['strike', /~~$/, /^~~/, /^~~/, /~~$/], ['code', /`$/, /^`/, /^`/, /`$/],
     ['hl', /==(?:\{(?:yellow|green|blue|pink|orange)\})?$/, /^==/, /^==(?:\{(?:yellow|green|blue|pink|orange)\})?/, /==$/],
     ['tc', /\{(?:red|orange|green|blue|purple|grey|gray)\}$/, /^\{\/\}/, /^\{(?:red|orange|green|blue|purple|grey|gray)\}/, /\{\/\}$/],
-    ['sz', /\{[\d.]+pt\}$/, /^\{\/pt\}/, /^\{[\d.]+pt\}/, /\{\/pt\}$/]];
+    ['sz', /\{[\d.]+pt\}$/, /^\{\/pt\}/, /^\{[\d.]+pt\}/, /\{\/pt\}$/],
+    ['fn', /\{font:[\w ]+\}$/, /^\{\/font\}/, /^\{font:[\w ]+\}/, /\{\/font\}$/]];
   // the marks around (or at the ends of) one piece of a line: [{k, a: [from, to], b: [from, to]}]
   function layersOf(v, s, e) {
     const ls = v.lastIndexOf('\n', s - 1) + 1, le = v.indexOf('\n', e) < 0 ? v.length : v.indexOf('\n', e), out = [];
@@ -1858,9 +1862,9 @@ const Docs = (() => {
     }
     const inner = [a, b]; a = s; b = e;
     for (let go = true; go;) {      // around it
-      go = false; const L = v.slice(Math.max(ls, a - 12), a), Rt = v.slice(b, Math.min(le, b + 12)), x = /\*+$/.exec(L)?.[0].length || 0, y = /^\*+/.exec(Rt)?.[0].length || 0, n = Math.min(3, x, y);
+      go = false; const L = v.slice(Math.max(ls, a - 24), a), Rt = v.slice(b, Math.min(le, b + 12)), x = /\*+$/.exec(L)?.[0].length || 0, y = /^\*+/.exec(Rt)?.[0].length || 0, n = Math.min(3, x, y);
       if (n && odd(a, '*'.repeat(n === 3 ? 2 : n))) { stars(n, false, a, b); a -= n; b += n; go = true; continue; }
-      for (const [k, o, c] of LAYERS) { const p = o.exec(L)?.[0], q2 = c.exec(Rt)?.[0]; if (p && q2 && (k === 'tc' || k === 'sz' || k === 'under' || odd(a, q2))) { out.push({k, a: [a - p.length, a], b: [b, b + q2.length]}); a -= p.length; b += q2.length; go = true; break; } }
+      for (const [k, o, c] of LAYERS) { const p = o.exec(L)?.[0], q2 = c.exec(Rt)?.[0]; if (p && q2 && (k === 'tc' || k === 'sz' || k === 'fn' || k === 'under' || odd(a, q2))) { out.push({k, a: [a - p.length, a], b: [b, b + q2.length]}); a -= p.length; b += q2.length; go = true; break; } }
     }
     return {L: out, inner};
   }
@@ -1874,14 +1878,14 @@ const Docs = (() => {
       let p = a; for (const c of row ? v.slice(a, b).split(/(?<!\\)\|/) : [v.slice(a, b)]) { const x = p + c.length - c.trimStart().length, y = p + c.trimEnd().length; if (y > x) out.push([x, y]); p += c.length + 1; }
     }
     if (out.length > 1) {      // a selection over several lines may begin right after an opening mark or end right before a closing one: take the whole mark
-      const f = out[0], l = out[out.length - 1], L = v.slice(v.lastIndexOf('\n', f[0] - 1) + 1, f[0]), Rt = v.slice(l[1], v.indexOf('\n', l[1]) < 0 ? v.length : v.indexOf('\n', l[1])), M = '(?:\\*+|<u>|~~|`|==(?:\\{\\w+\\})?|\\{(?:red|orange|green|blue|purple|grey|gray|[\\d.]+pt)\\})+';
-      const m1 = new RegExp('(?:^|[^\\w*~=`>}])(' + M + ')$').exec(L), m2 = /^((?:\*+|<\/u>|~~|`|==|\{\/(?:pt)?\})+)(?!\w)/.exec(Rt);
+      const f = out[0], l = out[out.length - 1], L = v.slice(v.lastIndexOf('\n', f[0] - 1) + 1, f[0]), Rt = v.slice(l[1], v.indexOf('\n', l[1]) < 0 ? v.length : v.indexOf('\n', l[1])), M = '(?:\\*+|<u>|~~|`|==(?:\\{\\w+\\})?|\\{(?:red|orange|green|blue|purple|grey|gray|[\\d.]+pt|font:[\\w ]+)\\})+';
+      const m1 = new RegExp('(?:^|[^\\w*~=`>}])(' + M + ')$').exec(L), m2 = /^((?:\*+|<\/u>|~~|`|==|\{\/(?:pt|font)?\})+)(?!\w)/.exec(Rt);
       if (m1 && !/^\s*\*$/.test(L)) f[0] -= m1[1].length; if (m2) l[1] += m2[1].length;
     }
     return out;
   }
   const inlineState = ta => { if (ta.rich) { const P = pieces(ta.value, ta.selectionStart, ta.selectionEnd); return k => ta.covered(P, k); } const P = pieces(ta.value, ta.selectionStart, ta.selectionEnd).map(([a, b]) => new Set(layersOf(ta.value, a, b).L.map(l => l.k))); return k => P.length > 0 && P.every(x => x.has(k)); };
-  // kind: a key of INL, 'hl', 'tc' or 'sz' (with the opening and closing marks; 'none': take it away), or 'clear' (every mark goes)
+  // kind: a key of INL, 'hl', 'tc', 'sz' or 'fn' (with the opening and closing marks; 'none': take it away), or 'clear' (every mark goes)
   function inlineMark(kind, open, close) {
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
     if (ta.rich && kind !== 'code') return richStyle(ta, kind, open);
@@ -1890,7 +1894,7 @@ const Docs = (() => {
     for (const [a, b] of P) {
       const {L, inner} = layersOf(v, a, b), mine = L.filter(l => kind === 'clear' || l.k === kind);
       if (on || kind === 'clear') { for (const l of mine) ed.push({at: l.a[0], del: l.a[1] - l.a[0], ins: ''}, {at: l.b[0], del: l.b[1] - l.b[0], ins: '', end: 1}); continue; }
-      if (mine.length) { if (kind === 'hl' || kind === 'tc' || kind === 'sz') ed.push({at: mine[0].a[0], del: mine[0].a[1] - mine[0].a[0], ins: open === '==' && v[mine[0].a[1]] === '{' ? '=={yellow}' : open}); continue; }
+      if (mine.length) { if (kind === 'hl' || kind === 'tc' || kind === 'sz' || kind === 'fn') ed.push({at: mine[0].a[0], del: mine[0].a[1] - mine[0].a[0], ins: open === '==' && v[mine[0].a[1]] === '{' ? '=={yellow}' : open}); continue; }
       let [x, y] = kind === 'code' ? inner : [a, b], op = open;
       // =={green} is a green highlight: a text color goes outside a plain ==, and a plain == before a colored text says {yellow}
       if (kind === 'tc') { const h = L.find(l => l.k === 'hl' && l.a[1] === x); if (h && h.a[1] - h.a[0] === 2) { x = h.a[0]; y = h.b[1]; } }
@@ -1904,10 +1908,10 @@ const Docs = (() => {
     put(ta, ed, s2, Math.max(s2, e2)); paintSideSoon();
   }
   function richStyle(ta, kind, open, size) {      // the same with the marks hidden: only what is selected changes, whatever it is part of. size: for 'sz', the new size of a piece from the one it has (sizeEdits)
-    const color = open ? (/\{(\w+)\}/.exec(open)?.[1] || (kind === 'hl' ? 'yellow' : '')) : '', h = D.hist.undo.length; let n = 0;
-    for (const k of kind === 'clear' ? ['bold', 'italic', 'under', 'strike', 'hl', 'tc', 'sz'] : [kind]) {
+    const color = open === 'none' ? 'none' : open ? (/\{(?:font:)?([\w ]+)\}/.exec(open)?.[1] || (kind === 'hl' ? 'yellow' : '')) : '', h = D.hist.undo.length; let n = 0;
+    for (const k of kind === 'clear' ? ['bold', 'italic', 'under', 'strike', 'hl', 'tc', 'sz', 'fn'] : [kind]) {
       const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, P = pieces(v, s, e); if (!P.length) return;
-      const off = kind === 'clear' || color === 'none' || (!open && ta.covered(P, k)), ed = size ? sizeEdits(ta, P, size) : ta.restyle(P, k, color, off); if (!ed.length) { if (kind !== 'clear' && !size) toast('This style can’t be given to just that part. Select whole words.', 'info'); continue; }
+      const off = kind === 'clear' || color === 'none' || (!open && ta.covered(P, k)), ed = size ? sizeEdits(ta, P, size) : ta.restyle(P, k, color, off); if (!ed.length) { if (kind !== 'clear' && !size && !off) toast('This style can’t be given to just that part. Select whole words.', 'info'); continue; }
       const move = (p, end) => { let d = 0; for (const x of ed) { if (x.at > p || (end && x.at === p && !x.del)) break; d += x.ins.length - Math.min(x.del, p - x.at); } return p + d; };
       const s2 = move(s, false), e2 = move(e, true); n++; put(ta, ed, s2, Math.max(s2, e2), 'input.box.style');
     }
@@ -1993,7 +1997,7 @@ const Docs = (() => {
     for (const m of v.slice(ls, le).matchAll(/\{((?:[5-9]|[1-9]\d)(?:\.5)?)pt\}(.+?)\{\/pt\}/g)) { const f = ls + m.index, t = f + m[0].length; if (p >= f && p < t) return {from: f, to: t, start: f + m[1].length + 4, end: t - 5, c: +m[1]}; }
     return null;
   }
-  const sizeAt = (ta, p, fwd) => (ta.rich ? ta.sizeAt(p, fwd) : plainSize(ta.value, p)?.c) || lineSize(ta.value, p);
+  const sizeAt = (ta, p, fwd) => (ta.rich ? +ta.valueAt('sz', p, fwd) : plainSize(ta.value, p)?.c) || lineSize(ta.value, p);
   function sizeNow(ta) {      // the size at the cursor; of a selection, the one of its first line, with + when others follow
     const s = ta.selectionStart, e = ta.selectionEnd; if (e <= s) return String(sizeAt(ta, s, false));
     const L = pieces(ta.value, s, e).slice(0, 400).map(([a]) => sizeAt(ta, a, true)); return L.length ? L[0] + (L.some(x => x !== L[0]) ? '+' : '') : String(sizeAt(ta, s, true));
@@ -2011,7 +2015,7 @@ const Docs = (() => {
       const a = s - /[\p{L}\p{N}_'’-]*$/u.exec(v.slice(Math.max(0, s - 60), s))[0].length, b = s + /^[\p{L}\p{N}_'’-]*/u.exec(v.slice(s, s + 60))[0].length;
       if (b > a) { ta.setSelectionRange(a, b); textSize(to); const c = Math.max(0, Math.min(ta.value.length, ta.selectionStart + s - a)); ta.setSelectionRange(c, c); D.sel = selection(); return tblTools(); }
       const n = nextSize(sizeAt(ta, s, false), to); if (!n || n === sizeAt(ta, s, false)) return;
-      if ((ta.rich ? ta.sizeAt(s, false) : plainSize(v, s))) return toast('Select the text to change its size.', 'info');
+      if ((ta.rich ? ta.valueAt('sz', s, false) : plainSize(v, s))) return toast('Select the text to change its size.', 'info');
       const o = `{${n}pt}`, t = 'text'; put(ta, [{at: s, del: 0, ins: o + t + '{/pt}'}], s + o.length, s + o.length + t.length); paintSide(); return tblTools();
     }
     if (ta.rich) return richStyle(ta, 'sz', 'size', want);
@@ -2033,6 +2037,45 @@ const Docs = (() => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); off(); ta.focus({preventScroll: true}); }
       if (e.key !== 'Enter' || e.target.id !== 'dx-sz-in') return; e.preventDefault(); const n = Math.round(parseFloat(e.target.value.replace(',', '.')) * 2) / 2;
       if (!(n >= 5 && n < 100)) return toast('Write a size from 5 to 99 points.', 'info'); off(); textSize(n);
+    });
+    setTimeout(() => document.addEventListener('click', off), 0);
+  }
+  /* ---- font: {font:Arial}text{/font} for a piece of text; the one of the whole document is in its Layout. The normal font is not written. */
+  const FN_G = /\{font:[\w ]+\}/g;
+  const plainFont = (v, p) => { const ls = v.lastIndexOf('\n', p - 1) + 1, le = v.indexOf('\n', p) < 0 ? v.length : v.indexOf('\n', p); for (const m of v.slice(ls, le).matchAll(Notes.FONT_RE)) if (p >= ls + m.index && p < ls + m.index + m[0].length) return m[1]; return ''; };
+  const fontAt = (ta, p, fwd) => (ta.rich ? ta.valueAt('fn', p, fwd) : plainFont(ta.value, p)) || docFont();
+  function fontNow(ta) {      // the font at the cursor or of the selection ('': the default one, null: more than one)
+    const s = ta.selectionStart, e = ta.selectionEnd; if (e <= s) return fontAt(ta, s, false);
+    const L = pieces(ta.value, s, e).slice(0, 400); if (!L.length) return fontAt(ta, s, true); const f = fontAt(ta, L[0][0], true);
+    return L.some(([a, b]) => fontAt(ta, a, true) !== f || fontAt(ta, b - 1, true) !== f) ? null : f;
+  }
+  function paintFont(ta) { const el = $('#dx-fn-v', D.host); if (!el) return; const f = fontNow(ta); el.textContent = f === null ? 'Several' : f || 'Default'; el.style.fontFamily = f ? FONTS[f] : ''; }
+  function textFont(f) {      // of the selected text; '': back to the font of the document
+    const ta = $('#dx-text', D.host); if (!ta || !D.can) return; if (ta.selectionEnd <= ta.selectionStart) return toast('Select the text to change its font.', 'info');
+    inlineMark('fn', f && f !== docFont() ? `{font:${f}}` : 'none', '{/font}'); paintSide(); tblTools(); ta.focus({preventScroll: true});
+  }
+  async function wholeFont(f) {      // of the whole document, for everyone in it
+    const R = D.R, id = D.id, old = R.lay || {}, lay = {...old}; if (f) lay.font = f; else delete lay.font; if ((old.font || '') === f) return;
+    try { await api(`${base()}/${q(id)}`, {method: 'PUT', body: {lay}}); if (D.id !== id || !D.R) return; D.R.lay = lay; tblTools(); toast(f ? `The whole document is now in ${f}.` : 'The whole document is back to the default font.', 'ok'); }
+    catch (err) { toast(err.message, 'error'); }
+  }
+  function fnMenu(btn) {
+    $('.dx-pop')?.remove(); const ta = $('#dx-text', D.host); if (!ta || !D.can) { toast('Switch to Edit to change the font.'); return; }
+    paintFont(ta); const some = ta.selectionEnd > ta.selectionStart, funder = !!sheetFormat(), canAll = D.mode === 'write' && !funder; let all = canAll && !some;
+    const pop = document.createElement('div'); pop.className = 'dx-pop dx-fnpop'; pop.setAttribute('role', 'group'); pop.setAttribute('aria-label', 'Font');
+    const draw = () => {
+      const now = all ? docFont() : some ? fontNow(ta) : null, dis = !all && !some;
+      pop.innerHTML = `${canAll ? `<div class="dx-fnseg"><button data-fnall="0" aria-pressed="${!all}" class="${all ? '' : 'on'}" ${some ? '' : 'disabled title="Select some text first"'}>Selected text</button><button data-fnall="1" aria-pressed="${all}" class="${all ? 'on' : ''}">Whole document</button></div>` : dis ? `<p class="muted small">Select the text to change its font.${funder ? ' The whole document uses the funder’s font.' : ''}</p>` : ''}`
+        + ['', ...Object.keys(FONTS)].map(f => `<button data-fn="${f}" ${dis ? 'disabled' : ''} class="${now === f ? 'on' : ''}" ${f ? `style="font-family:${FONTS[f]}"` : ''}>${f || (all || !docFont() ? 'Default' : 'As the document')}</button>`).join('');
+    };
+    draw(); document.body.appendChild(pop); const r = btn.getBoundingClientRect();
+    pop.style.cssText = `position:fixed;z-index:200;right:auto;top:${Math.round(r.bottom + 6)}px;left:${Math.round(Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)))}px`;
+    const off = e => { if (e && pop.contains(e.target)) return; pop.remove(); document.removeEventListener('click', off); };
+    pop.addEventListener('mousedown', e => e.preventDefault());
+    pop.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); off(); ta.focus({preventScroll: true}); } });
+    pop.addEventListener('click', e => {
+      e.stopPropagation(); const a = e.target.closest('[data-fnall]')?.dataset.fnall, f = e.target.closest('[data-fn]')?.dataset.fn;
+      if (a != null) { all = a === '1'; draw(); return; } if (f == null) return; off(); if (all) wholeFont(f); else textFont(f);
     });
     setTimeout(() => document.addEventListener('click', off), 0);
   }
@@ -2083,7 +2126,7 @@ const Docs = (() => {
     const ta = $('#dx-text', D.host); if (!ta) return;
     const b = ta.getBoundingClientRect(), top = b.top + f.y - 40 < 70 ? b.top + f.y + f.h + 6 : b.top + f.y - 40;
     const el = document.createElement('div'); el.id = 'dx-selhl'; el.className = 'dx-selhl'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', 'Style of the selected text');
-    el.innerHTML = [['bold', '<b>B</b>', 'Bold'], ['italic', '<i>I</i>', 'Italic'], ['under', '<u>U</u>', 'Underline'], ['strike', '<s>S</s>', 'Strikethrough']].map(([k, h, l]) => `<button data-st="${k}" class="st" title="${l}" aria-label="${l}">${h}</button>`).join('') + `<button data-st="link" class="st" title="Link" aria-label="Link">${ic('link')}</button><button data-sz="-" class="st" title="Smaller" aria-label="Smaller size">A−</button><button data-sz="+" class="st" title="Larger" aria-label="Larger size">A+</button><span class="dx-selsep"></span>` + Object.keys(COL).map(c => `<button data-hl="${c}" title="Highlight ${c}" style="background:${COL[c]}"></button>`).join('') + '<span class="dx-selsep"></span>' + ['red', 'orange', 'green', 'blue', 'purple', 'grey'].map(c => `<button data-tc="${c}" title="Write in ${c}" class="dx-tcb" style="color:${TEXT_COLORS[c]}">A</button>`).join('') + '<span class="dx-selsep"></span><button data-st="clear" class="none" title="Remove bold, italic, underline, strikethrough, colors and size">Clear</button>';
+    el.innerHTML = [['bold', '<b>B</b>', 'Bold'], ['italic', '<i>I</i>', 'Italic'], ['under', '<u>U</u>', 'Underline'], ['strike', '<s>S</s>', 'Strikethrough']].map(([k, h, l]) => `<button data-st="${k}" class="st" title="${l}" aria-label="${l}">${h}</button>`).join('') + `<button data-st="link" class="st" title="Link" aria-label="Link">${ic('link')}</button><button data-sz="-" class="st" title="Smaller" aria-label="Smaller size">A−</button><button data-sz="+" class="st" title="Larger" aria-label="Larger size">A+</button><span class="dx-selsep"></span>` + Object.keys(COL).map(c => `<button data-hl="${c}" title="Highlight ${c}" style="background:${COL[c]}"></button>`).join('') + '<span class="dx-selsep"></span>' + ['red', 'orange', 'green', 'blue', 'purple', 'grey'].map(c => `<button data-tc="${c}" title="Write in ${c}" class="dx-tcb" style="color:${TEXT_COLORS[c]}">A</button>`).join('') + '<span class="dx-selsep"></span><button data-st="clear" class="none" title="Remove bold, italic, underline, strikethrough, colors, size and font">Clear</button>';
     const mark = () => { const on = inlineState(ta); el.querySelectorAll('[data-st]').forEach(b => b.classList.toggle('on', !!INL[b.dataset.st] && on(b.dataset.st))); }; mark();
     document.body.appendChild(el);
     el.style.cssText = `top:${Math.round(top)}px;left:${Math.round(Math.max(8, Math.min(Math.max(b.left + f.x, chip.x - 60), innerWidth - el.offsetWidth - 8)))}px`;
@@ -2572,7 +2615,7 @@ const Docs = (() => {
   // a suggestion in words: "Heading 2", "bold" when only the look changes; otherwise the text without its marks
   const LOOK = [['bold', /\*\*/g], ['italic', /(?<!\*)\*(?!\*)|\*\*\*/g], ['underline', /<u>/g], ['strikethrough', /~~/g], ['highlight', /==/g], ['text color', /\{(red|orange|green|blue|purple|grey|gray)\}/g], ['link', /\]\(/g], ['code', /`/g]];
   const PREFIX = /^(#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|\s*>\s?)?(\s*\{(?:left|center|right|justify)\}(?: (?![ \t]))?)?/;
-  const words = t => t.split('\n').filter(l => !/^\s*\|[\s:|-]*-[\s:|-]*\|\s*$/.test(l)).map(l => l.replace(PREFIX, '').replace(/<br>/g, ' ').replace(/^\s*\||\|\s*$/g, '').replace(/(?<!\\)\|/g, ' · ').replace(/\*{1,3}|<\/?u>|~~|==(\{\w+\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\{[\d.]+pt\}|\{\/pt\}|`|\u2060/g, '').replace(/!\[([^\]]*)\]\(img:[^)]*\)(\{\d+%\})?/g, (_m, n) => `(picture: ${n})`).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')).join('\n');
+  const words = t => t.split('\n').filter(l => !/^\s*\|[\s:|-]*-[\s:|-]*\|\s*$/.test(l)).map(l => l.replace(PREFIX, '').replace(/<br>/g, ' ').replace(/^\s*\||\|\s*$/g, '').replace(/(?<!\\)\|/g, ' · ').replace(/\*{1,3}|<\/?u>|~~|==(\{\w+\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\{[\d.]+pt\}|\{font:[\w ]+\}|\{\/(?:pt|font)\}|`|\u2060/g, '').replace(/!\[([^\]]*)\]\(img:[^)]*\)(\{\d+%\})?/g, (_m, n) => `(picture: ${n})`).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')).join('\n');
   const blockName = l => { const p = PREFIX.exec(l) || [], a = p[1] || '', al = /\w+/.exec(p[2] || '')?.[0]; return [/^#/.test(a) ? 'Heading ' + a.trim().length : /^\s*[-*+]\s+\[/.test(a) ? 'checklist' : /^\s*[-*+]/.test(a) ? 'bulleted list' : /\d/.test(a) ? 'numbered list' : />/.test(a) ? 'quote' : '', al ? (al === 'justify' ? 'justified' : al === 'center' ? 'centred' : 'aligned ' + al) : ''].filter(Boolean).join(', ') || 'normal text'; };
   function sugWords(c, now, B) {      // -> {fmt} or {del, ins}
     const rep = c.rep || '', at = c.anchor ? (c.ins ? visAfter(B, c.anchor[1]) : visBefore(B, c.anchor[0])) : 0, end = c.ins ? at : visAfter(B, c.anchor[1]);
@@ -2582,7 +2625,7 @@ const Docs = (() => {
       if (/^\s*\|[\s:|-]+\|\s*$/.test(was) && /^\s*\|[\s:|-]+\|\s*$/.test(will)) return {fmt: 'alignment of a column'};
     }
     if (/^\n\|[\s|]*\|$/.test(rep) && !now) return {fmt: 'one more row in the table'};
-    if (rep && now && words(now) === words(rep)) { const n = (t, re) => (t.match(re) || []).length, L = LOOK.map(([k, re]) => [k, n(rep, re) - n(now, re)]).filter(x => x[1]), z = t => [...new Set((t.match(SZ_G) || []).map(x => x.slice(1, -3)))].join(', '), z1 = z(rep); return {fmt: [...L.map(([k, d]) => (d > 0 ? '' : 'no ') + k), ...(z1 === z(now) ? [] : [z1 ? `size ${z1}` : 'normal size'])].join(', ') || 'other look'}; }
+    if (rep && now && words(now) === words(rep)) { const n = (t, re) => (t.match(re) || []).length, L = LOOK.map(([k, re]) => [k, n(rep, re) - n(now, re)]).filter(x => x[1]), z = t => [...new Set((t.match(SZ_G) || []).map(x => x.slice(1, -3)))].join(', '), z1 = z(rep), f = t => [...new Set((t.match(FN_G) || []).map(x => x.slice(6, -1)))].join(', '), f1 = f(rep); return {fmt: [...L.map(([k, d]) => (d > 0 ? '' : 'no ') + k), ...(z1 === z(now) ? [] : [z1 ? `size ${z1}` : 'normal size']), ...(f1 === f(now) ? [] : [f1 ? `font ${f1}` : 'normal font'])].join(', ') || 'other look'}; }
     return {del: words(now), ins: words(rep)};
   }
 
@@ -2778,7 +2821,7 @@ const Docs = (() => {
     toast('Pasted with its formatting (headings, lists, tables).');
   }
   function fmtState() {      // the buttons show what the text at the cursor already has (its marks are hidden)
-    const ta = $('#dx-text', D.host), sv = $('#dx-sz-v', D.host); setPt(); if (ta && sv) sv.textContent = sizeNow(ta); if (!ta?.rich) return; let on = ta.stylesAt(ta.selectionStart);
+    const ta = $('#dx-text', D.host), sv = $('#dx-sz-v', D.host); setPt(); if (ta && sv) sv.textContent = sizeNow(ta); if (ta) paintFont(ta); if (!ta?.rich) return; let on = ta.stylesAt(ta.selectionStart);
     if (ta.selectionEnd > ta.selectionStart) { const f = inlineState(ta), b = [...on].filter(k => !INL[k]); on = new Set([...b, ...Object.keys(INL).filter(f)]); }
     $$('.dx-tools [data-fmt]', D.host).forEach(b => { if (['h1', 'h2', 'h3', 'bold', 'italic', 'under', 'strike', 'code', 'ul', 'ol', 'quote', 'link'].includes(b.dataset.fmt)) b.classList.toggle('on', on.has(b.dataset.fmt)); });
   }
@@ -2858,7 +2901,7 @@ const Docs = (() => {
     host.addEventListener('dblclick', e => { const b = e.target.closest('.dx-tab.on [data-dx-tab]'); if (b && D.can && D.R && !D.R.gone) { e.preventDefault(); renameTab(D.R.tabs.findIndex(t => t.key === b.dataset.dxTab)); } });
     document.addEventListener('selectionchange', () => { if (D.host && document.contains(D.host)) countSoon(); });
     host.addEventListener('input', subInput); host.addEventListener('change', subInput);
-    host.addEventListener('input', e => { countSoon(); if (inTx(e.target) && !theTx(e.target).rich) { const w = e.target.parentNode; if (w.classList.contains('rich') || e.target.value.includes('{/}') || e.target.value.includes('{/pt}') || MARK_RE.test(e.target.value)) paintMirror(); } });
+    host.addEventListener('input', e => { countSoon(); if (inTx(e.target) && !theTx(e.target).rich) { const w = e.target.parentNode; if (w.classList.contains('rich') || e.target.value.includes('{/}') || e.target.value.includes('{/pt}') || e.target.value.includes('{/font}') || MARK_RE.test(e.target.value)) paintMirror(); } });
     host.addEventListener('change', e => {
       const t = e.target;
       if (t.matches('[data-dx-asgon]')) { D.asg.on = t.checked; if (t.checked && !D.asg.to) D.asg.to = D.R.me || ''; paintSide(); }
@@ -2971,6 +3014,7 @@ const Docs = (() => {
       const olg = t.closest('[data-dx-ol]')?.dataset.dxOl; if (olg) { const i = olg.lastIndexOf('|'); return gotoHeading(olg.slice(0, i), +olg.slice(i + 1)); }
       if (dx === 'hl-last' || dx === 'tc-last') return useLast(dx.slice(0, 2));
       if (dx === 'sz-down' || dx === 'sz-up') return textSize(dx === 'sz-up' ? '+' : '-');
+      if (dx === 'fn-menu') { e.stopPropagation(); return fnMenu(t.closest('button')); }
       if (dx === 'sz-menu') { e.stopPropagation(); return szMenu(t.closest('button')); }
       if (dx === 'tc-menu') { e.stopPropagation(); return tcMenu(t.closest('button')); }
       if (dx === 'hl-menu') { e.stopPropagation(); return hlMenu(t.closest('button')); }

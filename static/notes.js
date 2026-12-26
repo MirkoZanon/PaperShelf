@@ -3,6 +3,9 @@
    every member). Notes are a small chat per paper, written in a safe Markdown with colours. */
 const Notes = (() => {
   const COLORS = {red: '#d64545', orange: '#d9822b', green: '#2f9e44', blue: '#2f6fd6', purple: '#8b5cf6', grey: '#808a96', gray: '#808a96'};
+  // the fonts of the documents: a short list of the best known, each with what replaces it where it is not installed (docexport.py: LAY_FONTS)
+  const FONTS = {Arial: 'Arial, Helvetica, sans-serif', Calibri: 'Calibri, Carlito, sans-serif', Cambria: 'Cambria, Caladea, Georgia, serif', 'Courier New': "'Courier New', Courier, monospace", Georgia: 'Georgia, serif', Helvetica: 'Helvetica, Arial, sans-serif', 'Times New Roman': "'Times New Roman', Times, serif", Verdana: 'Verdana, Geneva, sans-serif'};
+  const FONT_RE = new RegExp(`\\{font:(${Object.keys(FONTS).join('|')})\\}(.+?)\\{\\/font\\}`, 'g');      // {font:Arial}text{/font}
   const SAFE_URL = /^(https?:\/\/|mailto:|doi:)/i;
   let cur = null; // {id, m, data, filter, showHidden, editing}
 
@@ -25,6 +28,7 @@ const Notes = (() => {
     t = t.replace(/~~(.+?)~~/g, '<del>$1</del>').replace(/==(?:\{(yellow|green|blue|pink|orange)\})?(.+?)==/g, (_, c, x) => c ? `<mark class="hl-${c}">${x}</mark>` : `<mark>${x}</mark>`);
     t = t.replace(/\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g, (_, c, x) => `<span style="color:${COLORS[c]}">${x}</span>`);
     t = t.replace(/\{((?:[5-9]|[1-9]\d)(?:\.5)?)pt\}(.+?)\{\/pt\}/g, (_, n, x) => `<span class="dx-sz" style="font-size:calc(${n} * var(--dx-pt, 1pt))">${x}</span>`);      // --dx-pt: a point on this screen (docs.js)
+    t = t.replace(FONT_RE, (_, f, x) => `<span class="dx-fn" style="font-family:${FONTS[f]}">${x}</span>`);
     return t.replace(/\u2060/g, '').replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`).replace(/\u0001(\d+)\u0001/g, (_, i) => imgs[+i]);
   }
   // layout marks of the documents: {center} (left, right, justify) at the start of a paragraph, heading, list item or quote; <!-- page break -->
@@ -399,6 +403,6 @@ const Notes = (() => {
 
   const undock = () => { if (cur?.m?.dock) cur.m.close(); };
   const draft = () => (cur?.m?.dock && $('.nc:not(.nc-edit) .nc-text', cur.m.el)?.value.trim()) || '';
-  return {md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
+  return {FONTS, FONT_RE, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
     isOpen: () => !!cur && !cur.m.dock, docked: () => !!cur?.m?.dock};
 })();
