@@ -24,6 +24,7 @@ const Notes = (() => {
     t = t.replace(/(^|[^\w_/])_(?!\s)(.+?)(?<!\s)_(?![\w_])/g, '$1<em>$2</em>');
     t = t.replace(/~~(.+?)~~/g, '<del>$1</del>').replace(/==(?:\{(yellow|green|blue|pink|orange)\})?(.+?)==/g, (_, c, x) => c ? `<mark class="hl-${c}">${x}</mark>` : `<mark>${x}</mark>`);
     t = t.replace(/\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g, (_, c, x) => `<span style="color:${COLORS[c]}">${x}</span>`);
+    t = t.replace(/\{((?:[5-9]|[1-9]\d)(?:\.5)?)pt\}(.+?)\{\/pt\}/g, (_, n, x) => `<span class="dx-sz" style="font-size:calc(${n} * var(--dx-pt, 1pt))">${x}</span>`);      // --dx-pt: a point on this screen (docs.js)
     return t.replace(/\u2060/g, '').replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`).replace(/\u0001(\d+)\u0001/g, (_, i) => imgs[+i]);
   }
   // layout marks of the documents: {center} (left, right, justify) at the start of a paragraph, heading, list item or quote; <!-- page break -->

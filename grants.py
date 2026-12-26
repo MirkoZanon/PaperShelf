@@ -457,7 +457,7 @@ def info(sid: str, pages: dict | None = None) -> dict:
 
 # ---------------------------------------------------------------- finding the sections in the text
 def _norm(t: str) -> str:
-    t = re.sub(r"</?u>|~~|==(?:\{[a-z]+\})?|\{/?[a-z]*\}", "", t or "")      # underline, strikethrough, colors
+    t = re.sub(r"</?u>|~~|==(?:\{[a-z]+\})?|\{/?[a-z]*\}|\{[\d.]+pt\}", "", t or "")      # underline, strikethrough, colors, size
     t = (t or "").lower().replace("’", "'").replace("**", "").replace("–", "-").replace("—", "-")
     t = re.sub(r"^\s*(?:section\s+)?(?:[0-9]+(?:\.[0-9]+)*\.?|[ivx]+\.|[a-z]\))\s*", "", t)       # leading numbering: 1.1, 2., iv., a)
     t = re.sub(r"\s*\((?:max(?:imum)?|up to|\d+)[^)]*\)\s*$", "", t)                              # "(max 5 pages)"
@@ -570,16 +570,30 @@ def metrics(fmt: dict) -> dict:
     return {"cpl": max(20.0, (w - l - r) / cw), "lpp": max(10.0, (h - t - b) / lh)}
 
 
+_SIZE = re.compile(r"\{([\d.]+)pt\}(.+?)\{/pt\}")          # {14pt}text{/pt} (docexport.py)
+
+
+def _rows(s: str, width: float, pt: float) -> float:
+    """The lines that a piece of text takes; a piece with a size of its own needs more (or less) room, in width and in height."""
+    wide, tall = float(len(_clean(_SIZE.sub("", s)))), 0.0
+    for m in _SIZE.finditer(s):
+        r = float(m.group(1)) / pt
+        w = len(_clean(m.group(2))) * r
+        wide += w
+        tall += w / width * (r - 1)
+    return max(0.1, math.ceil(wide / width) + tall) if wide else 0.0
+
+
 def lines_of(md: str, fmt: dict) -> float:
     """About how many printed lines this Markdown takes in the format (headings, lists, tables and pictures included)."""
     M = metrics(fmt)
-    cpl, lpp = M["cpl"], M["lpp"]
+    cpl, lpp, pt = M["cpl"], M["lpp"], float(fmt.get("pt") or 11)
     total, para = 0.0, []
 
     def flush():
         nonlocal total, para
         if para:
-            total += math.ceil(len(_clean(" ".join(para))) / cpl) + 0.35
+            total += _rows(" ".join(para), cpl, pt) + 0.35
             para = []
     rows = [x for x in re.sub(r"<!--.*?-->", "", no_marks(md), flags=re.S).split("\n")]
     k = empty = 0
@@ -602,10 +616,10 @@ def lines_of(md: str, fmt: dict) -> float:
             ncol = max(1, s.strip("|").count("|") + 1)
             if not re.match(r"^\|?[\s:\-|]+\|?$", s):
                 cells = [c.strip() for c in s.strip("|").split("|")]
-                total += max(1, max(math.ceil(len(_clean(c)) / max(4.0, cpl / ncol - 2)) for c in cells)) + 0.25
+                total += max(1, max(_rows(c, max(4.0, cpl / ncol - 2), pt) for c in cells)) + 0.25
         elif re.match(r"^\s*([-*+]|\d+[.)])\s+", ln):
             flush()
-            total += math.ceil(len(_clean(re.sub(r"^\s*([-*+]|\d+[.)])\s+", "", ln))) / (cpl - 4)) + 0.1
+            total += _rows(re.sub(r"^\s*([-*+]|\d+[.)])\s+", "", ln), cpl - 4, pt) + 0.1
         else:
             para.append(s)
         k += 1
