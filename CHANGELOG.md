@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.10.1 – 2026-12-26
+- Fix: the **layout of the whole document** (**Layout** in the toolbar) now shows while you write too, in every tab: justified text, first-line indent and line spacing were visible only in *Preview*. With *Justified text* on, the justify button seemed to do nothing in *Edit*, except where a paragraph had been justified by itself.
+- It works in *Edit* and *Suggest*, and a change made by someone else in the group shows at once. The alignment given to a single paragraph still wins. Size, margins and paper show in page view, Word and PDF as before.
+
 ## 4.10 – 2026-12-26
 - **Font in documents**: a new menu in the toolbar, next to the size of the text, with a short list of well-known fonts, each shown as it looks: Arial, Calibri, Cambria, Courier New, Georgia, Helvetica, Times New Roman and Verdana.
 - Choose if it is for the **Selected text** or for the **Whole document**; with nothing selected it is for the whole document. **Default** goes back to the usual font.

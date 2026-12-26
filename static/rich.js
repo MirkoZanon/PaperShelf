@@ -125,7 +125,7 @@ const Rich = (() => {
       else if ((m = /^\s*>\s?/.exec(s1))) { x.cls = 'dx-r-quote'; x.block = 'quote'; p += m[0].length; add({f: q0, t: p, k: 'line'}); al = ''; }
       if ((m = AL.exec(s.slice(p)))) { add({f: p, t: p + m[0].length, k: 'line'}); if (x.block) x.al = m[1]; else al = m[1]; p += m[0].length; }
       { const g = struck.find(([a, b]) => a === at + q0 && b > at + p && b < at + s.length), r = g && PRE2.exec(text.slice(g[1], at + s.length)); if (r?.[0]) add({f: g[1] - at, t: g[1] - at + r[0].length, k: 'line'}); }      // the whole line rewritten: the mark of the new one
-      if (!x.block && al) x.al = al;
+      if (!x.block) { x.cls = 'dx-r-p' + (lines[lines.length - 2]?.cls.startsWith('dx-r-p') ? '' : ' first'); if (al) x.al = al; }
       words(s.slice(p), at + p, caret >= at && caret <= at + s.length ? caret - at - p : -1);
     }
     toks.sort((x, y) => x.f - y.f || x.t - y.t); return {lines, toks, tables};

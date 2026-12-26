@@ -992,7 +992,11 @@ const Docs = (() => {
   // one point of the document on this screen (--dx-pt): the normal text is 16 px large here, whatever its size in points; in page view points are points
   const basePt = () => sheetFormat()?.pt || D.R?.lay?.pt || 12;
   function setPt() { const pg = $('#dx-page', D.host); if (!pg || !D.R) return; const v = `calc(${+(16 / basePt()).toFixed(4)}px * var(--dx-z, 1))`; if (pg.style.getPropertyValue('--dx-pt') !== v) pg.style.setProperty('--dx-pt', v);
-    const f = docFont(); if (f) pg.style.setProperty('--dx-font', FONTS[f]); else pg.style.removeProperty('--dx-font'); }
+    const f = docFont(); if (f) pg.style.setProperty('--dx-font', FONTS[f]); else pg.style.removeProperty('--dx-font');
+    // the layout of the whole document, while writing too: justified text, first-line indent, line spacing (a funder's page format has its own)
+    const L = D.R.lay || {}, sp = !sheetFormat() && L.spacing ? String(+(1.2 * L.spacing).toFixed(3)) : '', key = [!!L.align, !!L.indent, sp, f].join(); if (pg.dataset.lay === key) return;
+    pg.dataset.lay = key; pg.classList.toggle('ed-just', !!L.align); pg.classList.toggle('ed-ind', !!L.indent); if (sp) pg.style.setProperty('--dx-lh', sp); else pg.style.removeProperty('--dx-lh');
+    const ta = $('#dx-text', pg); if (ta?.rich) { ta.view.requestMeasure(); remoteSoon(); } else if (ta) autosize(ta); }
   const docFont = () => { const f = sheetFormat() ? '' : D.R?.lay?.font; return FONTS[f] ? f : ''; };      // the font chosen for the whole document; with a funder's page format it is the funder's
   // the pages of the page view are enlarged as a picture, so that their lines and their number stay the same
   function fitSheet() {
@@ -1835,7 +1839,7 @@ const Docs = (() => {
       if ($('#ly-just', m.el).checked) lay.align = 'justify'; if ($('#ly-ind', m.el).checked) lay.indent = true;
       if (g('ly-font')) lay.font = g('ly-font'); if (g('ly-pp')) lay.paper = g('ly-pp');
       for (const [id, k] of [['ly-pt', 'pt'], ['ly-sp', 'spacing'], ['ly-mg', 'margin']]) if (g(id)) lay[k] = +g(id);
-      try { await api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {lay}}); D.R.lay = lay; m.close(true); if (D.mode === 'preview') paintPage(); else tblTools(); toast(D.mode === 'preview' ? 'Layout applied.' : 'Layout saved. The font shows here too, the rest in Preview, Word and PDF.', 'ok'); }
+      try { await api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {lay}}); D.R.lay = lay; m.close(true); if (D.mode === 'preview') paintPage(); else tblTools(); toast(D.mode === 'preview' ? 'Layout applied.' : 'Layout saved. Size, margins and paper show in Preview (page view), Word and PDF.', 'ok'); }
       catch (err) { toast(err.message, 'error'); }
     };
   }
