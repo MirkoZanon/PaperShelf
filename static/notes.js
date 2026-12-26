@@ -33,7 +33,7 @@ const Notes = (() => {
     const lines = String(src || '').replace(/\r\n/g, '\n').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split('\n');
     const out = []; let para = [], pAl = '', list = null, quote = [], inCode = false, code = [];
     const fPara = () => { if (para.length) { out.push(`<p${pAl}>` + para.map(inline).join('<br>').replace(/(<img class="dx-img"[^>]*>)<br>/g, '$1') + '</p>'); para = []; } pAl = ''; };
-    const fList = () => { if (list) { out.push(`<${list.k}>${list.items.join('')}</${list.k}>`); list = null; } };
+    const fList = () => { if (list) { out.push(`<${list.k}${list.start !== 1 ? ` start="${list.start}"` : ''}>${list.items.join('')}</${list.k}>`); list = null; } };
     const fQuote = () => { if (quote.length) { out.push('<blockquote>' + md(quote.join('\n').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&')) + '</blockquote>'); quote = []; } };
     const raw = r => r.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/);
     const cells = r => raw(r).map(c => c.trim().replace(/\\\|/g, '|'));
@@ -75,10 +75,12 @@ const Notes = (() => {
       if (l) {
         fPara();
         const k = /\d/.test(l[1][0]) ? 'ol' : 'ul';
-        if (!list || list.k !== k) { fList(); list = {k, items: []}; }
+        const num = k === 'ol' ? Math.min(parseInt(l[1], 10), 999999) : 1;
+        if (!list || list.k !== k) { fList(); list = {k, items: [], start: num, n: num - 1}; }      // a list goes on from the number that was typed, also after a paragraph
+        const val = k === 'ol' && num > list.n + 1 ? ` value="${num}"` : ''; list.n = val ? num : list.n + 1;
         const [al, lt] = alOf(l[2]);
         const c = lt.match(/^\[( |x|X)\]\s+(.*)$/);
-        list.items.push(c ? `<li class="task${al ? ' ' + al.slice(8, -1) : ''}">${c[1].toLowerCase() === 'x' ? '☑' : '☐'} ${inline(c[2])}</li>` : `<li${al}>${inline(lt)}</li>`);
+        list.items.push(c ? `<li${val} class="task${al ? ' ' + al.slice(8, -1) : ''}">${c[1].toLowerCase() === 'x' ? '☑' : '☐'} ${inline(c[2])}</li>` : `<li${val}${al}>${inline(lt)}</li>`);
         continue;
       }
       fList(); const [al, pt] = alOf(ln);

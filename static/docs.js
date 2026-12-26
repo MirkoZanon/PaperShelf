@@ -1892,7 +1892,7 @@ const Docs = (() => {
     const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, sel = v.slice(s, e);
     let out, from = s, to = e;
     const lineStart = v.lastIndexOf('\n', s - 1) + 1;
-    const prefixLine = p => { const L = v.slice(lineStart, e); out = v.slice(0, lineStart) + L.split('\n').map(l => p(l)).join('\n') + v.slice(e); to = lineStart + L.split('\n').map(l => p(l)).join('\n').length; from = lineStart; };
+    const prefixLine = p => { const L = v.slice(lineStart, e).split('\n').map(l => p(l)).join('\n'); out = v.slice(0, lineStart) + L + v.slice(e); to = lineStart + L.length; from = lineStart; };
     if (/^(h\d|ul|ol|quote|table)$/.test(kind) && ta.rich && ta.cell(s)) return toast('Titles, lists and other tables don’t go inside a table.', 'info');
     switch (kind) {
       case 'bold': out = v.slice(0, s) + '**' + (sel || 'bold text') + '**' + v.slice(e); from = s + 2; to = from + (sel || 'bold text').length; break;
@@ -1903,13 +1903,22 @@ const Docs = (() => {
       case 'link': { const t = sel || 'link text'; out = v.slice(0, s) + `[${t}](https://)` + v.slice(e); from = s + t.length + 3; to = from + 8; break; }
       case 'h1': case 'h2': case 'h3': { const h = '#'.repeat(+kind[1]) + ' '; const all = v.slice(lineStart, e).split('\n').every(l => l.startsWith(h)); prefixLine(l => (all ? '' : h) + l.replace(/^#{1,6}\s+/, '')); break; }      // the same button again: normal text
       case 'ul': prefixLine(l => l.startsWith('- ') ? l.slice(2) : '- ' + l.replace(/^(\d+\.\s|>\s?)/, '')); break;
-      case 'ol': { let n = 0; prefixLine(l => /^\d+\.\s/.test(l) ? l.replace(/^\d+\.\s/, '') : `${++n}. ${l.replace(/^(- (?!\[)|>\s?)/, '')}`); break; }
+      case 'ol': { let n = lastNumber(v.slice(0, lineStart)); prefixLine(l => /^\d+\.\s/.test(l) ? l.replace(/^\d+\.\s/, '') : `${++n}. ${l.replace(/^(- (?!\[)|>\s?)/, '')}`); break; }
       case 'table': { const T = '| Column 1 | Column 2 | Column 3 |\n|----------|----------|----------|\n|          |          |          |\n|          |          |          |'; const pre = s && v[s - 1] !== '\n' ? '\n\n' : s && v[s - 2] !== '\n' ? '\n' : '', post = v[e] === '\n' ? '\n' : '\n\n'; out = v.slice(0, s) + pre + T + post + v.slice(e); from = s + pre.length + 2; to = from + 8; break; }
       case 'quote': prefixLine(l => l.startsWith('> ') ? l.slice(2) : '> ' + l); break;
       default: return;
     }
     if (ta.rich && s === e && /^(h\d|ul|ol|quote)$/.test(kind)) { const le = v.indexOf('\n', e) < 0 ? v.length : v.indexOf('\n', e), left = le - s; from = to = Math.max(lineStart, (out.indexOf('\n', lineStart) < 0 ? out.length : out.indexOf('\n', lineStart)) - left); }      // the cursor stays where it was
     setText(ta, out, from, to); paintSide(); tblTools();
+  }
+  // the number of the last numbered item above, in the same section (0 = none): the list button goes on from there, also after a paragraph
+  function lastNumber(above) {
+    const L = above.split('\n');
+    for (let i = L.length - 1; i >= 0; i--) {
+      if (/^#{1,6}\s/.test(L[i]) || TAB_RE.test(L[i]) || /^\s*(-{3,}|\*{3,})\s*$/.test(L[i])) return 0;
+      const m = /^(\d{1,6})\.\s/.exec(L[i]); if (m) return +m[1];
+    }
+    return 0;
   }
   const TEXT_COLORS = {red: '#d64545', orange: '#d9822b', green: '#2f9e44', blue: '#2f6fd6', purple: '#8b5cf6', grey: '#808a96', gray: '#808a96'};
   const TC_RE = /(?<!==(?=\{(?:green|blue|orange)\}))\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g;

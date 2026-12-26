@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.7.1 – 2026-12-26
+- Fix: **numbered lists keep their numbers** when there is text between the items. *Preview*, page view and PDF started again from 1 at every item (1. 1. 1.) even if you had written 1. 2. 3.; the same happened when copying from a document to another program and back.
+- The **1. List** button goes on from the number above, also when there are paragraphs in between; after a new heading it starts from 1.
+- To correct a list that already has 1. 1. 1. in *Edit*: put the cursor in each wrong item, from the top, and click **1. List** twice.
+- Pasting a list from a web page keeps its numbers, and an item with several paragraphs keeps them separate.
+
 ## 4.7 – 2026-12-26
 - **PaperShelf uses the whole window on wide screens**: the start page, the list of documents and the documents had a fixed width, made for a laptop, and left the sides empty on a larger screen.
 - **Documents**: the page, the outline and the comments grow with the window, and the toolbar needs fewer lines. On a very wide screen the lines of text stop at a length that is still easy to read, in the middle of the page; with the zoom of the text they get longer too. *Preview* has the same width as *Edit*. A document in its own window does the same.

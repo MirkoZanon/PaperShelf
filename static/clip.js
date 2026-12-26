@@ -56,11 +56,13 @@ const Clip = (() => {
         if (['style', 'script', 'head', 'img', 'svg', 'xml', 'meta', 'link', 'title'].includes(t) || /^o:|^v:|^w:/.test(t)) continue;
         if (/^h[1-6]$/.test(t)) { const x = inline(n).trim(); if (x) out.push('#'.repeat(+t[1]) + ' ' + x); }
         else if (t === 'table') { const x = table(n); if (x) out.push(x); }
-        else if (t === 'ul' || t === 'ol') { const c = {n: 0}; const before = out.length; walk(n, depth + 1, t === 'ol', c); glue(out, before); }
+        else if (t === 'ul' || t === 'ol') { const from = parseInt(n.getAttribute('start'), 10), c = {n: from >= 0 ? from - 1 : 0}; const before = out.length; walk(n, depth + 1, t === 'ol', c); glue(out, before); }
         else if (t === 'li') {
           const sub = [...n.children].filter(c => /^(ul|ol)$/i.test(c.tagName)); const clone = n.cloneNode(true); clone.querySelectorAll('ul,ol').forEach(x => x.remove());
+          const val = parseInt(n.getAttribute('value'), 10); if (ordered && val >= 0) counter.n = val - 1;
+          const more = [...clone.children].filter(c => /^(p|div)$/i.test(c.tagName) && inline(c).trim()).slice(1); more.forEach(c => c.remove());      // an item with several paragraphs: the first is the item, the others follow it
           const x = inline(clone).trim(); const ind = '  '.repeat(Math.max(0, depth - 1));
-          out.push(ind + (ordered ? `${++counter.n}. ` : '- ') + x); const before = out.length; sub.forEach(s => walk({childNodes: [s]}, depth, null, {n: 0})); glue(out, before - 1, true);
+          out.push(ind + (ordered ? `${++counter.n}. ` : '- ') + x); more.forEach(c => walk({childNodes: [c]}, depth)); const before = out.length; sub.forEach(s => walk({childNodes: [s]}, depth, null, {n: 0})); glue(out, before - 1, true);
         }
         else if (t === 'p' || t === 'div' || t === 'section' || t === 'article' || t === 'blockquote' || t === 'pre' || t === 'center') {
           if (/MsoList/i.test(cls) || /mso-list:\s*l\d/i.test(sty)) {                // a Word list item (a plain paragraph with a hand-drawn bullet)
