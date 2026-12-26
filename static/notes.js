@@ -24,7 +24,7 @@ const Notes = (() => {
     t = t.replace(/(^|[^\w_/])_(?!\s)(.+?)(?<!\s)_(?![\w_])/g, '$1<em>$2</em>');
     t = t.replace(/~~(.+?)~~/g, '<del>$1</del>').replace(/==(?:\{(yellow|green|blue|pink|orange)\})?(.+?)==/g, (_, c, x) => c ? `<mark class="hl-${c}">${x}</mark>` : `<mark>${x}</mark>`);
     t = t.replace(/\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g, (_, c, x) => `<span style="color:${COLORS[c]}">${x}</span>`);
-    return t.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`).replace(/\u0001(\d+)\u0001/g, (_, i) => imgs[+i]);
+    return t.replace(/\u2060/g, '').replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`).replace(/\u0001(\d+)\u0001/g, (_, i) => imgs[+i]);
   }
   // layout marks of the documents: {center} (left, right, justify) at the start of a paragraph, heading, list item or quote; <!-- page break -->
   const ALIGN = /^\s*\{(left|center|right|justify)\}[ \t]*/;
@@ -51,7 +51,7 @@ const Notes = (() => {
         const row = (r, tag, merge) => { const cs = raw(r), out = []; let col = 0;
           cs.forEach((c, k) => { if (merge && k > 0 && c === '') { out[out.length - 1].span++; col++; return; } out.push({c: c.trim().replace(/\\\|/g, '|'), span: 1, col}); col++; });
           if (!bounds) { const e = new Set(); out.forEach(o => e.add(o.col + o.span)); bounds = out.some(o => o.span > 1) ? e : new Set(); }
-          return '<tr>' + out.map(o => `<${tag}${o.span > 1 ? ` colspan="${o.span}"` : ''}${bounds.has(o.col + o.span) ? ' class="tg"' : ''}${al[o.col] ? ` style="text-align:${al[o.col]}"` : ''}>${inline(o.c)}</${tag}>`).join('') + '</tr>'; };
+          return '<tr>' + out.map(o => `<${tag}${o.span > 1 ? ` colspan="${o.span}"` : ''}${bounds.has(o.col + o.span) ? ' class="tg"' : ''}${al[o.col] ? ` style="text-align:${al[o.col]}"` : ''}>${inline(o.c).replace(/&lt;br&gt;/g, '<br>')}</${tag}>`).join('') + '</tr>'; };
         let head = row(ln, 'th', true), body = '';
         tl.forEach((l, k) => { if (MID.test(l)) return; if (k < lastMid) head += row(l, 'th', true); else body += row(l, 'td', false); });
         i = j;

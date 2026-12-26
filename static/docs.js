@@ -179,7 +179,7 @@ const Docs = (() => {
     updUndoBtns();
   }
   function updUndoBtns() {
-    const h = D.hist || {undo: [], redo: []}, on = !!D.can && D.mode === 'write' && !D.view;
+    const sr = D.R && sugRich(), h = (sr ? sugHist() : D.hist) || {undo: [], redo: []}, on = !!D.can && (sr || D.mode === 'write') && !D.view;
     const u = $('#dx-undo', D.host), r = $('#dx-redo', D.host); if (u) u.disabled = !on || !h.undo.length; if (r) r.disabled = !on || !h.redo.length;
   }
   function invertEntry(en) {
@@ -209,6 +209,7 @@ const Docs = (() => {
   }
   function undo(redo) {
     const R = D.R, h = D.hist; if (!R || !h || !D.can || D.view || D.composing) return;
+    if (sugRich()) return sugUndo(redo);
     const ta = $('#dx-text', D.host); if (!ta || D.mode !== 'write') return;
     const from = redo ? h.redo : h.undo, to = redo ? h.undo : h.redo, g = from.pop();
     if (!g) { toast(redo ? 'Nothing to redo.' : 'Nothing to undo.'); return; }
@@ -308,7 +309,7 @@ const Docs = (() => {
   function here() {
     const R = D.R; if (!R || !D.id || R.gone || !D.host || !document.body.contains(D.host) || D.host.offsetParent === null) return null;
     if (!D.view && R.B) {
-      const B = R.B, S = D.mode === 'write' ? selection() : null; let a = null;
+      const B = R.B, S = edMode() ? selection() : null; let a = null;
       if (S && S.a > 0 && S.a <= B.vis.length) a = [B.vis[S.a - 1].c, B.vis[S.a - 1].a]; else if (B.head) a = B.head;
       const key = D.id + JSON.stringify(a); if (key !== D.hereKey) { D.hereKey = key; D.hereA = a; D.hereAt = nowIso(); }
     }
@@ -554,18 +555,18 @@ const Docs = (() => {
         ${W || R.canDelete ? `<span class="dx-menu"><button class="btn small" data-dx="more-menu" title="More">⋯</button></span>` : ''}
       </div>
       ${R.gone ? `<div class="dx-gonebar">${ic('alert')}<span><b>${esc(R.byName)}</b> deleted this document for the group. It is no longer shared or updated: this copy stays on your computer only.</span><span class="grow"></span><button class="btn small" data-dx-exp="docx">Export</button><button class="btn small danger" data-dx="purge">Remove from this computer</button></div>` : ''}
-      <div class="dx-tools" role="toolbar" aria-label="Formatting"><button class="dx-olbtn" id="dx-olbtn" data-dx="outline" aria-expanded="false" title="Outline: the headings of the document, to see its structure and jump to a section">${OL_ICON}<span>Outline</span></button>${W && D.mode === 'write' ? `
+      <div class="dx-tools" role="toolbar" aria-label="Formatting"><button class="dx-olbtn" id="dx-olbtn" data-dx="outline" aria-expanded="false" title="Outline: the headings of the document, to see its structure and jump to a section">${OL_ICON}<span>Outline</span></button>${W && edMode() ? `
         <button data-dx="undo" id="dx-undo" title="Undo (${MOD}+Z): takes back your last changes, not the ones of others" disabled>↶</button><button data-dx="redo" id="dx-redo" title="Redo (${MOD}+Shift+Z)" disabled>↷</button><span class="dx-sep"></span>
         <button data-fmt="h1" title="Heading 1"><b>H1</b></button><button data-fmt="h2" title="Heading 2"><b>H2</b></button><button data-fmt="h3" title="Heading 3"><b>H3</b></button><span class="dx-sep"></span>
         <button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="under" title="Underline (${MOD}+U)"><u>U</u></button><button data-fmt="strike" title="Strikethrough"><s>S</s></button><button data-fmt="code" title="Code"><code>&lt;/&gt;</code></button><span class="dx-sep"></span>
         <span class="dx-split"><button data-dx="hl-last" title="Highlight the selected text in this color">${HL_ICON}<i id="dx-hlbar" style="background:${COL[lastCol('hl')]}"></i></button><button data-dx="hl-menu" class="dx-car" title="Highlight colors" aria-label="Highlight colors">▾</button></span><span class="dx-split"><button data-dx="tc-last" title="Write the selected text in this color"><b>A</b><i id="dx-tcbar" style="background:${TEXT_COLORS[lastCol('tc')]}"></i></button><button data-dx="tc-menu" class="dx-car" title="Text colors" aria-label="Text colors">▾</button></span><span class="dx-sep"></span>
         <button data-fmt="ul" title="Bulleted list">• List</button><button data-fmt="ol" title="Numbered list">1. List</button><button data-fmt="quote" title="Quote">❝</button><button data-fmt="link" title="Link">${ic('link')}</button><span class="dx-sep"></span>
         ${ALIGNS.map(([k, l]) => `<button data-al="${k}" title="${l}" aria-label="${l}">${alIcon(k)}</button>`).join('')}<button data-dx="page-break" title="Page break: what follows starts on a new page (Word, PDF and page view)">${PB_ICON}</button><button data-dx="layout" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper">${LAY_ICON}Layout</button><span class="dx-sep"></span>
-        <button data-fmt="table" title="Insert a table">${ic('table')}Table</button><span class="dx-tt" id="dx-tt" hidden><button data-tbl="addrow" title="Add a row below the cursor">+ Row</button><button data-tbl="addcol" title="Add a column after the cursor">+ Column</button><button data-tbl="delrow" title="Delete the row with the cursor">− Row</button><button data-tbl="delcol" title="Delete the column with the cursor">− Column</button><button data-tbl="fmt" title="Line up the columns">Tidy</button></span><button data-fmt="image" title="Insert a picture (or paste / drop one into the text)">${ic('image')}Picture</button><span class="dx-tt" id="dx-it" hidden>${[25, 50, 75, 100].map(w => `<button data-imw="${w}" title="This picture as wide as ${w}% of the text">${w}%</button>`).join('')}<button data-imw="0" title="The picture's own size">Own size</button></span><span class="dx-sep"></span>
+        <button data-fmt="table" title="Insert a table">${ic('table')}Table</button><span class="dx-tt" id="dx-tt" hidden><button data-tbl="addrow" title="Add a row below the cursor">+ Row</button><button data-tbl="addcol" title="Add a column after the cursor">+ Column</button><button data-tbl="delrow" title="Delete the row with the cursor">− Row</button><button data-tbl="delcol" title="Delete the column with the cursor">− Column</button><button data-tbl="fmt" title="Line up the columns">Tidy</button><button data-tbl="deltable" title="Delete the whole table">− Table</button></span><button data-fmt="image" title="Insert a picture (or paste / drop one into the text)">${ic('image')}Picture</button><span class="dx-tt" id="dx-it" hidden>${[25, 50, 75, 100].map(w => `<button data-imw="${w}" title="This picture as wide as ${w}% of the text">${w}%</button>`).join('')}<button data-imw="0" title="The picture's own size">Own size</button></span><span class="dx-sep"></span>
         <button data-fmt="cite" title="Cite a paper of the group">${ic('book')}Cite</button>
         <button data-fmt="comment" title="Comment on the selected text (${MOD}+Alt+M)">${ic('chat')}Comment</button>
-        <button data-fmt="suggest" title="Suggest a change to the selected text">${ic('pen')}Suggest</button>
-      ` : ''}<span class="grow"></span>${W && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="Add a tab: a separate page of this document, for a section, a part of a proposal or someone's contribution, as in Google Docs. Word and PDF put the tabs together, each on a new page.">${ic('plus')}<span>Tab</span></button>` : ''}<span class="dx-zoom" role="group" aria-label="Text size"><button data-dx-zoom="-1" title="Smaller text" aria-label="Smaller text">−</button><button data-dx-zoom="0" id="dx-zoom-v" title="Text size on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Larger text" aria-label="Larger text">+</button></span>${D.mode === 'write' && typeof Rich !== 'undefined' && Rich ? `<button class="dx-count dx-marksbtn ${plainBox() ? 'on' : ''}" data-dx="marks" aria-pressed="${plainBox()}" title="Show the formatting marks (**bold**, # title) in the text, as it is saved. Off: you see the formatting itself.">**<span>Marks</span></button>` : ''}<button class="dx-count dx-authbtn ${D.auth ? 'on' : ''}" id="dx-authbtn" data-dx="authors" title="Show who wrote what: each person's text in their own color">${ic('users')}<span>Authors</span></button><button class="dx-count" data-dx="count" title="Words and characters of the document, and of the text you have selected">${ic('note')}<span id="dx-count-t">– words</span></button></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
+        ${D.mode === 'write' ? `<button data-fmt="suggest" title="Suggest a change to the selected text">${ic('pen')}Suggest</button>` : ''}
+      ` : ''}<span class="grow"></span>${W && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="Add a tab: a separate page of this document, for a section, a part of a proposal or someone's contribution, as in Google Docs. Word and PDF put the tabs together, each on a new page.">${ic('plus')}<span>Tab</span></button>` : ''}<span class="dx-zoom" role="group" aria-label="Text size"><button data-dx-zoom="-1" title="Smaller text" aria-label="Smaller text">−</button><button data-dx-zoom="0" id="dx-zoom-v" title="Text size on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Larger text" aria-label="Larger text">+</button></span>${(D.mode === 'write' || (D.mode === 'suggest' && W)) && typeof Rich !== 'undefined' && Rich ? `<button class="dx-count dx-marksbtn ${plainBox() ? 'on' : ''}" data-dx="marks" aria-pressed="${plainBox()}" title="Show the formatting marks (**bold**, # title) in the text, as it is saved. Off: you see the formatting itself.">**<span>Marks</span></button>` : ''}<button class="dx-count dx-authbtn ${D.auth ? 'on' : ''}" id="dx-authbtn" data-dx="authors" title="Show who wrote what: each person's text in their own color">${ic('users')}<span>Authors</span></button><button class="dx-count" data-dx="count" title="Words and characters of the document, and of the text you have selected">${ic('note')}<span id="dx-count-t">– words</span></button></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
       <div class="dx-main"><nav class="dx-ol" id="dx-ol" aria-label="Outline of the document" hidden></nav><div class="dx-page" id="dx-page"></div><aside class="dx-side" id="dx-side"></aside></div>
       <div class="dx-float" id="dx-float"></div></div>`;
     applyZoom(); paintPage(); paintSide(); paintNow(); fitStick(); countSoon();
@@ -688,9 +689,9 @@ const Docs = (() => {
   const inTx = t => !!t?.closest?.('#dx-text'), theTx = t => t.closest('#dx-text');
   const plainBox = () => { if (typeof Rich === 'undefined' || !Rich) return true; try { return localStorage.getItem('papershelf-marks') === '1'; } catch (e) { return !!D.marksOn; } };
   function dropBox() { const ta = $('#dx-text', D.host); if (ta?.rich) ta.destroy(); }
-  function richBox(parent) {
+  function richBox(parent, C) {
     const W = D.can;
-    return Rich.create(parent, {text: D.R.B.text, readOnly: !W, placeholder: W ? 'Start writing…  Use the toolbar for titles, bold and lists, and [@ to cite a paper.' : '', img: id => `${base()}/${q(D.id)}/images/${id}`,
+    return Rich.create(parent, {text: C ? C.text : D.R.B.text, struck: C?.struck, readOnly: !W, placeholder: W ? 'Start writing…  Use the toolbar for titles, bold and lists, and [@ to cite a paper.' : '', img: id => `${base()}/${q(D.id)}/images/${id}`,
       cites: citeLabels, html: md => mdHtml(md), onKey, onPaste, onDrop, onSelect: () => { if (D.R) D.sel = selection(); }, top: () => $('#dx-stick', D.host)?.getBoundingClientRect().height || 0});
   }
   // what a citation looks like in the text: numbered over the whole document, as in Preview. Map: where it is -> {t, title, bad}
@@ -706,29 +707,51 @@ const Docs = (() => {
   }
   async function toggleMarks() {
     const on = !plainBox(), ta = $('#dx-text', D.host), sel = ta && [ta.selectionStart, ta.selectionEnd]; D.marksOn = on; try { localStorage.setItem('papershelf-marks', on ? '1' : '0'); } catch (e) { /* ignore */ }
+    if (D.mode === 'suggest') { D.sel = ta ? selection() : D.sel; return flushAll().then(() => { D.focusSrc = true; paint(); }); }
     if (D.mode !== 'write') return gotoMode('write');
     const y = ta && sel ? spotY(ta, sel[0]) : 0; paint(); const t2 = $('#dx-text', D.host); if (!t2) return;
     if (sel) t2.setSelectionRange(sel[0], sel[1]); t2.focus({preventScroll: true}); D.sel = selection(); tblTools();
     settle(() => { scroller().scrollTop += spotY(t2, sel[0]) - y; });
   }
+  /* a change that a button makes in the box: edits [{at, del, ins}], in order, with places counted before the change; then the cursor or the selection.
+     Rich tells of it like of something typed, so the same buttons work while editing and while suggesting. */
+  function put(ta, ed, a, b, ev) {
+    if (ta.rich) { ta.focus({preventScroll: true}); ta.user(ed, a == null ? null : [a, b ?? a], ev); }
+    else { if (editMany(ed)) ta.value = D.R.B.text; autosize(ta); paintMirror(); remoteSoon(); if (a != null) ta.setSelectionRange(a, b ?? a); ta.focus({preventScroll: true}); }
+    D.sel = selection();
+  }
+  function setText(ta, out, a, b, ev) {      // the same with the whole new text
+    if (ta.rich) return put(ta, diffEdits(ta.value, out), a, b, ev);
+    ta.value = out; ta.setSelectionRange(a, b ?? a); ta.focus(); editTo(out, /paste/.test(ev || '')); autosize(ta); D.sel = selection();
+  }
+  function diffEdits(v, out) {      // what changes: line by line when the lines are the same number
+    const one = (x, y, at) => { if (x === y) return []; const n = Math.min(x.length, y.length); let p = 0, k = 0; while (p < n && x[p] === y[p]) p++; while (k < n - p && x[x.length - 1 - k] === y[y.length - 1 - k]) k++; return [{at: at + p, del: x.length - k - p, ins: y.slice(p, y.length - k)}]; };
+    const A = v.split('\n'), B = out.split('\n'); if (A.length !== B.length) return one(v, out, 0);
+    let o = 0; const ed = []; A.forEach((l, i) => { ed.push(...one(l, B[i], o)); o += l.length + 1; }); return ed;
+  }
   // the height on the screen of a place of the text; scrolling that is corrected once the box has measured its lines
   const spotY = (ta, p) => ta.rich ? ta.spot(p).top : ta.getBoundingClientRect().top + (measure(ta, [{s: p, e: p}])[0][0]?.y || 0);
   function settle(fn) { fn(); const ta = $('#dx-text', D.host); if (ta?.rich) requestAnimationFrame(() => requestAnimationFrame(() => { if (ta.isConnected) fn(); })); }
   function richMarks(ta) {      // comments, suggestions, cursors, fresh words and writers, drawn inside the text
-    const R = D.R, B = R && R.B; if (!B || D.composing || ta.value !== B.text) return;
+    const R = D.R, B = R && R.B; if (!B || D.composing || !boxOk(ta)) return; const C = ta.comp, at = i => C ? C.at(i) : B.off[i], till = i => C ? C.at(i, true) : B.off[i];
     if (D.fresh) D.fresh = D.fresh.filter(f => Date.now() - f.t < FRESH_MS);
     const out = [], now = Date.now();
-    if (D.auth) { let i = 0; const n = B.vis.length; while (i < n) { let j = i + 1; while (j < n && B.vis[j].a === B.vis[i].a) j++; out.push({s: B.off[i], e: B.off[j], cls: 'dx-aut', style: `--c:${auHue(B.vis[i].a)}`}); i = j; } }
+    if (D.auth) { let i = 0; const n = B.vis.length; while (i < n) { let j = i + 1; while (j < n && B.vis[j].a === B.vis[i].a) j++; out.push({s: at(i), e: till(j), cls: 'dx-aut', style: `--c:${auHue(B.vis[i].a)}`}); i = j; } }
     for (const f of D.fresh || []) {
       const op = f.op, age = (now - f.t) / 1000;
-      if (op.k === 'i') { const n = Array.from(op.t).length, s0 = visBefore(B, [op.c, f.a]), e0 = visAfter(B, [op.c + n - 1, f.a]); if (!D.auth && s0 != null && e0 != null && e0 > s0) out.push({s: B.off[s0], e: B.off[e0], cls: 'dx-newt', style: `--c:${auHue(f.a)};animation-delay:-${Math.floor(age / 5) * 5}s`}); }
-      else if (op.r && op.r.length && age < 12) { const p = visBefore(B, [op.r[0][0], op.r[0][1]]); if (p != null) out.push({at: B.off[p], key: 'del' + op.c + f.a, cls: 'dx-rdel', style: `--c:${auHue(f.a)}`}); }
+      if (op.k === 'i') { const n = Array.from(op.t).length, s0 = visBefore(B, [op.c, f.a]), e0 = visAfter(B, [op.c + n - 1, f.a]); if (!D.auth && s0 != null && e0 != null && e0 > s0) out.push({s: at(s0), e: till(e0), cls: 'dx-newt', style: `--c:${auHue(f.a)};animation-delay:-${Math.floor(age / 5) * 5}s`}); }
+      else if (op.r && op.r.length && age < 12) { const p = visBefore(B, [op.r[0][0], op.r[0][1]]); if (p != null) out.push({at: at(p), key: 'del' + op.c + f.a, cls: 'dx-rdel', style: `--c:${auHue(f.a)}`}); }
     }
-    for (const a of activeAuthors(90000)) { const sp = lastSpot(a); if (sp != null) out.push({at: B.off[Math.min(sp, B.vis.length)], key: 'cur' + a, cls: 'dx-rcur' + (typingNow(a) ? ' typing' : ''), style: `--c:${auHue(a)}`, name: peopleName(a).split(' ')[0]}); }
+    for (const a of activeAuthors(90000)) { const sp = lastSpot(a); if (sp != null) out.push({at: at(Math.min(sp, B.vis.length)), key: 'cur' + a, cls: 'dx-rcur' + (typingNow(a) ? ' typing' : ''), style: `--c:${auHue(a)}`, name: peopleName(a).split(' ')[0]}); }
     for (const c of R.comments) {
-      if (c.parent || c.state !== 'open' || !c.anchor || c.ins) continue;
+      if (c.parent || c.state !== 'open' || !c.anchor || c.ins || (C && c.rep != null)) continue;
       const a = visBefore(B, c.anchor[0]), b = visAfter(B, c.anchor[1]); if (a == null || b == null || b <= a) continue;
-      out.push({s: B.off[a], e: B.off[b], cls: 'dx-rm ' + (D.selCm === c.id ? 'sel' : c.rep != null ? 'sg' : 'cm')});
+      out.push({s: at(a), e: till(b), cls: 'dx-rm ' + (D.selCm === c.id ? 'sel' : c.rep != null ? 'sg' : 'cm')});
+    }
+    if (C) for (const [n, it] of C.items.entries()) {
+      const id = it.kind === 'ins' ? it.id : it.ids[0]; if (!id || it.t <= it.f) continue; const sel = it.kind === 'ins' ? id === D.selCm : it.ids.includes(D.selCm);
+      if (ta.unseen(it.f, it.t)) out.push({line: it.f, cls: 'dx-chg' + (it.kind === 'ins' || C.items[n + 1]?.kind === 'ins' ? '' : ' del') + (sel ? ' sel' : ''), ref: id});      // a new title, list…: no words of its own to show
+      else out.push({s: it.f, e: it.t, cls: (it.kind === 'ins' ? 'dx-ins' + (it.mine ? ' mine' : '') : 'dx-t dx-del') + (sel ? ' sel' : ''), ref: id});
     }
     ta.mark(out);
   }
@@ -746,7 +769,7 @@ const Docs = (() => {
   }
   function remoteLayer() {
     const host = D.host, ta = $('#dx-text', host), pg = $('#dx-page', host); let lay = $('#dx-rem', host);
-    if (ta?.rich) { lay && lay.remove(); if (D.mode === 'write' && !D.view) richMarks(ta); return; }
+    if (ta?.rich) { lay && lay.remove(); if (edMode() && !D.view) richMarks(ta); return; }
     const R = D.R, B = R && R.B;
     if (!ta || !pg || !B || D.mode !== 'write' || D.view || ta.value !== B.text) { lay && lay.remove(); if (D.recent?.length) { D.recent = []; paintMirror(); } return; }
     if (D.fresh) D.fresh = D.fresh.filter(f => Date.now() - f.t < FRESH_MS);
@@ -789,9 +812,10 @@ const Docs = (() => {
     }).join('')).join('');
   }
   function caretComment(ta) {      // the cursor is inside a commented piece of text: show that comment in the panel
-    const R = D.R, B = R && R.B; if (!B || ta.value !== B.text || ta.selectionStart !== ta.selectionEnd) return;
-    const p = ta.selectionStart; let hit = null;
-    for (const c of R.comments) { if (c.parent || c.state !== 'open' || !c.anchor) continue; const a = visBefore(B, c.anchor[0]), b = visAfter(B, c.anchor[1]); if (a != null && b != null && b > a && B.off[a] <= p && p <= B.off[b]) { hit = c.id; break; } }
+    const R = D.R, B = R && R.B; if (!B || !boxOk(ta) || ta.selectionStart !== ta.selectionEnd) return;
+    const p = fromBox(ta, ta.selectionStart); let hit = null;
+    if (ta.comp) { const it = ta.comp.items.find(x => (x.kind === 'ins' || x.struck) && x.f <= ta.selectionStart && ta.selectionStart <= x.t && x.t > x.f); hit = it ? it.id || it.ids[0] : null; }
+    if (!hit) for (const c of R.comments) { if (c.parent || c.state !== 'open' || !c.anchor) continue; const a = visBefore(B, c.anchor[0]), b = visAfter(B, c.anchor[1]); if (a != null && b != null && b > a && B.off[a] <= p && p <= B.off[b]) { hit = c.id; break; } }
     if (hit === (D.selCm || null) || (!hit && !D.selCm)) return;
     if (!hit && D.selCm) { D.selCm = null; paintSide(); return; }
     D.selCm = hit; D.side = 'comments'; paintSide(); $(`.dx-c[data-cm="${CSS.escape(hit)}"]`, D.host)?.scrollIntoView({block: 'nearest', behavior: 'smooth'});
@@ -802,14 +826,14 @@ const Docs = (() => {
   async function gotoMode(mode) {
     const host = D.host, ratio = scrollRatio();
     if (mode === 'preview' && D.mode !== 'preview') D.prevMode = D.mode;
-    D.sel = selection(); if (D.mode === 'suggest') await flushAll(); D.mode = mode; D.view = null; D.focusSrc = mode === 'suggest'; paint();
-    if (mode === 'write') $('#dx-text', host)?.focus({preventScroll: true});
+    D.sel = selection(); if (D.mode === 'suggest') await flushAll(); D.mode = mode; D.view = null; D.focusSrc = mode === 'suggest'; const S = D.sel; paint();
+    if (mode === 'write') { const ta = $('#dx-text', host); if (ta) { ta.focus({preventScroll: true}); const o = D.R.B.off, n = D.R.B.vis.length; if (S && S.b <= n) { ta.setSelectionRange(o[S.a], o[S.b]); D.sel = selection(); tblTools(); } } } else if (mode === 'suggest') tblTools();
     const sc = scroller(), m = sc.scrollHeight - sc.clientHeight; sc.scrollTop = Math.max(0, ratio * m);
   }
   const togglePreview = () => gotoMode(D.mode === 'marks' && D.can ? 'write' : D.mode === 'preview' ? (D.prevMode && D.prevMode !== 'preview' && (D.can || D.prevMode !== 'suggest') ? D.prevMode : D.can ? 'write' : 'marks') : 'preview');
   function jumpToOffset(off) {
     const ta = $('#dx-text', D.host);
-    if (ta && ta.rich && D.mode === 'write') return settle(() => { const sc = scroller(); sc.scrollTop = Math.max(0, sc.scrollTop + ta.spot(off).top - scTop(sc) - sc.clientHeight / 3); });
+    if (ta && ta.rich && edMode()) return settle(() => { const sc = scroller(); sc.scrollTop = Math.max(0, sc.scrollTop + ta.spot(inBox(ta, off)).top - scTop(sc) - sc.clientHeight / 3); });
     if (ta && D.mode === 'write') { const r = ta.getBoundingClientRect(), len = Math.max(1, ta.value.length); const sc = scroller(); sc.scrollTop = Math.max(0, sc.scrollTop + r.top - scTop(sc) + (off / len) * r.height - sc.clientHeight / 3); return; }
     const fl = $('.dx-flag', D.host); if (fl) fl.scrollIntoView({block: 'center', behavior: 'smooth'});
   }
@@ -861,7 +885,7 @@ const Docs = (() => {
   function headingSpots() {
     const pg = $('#dx-page', D.host), T = D.olData || outlineData(), cur = T.find(t => t.cur); if (!pg || !cur) return [];
     const o = pg.getBoundingClientRect().top, B = D.R.B, ta = $('#dx-text', pg), src = $('#dx-src', pg);
-    if (ta) { const y0 = ta.getBoundingClientRect().top - o; return measure(ta, ta.rich ? cur.hs.map(x => ({s: x.e, e: x.e})) : cur.hs).map((r, i) => ({key: cur.key, i, y: y0 + r[0].y, h: r[0].h})); }
+    if (ta) { const y0 = ta.getBoundingClientRect().top - o; return measure(ta, ta.rich ? cur.hs.map(x => ({s: inBox(ta, x.e), e: inBox(ta, x.e)})) : cur.hs).map((r, i) => ({key: cur.key, i, y: y0 + r[0].y, h: r[0].h})); }
     if (src) {
       const spans = [...src.querySelectorAll('.dx-t[data-a]')]; let k = 0; const out = [];
       cur.hs.forEach((x, i) => {
@@ -914,7 +938,7 @@ const Docs = (() => {
     if (!all && key !== curTab().key) { if (D.mode === 'suggest') await flushAll(); if (!D.R.tabs.some(t => t.key === key)) return; selectTab(key, {focus: false}); }
     D.olData = outlineData();
     const pg = $('#dx-page', D.host), sc = scroller(), ta = $('#dx-text', D.host), x = D.olData.find(t => t.key === key)?.hs[i];
-    if (ta && D.can) { ta.focus({preventScroll: true}); const at = x ? x.e : 0; ta.setSelectionRange(at, at); D.sel = selection(); presSoon(); }      // ready to write there
+    if (ta && D.can) { ta.focus({preventScroll: true}); const at = x ? inBox(ta, x.e) : 0; ta.setSelectionRange(at, at); D.sel = selection(); presSoon(); }      // ready to write there
     const p = headingSpots().find(s => s.key === key && s.i === i);
     if (!p && i >= 0) return;
     const y = p ? p.y : 0; sc.scrollTop = Math.max(0, sc.scrollTop + pg.getBoundingClientRect().top - scTop(sc) + y - ($('#dx-stick', D.host)?.offsetHeight || 0) - 14);
@@ -1138,7 +1162,13 @@ const Docs = (() => {
       pg.innerHTML = `<div class="dx-tawrap"><div class="dx-mirror" id="dx-mirror" aria-hidden="true"></div><textarea id="dx-text" class="dx-text" spellcheck="true" ${W ? '' : 'readonly'} placeholder="${W ? 'Start writing…  Use # for headings, **bold**, - for lists, [@Smith2020] to cite a paper.' : ''}" aria-label="Document text"></textarea></div>`;
       const ta = $('#dx-text', pg); ta.value = R.B.text; autosize(ta); paintMirror();
     } else if (D.mode === 'suggest' && W) {
-      pg.innerHTML = `<div class="dx-sugbar">${ic('pen')}<span><b>Suggesting.</b> Write and delete as usual: your changes show in the text as suggestions (deleted text struck out, new text in green) and the others can accept or reject them.</span><span class="grow"></span><button class="btn small" data-dx-mode="write">Back to editing</button></div><div class="dx-src dx-suggest" id="dx-src" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Document text (suggesting)">${marksHtml(R.B, true)}</div>`;
+      const bar = `<div class="dx-sugbar">${ic('pen')}<span><b>Suggesting.</b> Write and delete as usual: your changes show in the text as suggestions (deleted text struck out, new text in green) and the others can accept or reject them.</span><span class="grow"></span><button class="btn small" data-dx-mode="write">Back to editing</button></div>`;
+      if (!plainBox()) {
+        pg.innerHTML = bar + '<div class="dx-tawrap dx-richwrap dx-sugrich"></div>'; D.C = composite(); D.items = D.C.items; const ta = richBox(pg.lastChild, D.C); ta.comp = D.C; richMarks(ta); remoteSoon();
+        if (D.focusSrc) { D.focusSrc = false; const S = D.sel, n = R.B.vis.length; ta.focus({preventScroll: true}); const x = D.C.at(Math.min(S?.a ?? n, n)); ta.setSelectionRange(x, S?.b > S?.a ? D.C.at(Math.min(S.b, n), true) : x); D.sel = selection(); }
+        paintLegend(); return;
+      }
+      pg.innerHTML = bar + `<div class="dx-src dx-suggest" id="dx-src" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Document text (suggesting)">${marksHtml(R.B, true)}</div>`;
       if (D.focusSrc) { D.focusSrc = false; placeCaret(D.caret || {base: R.B.vis.length}); }
     } else if (D.mode === 'marks') {
       pg.innerHTML = `<div class="dx-revbar">${W ? '<span class="muted small">Select some text to comment on it or suggest a change.</span>' : ''}<span class="grow"></span><label class="dx-chk" title="Text that came in by pasting or dropping, as reported by each writer's own PaperShelf"><input type="checkbox" data-dx-paste ${D.pasted ? 'checked' : ''}> Show pasted text</label><label class="dx-chk"><input type="checkbox" data-dx-auth ${D.auth ? 'checked' : ''}> Colour by writer</label></div>${D.auth || D.pasted ? legendHtml() : ''}<div class="dx-src" id="dx-src">${marksHtml(R.B)}</div>`;
@@ -1179,8 +1209,8 @@ const Docs = (() => {
   // the character at the top of the window: what somebody else writes above it must not move what I am reading
   function firstSeen(ta, B) {
     const top = ($('#dx-stick', D.host)?.getBoundingClientRect().bottom || 0) + 4, r = ta.getBoundingClientRect(); if (r.top >= top || !B.vis.length) return null;
-    const p = ta.view.posAtCoords({x: r.left + 4, y: top}, false), i = Math.min(B.vis.length, Math.max(1, offToIdx(B, p)));
-    return {id: [B.vis[i - 1].c, B.vis[i - 1].a], y: ta.spot(B.off[i]).top};
+    const p = ta.view.posAtCoords({x: r.left + 4, y: top}, false), i = Math.min(B.vis.length, Math.max(1, ta.comp ? ta.comp.idx(p) : offToIdx(B, p)));
+    return {id: [B.vis[i - 1].c, B.vis[i - 1].a], y: ta.spot(ta.comp ? ta.comp.at(i) : B.off[i]).top};
   }
   // a remote change arrived: new text, keep the cursor where it was (by character, not by number)
   function applyRemote() {
@@ -1190,6 +1220,11 @@ const Docs = (() => {
     if (ta && D.mode === 'write') {
       const s = offToIdx(old, ta.selectionStart), e = offToIdx(old, ta.selectionEnd);
       selA = s ? [old.vis[s - 1].c, old.vis[s - 1].a] : null; selB = e ? [old.vis[e - 1].c, old.vis[e - 1].a] : null;
+    }
+    if (ta?.comp && D.mode === 'suggest') {
+      const C = ta.comp, keep = [ta.selectionStart, ta.selectionEnd].map(p => keepAt(C, p)), see = firstSeen(ta, old); rebuild(); if (D.view) { paintSide(); paintNow(); return; }
+      if (D.composing) { D.late = true; paintSide(); return; }
+      if (focus) showSug(...keep); else showSug(); if (see) scroller().scrollTop += ta.spot(inBox(ta, R.B.off[visAfter(R.B, see.id) ?? 0])).top - see.y; paintSide(); paintNow(); return;
     }
     const caret = D.mode === 'suggest' ? captureCaret() : null, prevText = old.text; rebuild();
     if (D.view) { paintSide(); paintNow(); return; }
@@ -1247,7 +1282,7 @@ const Docs = (() => {
     const cl = $('#asg-clear', m.el); if (cl) cl.onclick = () => send({to: [], due: ''});
   }
   /* ---- words and characters, of everything and of the selection ---- */
-  const stripMd = t => noMarks(t).replace(/<\/?u>|\{\/?(red|orange|green|blue|purple|grey|gray|yellow|pink)?\}/g, '').replace(/\[@[^\]]*\]/g, ' ').replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '').replace(/[*_`|~]/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
+  const stripMd = t => noMarks(t).replace(/\u2060/g, '').replace(/<br>/g, ' ').replace(/<\/?u>|\{\/?(red|orange|green|blue|purple|grey|gray|yellow|pink)?\}/g, '').replace(/\[@[^\]]*\]/g, ' ').replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '').replace(/[*_`|~]/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
   function countOf(raw) {
     const t = stripMd(raw), words = (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’\-.,]*/gu) || []).length;
     const chars = Array.from(String(raw || '').replace(/\n/g, ' ')).length, noSp = Array.from(t.replace(/\s/g, '')).length;
@@ -1261,7 +1296,7 @@ const Docs = (() => {
     if (sel && !sel.isCollapsed && pg && pg.contains(sel.anchorNode) && pg.contains(sel.focusNode)) return sel.toString();
     return '';
   }
-  function docText() { const ta = $('#dx-text', D.host); return ta ? ta.value : (D.R?.B?.text || ''); }
+  function docText() { const ta = $('#dx-text', D.host); return ta && !ta.comp ? ta.value : (D.R?.B?.text || ''); }
   let countT = 0;
   function countSoon() { clearTimeout(countT); countT = setTimeout(updateCount, 150); }
   function updateCount() {
@@ -1295,11 +1330,11 @@ const Docs = (() => {
     const card = c => {
       const tk = multi ? cmTab(c) : null, other = multi && tk && tk !== here, BB = multi ? R.F : B, tb = other ? R.tabs.find(t => t.key === tk) : null;
       const a = c.anchor ? visBefore(BB, c.anchor[0]) : null, b = c.anchor ? visAfter(BB, c.anchor[1]) : null, gone = c.ins ? (c.anchor && b == null) : c.anchor && (a == null || b == null || b <= a);
-      const now = !gone && c.anchor ? textOf(BB, a, b) : '', sug = c.rep != null;
+      const now = !gone && c.anchor ? textOf(BB, a, b) : '', sug = c.rep != null, sw = sug && !gone && !plainBox() ? sugWords(c, c.ins ? '' : now, BB) : null;
       return `<div class="dx-c ${c.state} ${D.selCm === c.id ? 'sel' : ''}" data-cm="${esc(c.id)}">
         <div class="dx-c-h">${av(c.by, c.name, 22)}<b>${esc(c.name)}</b><span class="muted small">${esc(ago(c.created))}</span>${sug ? '<span class="dx-tag">suggestion</span>' : ''}${c.state !== 'open' ? `<span class="dx-tag ${c.state}">${c.state}</span>` : ''}${tb ? `<button class="dx-tag dx-tabtag" data-dx-tab="${esc(tb.key)}" data-dx-tabcm="${esc(c.id)}" title="Open the tab with this comment">${ic('note')}${esc(truncate(tabLabel(tb), 24))}</button>` : ''}</div>
-        ${sug ? `<button class="dx-sugline ${gone ? 'gone' : ''}" data-dx-goto="${esc(c.id)}" title="Show in the text">${c.ins ? `<span class="muted small">Insert</span> <ins>${esc(truncate(c.rep, 300))}</ins>`
-            : `<span class="muted small">${c.rep ? 'Replace' : 'Delete'}</span> <del>${esc(truncate(gone ? c.quote : now, 160))}</del>${c.rep ? ` <span class="muted small">with</span> <ins>${esc(truncate(c.rep, 300))}</ins>` : ''}`}</button>`
+        ${sug ? `<button class="dx-sugline ${gone ? 'gone' : ''}" data-dx-goto="${esc(c.id)}" title="Show in the text">${sw?.fmt ? `<span class="muted small">Format</span> <ins>${esc(sw.fmt)}</ins>${!c.ins && words(now).trim() ? ` <span class="muted small">on</span> ${esc(truncate(words(now), 160))}` : ''}` : c.ins ? `<span class="muted small">Insert</span> <ins>${esc(truncate(sw ? sw.ins : c.rep, 300))}</ins>`
+            : `<span class="muted small">${c.rep ? 'Replace' : 'Delete'}</span> <del>${esc(truncate(gone ? c.quote : sw ? sw.del : now, 160))}</del>${c.rep ? ` <span class="muted small">with</span> <ins>${esc(truncate(sw ? sw.ins : c.rep, 300))}</ins>` : ''}`}</button>`
           : c.anchor ? `<button class="dx-quote ${gone ? 'gone' : ''}" data-dx-goto="${esc(c.id)}" title="${gone ? 'The text was deleted' : 'Show in the text'}">${gone ? `<i>${esc(c.quote || 'Text deleted')}</i>` : esc(truncate(headText(now), 140))}</button>` : ''}
         ${c.body ? `<div class="dx-c-b">${esc(c.body).replace(/\n/g, '<br>')}</div>` : ''}
         ${c.assign ? asgChip(c) : ''}
@@ -1679,7 +1714,7 @@ const Docs = (() => {
   /* ------------------------------------------------------------- selection, formatting, comments */
   function selection() {
     const ta = $('#dx-text', D.host); if (!ta) return D.sel;
-    const B = D.R.B, a = offToIdx(B, ta.selectionStart), b = offToIdx(B, ta.selectionEnd);
+    const B = D.R.B, a = offToIdx(B, fromBox(ta, ta.selectionStart)), b = offToIdx(B, fromBox(ta, ta.selectionEnd));
     return {a, b, start: ta.selectionStart, end: ta.selectionEnd, ta};
   }
   const anchorFor = (B, a, b) => [[B.vis[a].c, B.vis[a].a], [B.vis[b - 1].c, B.vis[b - 1].a]];
@@ -1719,23 +1754,22 @@ const Docs = (() => {
     }
     const move = p => { let d = 0; for (const x of ed) { if (x.at > p) break; d += x.ins.length - Math.min(x.del, p - x.at); } return p + d; };
     const s2 = move(s), e2 = move(e);
-    if (editMany(ed)) { ta.value = D.R.B.text; autosize(ta); paintMirror(); paintSideSoon(); remoteSoon(); }
-    ta.setSelectionRange(s2, Math.max(s2, e2)); ta.focus({preventScroll: true}); D.sel = selection(); tblTools();
+    put(ta, ed, s2, Math.max(s2, e2)); paintSideSoon(); tblTools();
     let told = 1; try { told = localStorage.getItem('papershelf-altip'); localStorage.setItem('papershelf-altip', '1'); } catch (err) { /* ignore */ }
     if (!told && ed.length && !ta.rich) toast('The mark at the start of the paragraph sets its alignment: you see it applied in Preview, Word and PDF.', 'info', 7000);
   }
   function pageBreak() {
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
     const v = ta.value; let p = ta.selectionStart; const T = Clip.tableAt(v, p);
-    if (T) { p = T.end; ta.setSelectionRange(p, p); }      // never inside a table
+    if (T) p = T.end;      // never inside a table
     const pre = !p || v.slice(0, p).endsWith('\n\n') ? '' : v[p - 1] === '\n' ? '\n' : '\n\n', rest = v.slice(p), post = rest.startsWith('\n\n') ? '' : rest.startsWith('\n') ? '\n' : '\n\n';
-    ta.setSelectionRange(p, p); insertAtCursor(`${pre}<!-- page break -->${post}`);
+    const t = `${pre}<!-- page break -->${post}`; put(ta, [{at: p, del: 0, ins: t}], p + t.length); paintSide();
   }
   const imgAt = ta => { const v = ta.value, p = ta.selectionStart, ls = v.lastIndexOf('\n', p - 1) + 1, le = v.indexOf('\n', p), m = [...v.slice(ls, le < 0 ? v.length : le).matchAll(/!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(\{\d{1,3}%\})?/g)], x = m.find(y => p - ls >= y.index && p - ls <= y.index + y[0].length) || m[0]; return x ? {at: ls + x.index + x[0].length - (x[1] || '').length, old: x[1] || ''} : null; };
   function imgWidth(w) {
     const ta = $('#dx-text', D.host), x = ta && D.can && imgAt(ta); if (!x) return;
     const ins = w ? `{${w}%}` : ''; if (ins === x.old) return;
-    editMany([{at: x.at, del: x.old.length, ins}]); ta.value = D.R.B.text; const p = x.at + ins.length; ta.setSelectionRange(p, p); ta.focus({preventScroll: true}); autosize(ta); paintMirror(); remoteSoon(); D.sel = selection(); tblTools();
+    const p = x.at + ins.length; put(ta, [{at: x.at, del: x.old.length, ins}], p); tblTools();
   }
   const FONTS = {Arial: 'Arial, Helvetica, sans-serif', Calibri: 'Calibri, Carlito, sans-serif', Cambria: 'Cambria, Caladea, Georgia, serif', Georgia: 'Georgia, serif', 'Times New Roman': "'Times New Roman', Times, serif"};
   // the page of a document that has a layout of its own (a grant proposal uses the funder's: sheetFormat)
@@ -1829,8 +1863,7 @@ const Docs = (() => {
     ed.sort((p, q2) => p.at - q2.at || (q2.end || 0) - (p.end || 0));
     const move = (p, end) => { let d = 0; for (const x of ed) { if (x.at > p || (end && x.at === p && !x.del)) break; d += (x.end && x.at >= p ? 0 : x.ins.length) - Math.min(x.del, p - x.at); } return p + d; };
     const s2 = move(s, false), e2 = move(e, true);
-    if (editMany(ed)) { ta.value = D.R.B.text; autosize(ta); paintMirror(); paintSideSoon(); remoteSoon(); }
-    ta.setSelectionRange(s2, Math.max(s2, e2)); ta.focus({preventScroll: true}); D.sel = selection();
+    put(ta, ed, s2, Math.max(s2, e2)); paintSideSoon();
   }
   function richStyle(ta, kind, open) {      // the same with the marks hidden: only what is selected changes, whatever it is part of
     const color = open ? (/\{(\w+)\}/.exec(open)?.[1] || (kind === 'hl' ? 'yellow' : '')) : '', h = D.hist.undo.length; let n = 0;
@@ -1838,9 +1871,9 @@ const Docs = (() => {
       const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, P = pieces(v, s, e); if (!P.length) return;
       const off = kind === 'clear' || color === 'none' || (!open && ta.covered(P, k)), ed = ta.restyle(P, k, color, off); if (!ed.length) { if (kind !== 'clear') toast('This style can’t be given to just that part. Select whole words.', 'info'); continue; }
       const move = (p, end) => { let d = 0; for (const x of ed) { if (x.at > p || (end && x.at === p && !x.del)) break; d += x.ins.length - Math.min(x.del, p - x.at); } return p + d; };
-      const s2 = move(s, false), e2 = move(e, true); if (editMany(ed)) { n++; ta.value = D.R.B.text; } ta.setSelectionRange(s2, Math.max(s2, e2));
+      const s2 = move(s, false), e2 = move(e, true); n++; put(ta, ed, s2, Math.max(s2, e2), 'input.box.style');
     }
-    if (n > 1) { const u = D.hist.undo, g = u.splice(u.length - n, n); u.push({t: 0, e: g.flatMap(x => x.e)}); }      // one step of Undo
+    if (n > 1 && D.mode === 'write') { const u = D.hist.undo, g = u.splice(u.length - n, n); u.push({t: 0, e: g.flatMap(x => x.e)}); }      // one step of Undo
     if (n) { paintMirror(); paintSideSoon(); } ta.focus({preventScroll: true}); D.sel = selection(); tblTools();
   }
   function wrap(kind) {
@@ -1860,6 +1893,7 @@ const Docs = (() => {
     let out, from = s, to = e;
     const lineStart = v.lastIndexOf('\n', s - 1) + 1;
     const prefixLine = p => { const L = v.slice(lineStart, e); out = v.slice(0, lineStart) + L.split('\n').map(l => p(l)).join('\n') + v.slice(e); to = lineStart + L.split('\n').map(l => p(l)).join('\n').length; from = lineStart; };
+    if (/^(h\d|ul|ol|quote|table)$/.test(kind) && ta.rich && ta.cell(s)) return toast('Titles, lists and other tables don’t go inside a table.', 'info');
     switch (kind) {
       case 'bold': out = v.slice(0, s) + '**' + (sel || 'bold text') + '**' + v.slice(e); from = s + 2; to = from + (sel || 'bold text').length; break;
       case 'italic': out = v.slice(0, s) + '*' + (sel || 'italic text') + '*' + v.slice(e); from = s + 1; to = from + (sel || 'italic text').length; break;
@@ -1868,14 +1902,14 @@ const Docs = (() => {
       case 'code': out = v.slice(0, s) + '`' + (sel || 'code') + '`' + v.slice(e); from = s + 1; to = from + (sel || 'code').length; break;
       case 'link': { const t = sel || 'link text'; out = v.slice(0, s) + `[${t}](https://)` + v.slice(e); from = s + t.length + 3; to = from + 8; break; }
       case 'h1': case 'h2': case 'h3': { const h = '#'.repeat(+kind[1]) + ' '; const all = v.slice(lineStart, e).split('\n').every(l => l.startsWith(h)); prefixLine(l => (all ? '' : h) + l.replace(/^#{1,6}\s+/, '')); break; }      // the same button again: normal text
-      case 'ul': prefixLine(l => l.startsWith('- ') ? l.slice(2) : '- ' + l.replace(/^\d+\.\s/, '')); break;
-      case 'ol': { let n = 0; prefixLine(l => /^\d+\.\s/.test(l) ? l.replace(/^\d+\.\s/, '') : `${++n}. ${l.replace(/^- (?!\[)/, '')}`); break; }
+      case 'ul': prefixLine(l => l.startsWith('- ') ? l.slice(2) : '- ' + l.replace(/^(\d+\.\s|>\s?)/, '')); break;
+      case 'ol': { let n = 0; prefixLine(l => /^\d+\.\s/.test(l) ? l.replace(/^\d+\.\s/, '') : `${++n}. ${l.replace(/^(- (?!\[)|>\s?)/, '')}`); break; }
       case 'table': { const T = '| Column 1 | Column 2 | Column 3 |\n|----------|----------|----------|\n|          |          |          |\n|          |          |          |'; const pre = s && v[s - 1] !== '\n' ? '\n\n' : s && v[s - 2] !== '\n' ? '\n' : '', post = v[e] === '\n' ? '\n' : '\n\n'; out = v.slice(0, s) + pre + T + post + v.slice(e); from = s + pre.length + 2; to = from + 8; break; }
       case 'quote': prefixLine(l => l.startsWith('> ') ? l.slice(2) : '> ' + l); break;
       default: return;
     }
     if (ta.rich && s === e && /^(h\d|ul|ol|quote)$/.test(kind)) { const le = v.indexOf('\n', e) < 0 ? v.length : v.indexOf('\n', e), left = le - s; from = to = Math.max(lineStart, (out.indexOf('\n', lineStart) < 0 ? out.length : out.indexOf('\n', lineStart)) - left); }      // the cursor stays where it was
-    ta.value = out; ta.setSelectionRange(from, to); ta.focus(); editTo(out); autosize(ta); paintSide(); tblTools();
+    setText(ta, out, from, to); paintSide(); tblTools();
   }
   const TEXT_COLORS = {red: '#d64545', orange: '#d9822b', green: '#2f9e44', blue: '#2f6fd6', purple: '#8b5cf6', grey: '#808a96', gray: '#808a96'};
   const TC_RE = /(?<!==(?=\{(?:green|blue|orange)\}))\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g;
@@ -1891,7 +1925,7 @@ const Docs = (() => {
       const sel = 'colored text', rep = sel.split('\n').map(l => l.trim() ? `{${color}}${l}{/}` : l).join('\n');
       out = v.slice(0, s0) + rep + v.slice(e0); from = s0; to = s0 + rep.length;
     }
-    ta.value = out; ta.setSelectionRange(from, to); ta.focus(); editTo(out); autosize(ta); paintSide(); paintMirror();
+    setText(ta, out, from, to); paintSide(); paintMirror();
   }
   function tcMenu(btn) {
     $('.dx-pop')?.remove(); if (!$('#dx-text', D.host) || !D.can) { toast('Switch to Edit to color text.'); return; }
@@ -1926,14 +1960,14 @@ const Docs = (() => {
   const chip = {armed: false, show: 0, hide: 0, key: '', rects: [], x: 0, y: 0, raf: 0};
   function chipsOff(armed = false) { clearTimeout(chip.show); clearTimeout(chip.hide); chip.show = chip.hide = 0; chip.armed = armed; chip.key = ''; document.getElementById('dx-selhl')?.remove(); }
   function chipLine() {      // the line of the selection under the mouse, or null
-    const ta = $('#dx-text', D.host); if (!ta || !D.can || D.mode !== 'write' || ta.selectionStart === ta.selectionEnd || document.activeElement !== ta) return null;
+    const ta = $('#dx-text', D.host); if (!ta || !D.can || !edMode() || ta.selectionStart === ta.selectionEnd || document.activeElement !== ta) return null;
     const key = [ta.selectionStart, ta.selectionEnd, ta.value.length, ta.clientWidth, zoomNow()].join('|');
     if (key !== chip.key) { chip.key = key; chip.rects = measure(ta, [{s: ta.selectionStart, e: ta.selectionEnd}])[0] || []; }
     const b = ta.getBoundingClientRect(), x = chip.x - b.left, y = chip.y - b.top;
     return chip.rects.find(r => x >= r.x - 2 && x <= r.x + r.w + 2 && y >= r.y - 4 && y <= r.y + r.h + 4) || null;
   }
   document.addEventListener('mousemove', e => {
-    if (!D.R || !D.host || D.mode !== 'write') return;
+    if (!D.R || !D.host || !edMode()) return;
     chip.x = e.clientX; chip.y = e.clientY; const drag = e.buttons !== 0, onEl = !!e.target.closest?.('#dx-selhl'), onText = inTx(e.target);
     if (chip.raf) cancelAnimationFrame(chip.raf);
     chip.raf = requestAnimationFrame(() => {
@@ -1974,7 +2008,7 @@ const Docs = (() => {
       const sel = 'highlighted text', rep = sel.split('\n').map(l => l.trim() ? hlMk(color, l) : l).join('\n');
       out = v.slice(0, s0) + rep + v.slice(e0); from = s0; to = s0 + rep.length;
     }
-    ta.value = out; ta.setSelectionRange(from, to); ta.focus(); editTo(out); autosize(ta); paintSide();
+    setText(ta, out, from, to); paintSide();
   }
   // a picture: shrunk here (max 1200 px, about 200 KB), stored inside the group's document, shown as ![name](img:id)
   async function shrink(file) {
@@ -1994,7 +2028,7 @@ const Docs = (() => {
   }
   async function insertImage(file) {
     if (!D.can) return;
-    if (D.mode !== 'write') { toast('Switch to Edit to insert pictures.'); return; }
+    if (!edMode()) { toast('Switch to Edit to insert pictures.'); return; }
     try {
       const blob = await shrink(file);
       const name = (file.name || 'picture').replace(/\.[^.]+$/, '').replace(/[\[\]()\n]/g, ' ').trim().slice(0, 60) || 'picture';
@@ -2098,7 +2132,7 @@ const Docs = (() => {
   }
   let popSeq = 0;
   async function citePopup(ta) {
-    if (D.mode !== 'write' || !D.can) return closePop();
+    if (!edMode() || !D.can) return closePop();
     const c = ta.selectionStart, m = /\[@([^\]\s;,]*)$/.exec(ta.value.slice(Math.max(0, c - 60), c));
     if (!m) return closePop();
     const seq = ++popSeq; let r;
@@ -2118,7 +2152,7 @@ const Docs = (() => {
       try { await api(`/api/shares/${q(D.sid)}/papers`, {method: 'POST', body: {paper_ids: [x.id]}}); await pull(); label = (D.R.papers.find(p => p.title === x.title) || {}).label; } catch (err) { toast(err.message, 'error'); return; }
       if (!label) { toast('The paper was added; cite it from the list on the right.'); return; }
     }
-    const v = ta.value, ins = `[@${label}]`; ta.value = v.slice(0, P.start) + ins + v.slice(P.end); const p = P.start + ins.length; ta.setSelectionRange(p, p); ta.focus(); editTo(ta.value); autosize(ta); paintSide();
+    const ins = `[@${label}]`; put(ta, [{at: P.start, del: P.end - P.start, ins}], P.start + ins.length); paintSide();
   }
   // a citation in place of the selected text; when that is a whole highlighted placeholder (==REF==) its highlight marks go too
   function insertCite(label) {
@@ -2131,9 +2165,7 @@ const Docs = (() => {
   }
   function insertAtCursor(text) {
     const ta = $('#dx-text', D.host); if (!ta || !D.can) { toast('Switch to Write mode to insert text.'); return; }
-    const s = ta.selectionStart, e = ta.selectionEnd, v = ta.value;
-    ta.value = v.slice(0, s) + text + v.slice(e); const p = s + text.length; ta.setSelectionRange(p, p); ta.focus();
-    editTo(ta.value); autosize(ta); paintSide();
+    const s = ta.selectionStart, e = ta.selectionEnd; put(ta, [{at: s, del: e - s, ins: text}], s + text.length); paintSide();
   }
   async function createComment({a, b, body = '', rep = null, ins = false, to = [], due = ''}) {
     const R = D.R, B = R.B; let anchor = null, quote = '';
@@ -2175,7 +2207,7 @@ const Docs = (() => {
   // put a new text in the document (as one edit by me), wherever the person is looking
   function applyNewText(next, full = false) {
     if (full) editFull(next); else editTo(next);
-    const ta = $('#dx-text', D.host); if (ta) { ta.value = D.R.B.text; autosize(ta); } else paintPage();
+    const ta = $('#dx-text', D.host); if (ta?.comp) showSug(keepAt(ta.comp, ta.selectionStart)); else if (ta) { ta.value = D.R.B.text; autosize(ta); } else paintPage();
   }
   async function acceptSuggestion(id) {
     const c = D.R.comments.find(x => x.id === id); if (!c || !D.can) return;
@@ -2196,7 +2228,10 @@ const Docs = (() => {
     const B = D.R.B, a = c.anchor ? visBefore(B, c.anchor[0]) : 0, b = c.anchor ? visAfter(B, c.anchor[1]) : 0; if (!c.ins && (a == null || b == null || b <= a)) return;
     D.selCm = id;
     if (D.mode === 'preview') { D.mode = D.can ? 'write' : 'marks'; paint(); }
-    if (D.mode === 'write') {
+    if (sugRich()) {
+      const ta = $('#dx-text', D.host), C = ta?.comp, it = C && (C.items.find(x => x.kind === 'ins' ? x.id === id : x.ids.includes(id))); if (!C) return; const p = it ? it.f : C.at(a);
+      ta.focus({preventScroll: true}); ta.setSelectionRange(p, p); settle(() => { const sc = scroller(); sc.scrollTop = Math.max(0, sc.scrollTop + ta.spot(p).top - scTop(sc) - sc.clientHeight / 3); }); richMarks(ta);
+    } else if (D.mode === 'write') {
       const ta = $('#dx-text', D.host);
       if (ta && !c.ins) { ta.focus({preventScroll: true}); ta.setSelectionRange(B.off[a], B.off[b]); if (ta.rich) jumpToOffset(B.off[a]); else { const mid = B.off[a] / Math.max(1, ta.value.length), sc = scroller(), r = ta.getBoundingClientRect(); sc.scrollTo({top: Math.max(0, sc.scrollTop + r.top - scTop(sc) + mid * r.height - sc.clientHeight / 3), behavior: 'smooth'}); } }
       remoteSoon();
@@ -2263,7 +2298,8 @@ const Docs = (() => {
     return newSug({a: x, b: y, rep: '', ins: false});
   }
   // one edit of the person: replace what is between s and e by text (a deletion when text is empty)
-  function applyEdit(s, e, text, {after = false} = {}) {
+  function applyEdit(s, e, text, o) { const t = applyCore(s, e, text, o); if (t === false) return; D.caret = t; repaintSuggest(t); }
+  function applyCore(s, e, text, {after = false} = {}) {
     const R = D.R, B = R.B, items = D.items; if (cmpPos(s, e) > 0) [s, e] = [e, s];
     const range = cmpPos(s, e) !== 0; let target = null, last = null;
     if (range) {
@@ -2286,7 +2322,7 @@ const Docs = (() => {
       else {
         const it = items[s.i];
         if (it && it.kind === 'ins') {
-          if (!it.mine) { toast('That text is somebody else\'s suggestion: accept or reject it first.'); return; }
+          if (!it.mine) { toast('That text is somebody else\'s suggestion: accept or reject it first.'); return false; }
           const c = sugOf(it.id); c.rep = c.rep.slice(0, s.off) + text + c.rep.slice(s.off); touchSug(c); target = {ins: c.id, off: s.off + text.length};
         } else {
           const p = it ? offToIdx(B, B.off[it.a] + s.off) : 0;
@@ -2296,7 +2332,7 @@ const Docs = (() => {
         }
       }
     }
-    D.caret = target; repaintSuggest(target);
+    return target;
   }
   function repaintSuggest(target) {
     const src = $('#dx-src', D.host); if (!src) return; const sc = window.scrollY;
@@ -2337,6 +2373,118 @@ const Docs = (() => {
     else if (t === 'insertText' || t === 'insertReplacementText') applyEdit(s, en, clean(e.data || (e.dataTransfer && e.dataTransfer.getData('text/plain')) || ''));
     else if (t === 'insertParagraph' || t === 'insertLineBreak') applyEdit(s, en, '\n');
     else if (t.startsWith('insertFromPaste') || t === 'insertFromYank') applyEdit(s, en, clean(e.dataTransfer ? (Clip.fromClipboard(e.dataTransfer).md || e.dataTransfer.getData('text/plain') || '') : ''));
+  }
+
+  /* ---- Suggest in the box that shows the formatting (rich.js). The box holds the text of the document with the suggested text put in its place and the
+     deleted text still there, struck out: D.C = {text, items, struck}. idx(p): a place of the box -> a character of the document; at(i): the way back.
+     What is typed is applied to the box by itself; here it becomes a suggestion and the box is written again. */
+  const sugRich = () => D.mode === 'suggest' && D.can && !plainBox(), edMode = () => D.mode === 'write' || sugRich();
+  function composite() {
+    const R = D.R, B = R.B, {sug, ins} = reviewItems(B), n = B.vis.length, cuts = new Set([0, n]), items = [], struck = []; let text = '';
+    sug.forEach(x => { cuts.add(x.a); cuts.add(Math.min(x.b, n)); }); ins.forEach((_v, k) => cuts.add(Math.min(k, n)));
+    const add = (it, t) => { it.f = text.length; text += t; it.t = text.length; items.push(it); }, pts = [...cuts].sort((x, y) => x - y);
+    pts.forEach((a, k) => {
+      for (const x of ins.get(a) || []) add({kind: 'ins', id: x.id, text: x.rep, mine: !!sugOf(x.id)?.mine, at: a}, x.rep);
+      const b = pts[k + 1]; if (b == null || b <= a) return; const sg = sug.filter(x => x.a <= a && x.b >= b).map(x => x.id);
+      const it = {kind: 'base', a, b, struck: sg.length > 0, ids: sg}; add(it, B.text.slice(B.off[a], B.off[b])); if (it.struck) { const l = struck[struck.length - 1]; if (l && l[1] === it.f) l[1] = it.t; else struck.push([it.f, it.t]); }
+    });
+    const idx = p => { const it = items.find(x => x.kind === 'base' && x.f <= p && p <= x.t) || items.find(x => x.f <= p && p <= x.t); return !it ? n : it.kind === 'ins' ? it.at : offToIdx(B, B.off[it.a] + p - it.f); };
+    const at = (i, end) => { const L = items.filter(x => x.kind === 'base' && x.a <= i && i <= x.b), it = end ? L[0] : L[L.length - 1]; return it ? it.f + B.off[i] - B.off[it.a] : i ? text.length : 0; };
+    return {text, items, struck, idx, at, B};
+  }
+  // a place of the document (counted in its text) <-> a place of the box: the same in Edit
+  const inBox = (ta, off, end) => ta?.comp ? ta.comp.at(offToIdx(D.R.B, off), end) : off, fromBox = (ta, p) => ta?.comp ? D.R.B.off[ta.comp.idx(p)] : p;
+  const boxOk = ta => !!D.R?.B && (ta.comp ? ta.comp.B === D.R.B && ta.value === ta.comp.text : ta.value === D.R.B.text);
+  // a place that is found again after the text has changed: inside a suggested text, or after a character
+  function keepAt(C, p) {
+    const it = C.items.find(x => x.kind === 'ins' && x.f < p && p <= x.t) || C.items.find(x => x.kind === 'ins' && x.mine && x.f === p && x.t > p), i = C.idx(p), v = C.B.vis[i - 1], bs = C.items.find(x => x.kind === 'base' && x.f <= p && p <= x.t);
+    return {ins: it?.id, off: it ? p - it.f : 0, id: i ? [v.c, v.a] : null, end: !!bs && bs.t === p};
+  }
+  function findAt(C, k) {
+    if (k.ins) { const it = C.items.find(x => x.id === k.ins && x.kind === 'ins'); if (it) return it.f + Math.min(k.off, it.t - it.f); }
+    return C.at(k.id ? visAfter(D.R.B, k.id) ?? 0 : 0, k.end);
+  }
+  function showSug(a, b) {      // the box says again what the document and its suggestions say; a, b: the cursor, as kept by keepAt
+    const ta = $('#dx-text', D.host); if (!ta?.rich || D.mode !== 'suggest') return;
+    const C = ta.comp = D.C = composite(); D.items = C.items; const x = a && findAt(C, a), y = b ? findAt(C, b) : x; ta.show(C.text, C.struck, x ?? null, y ?? null); richMarks(ta); D.sel = selection();
+  }
+  const foreign = () => toast('That text is somebody else\'s suggestion: accept or reject it first.');
+  // ed: [{at, del, ins}] in order, places of the box before the change
+  function sugInput(ta, ed, ev = '') {
+    let C = ta.comp; if (!C || !ed?.length) return; const m = [ta.selectionStart, ta.selectionEnd], typed = /^input\.type/.test(ev);
+    if (C.B !== D.R.B) return showSug();
+    ed = ed.map(x => ({...x, ins: clean(x.ins)}));
+    if (/style/.test(ev)) ed = oneEach(C, ed);
+    if (!ed) { foreign(); return showSug(keepAt(C, m[0])); }
+    if (ed.some(x => C.items.some(it => it.kind === 'ins' && !it.mine && (x.del ? it.f < x.at + x.del && it.t > x.at : it.f < x.at && x.at < it.t)))) { foreign(); return showSug(keepAt(C, Math.min(ed[0].at, C.text.length))); }
+    const snap = sugSnap(keepAt(C, ed[0].at)), done = [];
+    // where the cursor or the selection goes: in a text that was just written, or at a place that was there before
+    const spots = m.map(p => { let d = 0; for (const [k, x] of ed.entries()) { const at = x.at + d; if (p < at || (p === at && !x.ins && !x.del)) break; if (x.ins && p <= at + x.ins.length && (p > at || k === ed.length - 1 || x.del)) return {k, off: p - at}; if (p === at) return {keep: keepAt(C, /forward/.test(ev) ? x.at + x.del : x.at)}; d += x.ins.length - x.del; } return {keep: keepAt(C, Math.max(0, Math.min(C.text.length, p - d)))}; });
+    for (let k = ed.length - 1; k >= 0; k--) {
+      const x = ed[k], I = C.items; let s, e; const loc = p => { let i = I.findIndex(y => y.kind === 'ins' && y.mine && y.f <= p && p <= y.t); if (i < 0) i = I.findIndex(y => y.kind === 'base' && y.f <= p && p <= y.t); if (i < 0) i = I.findIndex(y => y.f <= p && p <= y.t); return i; };
+      if (x.del) { const i = I.findIndex(y => y.t > x.at), j = I.reduce((r, y, q2) => y.f < x.at + x.del ? q2 : r, 0); s = {i, off: x.at - I[i].f}; e = {i: j, off: x.at + x.del - I[j].f}; if (i === j && I[i].kind === 'ins') { s.one = 1; } }
+      else { const i = loc(x.at); s = e = i < 0 ? {i: 0, off: 0} : {i, off: x.at - I[i].f}; }
+      let t;
+      if (s.one) { const c = sugOf(I[s.i].id); c.rep = c.rep.slice(0, s.off) + x.ins + c.rep.slice(e.off); if (!c.rep && c.ins) dropSug(c.id); else touchSug(c); t = {ins: c.id, off: s.off + x.ins.length}; }
+      else {
+        const it = I[s.i], p = !x.del && it?.kind === 'base' ? offToIdx(D.R.B, D.R.B.off[it.a] + s.off) : null, j = typed && p != null && mineSug().find(c => !c.ins && rangeOf(c)[0] === p);
+        if (j) { j.rep = x.ins + (j.rep || ''); touchSug(j); t = {ins: j.id, off: x.ins.length}; }      // typing where I have just deleted something: the new words for it
+        else if (!x.del && it?.kind === 'ins' && !it.mine) { const c = newSug({a: it.at, b: it.at, rep: x.ins, ins: true}); t = {ins: c.id, off: x.ins.length}; }
+        else t = applyCore(s, e, x.ins);
+      }
+      if (x.ins && t?.ins) { for (const q2 of done) if (q2?.ins === t.ins && q2.off >= t.off - x.ins.length) q2.off += x.ins.length - (s.one ? x.del : 0); done[k] = {ins: t.ins, off: t.off - x.ins.length}; }
+      if (k) C = {...composite()};
+    }
+    for (const c of mineSug()) if (c.rep && !c.ins) { const [a, b] = rangeOf(c); if (a != null && b > a && selText({a, b}) === c.rep) dropSug(c.id); }      // back to what it was: nothing to suggest
+    if (mineSug().some(c => (c.rep || '').length > 5000)) { toast('A suggestion can be up to 5000 characters long: suggest it in smaller pieces.', 'info', 6000); return sugBack(snap); }
+    pushSug(snap, ev, ed); const [a, b] = spots.map(x => x.keep || (done[x.k] ? {ins: done[x.k].ins, off: done[x.k].off + x.off, id: null} : snap.caret)); showSug(a, b); paintSideSoon(); setStatus('saving');
+  }
+  // a style on a selection is one suggestion for each line: the old words struck out and the same words with their new look after them. null: part of it is somebody else's
+  function oneEach(C, ed) {
+    const out = []; let run = [];
+    const flush = () => {
+      if (!run.length) return; const f = run[0].at, l = run[run.length - 1], t = l.at + l.del, box = C.items.find(x => x.kind === 'ins' && x.mine && x.f <= f && t <= x.t); if (box || run.length < 2) { out.push(...run); run = []; return; }
+      let v = '', p = f; const put1 = to => { for (; p < to; p++) if (!C.struck.some(([a, b]) => a <= p && p < b)) v += C.text[p]; }; for (const x of run) { put1(x.at); v += x.ins; p = x.at + x.del; } put1(t);
+      if (v.length > 4500) out.push(...run); else out.push({at: f, del: t - f, ins: v}); run = [];
+    };
+    for (const x of ed) { const l = run[run.length - 1]; if (l && C.text.slice(l.at, x.at).includes('\n')) flush(); run.push(x); } flush();
+    return out.some(x => C.items.some(it => it.kind === 'ins' && !it.mine && it.f < x.at + x.del && it.t > x.at)) ? null : out;
+  }
+  /* Undo in Suggest: my suggestions as they were before each change */
+  const sugHist = () => D.sh && D.sh.id === D.id + '|' + D.tab ? D.sh : (D.sh = {id: D.id + '|' + D.tab, undo: [], redo: []});
+  const sugSnap = caret => ({caret, l: mineSug().map(c => ({id: c.id, anchor: c.anchor, rep: c.rep, ins: c.ins, quote: c.quote, body: c.body}))});
+  function pushSug(snap, ev, ed) {
+    const h = sugHist(), g = h.undo[h.undo.length - 1], now = Date.now(), kind = ed.length > 1 ? '' : /^input\.type/.test(ev) ? 't' : /^delete/.test(ev) ? 'd' : ''; h.redo.length = 0;
+    if (g && kind && g.kind === kind && now - g.t < 900) g.t = now; else { h.undo.push({...snap, t: now, kind}); if (h.undo.length > 200) h.undo.shift(); } updUndoBtns();
+  }
+  function sugBack(sn) {      // my suggestions become again those of sn
+    const want = new Map(sn.l.map(x => [x.id, x])); for (const c of mineSug()) if (!want.has(c.id)) dropSug(c.id);
+    for (const x of sn.l) {
+      const c = sugOf(x.id); if (c) { if (c.rep !== x.rep || JSON.stringify(c.anchor) !== JSON.stringify(x.anchor)) { Object.assign(c, {anchor: x.anchor, rep: x.rep, ins: x.ins, quote: x.quote}); touchSug(c); } continue; }
+      const id = hex16(), old = x.id; D.R.comments.push({id, body: x.body || '', by: D.R.me, name: peopleName(D.R.me), mine: true, created: nowIso(), at: nowIso(), parent: null, state: 'open', rep: x.rep, ins: x.ins, anchor: x.anchor, quote: x.quote}); D.sq.set(id, {created: false, dirty: true, del: false}); schedSug();
+      const h = sugHist(); for (const g of [...h.undo, ...h.redo, sn]) { for (const y of g.l) if (y.id === old) y.id = id; if (g.caret?.ins === old) g.caret.ins = id; }
+    }
+    showSug(sn.caret); paintSideSoon(); setStatus('saving');
+  }
+  function sugUndo(redo) {
+    const h = sugHist(), from = redo ? h.redo : h.undo, to = redo ? h.undo : h.redo, g = from.pop(), ta = $('#dx-text', D.host); if (!ta) return;
+    if (!g) return toast(redo ? 'Nothing to redo.' : 'Nothing to undo.'); to.push({...sugSnap(keepAt(ta.comp, ta.selectionStart)), t: 0, kind: ''}); sugBack(g); ta.focus({preventScroll: true}); updUndoBtns();
+  }
+  // a suggestion in words: "Heading 2", "bold" when only the look changes; otherwise the text without its marks
+  const LOOK = [['bold', /\*\*/g], ['italic', /(?<!\*)\*(?!\*)|\*\*\*/g], ['underline', /<u>/g], ['strikethrough', /~~/g], ['highlight', /==/g], ['text color', /\{(red|orange|green|blue|purple|grey|gray)\}/g], ['link', /\]\(/g], ['code', /`/g]];
+  const PREFIX = /^(#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|\s*>\s?)?(\s*\{(?:left|center|right|justify)\}[ \t]*)?/;
+  const words = t => t.split('\n').filter(l => !/^\s*\|[\s:|-]*-[\s:|-]*\|\s*$/.test(l)).map(l => l.replace(PREFIX, '').replace(/<br>/g, ' ').replace(/^\s*\||\|\s*$/g, '').replace(/(?<!\\)\|/g, ' · ').replace(/\*{1,3}|<\/?u>|~~|==(\{\w+\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|`|\u2060/g, '').replace(/!\[([^\]]*)\]\(img:[^)]*\)(\{\d+%\})?/g, (_m, n) => `(picture: ${n})`).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')).join('\n');
+  const blockName = l => { const p = PREFIX.exec(l) || [], a = p[1] || '', al = /\w+/.exec(p[2] || '')?.[0]; return [/^#/.test(a) ? 'Heading ' + a.trim().length : /^\s*[-*+]\s+\[/.test(a) ? 'checklist' : /^\s*[-*+]/.test(a) ? 'bulleted list' : /\d/.test(a) ? 'numbered list' : />/.test(a) ? 'quote' : '', al ? (al === 'justify' ? 'justified' : al === 'center' ? 'centred' : 'aligned ' + al) : ''].filter(Boolean).join(', ') || 'normal text'; };
+  function sugWords(c, now, B) {      // -> {fmt} or {del, ins}
+    const rep = c.rep || '', at = c.anchor ? (c.ins ? visAfter(B, c.anchor[1]) : visBefore(B, c.anchor[0])) : 0, end = c.ins ? at : visAfter(B, c.anchor[1]);
+    if (at != null && end != null) {      // the marks at the beginning of a line
+      const o = B.off[at], ls = B.text.lastIndexOf('\n', o - 1) + 1, nl = B.text.indexOf('\n', B.off[end]), le = nl < 0 ? B.text.length : nl, was = B.text.slice(ls, nl < 0 || nl > le ? le : nl), will = B.text.slice(ls, o) + rep + B.text.slice(B.off[end], le);
+      if (!was.includes('\n') && !will.includes('\n') && o - ls <= (PREFIX.exec(was)?.[0].length || 0)) { const x = blockName(was), y = blockName(will); if (x !== y && words(was) === words(will)) return {fmt: y}; }
+      if (/^\s*\|[\s:|-]+\|\s*$/.test(was) && /^\s*\|[\s:|-]+\|\s*$/.test(will)) return {fmt: 'alignment of a column'};
+    }
+    if (/^\n\|[\s|]*\|$/.test(rep) && !now) return {fmt: 'one more row in the table'};
+    if (rep && now && words(now) === words(rep)) { const n = (t, re) => (t.match(re) || []).length, L = LOOK.map(([k, re]) => [k, n(rep, re) - n(now, re)]).filter(x => x[1]); return {fmt: L.map(([k, d]) => (d > 0 ? '' : 'no ') + k).join(', ') || 'other look'}; }
+    return {del: words(now), ins: words(rep)};
   }
 
   /* ------------------------------------------------------------- selecting text in Review: comment / suggest, like Google Docs */
@@ -2519,11 +2667,15 @@ const Docs = (() => {
 
   /* ------------------------------------------------------------- events */
   function pasteMd(ta, md) {
+    if (ta.rich && ta.cell(ta.selectionStart)) {      // into a cell: a table fills the cells from here on, the rest is the text of the cell
+      const L = md.trim().split('\n'); if (Clip.isRow(L[0]) && Clip.isRow(L[1] || '')) { ta.focus({preventScroll: true}); ta.fill(L.filter((l, i) => i !== 1 && Clip.isRow(l)).map(l => Clip.cells(l))); D.sel = selection(); return tblTools(); }
+      ta.focus({preventScroll: true}); ta.type(md.trim().replace(/^#{1,6}\s+/gm, '').replace(/^\s*[-*+]\s+/gm, '• '), 'input.paste'); return;
+    }
     const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, multi = /\n/.test(md) || /^(\||- |\d+\. |#)/.test(md);
     let pre = '', post = '';
     if (multi) { if (s && v[s - 1] !== '\n') pre = '\n\n'; else if (s > 1 && v[s - 2] !== '\n') pre = '\n'; if (e < v.length && v[e] !== '\n') post = '\n\n'; else if (e < v.length - 1 && v[e + 1] !== '\n' && /^(\||- |\d+\. )/.test(md) === false) post = '\n'; }
-    const ins = pre + md + post; ta.setRangeText(ins, s, e, 'end');
-    editTo(ta.value, true); autosize(ta); paintNow(); D.sel = selection(); refsSoon(); tblTools();
+    const ins = pre + md + post; setText(ta, v.slice(0, s) + ins + v.slice(e), s + ins.length, null, 'input.box.paste');
+    paintNow(); refsSoon(); tblTools();
     toast('Pasted with its formatting (headings, lists, tables).');
   }
   function fmtState() {      // the buttons show what the text at the cursor already has (its marks are hidden)
@@ -2531,11 +2683,13 @@ const Docs = (() => {
     if (ta.selectionEnd > ta.selectionStart) { const f = inlineState(ta), b = [...on].filter(k => !INL[k]); on = new Set([...b, ...Object.keys(INL).filter(f)]); }
     $$('.dx-tools [data-fmt]', D.host).forEach(b => { if (['h1', 'h2', 'h3', 'bold', 'italic', 'under', 'strike', 'code', 'ul', 'ol', 'quote', 'link'].includes(b.dataset.fmt)) b.classList.toggle('on', on.has(b.dataset.fmt)); });
   }
-  function tblTools() { fmtState(); const ta = $('#dx-text', D.host), tt = $('#dx-tt', D.host), it = $('#dx-it', D.host); if (it) it.hidden = !(ta && imgAt(ta)); if (ta && tt) { const T = Clip.tableAt(ta.value, ta.selectionStart), k = T ? T.al[T.col] || 'left' : curAlign(ta); $$('[data-al]', D.host).forEach(b => { b.classList.toggle('on', b.dataset.al === k); b.setAttribute('aria-pressed', b.dataset.al === k); }); } if (tt) tt.hidden = !(ta && Clip.tableAt(ta.value, ta.selectionStart)); }
+  function tblTools() { fmtState(); const ta = $('#dx-text', D.host), tt = $('#dx-tt', D.host), it = $('#dx-it', D.host); if (it) it.hidden = !(ta && imgAt(ta)); const inT = ta && (ta.rich ? ta.cell(ta.selectionStart) : null), T = inT ? null : ta && Clip.tableAt(ta.value, ta.selectionStart); if (ta && tt) { const k = inT ? inT.al : T ? T.al[T.col] || 'left' : curAlign(ta); $$('[data-al]', D.host).forEach(b => { b.classList.toggle('on', b.dataset.al === k); b.setAttribute('aria-pressed', b.dataset.al === k); }); } if (tt) { tt.hidden = !(inT || T); $$('[data-tbl]', tt).forEach(b => { const k = b.dataset.tbl; b.hidden = k === 'fmt' ? !!inT : k === 'deltable' ? !inT : /col$/.test(k) && D.mode === 'suggest'; }); } }
   function tblOp(op) {
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
+    if (D.mode === 'suggest' && /^(add|del)col$/.test(op)) return toast('In Suggest you can add and delete rows. For a column, leave a comment or switch to Edit.', 'info', 6000);
+    if (ta.rich && ta.cell(ta.selectionStart)) { ta.focus({preventScroll: true}); const err = ta.tableOp(op); if (err) toast(err, 'info'); D.sel = selection(); paintSide(); return tblTools(); }
     const r = Clip.edit(ta.value, ta.selectionStart, op); if (!r) return toast('Put the cursor inside a table first.', 'info'); if (r.error) return toast(r.error, 'info');
-    ta.value = r.text; ta.setSelectionRange(r.caret, r.caret); ta.focus(); editTo(r.text); autosize(ta); paintSide(); tblTools();
+    setText(ta, r.text, r.caret); paintSide(); tblTools();
   }
   // Rich calls these itself, before its own keys; the event then comes here too, already done
   function onPaste(e) {                 // formatted text (Word, web, Excel) becomes Markdown; a picture only when there is no text with it
@@ -2565,7 +2719,7 @@ const Docs = (() => {
         const t = theTx(e.target), s = t.selectionStart, ls = t.value.lastIndexOf('\n', s - 1) + 1, line = t.value.slice(ls, s), m = line.match(/^(\s*)(- \[[ x]\] |[-*] |(\d+)\. |> )(.*)$/);
         if (m && s === t.selectionEnd) {
           e.preventDefault();
-          if (!m[4].trim()) { t.value = t.value.slice(0, ls) + t.value.slice(s); t.setSelectionRange(ls, ls); editTo(t.value); autosize(t); tblTools(); return; }   // an empty item ends the list
+          if (!m[4].trim()) { setText(t, t.value.slice(0, ls) + t.value.slice(s), ls); tblTools(); return; }   // an empty item ends the list
           const nxt = m[3] ? `${m[1]}${+m[3] + 1}. ` : m[2].startsWith('- [') ? `${m[1]}- [ ] ` : m[1] + m[2];
           if (t.rich) return t.type('\n' + nxt);
           t.value = t.value.slice(0, s) + '\n' + nxt + t.value.slice(t.selectionEnd); const p = s + 1 + nxt.length; t.setSelectionRange(p, p); editTo(t.value); autosize(t);
@@ -2605,7 +2759,9 @@ const Docs = (() => {
     host.addEventListener('input', e => {
       if (inTx(e.target)) {
         if (D.composing) return; if (!D.can) return;
-        editTo(e.target.value, /^insertFrom(Paste|Drop)/.test(e.inputType || '')); autosize(e.target); paintNow(); D.sel = selection(); citePopup(theTx(e.target)); refsSoon();
+        const ch = e.dxChanges; if (D.mode === 'suggest') { const tb = theTx(e.target); sugInput(tb, ch, e.dxEvent); citePopup(tb); refsSoon(); return; }
+        if (ch?.length > 1) { editMany(ch); if (D.R.B.text !== e.target.value) editTo(e.target.value); } else editTo(e.target.value, /^insertFrom(Paste|Drop)/.test(e.inputType || ''));
+        autosize(e.target); paintNow(); D.sel = selection(); citePopup(theTx(e.target)); refsSoon();
         const open = D.R.comments.length; if (open) paintSideSoon();
       } else if (e.target.id === 'dx-cq') {
         D.cq = e.target.value; clearTimeout(D.cqT); D.cqT = setTimeout(findPapers, 250);
@@ -2620,7 +2776,7 @@ const Docs = (() => {
     host.addEventListener('compositionend', e => { if (D.mode === 'suggest' && D.comp && e.target.closest?.('#dx-src')) { const c = D.comp; D.comp = null; const data = clean(e.data || ''); repaintSuggest(null); if (c.s && c.e) applyEdit(c.s, c.e, data); } });
     host.addEventListener('compositionstart', e => { if (inTx(e.target)) { clearTimeout(D.compT); D.composing = true; } });
     host.addEventListener('compositionend', e => {
-      if (!inTx(e.target)) return; const ta = theTx(e.target), done = () => { D.composing = false; if (!D.R || !ta.isConnected) return; editTo(ta.value); autosize(ta); if (D.late) { D.late = false; applyRemote(); } if (ta.rich) { paintNow(); D.sel = selection(); } };
+      if (!inTx(e.target)) return; const ta = theTx(e.target), done = () => { D.composing = false; if (!D.R || !ta.isConnected) return; if (ta.comp) { sugInput(ta, diffEdits(ta.comp.text, ta.value), 'input.type'); if (D.late) { D.late = false; showSug(keepAt(D.C, ta.selectionStart)); } return; } editTo(ta.value); autosize(ta); if (D.late) { D.late = false; applyRemote(); } if (ta.rich) { paintNow(); D.sel = selection(); } };
       clearTimeout(D.compT); if (ta.rich) D.compT = setTimeout(done, 80); else done();      // Rich reads the last letter a moment later
     });
     host.addEventListener('mouseup', e => { if ((D.mode === 'marks' || D.mode === 'suggest') && e.target.closest('#dx-src') && !e.target.closest('[data-cmref]')) setTimeout(showBubble, 10); });
@@ -2725,7 +2881,7 @@ const Docs = (() => {
       const al = t.closest('[data-dx-addlib]'); if (al) return addLibrary(+al.dataset.dxAddlib, al.dataset.title);
       if (t.closest('[data-dx="refs"]')) return refsNow(false);
       const pk = t.closest('[data-dx-pop]')?.dataset.dxPop; if (pk != null && t.closest('.dx-cpop')) { e.preventDefault(); return pickPop(+pk); }
-      const cite = t.closest('[data-dx-cite]')?.dataset.dxCite; if (cite) { if (D.mode !== 'write') { toast('Switch to Write mode to insert a citation.'); return; } return insertCite(cite); }
+      const cite = t.closest('[data-dx-cite]')?.dataset.dxCite; if (cite) { if (!edMode()) { toast('Switch to Write mode to insert a citation.'); return; } return insertCite(cite); }
       const res = t.closest('[data-dx-res]')?.dataset.dxRes; if (res) { const [id, st] = res.split('|'); return cmCall('POST', `/${q(id)}/resolve`, {state: st}); }
       const acc = t.closest('[data-dx-accept]')?.dataset.dxAccept; if (acc) return acceptSuggestion(acc);
       const go = t.closest('[data-dx-goto]')?.dataset.dxGoto; if (go) return gotoComment(go);
@@ -2737,7 +2893,7 @@ const Docs = (() => {
       const del = t.closest('[data-dx-cdel]')?.dataset.dxCdel; if (del) { if (await confirmBox('Delete this comment?', 'It disappears for everybody in the group.', {ok: 'Delete', danger: true})) await cmCall('DELETE', `/${q(del)}`); return; }
       const ver = t.closest('[data-dx-ver]')?.dataset.dxVer; if (ver) { const i = ver.indexOf('|'); return viewAt(+ver.slice(0, i), ver.slice(i + 1)); }
       const exp = t.closest('[data-dx-exp]')?.dataset.dxExp; if (exp) { $('.dx-pop')?.remove(); return doExport(exp); }
-      const cmr = t.closest('[data-cmref]')?.dataset.cmref; if (cmr) { D.selCm = cmr.split(' ')[0]; D.side = 'comments'; paintPage(); paintSide(); $(`.dx-c[data-cm="${CSS.escape(D.selCm)}"]`, host)?.scrollIntoView({block: 'nearest', behavior: 'smooth'}); return; }
+      const cmr = t.closest('[data-cmref]')?.dataset.cmref; if (cmr) { D.selCm = cmr.split(' ')[0]; D.side = 'comments'; if ($('#dx-text', host)?.rich) remoteSoon(); else paintPage(); paintSide(); $(`.dx-c[data-cm="${CSS.escape(D.selCm)}"]`, host)?.scrollIntoView({block: 'nearest', behavior: 'smooth'}); return; }
     });
   }
   let sideT = null; const paintSideSoon = () => { clearTimeout(sideT); sideT = setTimeout(paintSide, 400); };

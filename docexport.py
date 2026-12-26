@@ -207,6 +207,10 @@ def clean_layout(raw) -> dict:
     return out
 
 
+JOIN = "\u2060"     # next to the star of italics inside a word (*N*s): never shown, not written in the exports
+LINE = "\u2028"     # a line break inside a table cell (<br> in the text)
+
+
 def no_layout(text: str) -> str:
     """The text without its layout marks."""
     return WIDTH_RE.sub(r"\1", "\n".join(ALIGN_RE.sub(r"\1", l) for l in (text or "").split("\n") if not BREAK_RE.match(l)))
@@ -315,12 +319,13 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
             lines[0] = re.sub(r"^(\d+\. |- )", lambda m: m.group(1) + "\u2065B\u2065", lines[0], count=1)
             lines[-1] += "\u2065E\u2065"
         L += ["## References", ""] + lines + [""]
-    return "\n".join(L)
+    return "\n".join(L).replace(JOIN, "") if inline_images else "\n".join(L)
 
 
 def plain(md: str) -> str:
     md = no_layout("\n".join(l for l in md.split("\n") if l != PAGE_BREAK))
-    s = IMG_RE.sub(lambda m: f"[picture: {m.group(1)}]" if m.group(1) else "[picture]", md)
+    s = re.sub(r"^\s*\|.*\|\s*$", lambda m: m.group(0).replace("<br>", " "), md, flags=re.M)
+    s = IMG_RE.sub(lambda m: f"[picture: {m.group(1)}]" if m.group(1) else "[picture]", s)
     s = COLOR_RE.sub(lambda m: m.group(2), s)
     s = re.sub(r"</?u>", "", s)
     s = re.sub(r"~~(.+?)~~", r"\1", s)
@@ -328,7 +333,7 @@ def plain(md: str) -> str:
     s = re.sub(r"^#{1,6}\s*", "", s, flags=re.M)
     s = re.sub(r"(\*\*|__)(.+?)\1", r"\2", s)
     s = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"\1", s)
-    return re.sub(r"\[([^\]]+)\]\((https?://[^)]+)\)", r"\1 (\2)", s)
+    return re.sub(r"\[([^\]]+)\]\((https?://[^)]+)\)", r"\1 (\2)", s).replace(JOIN, "")
 
 
 # ---- Word (.docx) written by hand: a zip of a few XML files
@@ -439,7 +444,8 @@ def _rpr(fmt: dict) -> str:
 
 def _run(s: str, fmt: dict) -> str:
     s = re.sub(r"\[([^\]]+)\]\((https?://[^)]+)\)", r"\1 (\2)", s)
-    return f'<w:r>{_rpr(fmt)}<w:t xml:space="preserve">{escape(s)}</w:t></w:r>'
+    t = escape(s.replace(JOIN, "")).replace(LINE, '</w:t><w:br/><w:t xml:space="preserve">')
+    return f'<w:r>{_rpr(fmt)}<w:t xml:space="preserve">{t}</w:t></w:r>'
 
 
 def _para(line: str, al: str = "", first: bool = False):
@@ -496,11 +502,15 @@ def img_size(raw: bytes):
     return 480, 320
 
 
+def _cell(c: str) -> str:
+    return c.strip().replace("\\|", "|").replace("<br>", LINE)
+
+
 def _cells(line: str) -> list:
     t = line.strip()
     t = t[1:] if t.startswith("|") else t
     t = t[:-1] if t.endswith("|") and not t.endswith("\\|") else t
-    return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", t)]
+    return [_cell(c) for c in re.split(r"(?<!\\)\|", t)]
 
 
 _MID_RE = re.compile(r"^\s*\|(\s*:?-{3,}:?\s*\|?)+\s*$")
@@ -516,7 +526,7 @@ def _spans(line: str, merge: bool = True) -> list:
         if merge and k and c == "" and out:
             out[-1][1] += 1
         else:
-            out.append([c.strip().replace("\\|", "|"), 1])
+            out.append([_cell(c), 1])
     return out
 
 
