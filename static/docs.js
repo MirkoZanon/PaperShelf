@@ -64,7 +64,7 @@ const Docs = (() => {
      versions and the copies of members with an older PaperShelf keep working as before. The text before the first such
      line is the first tab. The editor shows one tab at a time: R.F is the whole text, R.B the tab on screen (the same
      fields as build(), with the offsets of the tab). */
-  const AL_MARK = /^\s*\{(left|center|right|justify)\}(?:[ \t](?![ \t]))?/;
+  const AL_MARK = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
   const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*\{(?:left|center|right|justify)\}|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%\}|^()<!-- page break -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
   const noMarks = t => String(t || '').replace(MARKS_G, '$1');
   const ALIGNS = [['left', 'Align left'], ['center', 'Centre'], ['right', 'Align right'], ['justify', 'Justify: both margins straight']];
@@ -1831,7 +1831,7 @@ const Docs = (() => {
     for (const t of v.split('\n')) {
       const ls = o, le = o + t.length; o = le + 1; if (le <= s || ls >= e || !t.trim() || /^<!--.*-->\s*$/.test(t)) continue;
       const row = /^\s*\|/.test(t); if (row && /^[\s|:-]+$/.test(t)) continue;
-      const pre = row ? 0 : /^(#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|>\s?)?(\s*\{(?:left|center|right|justify)\}(?:[ \t](?![ \t]))?)?/.exec(t)[0].length;
+      const pre = row ? 0 : /^(#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|>\s?)?(\s*\{(?:left|center|right|justify)\}(?: (?![ \t]))?)?/.exec(t)[0].length;
       const a = Math.max(s, ls + pre), b = Math.min(e, le); if (a >= b) continue;
       let p = a; for (const c of row ? v.slice(a, b).split(/(?<!\\)\|/) : [v.slice(a, b)]) { const x = p + c.length - c.trimStart().length, y = p + c.trimEnd().length; if (y > x) out.push([x, y]); p += c.length + 1; }
     }
@@ -2481,7 +2481,7 @@ const Docs = (() => {
   }
   // a suggestion in words: "Heading 2", "bold" when only the look changes; otherwise the text without its marks
   const LOOK = [['bold', /\*\*/g], ['italic', /(?<!\*)\*(?!\*)|\*\*\*/g], ['underline', /<u>/g], ['strikethrough', /~~/g], ['highlight', /==/g], ['text color', /\{(red|orange|green|blue|purple|grey|gray)\}/g], ['link', /\]\(/g], ['code', /`/g]];
-  const PREFIX = /^(#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|\s*>\s?)?(\s*\{(?:left|center|right|justify)\}(?:[ \t](?![ \t]))?)?/;
+  const PREFIX = /^(#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|\s*>\s?)?(\s*\{(?:left|center|right|justify)\}(?: (?![ \t]))?)?/;
   const words = t => t.split('\n').filter(l => !/^\s*\|[\s:|-]*-[\s:|-]*\|\s*$/.test(l)).map(l => l.replace(PREFIX, '').replace(/<br>/g, ' ').replace(/^\s*\||\|\s*$/g, '').replace(/(?<!\\)\|/g, ' · ').replace(/\*{1,3}|<\/?u>|~~|==(\{\w+\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|`|\u2060/g, '').replace(/!\[([^\]]*)\]\(img:[^)]*\)(\{\d+%\})?/g, (_m, n) => `(picture: ${n})`).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')).join('\n');
   const blockName = l => { const p = PREFIX.exec(l) || [], a = p[1] || '', al = /\w+/.exec(p[2] || '')?.[0]; return [/^#/.test(a) ? 'Heading ' + a.trim().length : /^\s*[-*+]\s+\[/.test(a) ? 'checklist' : /^\s*[-*+]/.test(a) ? 'bulleted list' : /\d/.test(a) ? 'numbered list' : />/.test(a) ? 'quote' : '', al ? (al === 'justify' ? 'justified' : al === 'center' ? 'centred' : 'aligned ' + al) : ''].filter(Boolean).join(', ') || 'normal text'; };
   function sugWords(c, now, B) {      // -> {fmt} or {del, ins}
@@ -2637,7 +2637,7 @@ const Docs = (() => {
       const html = previewHtml(D.R.B, D.R.title, {all: true, heads: !!P.tabhead});
       const LF = layFormat(), lcss = `@page{size:${LF.w}mm ${LF.h}mm;margin:${LF.t}mm}body{font:${LF.pt}pt/${LF.sp ? +(1.2 * LF.sp).toFixed(3) : 1.5} ${LF.font}}@media print{body{max-width:none;margin:0;padding:0}}`;
       const SF = sheetFormat(), gcss = SF ? `@page{size:${SF.w}mm ${SF.h}mm;margin:${SF.t}mm ${SF.r}mm ${SF.b}mm ${SF.l}mm}body{font:${SF.pt}pt/1.15 ${SF.font} !important;max-width:none !important;margin:0 !important;padding:0 !important}h1{font-size:${SF.pt + 5}pt !important}h2{font-size:${SF.pt + 2}pt !important;margin-top:.9em !important}h3{font-size:${SF.pt + 1}pt !important}p{margin:0 0 .35em}` : lcss;
-      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>@page{size:A4;margin:25mm;@bottom-center{content:counter(page)}}table{border-collapse:collapse;margin:.8em 0}td,th{border:1px solid #888;padding:4px 9px;vertical-align:top}th{background:#eee}img{max-width:100%;height:auto}body{font:12pt/1.5 Georgia,'Times New Roman',serif;max-width:700px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:22pt}h2{font-size:16pt;margin-top:1.4em}h3{font-size:13pt}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:14px;color:#444}code{background:#f2f2f2;padding:0 3px}.dx-refs li{margin:.3em 0}.dx-tabpart+.dx-tabpart{break-before:page}.dx-tabh{font-size:1.5em;font-weight:bold;margin:.2em 0 .6em}.lay-just p,.lay-just li,.lay-just blockquote{text-align:justify}.lay-ind p{text-indent:.75cm}.lay-ind blockquote p,.lay-ind p.al-center,.lay-ind p.al-right{text-indent:0}.dx-prev .al-left{text-align:left}.dx-prev .al-center{text-align:center}.dx-prev .al-right{text-align:right}.dx-prev .al-justify{text-align:justify}.dx-prev p,.dx-prev li{white-space:pre-wrap;tab-size:4}.dx-ind{display:inline-block;white-space:pre;text-indent:0}.dx-empty+*{margin-top:0}.dx-img{display:block}.al-center .dx-img{margin-left:auto;margin-right:auto}.al-right .dx-img{margin-left:auto}.dx-pb{break-after:page;height:0}${gcss}</style>${html}<script>setTimeout(()=>print(),300)<\/script>`);
+      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>@page{size:A4;margin:25mm;@bottom-center{content:counter(page)}}table{border-collapse:collapse;margin:.8em 0}td,th{border:1px solid #888;padding:4px 9px;vertical-align:top}th{background:#eee}img{max-width:100%;height:auto}body{font:12pt/1.5 Georgia,'Times New Roman',serif;max-width:700px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:22pt}h2{font-size:16pt;margin-top:1.4em}h3{font-size:13pt}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:14px;color:#444}code{background:#f2f2f2;padding:0 3px}.dx-refs li{margin:.3em 0}.dx-tabpart+.dx-tabpart{break-before:page}.dx-tabh{font-size:1.5em;font-weight:bold;margin:.2em 0 .6em}.lay-just p,.lay-just li,.lay-just blockquote{text-align:justify}.lay-ind p{text-indent:.75cm}.lay-ind blockquote p,.lay-ind p.al-center,.lay-ind p.al-right{text-indent:0}.dx-prev .al-left{text-align:left}.dx-prev .al-center{text-align:center}.dx-prev .al-right{text-align:right}.dx-prev .al-justify{text-align:justify}.dx-prev p,.dx-prev li{white-space:pre-wrap;tab-size:3em}.dx-ind{display:inline-block;white-space:pre;text-indent:0}.dx-empty+*{margin-top:0}.dx-img{display:block}.al-center .dx-img{margin-left:auto;margin-right:auto}.al-right .dx-img{margin-left:auto}.dx-pb{break-after:page;height:0}${gcss}</style>${html}<script>setTimeout(()=>print(),300)<\/script>`);
       w.document.close(); return;
     }
     if (kind === 'docx') return wordDialog();
@@ -2711,12 +2711,33 @@ const Docs = (() => {
     e.preventDefault(); pasteMd(ta, c.md);
   }
   function onDrop(e) { if (e.dxDone) return; const f = [...(e.dataTransfer?.files || [])].find(x => x.type.startsWith('image/')); if (f && inTx(e.target)) { e.dxDone = true; e.preventDefault(); insertImage(f); } }
+  // Tab and Shift + Tab in the text: a tab at the cursor; with some text selected, all its lines move in or out. In a list the item changes level, as rich.js does for one item.
+  function tabKey(ta, dir) {
+    const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, ed = [], from = v.lastIndexOf('\n', s - 1) + 1, to = e > s && v[e - 1] === '\n' ? e - 1 : e;
+    for (let o = from; o <= to;) {
+      const n = v.indexOf('\n', o), t = v.slice(o, n < 0 ? v.length : n), li = /^\s*(?:[-*+]|\d+[.)])\s/.test(t), one = s === e;
+      if (li) { const k = /^[ \t]*/.exec(t)[0].length; if (dir > 0) ed.push({at: o, del: 0, ins: '  '}); else if (k) ed.push({at: o, del: t[0] === '\t' ? 1 : Math.min(2, k), ins: ''}); }
+      else if (!/^#{1,6}\s/.test(t) && !/^<!--.*-->\s*$/.test(t) && (one || (t.trim() && !/^\s*\|/.test(t)))) {
+        const q = /^\s*>\s?/.exec(t)?.[0].length || 0, at = q + (AL_MARK.exec(t.slice(q))?.[0].length || 0), gone = /^(?:\t| {1,4})/.exec(t.slice(at))?.[0].length;
+        if (dir > 0) ed.push({at: one ? Math.max(s, o + at) : o + at, del: 0, ins: '\t'}); else if (gone) ed.push({at: o + at, del: gone, ins: ''});
+      }
+      o += t.length + 1;
+    }
+    if (!ed.length) return;
+    const move = (p, end) => { let d = 0; for (const x of ed) if (x.at < p || (x.at === p && (end || s === e))) d += x.ins.length - Math.min(x.del, p - x.at); return p + d; };
+    put(ta, ed, move(s), move(e, true));
+  }
   function onKey(e) {
       if (e.dxDone) return; e.dxDone = true; const host = D.host; if (D.composing || e.isComposing) return;
       if (D.pop && inTx(e.target)) {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); D.pop.sel = (D.pop.sel + (e.key === 'ArrowDown' ? 1 : D.pop.items.length - 1)) % D.pop.items.length; drawPop(); return; }
         if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); return pickPop(D.pop.sel); }
         if (e.key === 'Escape') { e.preventDefault(); return closePop(); }
+      }
+      if (e.key === 'Tab' && D.can && !D.view && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const src = D.mode === 'suggest' && e.target.closest?.('#dx-src');
+        if (src) { e.preventDefault(); const r = getSelection().rangeCount && !e.shiftKey ? getSelection().getRangeAt(0) : null, p = r && (D.items.length ? posOf(r.startContainer, r.startOffset) : {i: 0, off: 0}); if (p) applyEdit(p, p, '\t'); return; }
+        if (inTx(e.target)) { const ta = theTx(e.target); if (!(ta.rich && ta.cell(ta.selectionEnd))) { e.preventDefault(); tabKey(ta, e.shiftKey ? -1 : 1); tblTools(); return; } }      // in a table: the next cell (rich.js)
       }
       if (inTx(e.target) && (e.metaKey || e.ctrlKey) && !e.altKey) {
         const k = e.key.toLowerCase(); if (k === 'b') { e.preventDefault(); wrap('bold'); } else if (k === 'i') { e.preventDefault(); wrap('italic'); } else if (k === 'u') { e.preventDefault(); wrap('under'); }
