@@ -862,6 +862,35 @@ const Docs = (() => {
     const R = D.R, cur = curTab();
     return R.tabs.map(t => ({key: t.key, name: tabLabel(t), cur: t.key === cur.key, hs: headingsOf(t.key === cur.key ? R.B.text : R.F.text.slice(t.s, t.e))}));
   }
+  // folded sections, on this computer: {document: [ids]}; a heading's id is that of its first character, so it stays folded while the text around it changes
+  const olFolds = () => { try { return JSON.parse(localStorage.getItem('papershelf-outline-folds') || '{}') || {}; } catch (e) { return D.olFoldMem || {}; } };
+  function saveFolds(set) {
+    const all = olFolds(); delete all[D.id]; if (set.size) all[D.id] = [...set];
+    const ks = Object.keys(all); ks.slice(0, Math.max(0, ks.length - 60)).forEach(k => delete all[k]);
+    D.olFoldMem = all; try { localStorage.setItem('papershelf-outline-folds', JSON.stringify(all)); } catch (e) { /* ignore */ }
+    paintOutline();
+  }
+  // every tab and heading: its id, whether something is under it, and the entry that stands for it when it is folded away
+  function outlineTree(T) {
+    const R = D.R, multi = hasTabs(R), shut = new Set(olFolds()[D.id] || []);
+    return T.map(t => {
+      const B = t.cur ? R.B : R.F, at = t.cur ? 0 : R.tabs.find(x => x.key === t.key).s, tid = 'tab:' + t.key, tabShut = multi && shut.has(tid), up = [];
+      const hs = t.hs.map((x, i) => {
+        while (up.length && up[up.length - 1].lvl >= x.lvl) up.pop();
+        const n = B.vis[offToIdx(B, at + x.s)], id = n ? n.c + '|' + n.a : '', by = up.find(u => u.shut);
+        let kids = false; for (let j = i + 1; j < t.hs.length && t.hs[j].lvl > x.lvl; j++) if (t.hs[j].text) { kids = true; break; }
+        const h = {id, i, lvl: x.lvl, text: x.text, kids, shut: !!x.text && kids && shut.has(id), show: tabShut ? -1 : by ? by.i : i}; up.push(h); return h;
+      });
+      return {id: tid, key: t.key, name: t.name, cur: t.cur, kids: multi && hs.some(h => h.text), shut: tabShut, hs};
+    });
+  }
+  function foldOutline(id, to) {      // to: true folds, false opens, nothing: the other way
+    const set = new Set(olFolds()[D.id] || []), fold = to ?? !set.has(id); if (fold === set.has(id)) return;
+    fold ? set.add(id) : set.delete(id); saveFolds(set);
+  }
+  const olParents = () => (D.olTree || []).flatMap(t => t.hs.filter(h => h.text && h.kids));
+  const olAllShut = () => { const P = olParents(); return P.length ? P.every(h => h.shut) : (D.olTree || []).some(t => t.kids && t.shut); };
+  function foldAll() { saveFolds(new Set(olAllShut() ? [] : [...(olFolds()[D.id] || []), ...olParents().map(h => h.id)])); }      // the main sections stay, or everything opens
   let olT = 0; const outlineSoon = () => { clearTimeout(olT); olT = setTimeout(() => { if (D.host && D.R && document.contains(D.host)) paintOutline(); }, 120); };
   function placeOutline() {      // beside the text when it leaves enough room for writing, otherwise over it
     const main = $('.dx-main', D.host), dx = $('.dx', D.host); if (!main || !dx || !D.R) return;
@@ -874,12 +903,14 @@ const Docs = (() => {
   function paintOutline() {
     placeOutline(); const el = $('#dx-ol', D.host); if (!el || el.hidden) return;
     const T = outlineData(), multi = hasTabs(D.R), any = T.some(t => t.hs.length); D.olData = T; D.olPos = null;
-    const h = `<div class="dx-ol-h"><b>Outline</b><button data-dx="outline" title="Hide the outline" aria-label="Hide the outline">×</button></div><div class="dx-ol-l">${T.map(t => {
+    const tree = D.olTree = outlineTree(T), allShut = olAllShut(), foldable = tree.some(t => t.kids || t.hs.some(x => x.kids));
+    const fold = (x, name) => x.kids ? `<button class="dx-ol-f" data-dx-olf="${esc(x.id)}" aria-expanded="${!x.shut}" aria-label="${x.shut ? 'Show' : 'Hide'} what is under ${esc(name)}" title="${x.shut ? 'Show' : 'Hide'} the ${x.key ? 'sections of this tab' : 'subsections'}">${ic('caret')}</button>` : '';
+    const h = `<div class="dx-ol-h"><b>Outline</b><span class="grow"></span>${foldable ? `<button class="dx-ol-all" data-dx="outline-all" title="${allShut ? 'Show all the subsections' : 'Show only the main sections'}">${allShut ? 'Expand all' : 'Collapse all'}</button>` : ''}<button data-dx="outline" title="Hide the outline" aria-label="Hide the outline">×</button></div><div class="dx-ol-l">${tree.map(t => {
       const min = Math.min(...t.hs.map(x => x.lvl));
-      return (multi ? `<button class="dx-ol-tab ${t.cur ? 'on' : ''}" data-dx-ol="${esc(t.key)}|-1" title="${esc(t.name)}"><span>${esc(t.name)}</span></button>` : '')
-        + t.hs.map((x, i) => x.text ? `<button class="dx-ol-i l${Math.min(4, x.lvl - min + 1)}" data-dx-ol="${esc(t.key)}|${i}" title="${esc(x.text)}"><span>${esc(x.text)}</span></button>` : '').join('');
+      return (multi ? `<div class="dx-ol-r">${fold(t, t.name)}<button class="dx-ol-tab ${t.cur ? 'on' : ''}" data-dx-ol="${esc(t.key)}|-1" title="${esc(t.name)}"><span>${esc(t.name)}</span></button></div>` : '')
+        + t.hs.map(x => x.text && x.show === x.i ? `<div class="dx-ol-r l${Math.min(4, x.lvl - min + 1)}">${fold(x, x.text)}<button class="dx-ol-i" data-dx-ol="${esc(t.key)}|${x.i}" title="${esc(x.text)}"><span>${esc(x.text)}</span></button></div>` : '').join('');
     }).join('')}${any ? '' : `<p class="muted small">No headings yet. ${D.can ? 'Start a line with <code>#</code>, <code>##</code> or <code>###</code>, or use <b>H1</b>, <b>H2</b> and <b>H3</b> in the toolbar: the sections appear here.' : 'The sections appear here when the document has headings.'}</p>`}</div>`;
-    if (el.dataset.h !== h) { const top = $('.dx-ol-l', el)?.scrollTop ?? D.olTop ?? 0, f = el.contains(document.activeElement) ? document.activeElement.dataset.dxOl : null; el.innerHTML = h; el.dataset.h = h; $('.dx-ol-l', el).scrollTop = top; if (f) $(`[data-dx-ol="${CSS.escape(f)}"]`, el)?.focus({preventScroll: true}); D.olMark = null; }
+    if (el.dataset.h !== h) { const top = $('.dx-ol-l', el)?.scrollTop ?? D.olTop ?? 0, f = el.contains(document.activeElement) ? document.activeElement : null, fk = f && (f.dataset.dxOlf ? `[data-dx-olf="${CSS.escape(f.dataset.dxOlf)}"]` : f.dataset.dxOl ? `[data-dx-ol="${CSS.escape(f.dataset.dxOl)}"]` : f.dataset.dx ? `[data-dx="${f.dataset.dx}"]` : ''); el.innerHTML = h; el.dataset.h = h; $('.dx-ol-l', el).scrollTop = top; if (fk) $(fk, el)?.focus({preventScroll: true}); D.olMark = null; }
     markOutline();
   }
   // where the headings on screen are: [{key, i, y, h}], y from the top of the text's page
@@ -916,6 +947,7 @@ const Docs = (() => {
       for (const p of D.olPos.l) if (p.y <= line) hit = p;
       key = hit ? hit.key + '|' + hit.i : '';
     }
+    if (key) { const k = key.lastIndexOf('|'), h = D.olTree?.find(t => t.key === key.slice(0, k))?.hs[+key.slice(k + 1)]; if (h) key = key.slice(0, k + 1) + h.show; }      // folded away: the section it is under
     if (key === D.olMark) return; D.olMark = key;
     el.querySelectorAll('.dx-ol-i.on').forEach(b => { b.classList.remove('on'); b.removeAttribute('aria-current'); });
     const b = key && $(`.dx-ol-i[data-dx-ol="${CSS.escape(key)}"]`, el); if (!b) return;
@@ -2839,6 +2871,11 @@ const Docs = (() => {
       if (Math.abs(wh) >= 40) { const d = wh < 0 ? 1 : -1; wh = 0; setZoom(d); }
     }, {passive: false});
     window.addEventListener('scroll', outlineScroll, {passive: true, capture: true});
+    host.addEventListener('mousedown', e => { if (e.target.closest('.dx-ol-f, .dx-ol-all')) e.preventDefault(); });      // folding a section leaves the cursor in the text
+    host.addEventListener('keydown', e => {      // ← and → on an entry of the outline fold and open it
+      if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.metaKey || e.ctrlKey || e.altKey) return;
+      const f = e.target.closest?.('.dx-ol-r') && $('.dx-ol-f', e.target.closest('.dx-ol-r')); if (f) { e.preventDefault(); foldOutline(f.dataset.dxOlf, e.key === 'ArrowLeft'); }
+    });
     host.addEventListener('mousedown', e => { if (D.olPop && !e.target.closest('#dx-ol, #dx-olbtn')) closeOutlinePop(); });
     host.addEventListener('keydown', e => { if (e.key === 'Escape' && D.olPop) { closeOutlinePop(); $('#dx-olbtn', host)?.focus(); } });
     window.addEventListener('scroll', () => { if (document.getElementById('dx-selhl')) chipsOff(true); if (D.R && D.host && document.body.contains(D.host)) placeFloat(); }, {passive: true, capture: true});
@@ -2929,6 +2966,8 @@ const Docs = (() => {
       if (dx === 'marks') return toggleMarks();
       if (dx === 'outline') return toggleOutline();
       const zm = t.closest('[data-dx-zoom]')?.dataset.dxZoom; if (zm != null) return setZoom(+zm);
+      if (dx === 'outline-all') return foldAll();
+      const olf = t.closest('[data-dx-olf]')?.dataset.dxOlf; if (olf) return foldOutline(olf);
       const olg = t.closest('[data-dx-ol]')?.dataset.dxOl; if (olg) { const i = olg.lastIndexOf('|'); return gotoHeading(olg.slice(0, i), +olg.slice(i + 1)); }
       if (dx === 'hl-last' || dx === 'tc-last') return useLast(dx.slice(0, 2));
       if (dx === 'sz-down' || dx === 'sz-up') return textSize(dx === 'sz-up' ? '+' : '-');
