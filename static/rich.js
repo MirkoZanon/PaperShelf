@@ -50,14 +50,14 @@ const Rich = (() => {
     for (const x of out) if (x.p) x.p[x.k] = x;
     if (memo.size > 6000) memo.clear(); memo.set(mk, out); return out;
   }
-  const SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/, AL = /^\s*\{(left|center|right|justify)\}(?:[ \t](?![ \t]))?/;
+  const SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/, AL = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
   /* tables: lines with a bar at both ends, the second one of dashes. The bars are hidden and every cell is drawn as a box, but the text stays
      the text: cursors, comments and suggestions work inside a cell as everywhere else. */
   const isRow = l => /^\s*\|.*\|\s*$/.test(l) && !/^\s*\|\s*$/.test(l), isSep = l => /^\s*\|[\s:|-]+\|\s*$/.test(l) && l.includes('-'), MID = /^\s*\|(\s*:?-{3,}:?\s*\|?)+\s*$/;
   const bars = l => { const o = []; for (let i = 0; i < l.length; i++) if (l[i] === '|' && l[i - 1] !== '\\') o.push(i); return o; };
   const alignOf = c => { c = c.trim(); return /^:-*:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : 'left'; };
-  const PRE = /^(?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|\s*>\s?|\{(?:left|center|right|justify)\}(?:[ \t](?![ \t]))?)+$/;
-  const PRE2 = /^(?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|\s*>\s?)?(?:\s*\{(?:left|center|right|justify)\}(?:[ \t](?![ \t]))?)?/;
+  const PRE = /^(?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|\s*>\s?|\{(?:left|center|right|justify)\}(?: (?![ \t]))?)+$/;
+  const PRE2 = /^(?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|\s*>\s?)?(?:\s*\{(?:left|center|right|justify)\}(?: (?![ \t]))?)?/;
   function tableFrom(L, i, at, caret, add, struckAt) {      // L[i]: its first line, at: where it begins
     const rows = [], al = bars(L[i + 1]).slice(0, -1).map((b, k, B) => alignOf(L[i + 1].slice(b + 1, B[k + 1] ?? L[i + 1].lastIndexOf('|')))); let o = at, n = i, end = at, lastMid = -1;
     const T = {f: at, rows, al, sep: null, mids: []};

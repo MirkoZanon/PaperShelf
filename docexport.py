@@ -178,7 +178,7 @@ SEP_RE = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 
 # ---- layout: {center} (left, right, justify) at the start of a paragraph, heading, list item or quote aligns it; ![name](img:id){50%} is the
 # width of a picture; a line with only <!-- page break --> starts a new page (see docs.js). The layout of the whole document is d["lay"].
-ALIGN_RE = re.compile(r"^((?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+|>\s?)?)\s*\{(left|center|right|justify)\}(?:[ \t](?![ \t]))?")
+ALIGN_RE = re.compile(r"^((?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+|>\s?)?)\s*\{(left|center|right|justify)\}(?: (?![ \t]))?")
 WIDTH_RE = re.compile(r"(!\[[^\]\n]*\]\(img:[0-9a-f]{16}\))\{(\d{1,3})%\}")
 BREAK_RE = re.compile(r"^<!-- page break -->[ \t]*$")
 LAY_FONTS = ("Arial", "Calibri", "Cambria", "Georgia", "Times New Roman")

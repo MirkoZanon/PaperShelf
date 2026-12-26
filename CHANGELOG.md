@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.8.1 – 2026-12-26
+- **Tab indents while you write**: in normal text it moved to the next button of the page instead of adding space. Now it adds a tab at the cursor, in *Edit* and *Suggest*, with *Marks* on too; with several lines selected it moves them all in. **Shift + Tab** takes the indentation back.
+- In lists it still changes the level of the item, now also for several items together, and in tables it still goes to the next cell.
+- A tab has the same width in *Edit*, *Preview* and PDF as in Word (about 1.27 cm with a 12 pt text).
+- To leave the text with the keyboard: **Esc**, then **Tab**.
+
 ## 4.8 – 2026-12-26
 - **Empty lines and indentation stay as you typed them** in *Preview*, page view and PDF: several empty lines in a row, spaces or tabs at the start of a line, and spaces inside it were lost. One empty line is still the normal space between two paragraphs; each one after it adds a line.
 - **Lists keep their levels** in *Preview*, PDF and Word: items moved in with **Tab** were shown all at the same level, and the numbers of the main list went on from the ones inside it.

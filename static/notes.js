@@ -27,7 +27,7 @@ const Notes = (() => {
     return t.replace(/\u2060/g, '').replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`).replace(/\u0001(\d+)\u0001/g, (_, i) => imgs[+i]);
   }
   // layout marks of the documents: {center} (left, right, justify) at the start of a paragraph, heading, list item or quote; <!-- page break -->
-  const ALIGN = /^\s*\{(left|center|right|justify)\}(?:[ \t](?![ \t]))?/;
+  const ALIGN = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
   const alOf = t => { const m = ALIGN.exec(t); return m ? [` class="al-${m[1]}"`, t.slice(m[0].length)] : ['', t]; };
   // spaces: the documents show the spaces as they were typed: the empty lines after the first one, the indentation, the levels of a list
   function md(src, {spaces = false} = {}) {
