@@ -2,6 +2,11 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.4 – 2026-12-26
+- **Zoom of the text in documents**: **− 100% +** in the toolbar makes the text smaller or larger, from 75% to 200%. A click on the percentage goes back to 100%. **Ctrl + mouse wheel** over the text, or two fingers on the trackpad, does the same.
+- It works in Edit, Suggest and Preview, and keeps the point you are reading in place. In *Page view* the whole page is enlarged, so lines and number of pages stay the same.
+- It only changes what you see on this computer, for all documents, and PaperShelf remembers it. The document, what the others see, and the Word and PDF files stay as they are.
+
 ## 4.3 – 2026-12-26
 - **Outline of a document**: the new **Outline** button, first in the toolbar, shows the headings of the document on the left of the text, so you see its structure at a glance. **Click a heading to go straight there**, ready to write. The section you are in is marked while you scroll.
 - In a document with tabs it lists every tab with its headings: a click opens the right tab at the right point.

@@ -558,10 +558,10 @@ const Docs = (() => {
         <button data-fmt="cite" title="Cite a paper of the group">${ic('book')}Cite</button>
         <button data-fmt="comment" title="Comment on the selected text (${MOD}+Alt+M)">${ic('chat')}Comment</button>
         <button data-fmt="suggest" title="Suggest a change to the selected text">${ic('pen')}Suggest</button>
-      ` : ''}<span class="grow"></span>${W && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="Add a tab: a separate page of this document, for a section, a part of a proposal or someone's contribution, as in Google Docs. Word and PDF put the tabs together, each on a new page.">${ic('plus')}<span>Tab</span></button>` : ''}<button class="dx-count dx-authbtn ${D.auth ? 'on' : ''}" id="dx-authbtn" data-dx="authors" title="Show who wrote what: each person's text in their own color">${ic('users')}<span>Authors</span></button><button class="dx-count" data-dx="count" title="Words and characters of the document, and of the text you have selected">${ic('note')}<span id="dx-count-t">– words</span></button></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
+      ` : ''}<span class="grow"></span>${W && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="Add a tab: a separate page of this document, for a section, a part of a proposal or someone's contribution, as in Google Docs. Word and PDF put the tabs together, each on a new page.">${ic('plus')}<span>Tab</span></button>` : ''}<span class="dx-zoom" role="group" aria-label="Text size"><button data-dx-zoom="-1" title="Smaller text" aria-label="Smaller text">−</button><button data-dx-zoom="0" id="dx-zoom-v" title="Text size on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Larger text" aria-label="Larger text">+</button></span><button class="dx-count dx-authbtn ${D.auth ? 'on' : ''}" id="dx-authbtn" data-dx="authors" title="Show who wrote what: each person's text in their own color">${ic('users')}<span>Authors</span></button><button class="dx-count" data-dx="count" title="Words and characters of the document, and of the text you have selected">${ic('note')}<span id="dx-count-t">– words</span></button></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
       <div class="dx-main"><nav class="dx-ol" id="dx-ol" aria-label="Outline of the document" hidden></nav><div class="dx-page" id="dx-page"></div><aside class="dx-side" id="dx-side"></aside></div>
       <div class="dx-float" id="dx-float"></div></div>`;
-    paintPage(); paintSide(); paintNow(); fitStick(); countSoon();
+    applyZoom(); paintPage(); paintSide(); paintNow(); fitStick(); countSoon();
   }
   /* ---- the tab bar: one page per section, contribution or part, all in the same document */
   function tabsBarHtml() {
@@ -862,6 +862,49 @@ const Docs = (() => {
     D.olPin = key + '|' + i; D.olPinT = Date.now(); D.olMark = null; paintOutline();
     if (p) { $('.dx-olflash', pg)?.remove(); const f = document.createElement('i'); f.className = 'dx-olflash'; f.style.cssText = `top:${p.y - 3}px;height:${p.h + 6}px`; f.addEventListener('animationend', () => f.remove()); pg.appendChild(f); }
   }
+  /* ---- zoom: how large the text of the documents is on this screen (kept on this computer, never written in the document) */
+  const ZOOMS = [75, 90, 100, 110, 125, 150, 175, 200];
+  const zoomNow = () => { let z = D.zoom; if (!z) { try { z = +localStorage.getItem('papershelf-doczoom'); } catch (e) { /* ignore */ } } return ZOOMS.includes(z) ? z : 100; };
+  function applyZoom() {
+    const z = zoomNow(), pg = $('#dx-page', D.host); if (!pg) return;
+    pg.style.setProperty('--dx-z', z / 100);
+    const v = $('#dx-zoom-v', D.host); if (v) v.textContent = z + '%';
+    D.host.querySelectorAll('[data-dx-zoom]').forEach(b => { const k = +b.dataset.dxZoom; if (k) b.setAttribute('aria-disabled', k < 0 ? z === ZOOMS[0] : z === ZOOMS[ZOOMS.length - 1]); });
+    fitSheet();
+  }
+  // the pages of the page view are enlarged as a picture, so that their lines and their number stay the same
+  function fitSheet() {
+    const box = $('#dx-sheetbox', D.host), sh = $('#dx-sheet', D.host); if (!box || !sh) return;
+    const z = zoomNow() / 100; sh.style.transform = z === 1 ? '' : `scale(${z})`;
+    box.style.width = sh.offsetWidth * z + 'px'; box.style.height = sh.offsetHeight * z + 'px';
+  }
+  // what is at the top of the window now -> a function that says where it is afterwards (both from the top of the screen)
+  function readingPoint() {
+    const pg = $('#dx-page', D.host), ta = $('#dx-text', pg), y = Math.max($('#dx-stick', D.host)?.getBoundingClientRect().bottom || 0, scTop(scroller())) + 8, b = pg.getBoundingClientRect();
+    if (b.top >= y) return null;      // the beginning of the document is on screen: nothing to keep
+    if (ta) {      // the line of text (up to its line break) and how far down it
+      const starts = [0]; for (let i = ta.value.indexOf('\n'); i >= 0; i = ta.value.indexOf('\n', i + 1)) starts.push(i + 1);
+      const at = () => measure(ta, starts.map(s => ({s, e: s}))).map(r => r[0].y), l = at(), t = y - ta.getBoundingClientRect().top;
+      let k = 0; while (k + 1 < l.length && l[k + 1] <= t) k++;
+      const end = a => k + 1 < a.length ? a[k + 1] : ta.offsetHeight, f = Math.min(1, Math.max(0, (t - l[k]) / Math.max(1, end(l) - l[k])));
+      return {y, now: () => { const a = at(); return ta.getBoundingClientRect().top + a[k] + f * (end(a) - a[k]); }};
+    }
+    const el = $('#dx-src', pg) || $('.dx-prev', pg) || pg, x = el.getBoundingClientRect().left + 12;
+    const c = document.caretPositionFromPoint ? document.caretPositionFromPoint(x, y) : document.caretRangeFromPoint?.(x, y), n = c && (c.offsetNode || c.startContainer), o = c ? c.offset ?? c.startOffset : 0;
+    if (n?.nodeType === 3 && n.length && el.contains(n)) {
+      const r = document.createRange(), p = Math.min(o, n.length - 1); r.setStart(n, p); r.setEnd(n, p + 1);
+      const top = r.getBoundingClientRect().top; return {y: top, now: () => r.getBoundingClientRect().top};
+    }
+    const f = (y - b.top) / b.height; return {y, now: () => { const q0 = pg.getBoundingClientRect(); return q0.top + f * q0.height; }};
+  }
+  function setZoom(dir) {      // -1 smaller, 1 larger, 0 back to 100%
+    const z = zoomNow(), to = dir ? ZOOMS[ZOOMS.indexOf(z) + dir] : 100; if (!to || to === z || !D.R) return;
+    const keep = readingPoint(), ta = $('#dx-text', D.host);
+    D.zoom = to; try { localStorage.setItem('papershelf-doczoom', to); } catch (e) { /* ignore */ }
+    chipsOff(true); closePop(); hideBubble(); applyZoom(); if (ta) autosize(ta);
+    if (keep) scroller().scrollTop += keep.now() - keep.y;
+    D.olPos = null; markOutline(); remoteSoon();
+  }
   /* where my cursor is, told to the group (only inside the group) so that the others can keep away from my paragraph */
   function presSend() {
     if (!D.R || !D.can || D.R.gone || D.view || document.visibilityState !== 'visible') return;
@@ -1039,7 +1082,7 @@ const Docs = (() => {
       pg.innerHTML = `<div class="dx-pvbar">${hasTabs(R) ? `<label class="dx-chk" title="Show every tab, one after the other, as the exported document has them"><input type="checkbox" id="dx-alltabs" ${D.allTabs ? 'checked' : ''}> All tabs</label>` : ''}<label class="dx-chk" title="Show the document on pages, to see about how long it is when printed"><input type="checkbox" id="dx-pv" ${pv ? 'checked' : ''}> Page view (${SF ? 'funder’s format' : D.R.lay?.paper === 'letter' ? 'US Letter' : 'A4'})</label>${W ? `<button class="btn small" data-dx="layout" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper">Layout…</button>` : ''}
         ${pv && SF ? `<span class="dx-pgn muted small" id="dx-pgn" aria-live="polite"></span><span class="muted small">${esc(SF.text)}. An estimate: Word or LaTeX may break a line earlier or later.</span>` : ''}
         ${pv && !SF ? `${LF.sp ? '' : `<label class="dx-chk">Line spacing <select id="dx-spc" class="input"><option value="1" ${spc === '1' ? 'selected' : ''}>Single</option><option value="1.5" ${spc === '1.5' ? 'selected' : ''}>1.5</option><option value="2" ${spc === '2' ? 'selected' : ''}>Double</option></select></label>`}<span class="dx-pgn muted small" id="dx-pgn" aria-live="polite"></span><span class="muted small">${D.R.lay?.paper === 'letter' ? 'US Letter' : 'A4'}, ${LF.t / 10} cm margins, ${LF.pt} pt: about as Word prints it.</span>` : ''}</div>
-        ${pv ? `<div class="dx-sheetwrap"><div class="dx-sheet${SF ? ' dx-gsheet' : ''}" id="dx-sheet" style="${sheetStyle}">${previewHtml(R.B, R.title, {all: D.allTabs})}</div></div>` : previewHtml(R.B, R.title, {all: D.allTabs})}`;
+        ${pv ? `<div class="dx-sheetwrap"><div class="dx-sheetbox" id="dx-sheetbox"><div class="dx-sheet${SF ? ' dx-gsheet' : ''}" id="dx-sheet" style="${sheetStyle}">${previewHtml(R.B, R.title, {all: D.allTabs})}</div></div></div>` : previewHtml(R.B, R.title, {all: D.allTabs})}`;
       if (pv) markPages();
     }
     paintLegend();
@@ -1048,14 +1091,15 @@ const Docs = (() => {
   // page breaks on the sheet: every 24.7 cm of text, as an A4 page with 2.5 cm margins holds (an estimate: Word may break a paragraph a line earlier or later)
   function markPages() {
     const sh = $('#dx-sheet', D.host); if (!sh) return;
-    const mm = 96 / 25.4, SF = sheetFormat() || layFormat(), per = (SF.h - SF.t - SF.b) * mm, pad = SF.t * mm;
+    const mm = 96 / 25.4, SF = sheetFormat() || layFormat(), rectY = e => e.getBoundingClientRect().top / (zoomNow() / 100), per = (SF.h - SF.t - SF.b) * mm, pad = SF.t * mm;
     const run = () => {
       sh.querySelectorAll('.dx-pbrk').forEach(e => e.remove());
-      const pbs = [...sh.querySelectorAll('.dx-pb')], top0 = sh.getBoundingClientRect().top + pad; pbs.forEach(e => { e.style.height = '0px'; });
-      pbs.forEach(e => { const y = (e.getBoundingClientRect().top - top0) % per; e.style.height = (y > 1 ? per - y : 0) + 'px'; });      // a page break: the rest of the page stays empty
+      const pbs = [...sh.querySelectorAll('.dx-pb')], top0 = rectY(sh) + pad; pbs.forEach(e => { e.style.height = '0px'; });
+      pbs.forEach(e => { const y = (rectY(e) - top0) % per; e.style.height = (y > 1 ? per - y : 0) + 'px'; });      // a page break: the rest of the page stays empty
       const inner = Math.max(1, sh.scrollHeight - pad - SF.b * mm), n = Math.max(1, Math.ceil((inner - 4) / per));
       for (let k = 1; k < n; k++) { const b = document.createElement('div'); b.className = 'dx-pbrk'; b.style.top = (pad + k * per) + 'px'; b.innerHTML = `<span>page ${k + 1}</span>`; sh.appendChild(b); }
       const lab = $('#dx-pgn', D.host); if (lab) lab.textContent = `≈ ${n} page${n === 1 ? '' : 's'}`;
+      fitSheet();
     };
     run(); if (window.ResizeObserver) { D.pvRo?.disconnect(); D.pvRo = new ResizeObserver(() => { clearTimeout(D.pvT); D.pvT = setTimeout(() => { D.pvRo.disconnect(); run(); D.pvRo.observe(sh); }, 120); }); D.pvRo.observe(sh); }
   }
@@ -1786,7 +1830,7 @@ const Docs = (() => {
   function chipsOff(armed = false) { clearTimeout(chip.show); clearTimeout(chip.hide); chip.show = chip.hide = 0; chip.armed = armed; chip.key = ''; document.getElementById('dx-selhl')?.remove(); }
   function chipLine() {      // the line of the selection under the mouse, or null
     const ta = $('#dx-text', D.host); if (!ta || !D.can || D.mode !== 'write' || ta.selectionStart === ta.selectionEnd || document.activeElement !== ta) return null;
-    const key = [ta.selectionStart, ta.selectionEnd, ta.value.length, ta.clientWidth].join('|');
+    const key = [ta.selectionStart, ta.selectionEnd, ta.value.length, ta.clientWidth, zoomNow()].join('|');
     if (key !== chip.key) { chip.key = key; chip.rects = measure(ta, [{s: ta.selectionStart, e: ta.selectionEnd}])[0] || []; }
     const b = ta.getBoundingClientRect(), x = chip.x - b.left, y = chip.y - b.top;
     return chip.rects.find(r => x >= r.x - 2 && x <= r.x + r.w + 2 && y >= r.y - 4 && y <= r.y + r.h + 4) || null;
@@ -2402,7 +2446,7 @@ const Docs = (() => {
     host.addEventListener('mousedown', e => { if (e.target.id === 'dx-text') chipsOff(); });
     host.addEventListener('input', e => { if (e.target.id === 'dx-text') { chipsOff(true); remoteSoon(); } if (e.target.matches?.('[data-rbox]')) D.repDraft = e.target.value; });
     host.addEventListener('keydown', e => { if (e.target.matches?.('[data-rbox]') && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('[data-dx-rsend]', host)?.click(); } });
-    host.addEventListener('mousedown', e => { if (e.target.closest('#dx-count')) e.preventDefault(); });   // keep the selection
+    host.addEventListener('mousedown', e => { if (e.target.closest('#dx-count, .dx-zoom')) e.preventDefault(); });   // keep the selection
     host.addEventListener('dblclick', e => { const b = e.target.closest('.dx-tab.on [data-dx-tab]'); if (b && D.can && D.R && !D.R.gone) { e.preventDefault(); renameTab(D.R.tabs.findIndex(t => t.key === b.dataset.dxTab)); } });
     document.addEventListener('selectionchange', () => { if (D.host && document.contains(D.host)) countSoon(); });
     host.addEventListener('input', subInput); host.addEventListener('change', subInput);
@@ -2413,6 +2457,11 @@ const Docs = (() => {
       else if (t.id === 'dx-asg-to') D.asg.to = t.value; else if (t.id === 'dx-asg-due') D.asg.due = t.value;
     });
     host.addEventListener('mouseup', e => { if (e.target.id === 'dx-text') { chipsOff(); tblTools(); presSoon(); paintFloat(); caretComment(e.target); } });
+    let wh = 0, whT = 0; host.addEventListener('wheel', e => {      // Ctrl + wheel, or two fingers on a trackpad (the browser sends the same event)
+      if (!e.ctrlKey || !D.R || !e.target.closest('#dx-page')) return; e.preventDefault();
+      if (e.timeStamp - whT > 400 || wh * e.deltaY < 0) wh = 0; whT = e.timeStamp; wh += e.deltaY * (e.deltaMode ? 33 : 1);
+      if (Math.abs(wh) >= 40) { const d = wh < 0 ? 1 : -1; wh = 0; setZoom(d); }
+    }, {passive: false});
     window.addEventListener('scroll', outlineScroll, {passive: true, capture: true});
     host.addEventListener('mousedown', e => { if (D.olPop && !e.target.closest('#dx-ol, #dx-olbtn')) closeOutlinePop(); });
     host.addEventListener('keydown', e => { if (e.key === 'Escape' && D.olPop) { closeOutlinePop(); $('#dx-olbtn', host)?.focus(); } });
@@ -2511,6 +2560,7 @@ const Docs = (() => {
       const top = t.closest('[data-dx-tabop]'); if (top) { $('.dx-pop')?.remove(); const i = +top.dataset.i, op = top.dataset.dxTabop; if (op === 'rename') return renameTab(i); if (op === 'delete') return deleteTab(i); return moveTab(i, op === 'left' ? -1 : 1); }
       if (dx === 'fab') return togglePreview();
       if (dx === 'outline') return toggleOutline();
+      const zm = t.closest('[data-dx-zoom]')?.dataset.dxZoom; if (zm != null) return setZoom(+zm);
       const olg = t.closest('[data-dx-ol]')?.dataset.dxOl; if (olg) { const i = olg.lastIndexOf('|'); return gotoHeading(olg.slice(0, i), +olg.slice(i + 1)); }
       if (dx === 'hl-last' || dx === 'tc-last') return useLast(dx.slice(0, 2));
       if (dx === 'tc-menu') { e.stopPropagation(); return tcMenu(t.closest('button')); }

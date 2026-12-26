@@ -2058,16 +2058,16 @@ button:empty > .ei { margin-right: 0; }
 .dx-sep { width: 1px; height: 18px; background: var(--border-soft); margin: 0 5px; }
 .dx-main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
 .dx-page { min-width: 0; background: var(--panel); border: 1px solid var(--border-soft); border-radius: 14px; padding: 22px 28px; min-height: 480px; }
-.dx-text { display: block; width: 100%; border: 0; outline: none; resize: none; background: none; font: 16px/1.7 Georgia, "Iowan Old Style", "Times New Roman", serif; min-height: 420px; overflow: hidden; }
-.dx-src { white-space: pre-wrap; overflow-wrap: anywhere; font: 16px/1.7 Georgia, "Iowan Old Style", "Times New Roman", serif; }
+.dx-text { display: block; width: 100%; border: 0; outline: none; resize: none; background: none; font: calc(16px * var(--dx-z, 1))/1.7 Georgia, "Iowan Old Style", "Times New Roman", serif; min-height: 420px; overflow: hidden; }
+.dx-src { white-space: pre-wrap; overflow-wrap: anywhere; font: calc(16px * var(--dx-z, 1))/1.7 Georgia, "Iowan Old Style", "Times New Roman", serif; }
 .dx-au { background: hsl(var(--c) 70% 60% / .13); } .dx-readonly { background: none; }
 .dx-cm { border-bottom: 2px solid #e0a82e; background: rgba(240, 190, 60, .28); cursor: pointer; border-radius: 2px; } .dx-cm.sel { background: rgba(240, 190, 60, .55); }
 .dx-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border-soft); font-size: 12.5px; color: var(--muted); }
 .dx-legend span { display: inline-flex; align-items: center; gap: 6px; } .dx-legend i { width: 11px; height: 11px; border-radius: 3px; }
 .dx-viewbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 12px; margin: -6px -10px 16px; background: var(--accent-soft); border-radius: 10px; font-size: 13px; }
 .dx-viewbar .i { width: 15px; height: 15px; vertical-align: -2px; }
-.dx-prev { font: 16px/1.7 Georgia, "Iowan Old Style", serif; max-width: 70ch; } .dx-prev h1 { font-size: 28px; line-height: 1.25; margin: 0 0 .6em; } .dx-prev h2 { font-size: 21px; margin: 1.4em 0 .4em; } .dx-prev h3 { font-size: 17px; }
-.dx-prev blockquote { margin: 1em 0; padding-left: 14px; border-left: 3px solid var(--border); color: var(--muted); } .dx-refs { padding-left: 1.4em; font-size: 14px; } .dx-refs li { margin: .35em 0; }
+.dx-prev { font: calc(16px * var(--dx-z, 1))/1.7 Georgia, "Iowan Old Style", serif; max-width: 70ch; } .dx-prev h1 { font-size: calc(28px * var(--dx-z, 1)); line-height: 1.25; margin: 0 0 .6em; } .dx-prev h2 { font-size: calc(21px * var(--dx-z, 1)); margin: 1.4em 0 .4em; } .dx-prev h3 { font-size: calc(17px * var(--dx-z, 1)); }
+.dx-prev blockquote { margin: 1em 0; padding-left: 14px; border-left: 3px solid var(--border); color: var(--muted); } .dx-refs { padding-left: 1.4em; font-size: calc(14px * var(--dx-z, 1)); } .dx-refs li { margin: .35em 0; }
 /* side panel */
 .dx-side { position: sticky; top: 56px; max-height: calc(100vh - 80px); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border-soft); border-radius: 14px; overflow: hidden; }
 .dx-stabs { display: flex; border-bottom: 1px solid var(--border-soft); } .dx-stabs button { flex: 1; border: 0; background: none; padding: 10px 6px; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
@@ -2550,7 +2550,7 @@ body.look-glass.dark .dx-pr.warn, :root[data-theme="dark"] .dx-pr.warn { backgro
 .dx-tools { min-height: 38px; }
 
 /* Authors in colour while writing */
-.dx-tawrap { position: relative; } .dx-mirror { position: absolute; inset: 0; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; word-wrap: break-word; color: transparent; font: 16px/1.7 Georgia, "Iowan Old Style", "Times New Roman", serif; padding: 0; margin: 0; }
+.dx-tawrap { position: relative; } .dx-mirror { position: absolute; inset: 0; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; word-wrap: break-word; color: transparent; font: calc(16px * var(--dx-z, 1))/1.7 Georgia, "Iowan Old Style", "Times New Roman", serif; padding: 0; margin: 0; }
 .dx-mirror .dx-au { border-radius: 2px; } .dx-tawrap .dx-text { position: relative; background: transparent; padding: 0; margin: 0; white-space: pre-wrap; overflow-wrap: break-word; }
 .dx-tools .dx-authbtn { margin-left: 0; } .dx-tools .dx-authbtn.on { color: var(--accent, #2f7d57); background: color-mix(in srgb, var(--accent, #2f7d57) 12%, transparent); }
 .dx-leg { padding: 4px 8px 2px; } .dx-legend-bar { margin: 0; padding: 0; border: 0; font-size: 12.5px; }
@@ -2974,3 +2974,8 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .dx-olflash { position: absolute; left: 14px; right: 14px; border-radius: 6px; background: var(--accent); opacity: 0; pointer-events: none; animation: dxolflash 1.1s ease-out; }
 @keyframes dxolflash { 0%, 30% { opacity: .2; } 100% { opacity: 0; } }
 @media print { .dx-ol, .dx-olflash { display: none !important; } }
+/* zoom of the text of a document (--dx-z is set on .dx-page); in page view the sheet is scaled as a whole */
+.dx-zoom { display: inline-flex; align-items: center; margin-right: 4px; color: var(--muted); } .dx-tools .dx-zoom button { color: inherit; min-width: 26px; justify-content: center; padding: 5px 6px; } .dx-tools .dx-zoom button:hover { color: var(--text); }
+.dx-tools .dx-zoom #dx-zoom-v { min-width: 46px; font-size: 12.5px; font-variant-numeric: tabular-nums; } .dx-zoom button[aria-disabled="true"] { opacity: .4; cursor: default; }
+.dx-sheetbox { margin: 14px auto; } .dx-sheetbox .dx-sheet { --dx-z: 1; margin: 0; transform-origin: 0 0; }
+@media print { .dx-page { --dx-z: 1 !important; } .dx-sheetbox { width: auto !important; height: auto !important; } .dx-sheetbox .dx-sheet { transform: none !important; } }
