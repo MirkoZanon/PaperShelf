@@ -251,6 +251,7 @@ def layout_md(text: str) -> str:
 
 TEXT_COLORS = {"red": "D64545", "orange": "D9822B", "green": "2F9E44", "blue": "2F6FD6", "purple": "8B5CF6", "grey": "808A96", "gray": "808A96"}
 COLOR_RE = re.compile(r"(?<!==(?=\{(?:green|blue|orange)\}))\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{/\}")
+SIZE_RE = re.compile(r"\{((?:[5-9]|[1-9]\d)(?:\.5)?)pt\}(.+?)\{/pt\}")          # {14pt}text{/pt}: the size of a piece of text (docs.js)
 
 
 # ---- tabs: a document can have several tabs (pages), each starting with a line "<!-- tab: Name -->" (see docs.js)
@@ -304,6 +305,7 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
                                      if images and m.group(2) in images else f"[picture: {m.group(1)}]"), body)
     if inline_images:     # Word and plain text read the {red} marks themselves
         body = COLOR_RE.sub(lambda m: f'<span style="color:#{TEXT_COLORS[m.group(1)]}">{m.group(2)}</span>', body)
+        body = SIZE_RE.sub(lambda m: f'<span style="font-size:{m.group(1)}pt">{m.group(2)}</span>', body)
     L = [f"# {title}", ""]
     if by or date:
         L += [f"_{' · '.join(x for x in (by, date) if x)}_", ""]
@@ -326,7 +328,7 @@ def plain(md: str) -> str:
     md = no_layout("\n".join(l for l in md.split("\n") if l != PAGE_BREAK))
     s = re.sub(r"^\s*\|.*\|\s*$", lambda m: m.group(0).replace("<br>", " "), md, flags=re.M)
     s = IMG_RE.sub(lambda m: f"[picture: {m.group(1)}]" if m.group(1) else "[picture]", s)
-    s = COLOR_RE.sub(lambda m: m.group(2), s)
+    s = SIZE_RE.sub(lambda m: m.group(2), COLOR_RE.sub(lambda m: m.group(2), s))
     s = re.sub(r"</?u>", "", s)
     s = re.sub(r"~~(.+?)~~", r"\1", s)
     s = re.sub(r"==(?:\{(?:yellow|green|blue|pink|orange)\})?([^\n=][^\n]*?)==", r"\1", s)
@@ -376,7 +378,7 @@ def _cite_xml(g: dict) -> str:
 # italics that begin with a bold piece: ***bold** and more*
 _IT_BOLD = r"(?<![\w*])\*(?=\*\*[^\s*])(?:\*\*[^*]+\*\*(?!\*)|\*\*[^*]+\*\*(?=\*(?!\*))|[^*])+(?<!\s)\*(?![\w*])"
 # the inline marks, the ones that can hold others first
-_INLINE = re.compile(r"(`[^`]+`|\{(?:red|orange|green|blue|purple|grey|gray)\}.+?\{/\}|==(?:\{\w+\})?.+?==|<u>.+?</u>|~~.+?~~|" + _IT_BOLD + r"|\*\*\*(?!\s)[^*]+\*\*\*"
+_INLINE = re.compile(r"(`[^`]+`|\{(?:red|orange|green|blue|purple|grey|gray)\}.+?\{/\}|\{(?:[5-9]|[1-9]\d)(?:\.5)?pt\}.+?\{/pt\}|==(?:\{\w+\})?.+?==|<u>.+?</u>|~~.+?~~|" + _IT_BOLD + r"|\*\*\*(?!\s)[^*]+\*\*\*"
                      r"|\*\*(?!\s)(?:\*[^*]+\*|[^*])+?\*\*(?!\*)|\*\*.+?\*\*|(?<![\w*])\*(?!\s)(?:\*\*.+?\*\*|[^*])+?(?<!\s)\*(?![\w*]))")
 _FILL = {"yellow": "FFF59D", "green": "BFF0C2", "blue": "BFE0FF", "pink": "FFC9E3", "orange": "FFD3A1"}
 
@@ -388,11 +390,14 @@ def _runs(s: str, fmt: dict | None = None) -> str:
         if not part:
             continue
         cm = re.match(r"^\{(red|orange|green|blue|purple|grey|gray)\}(.+?)\{/\}$", part)
+        sm = SIZE_RE.fullmatch(part)
         hm = re.match(r"^==(?:\{(yellow|green|blue|pink|orange)\})?(.+?)==$", part)
         if part.startswith("`") and part.endswith("`") and len(part) > 2:
             out.append(_leaf(part[1:-1], {**fmt, "rFonts": 'w:ascii="Courier New" w:hAnsi="Courier New"'}))
         elif cm:
             out.append(_runs(cm.group(2), {**fmt, "color": f'w:val="{TEXT_COLORS[cm.group(1)]}"'}))
+        elif sm:
+            out.append(_runs(sm.group(2), {**fmt, "sz": f'w:val="{round(float(sm.group(1)) * 2)}"'}))
         elif hm:
             out.append(_runs(hm.group(2), {**fmt, "shd": f'w:val="clear" w:color="auto" w:fill="{_FILL[hm.group(1) or "yellow"]}"'}))
         elif part.startswith("<u>") and part.endswith("</u>") and len(part) > 7:
@@ -438,7 +443,7 @@ def _leaf(s: str, fmt: dict) -> str:
 
 def _rpr(fmt: dict) -> str:
     """The run properties, in the order Word wants them."""
-    rp = "".join(f"<w:{k}{' ' + fmt[k] if fmt[k] else ''}/>" for k in ("rFonts", "b", "i", "strike", "color", "u", "shd") if k in fmt)
+    rp = "".join(f"<w:{k}{' ' + fmt[k] if fmt[k] else ''}/>" for k in ("rFonts", "b", "i", "strike", "color", "sz", "u", "shd") if k in fmt)
     return f"<w:rPr>{rp}</w:rPr>" if rp else ""
 
 

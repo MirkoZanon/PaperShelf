@@ -24,7 +24,8 @@ const Rich = (() => {
     ['italic', /(^|[^\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)/g, () => 1, 1],
     ['strike', /()~~(.+?)~~/g, () => 2, 2],
     ['hl', /()==(\{(?:yellow|green|blue|pink|orange)\})?(.+?)==/g, m => 2 + (m[2] || '').length, 2],
-    ['tc', /()\{(red|orange|green|blue|purple|grey|gray)\}(.+?)\{\/\}/g, m => m[2].length + 2, 3]];
+    ['tc', /()\{(red|orange|green|blue|purple|grey|gray)\}(.+?)\{\/\}/g, m => m[2].length + 2, 3],
+    ['sz', /()\{((?:[5-9]|[1-9]\d)(?:\.5)?)pt\}(.+?)\{\/pt\}/g, m => m[2].length + 4, 5]];
   const memo = new Map();
   function inlineTokens(line, caret, cell) {      // caret: the cursor in this line (-1: elsewhere): a space just typed at the end of an italic piece must not undo it
     const key = caret >= 0 && /\*/.test(line) && /\s/.test(line[caret - 1] || '') && line[caret] === '*' ? line + '\u0002' + caret : line, mk = cell ? key + '\u0003' : key;
@@ -43,7 +44,7 @@ const Rich = (() => {
     if (c >= 0) { const n = /\s+$/.exec(s.slice(0, c))[0].length; if (s[c - n - 1] === '*') c = -1; else s = s.slice(0, c - n) + 'x'.repeat(n) + s.slice(c); }
     for (const [st, re, on, cn] of PAIRS) each(re, (m, a0, b) => {
       const a = a0 + m[1].length, n = on(m), p = {s: st}; if (a + n >= b - cn) return; const j0 = s[a - 1] === J ? 1 : 0, j1 = s[b] === J ? 1 : 0;
-      if (st === 'hl') p.c = (m[2] || '{yellow}').slice(1, -1); if (st === 'tc') p.c = m[2];
+      if (st === 'hl') p.c = (m[2] || '{yellow}').slice(1, -1); if (st === 'tc' || st === 'sz') p.c = m[2];
       out.push({f: a - j0, t: a + n, k: 'open', p}, {f: b - cn, t: b + j1, k: 'close', p}); blank(a - j0, a + n); blank(b - cn, b + j1);
     });
     out.sort((x, y) => x.f - y.f || x.t - y.t);
@@ -154,7 +155,7 @@ const Rich = (() => {
       return new Item('hr', () => el('span', 'dx-r-hr', ''));
     };
     const HIDE = Decoration.replace({}), markOf = new Map(), lineOf = new Map();
-    const styleMark = p => { const key = p.s + (p.c || ''); let d = markOf.get(key); if (!d) markOf.set(key, d = Decoration.mark(p.s === 'tc' ? {attributes: {style: `color:${COLORS[p.c]}`}} : {class: `dx-r-${p.s}${p.s === 'hl' ? ' hl-' + p.c : ''}`})); return d; };
+    const styleMark = p => { const key = p.s + (p.c || ''); let d = markOf.get(key); if (!d) markOf.set(key, d = Decoration.mark(p.s === 'tc' ? {attributes: {style: `color:${COLORS[p.c]}`}} : p.s === 'sz' ? {attributes: {class: 'dx-sz', style: `font-size:calc(${p.c} * var(--dx-pt, 1pt))`}} : {class: `dx-r-${p.s}${p.s === 'hl' ? ' hl-' + p.c : ''}`})); return d; };
     const lineMark = x => { const key = x.cls + (x.al || '') + (x.ind || 0); let d = lineOf.get(key); if (!d) lineOf.set(key, d = Decoration.line({attributes: {class: x.cls + (x.al ? ' al-' + x.al : ''), ...(x.ind ? {style: `--ind:${x.ind}`} : {})}})); return d; };
     function read(state) {
       const text = state.doc.toString(), sel = state.selection.main, S = scan(text, sel.empty ? sel.head : -1, state.field(K)), cites = opts.cites ? opts.cites(S.toks.filter(k => k.w === 'cite')) : new Map(), all = [], hid = [];
@@ -442,6 +443,11 @@ const Rich = (() => {
     // the styles at the cursor, for the buttons of the toolbar; the formatted piece of one style around it
     ta.stylesAt = p => { const {toks, lines} = info(view.state), s = new Set(), x = lines.find(l => p <= l.t); for (const k of toks) if (k.k === 'open' && k.t <= p && p <= k.p.close.f) { if (k.p.s === 'bi') { s.add('bold'); s.add('italic'); } else s.add(k.p.s); } if (x?.block) s.add(x.block === 'h' ? 'h' + x.lvl : x.block); return s; };
     ta.pairAt = (p, st) => { const k = info(view.state).toks.find(x => x.k === 'open' && x.t <= p && p <= x.p.close.f && (x.p.s === st || (x.p.s === 'bi' && (st === 'bold' || st === 'italic')))); return k ? {from: k.f, start: k.t, end: k.p.close.f, to: k.p.close.t, both: k.p.s === 'bi', url: k.p.url} : null; };
+    // the size given to the text at a place (0: none); fwd: the text that begins there, past the marks in between
+    ta.sizeAt = (p, fwd) => {
+      const T = info(view.state).toks; if (fwd) for (let k; (k = T.find(x => x.p && !x.shown && x.f <= p && p < x.t)); ) p = k.t;
+      const k = T.find(x => x.k === 'open' && x.p.s === 'sz' && x.t <= p && (fwd ? p < x.p.close.f : p <= x.p.close.f)); return k ? +k.p.c : 0;
+    };
     /* ---- rows and columns: only the lines and the bars that change, so what the others are writing in the other cells stays */
     ta.cell = p => { const X = cellAt(view.state, p); return X && {al: X.T.al[X.c.col] || 'left', from: X.c.f, to: X.c.t}; };
     ta.tableOp = op => {
@@ -464,7 +470,7 @@ const Rich = (() => {
     };
     /* ---- giving a style to a selection (bold, highlight…). The marks are hidden, so a selection can begin or end inside another formatted
        piece: the marks of the style are written again so that they never cross those of the others.
-       P: the pieces selected, one or more for each line; st: the style; c: its color; off: take it away.  -> [{at, del, ins}] */
+       P: the pieces selected, one or more for each line; st: the style; c: its color (or, from the one it has, the new one: old => new); off: take it away.  -> [{at, del, ins}] */
     const WRAP = {bold: ['**', '**'], italic: ['*', '*'], under: ['<u>', '</u>'], strike: ['~~', '~~']}, has = (p, st) => p.s === st || (p.s === 'bi' && (st === 'bold' || st === 'italic'));
     const shadow = () => { let v = ta.value; for (const [a, b] of view.state.field(K)) v = v.slice(0, a) + v.slice(a, b).replace(/[^\n]/g, FILL) + v.slice(b); return v; };      // what is struck out is not read
     const rowOf = q => { const v = ta.value, f = v.lastIndexOf('\n', q - 1) + 1, t = v.indexOf('\n', q) < 0 ? v.length : v.indexOf('\n', q); return [f, t]; };
@@ -486,9 +492,9 @@ const Rich = (() => {
         const t = rowOf(f)[1], s = v.slice(f, t), was = seen(s);
         for (const [mk, jn] of [[x => x], [x => x, 1], [word], [word, 1], [x => whole(word(x)), 1]]) {
           const Q = join(sel.map(mk)), ed = marksFor(Q, st, c, off, jn), n = apply(s, ed.map(e => ({...e, at: e.at - f})));
-          if (seen(n) !== was) continue;
+          if (seen(n) !== was) continue; if (typeof c === 'function') { out.push(...ed); break; }
           const at = p => { let d = 0; for (const x of ed) { if (x.at > p) break; d += x.ins.length - Math.min(x.del, p - x.at); } return p + d - f; };
-          if (sel.every(([a, b]) => { const r = coversRow(n, at(a), Math.max(at(a), at(b)), st, off ? '' : st === 'hl' || st === 'tc' ? c : ''); return off ? !r.any : r.all; })) { out.push(...ed); break; }
+          if (sel.every(([a, b]) => { const r = coversRow(n, at(a), Math.max(at(a), at(b)), st, off ? '' : st === 'hl' || st === 'tc' || st === 'sz' ? c : ''); return off ? !r.any : r.all; })) { out.push(...ed); break; }
         }
       }
       return out;
@@ -503,7 +509,7 @@ const Rich = (() => {
         const lo = S[0][0], hi = S[S.length - 1][1], mine = L.filter(p => has(p, st) && p.open.f <= hi && p.close.t >= lo), rest = L.filter(p => !mine.includes(p)), hid = (q, list) => list.find(p => (p.open.f <= q && q < p.open.t) || (p.close.f <= q && q < p.close.t));
         const n = le - ls, want = new Array(n).fill(null), skip = new Uint8Array(n); if (!mine.length && off) continue;
         for (const p of mine) { for (let q = p.open.t; q < p.close.f; q++) want[q - ls] = p.c || '1'; for (const k of [p.open, p.close]) { dels.set(k.f, k.t - k.f); for (let q = k.f; q < k.t; q++) skip[q - ls] = 1; } }
-        for (const [a, b] of S) for (let q = a; q < b; q++) want[q - ls] = off ? null : c || '1';
+        for (const [a, b] of S) for (let q = a; q < b; q++) want[q - ls] = off ? null : typeof c === 'function' ? c(want[q - ls]) : c || '1';
         const runs = (w, wrap) => {      // pieces with the same color, one after the other
           const segs = []; let g = null;
           for (let q = 0; q < n; q++) { if (skip[q]) continue; if (rest.length && hid(ls + q, rest)) continue; if (g && w[q] === g.c) { g.b = ls + q + 1; continue; } g = w[q] ? {a: ls + q, b: ls + q + 1, c: w[q]} : null; if (g) segs.push(g); }
@@ -517,7 +523,7 @@ const Rich = (() => {
             }
           }
         };
-        const wr = st === 'hl' ? k => [k === 'yellow' ? '==' : `=={${k}}`, '=='] : st === 'tc' ? k => [`{${k}}`, '{/}'] : () => WRAP[st];
+        const wr = st === 'hl' ? k => [k === 'yellow' ? '==' : `=={${k}}`, '=='] : st === 'tc' ? k => [`{${k}}`, '{/}'] : st === 'sz' ? k => [`{${k}pt}`, '{/pt}'] : () => WRAP[st];
         const bi = mine.filter(p => p.s === 'bi'), other = st === 'bold' ? 'italic' : 'bold';
         for (const p of bi) adds.push([p.open.t, p.close.f, ...(other === 'italic' ? glued(p.open.t, p.close.f, WRAP[other], ls, le) : WRAP[other]), 1]);      // bold and italic together: the other one stays
         runs(want, wr);

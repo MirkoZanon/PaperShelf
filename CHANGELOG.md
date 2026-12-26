@@ -2,6 +2,15 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.9 – 2026-12-26
+- **Size of the text in documents**: **A− 12 A+** in the toolbar makes the selected text smaller or larger, as in Word. Click the number to choose a size in points or to write your own (5 to 99); **Normal** takes it off. With nothing selected it changes the word with the cursor.
+- It works on titles, lists and tables too. With several lines selected, **A−** and **A+** change each one from its own size, so titles stay larger than the text.
+- With the keyboard: **Ctrl/⌘ + Shift + .** larger, **Ctrl/⌘ + Shift + ,** smaller. The two buttons are also next to the selected text, with bold and the colors.
+- The size is part of the document: the others see it, and it is kept in *Preview*, page view, PDF, Word and Markdown. In *Suggest* it is a suggestion like the others (“Format size 14 on …”). For a proposal in a funder's format the estimate of the pages counts it.
+- **− 100% +** on the right is still the zoom, which changes only what you see on your screen. For the size of the whole text use **Layout**.
+- Fix: **Undo** after **Clear** could put two marks that were side by side back in the wrong order.
+- People in the group with an older version see the marks `{14pt}` and `{/pt}` around that text until they update.
+
 ## 4.8.1 – 2026-12-26
 - **Tab indents while you write**: in normal text it moved to the next button of the page instead of adding space. Now it adds a tab at the cursor, in *Edit* and *Suggest*, with *Marks* on too; with several lines selected it moves them all in. **Shift + Tab** takes the indentation back.
 - In lists it still changes the level of the item, now also for several items together, and in tables it still goes to the next cell.
