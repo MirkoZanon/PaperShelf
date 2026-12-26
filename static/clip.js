@@ -142,5 +142,5 @@ const Clip = (() => {
     const md = render(rows, al); return {text: text.slice(0, T.start) + md + text.slice(T.end), caret: /^al-/.test(op) ? caretIn(md, T.start, row, col) : T.start + md.split('\n')[0].indexOf('|') + 2};
   }
 
-  return {fromClipboard, htmlToMd, plainToMd, tableAt, edit};
+  return {fromClipboard, htmlToMd, plainToMd, tableAt, edit, isRow, cells};
 })();

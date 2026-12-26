@@ -457,7 +457,7 @@ _AFTER = {"refs", "ack", "contrib", "compete", "funding", "data", "code", "ethic
 def words_of(t: str) -> int:
     """Words as a journal counts them: the text itself, without the markup, the citations, the picture links, the notes in [brackets]."""
     t = re.sub(r"<!--.*?-->", " ", _ALIGN.sub(r"\1", t or ""), flags=re.S)
-    t = _IMG.sub(" ", t)
+    t = _IMG.sub(" ", t.replace("\u2060", "").replace("<br>", " "))
     t = _BAREC.sub(" x", _CITE.sub(" ", t))        # a narrative @Smith2020 reads as one word (Smith (2020))
     t = re.sub(r"^\[[^\]\n]*\]\s*$", " ", t, flags=re.M)         # a placeholder note on its own line
     t = re.sub(r"\{/?[a-z]*[^}\n]{0,12}\}", " ", t)                  # colour marks

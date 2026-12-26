@@ -626,7 +626,7 @@ def pages_from(at: float, md: str, fmt: dict, extra: float = 0) -> float:
 
 def words_of(t: str) -> int:
     t = re.sub(r"<!--.*?-->", " ", no_marks(t), flags=re.S)
-    t = _IMG.sub(" ", t)
+    t = _IMG.sub(" ", t.replace("\u2060", "").replace("<br>", " "))
     t = _BAREC.sub(" x", _CITE.sub(" ", t))
     t = re.sub(r"^\s*\[[^\]\n]*\]\s*$", " ", t, flags=re.M)
     t = re.sub(r"^[#>\-\*\d\.\s|]+(?=\S)", "", t, flags=re.M)
