@@ -313,7 +313,7 @@ header .tabs button { padding: 6px 12px; font-size: 13px; }
 body.tab-people .tab-people-only { display: revert !important; }
 body.tab-people aside.tab-people-only, body.tab-people main.tab-people-only { display: block !important; }
 body.tab-people .tab-library-only { display: none !important; }
-body.tab-people #detail { display: none; }
+body.tab-people:not(.ref-open) #detail { display: none; }
 .proxy-row { display: grid; grid-template-columns: 1fr 2fr auto auto; gap: 6px; margin-bottom: 6px; }
 .lib-btns { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 14px; }
 .lib-btns .btn { border-style: dashed; }
@@ -1505,7 +1505,7 @@ body.look-glass { --sel: color-mix(in srgb, var(--accent) 10%, transparent); }
 /* ---- 2.17 the Lab: the research space of the groups (ideas, plans and tasks, overview) ---- */
 .tab-lab-only { display: none !important; }
 body.tab-lab main.tab-lab-only { display: block !important; }
-body.tab-lab .tab-library-only, body.tab-lab .tab-people-only, body.tab-lab #detail, body.tab-lab #side-hot { display: none !important; }
+body.tab-lab .tab-library-only, body.tab-lab .tab-people-only, body.tab-lab:not(.ref-open) #detail, body.tab-lab #side-hot { display: none !important; }
 body { accent-color: var(--accent); --st-doing: #3b82c4; --st-done: #2f9e62; --soon: #b87407; --over: #d64545;
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.5l2.9 2.9 5.9-6.6' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 @media (prefers-color-scheme: dark) { body { --st-doing: #6aa9e6; --st-done: #4fc282; --soon: #e2a84b; --over: #ef6b6b;
@@ -2183,8 +2183,8 @@ body.dx-split-on .lab-head, body.dx-split-on .lab-tabs { display: none; }
 /* ---- 2.27 Home and Write: the desk and the documents of all groups ---- */
 .tab-home-only, .tab-write-only { display: none !important; }
 body.tab-home main.tab-home-only, body.tab-write main.tab-write-only { display: block !important; }
-body.tab-home .tab-library-only, body.tab-home .tab-people-only, body.tab-home .tab-lab-only, body.tab-home #detail, body.tab-home #side-hot,
-body.tab-write .tab-library-only, body.tab-write .tab-people-only, body.tab-write .tab-lab-only, body.tab-write #detail, body.tab-write #side-hot { display: none !important; }
+body.tab-home .tab-library-only, body.tab-home .tab-people-only, body.tab-home .tab-lab-only, body.tab-home:not(.ref-open) #detail, body.tab-home #side-hot,
+body.tab-write .tab-library-only, body.tab-write .tab-people-only, body.tab-write .tab-lab-only, body.tab-write:not(.ref-open) #detail, body.tab-write #side-hot { display: none !important; }
 #home-main, #write-main { grid-column: 1 / -1; grid-row: 2; overflow-y: auto; min-width: 0; }
 .hm { max-width: 1180px; margin: 0 auto; padding: 34px 28px 60px; }
 .hm-hero h1 { font-size: 30px; letter-spacing: -.02em; margin: 0 0 16px; font-weight: 700; }
@@ -3057,3 +3057,12 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .cv-pl-mv { display: flex; flex-direction: column; flex: 0 0 auto; margin-top: -2px; }
 .cv-pl-mv .iconbtn { font-size: 11px; padding: 0 4px; line-height: 1.2; }
 .cv-pl-mv .iconbtn[disabled] { opacity: .25; cursor: default; }
+
+/* ===== 4.16 The reference list under the text while writing (only to look at) ===== */
+.dx-edrefs { margin-top: 28px; padding-top: 14px; border-top: 1px dashed var(--border); cursor: default; }
+.dx-erh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; } .dx-erh h2 { margin: 0; } .dx-erh .ic { width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px; }
+body.ref-open .dx-fab { display: none; }
+.dx-refs.by-name { list-style: none; padding-left: 2em; } .dx-refs.by-name li { text-indent: -2em; }
+body.doc-window #detail { top: 0; } body.ref-open #detail { z-index: 45; }      /* the paper of a reference opens over the document */
+.dx-erh span, .dx-edrefs li .linklike { font-family: var(--dx-ui, Inter, system-ui, -apple-system, 'Segoe UI', sans-serif); font-size: 12.5px; } .dx-edrefs li .linklike { margin-left: 6px; opacity: .55; } .dx-edrefs li:hover .linklike, .dx-edrefs li .linklike:focus-visible { opacity: 1; }
+@media print { .dx-edrefs .linklike, .dx-erh span { display: none; } }

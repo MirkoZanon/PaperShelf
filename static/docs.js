@@ -277,6 +277,7 @@ const Docs = (() => {
       keep.forEach((c, id) => { if (!r.comments.some(x => x.id === id)) out.push(c); });
       R.comments = out; }
     R.pres = r.pres || []; R.left = r.left || []; R.v = r.v; R.snaps = r.snaps; R.images = r.images || []; R.papers = r.papers; R.kind = r.kind; R.people = r.people; D.can = r.can_write;
+    if (!sameCites) refListSoon();
     if (!sameCites) { const ta = $('#dx-text', D.host); if (ta?.rich) setTimeout(() => { if (ta.isConnected && !D.composing) ta.repaint(); }, 0); }
     if (JSON.stringify(R.refstyle || null) !== JSON.stringify(r.refstyle || null)) { R.refstyle = r.refstyle; changed = true; D.subKey = null; }
     if (r.sub && JSON.stringify(R.sub || null) !== JSON.stringify(r.sub)) { R.sub = r.sub; if (!D.sdDirty) D.sd = null; }
@@ -660,7 +661,7 @@ const Docs = (() => {
       return `<span class="dx-live ${typing ? 'typing' : ''}" title="${esc(peopleName(a))}${typing ? ' is writing' : presOf(a)?.on ? (presOf(a).reader ? ' is reading this document' : ' has this document open') : ' was here a moment ago'}"><span class="dx-live-p">${av(au(a), peopleName(a), 22)}</span><span class="dx-live-t"><b>${esc(peopleName(a).split(' ')[0])}</b>${typing ? ' is writing' : presOf(a)?.reader ? ' is reading' : ' is here'}${sec ? ` · ${esc(sec)}` : ''}</span></span>`;
     }).join('') + (act.length > 3 ? `<span class="muted small">+${act.length - 3}</span>` : '');
     if (!$('.dx-tabpop', D.host)) paintTabs();
-    paintFloat(); outlineSoon();
+    paintFloat(); outlineSoon(); refListSoon();
   }
   /* ---- always at hand, bottom of the page: who is working where (warns when it is your paragraph) and the Preview switch */
   const paraRange = (text, off) => { const a = text.lastIndexOf('\n\n', off - 1), b = text.indexOf('\n\n', off); return [a < 0 ? 0 : a + 2, b < 0 ? text.length : b]; };
@@ -1104,10 +1105,37 @@ const Docs = (() => {
     return prevWrap(title, mdHtml(text), used);
   }
   function prevWrap(title, bodyHtml, used) {
-    const refs = D.R.refstyle?.numbered ? used.slice() : used.slice().sort((a, b) => a.ref.toLowerCase().localeCompare(b.ref.toLowerCase()));
+    const refs = refOrder(used);
     const withImgs = h => h.replace(/<img class="dx-img" data-img="([0-9a-f]{16})"/g, (_m, id) => `<img class="dx-img" src="${location.origin}${base()}/${q(D.id)}/images/${id}" data-img="${id}"`);
     const L = D.R.lay || {}, SF = sheetFormat(), own = SF && pageView() ? '' : `${L.font ? `font-family:${FONTS[L.font]};` : ''}${L.spacing && !pageView() ? `line-height:${1.2 * L.spacing};` : ''}`;
-    return `<article class="dx-prev${L.align ? ' lay-just' : ''}${L.indent ? ' lay-ind' : ''}"${own ? ` style="${own}"` : ''}><h1>${esc(title)}</h1>${withImgs(bodyHtml)}${refs.length ? `<h2>References</h2><ol class="dx-refs">${refs.map(p => `<li>${esc(p.ref)}${(p.issues || []).length ? ` <span class="dx-rwarn small" title="${esc(p.issues.map(i => i.msg).join('; '))}">check: ${esc(p.issues.filter(i => i.sev === 'miss').map(i => (RC_LABEL[i.f] || i.f).toLowerCase()).join(', ') || 'details')}</span>` : ''}</li>`).join('')}</ol>` : ''}</article>`;
+    return `<article class="dx-prev${L.align ? ' lay-just' : ''}${L.indent ? ' lay-ind' : ''}"${own ? ` style="${own}"` : ''}><h1>${esc(title)}</h1>${withImgs(bodyHtml)}${refs.length ? `<h2>References</h2>${refList(refs.map(p => `<li>${refHtml(p)}</li>`))}` : ''}</article>`;
+  }
+  const refOrder = used => D.R.refstyle?.numbered ? used.slice() : used.slice().sort((a, b) => a.ref.toLowerCase().localeCompare(b.ref.toLowerCase()));
+  // numbers only when the citations are numbers; a list ordered by name has a hanging indent, as in APA
+  const refList = li => D.R.refstyle?.numbered ? `<ol class="dx-refs">${li.join('')}</ol>` : `<ul class="dx-refs by-name">${li.join('')}</ul>`;
+  const refHtml = p => esc(p.ref) + ((p.issues || []).length ? ` <span class="dx-rwarn small" title="${esc(p.issues.map(i => i.msg).join('; '))}">check: ${esc(p.issues.filter(i => i.sev === 'miss').map(i => (RC_LABEL[i.f] || i.f).toLowerCase()).join(', ') || 'details')}</span>` : '');
+  // the reference list under the text while writing: the same as in Preview, only to look at. It is made from the citations, so it is corrected in the library
+  let refListT = null;
+  function refListSoon() { clearTimeout(refListT); refListT = setTimeout(paintRefList, 350); }
+  function paintRefList() {
+    const pg = $('#dx-page', D.host); if (!pg || !D.R) return;
+    let el = $('#dx-edrefs', pg); const refs = !D.view && (D.mode === 'write' || D.mode === 'suggest') ? refOrder(resolveCites(D.R.F.text).used) : [];
+    if (!refs.length) { el?.remove(); return; }
+    if (!el) { el = document.createElement('section'); el.id = 'dx-edrefs'; el.className = 'dx-prev dx-edrefs'; el.setAttribute('aria-label', 'References'); pg.appendChild(el); }
+    const h = `<div class="dx-erh"><h2>References</h2><span class="muted small">${ic('lock')}Written from your citations${D.can ? '. To correct one, edit the paper in your library' : ''}</span></div>
+      ${refList(refs.map(p => `<li>${refHtml(p)}${D.can ? ` <button class="linklike small" data-dx-reflib="${esc(p.key)}" title="Open this paper in your library and correct its details: the reference follows">Edit in library</button>` : ''}</li>`))}`;
+    if (el._h !== h) { el.innerHTML = h; el._h = h; }
+  }
+  async function editRef(key) {
+    const ask = add => api(`${base()}/${q(D.id)}/refs/paper`, {method: 'POST', body: {key, add}});
+    try {
+      let r = await ask(false);
+      if (r.id == null) {
+        if (!await confirmBox('Add this paper to your library?', 'Someone else cited it, and it is not in your library yet. Add it there to correct its details: the reference in this document follows.', {ok: 'Add and edit'})) return;
+        r = await ask(true);
+      }
+      await loadLibrary(); state.editOpen = true; document.body.classList.add('ref-open'); openDetail(r.id); $('#d-edit')?.scrollIntoView({block: 'start'});
+    } catch (err) { toast(err.message, 'error'); }
   }
   // comment highlights, suggestions (old text struck out, new text inserted), flags where others wrote
   function reviewItems(B) {
@@ -1201,7 +1229,7 @@ const Docs = (() => {
   }
   function paintPage() {
     const pg = $('#dx-page', D.host); if (!pg) return;
-    const R = D.R, W = D.can; outlineSoon(); dropBox();
+    const R = D.R, W = D.can; outlineSoon(); refListSoon(); dropBox();
     if (D.view) {   // looking at an older version
       const B = D.view.B;
       pg.innerHTML = `<div class="dx-viewbar"><span>${ic('clock')} You are looking at <b>${esc(D.view.label)}</b>. Nothing was changed.</span><span class="grow"></span>
@@ -1448,7 +1476,7 @@ const Docs = (() => {
     const styleBox = `<div class="dx-rstyle"><div class="dx-row"><b>Reference style</b><span class="grow"></span><small class="muted" id="dx-rshint">${rs.id ? (rs.numbered ? 'Numbered citations' : 'Author, year') : 'Author, year (default)'}</small></div>
       ${D.can ? `<select class="input" id="dx-rs" aria-label="Reference style"><option value="">Default – author, year</option>${ST.map(x => `<option value="${esc(x.id)}" ${rs.id === x.id ? 'selected' : ''}>${esc(x.name)}${x.numbered ? ' (numbered)' : ''}</option>`).join('')}</select>
         <input class="input" id="dx-rsj" list="dx-rsjl" placeholder="…or type the journal you write for" autocomplete="off" aria-label="Journal" value="${esc((D.rsjFor === D.id && D.rsjText != null) ? D.rsjText : (SD.journal || ''))}"><datalist id="dx-rsjl"></datalist>` : `<div class="small">${esc(ST.find(x => x.id === rs.id)?.name || 'Default')}</div>`}</div>`;
-    return `${styleBox}${checkHtml()}${D.can ? `<div class="dx-sugrefs"><div class="dx-row"><b>Fits what you are writing</b><span class="grow"></span><button class="btn small" data-dx="refs" title="Find papers that fit the sentence before the cursor">Suggest</button></div><div id="dx-sugrefs">${D.refsHtml || REFS_HINT}</div></div>` : ''}<p class="muted small">Click a paper to put its citation in the text. The reference list is written for you in Preview and when you export.</p>
+    return `${styleBox}${checkHtml()}${D.can ? `<div class="dx-sugrefs"><div class="dx-row"><b>Fits what you are writing</b><span class="grow"></span><button class="btn small" data-dx="refs" title="Find papers that fit the sentence before the cursor">Suggest</button></div><div id="dx-sugrefs">${D.refsHtml || REFS_HINT}</div></div>` : ''}<p class="muted small">Click a paper to put its citation in the text. The reference list is written for you at the end of the document.</p>
       <input class="input" id="dx-cq" type="search" placeholder="Search by title, author, year or DOI" aria-label="Search papers" style="margin:8px 0" value="${esc(D.cq || '')}">
       <div id="dx-qres">${D.cqHtml || ''}</div>
       <div id="dx-plist" ${D.cq ? 'hidden' : ''}>${P.map(p => `<button class="dx-paper" data-dx-cite="${esc(p.label)}" data-s="${esc((p.label + ' ' + p.title).toLowerCase())}"><b>${esc(p.cite)}</b><span>${esc(truncate(p.title, 110))}</span><code>[@${esc(p.label)}]</code></button>`).join('') || '<p class="muted small dx-none">No papers cited or shared here yet. Type in the box above to search your library.</p>'}</div>`;
@@ -2818,7 +2846,7 @@ const Docs = (() => {
       const html = previewHtml(D.R.B, D.R.title, {all: true, heads: !!P.tabhead});
       const LF = layFormat(), lcss = `@page{size:${LF.w}mm ${LF.h}mm;margin:${LF.t}mm}body{font:${LF.pt}pt/${LF.sp ? +(1.2 * LF.sp).toFixed(3) : 1.5} ${LF.font}}@media print{body{max-width:none;margin:0;padding:0}}`;
       const SF = sheetFormat(), gcss = SF ? `@page{size:${SF.w}mm ${SF.h}mm;margin:${SF.t}mm ${SF.r}mm ${SF.b}mm ${SF.l}mm}body{font:${SF.pt}pt/1.15 ${SF.font} !important;max-width:none !important;margin:0 !important;padding:0 !important}h1{font-size:${SF.pt + 5}pt !important}h2{font-size:${SF.pt + 2}pt !important;margin-top:.9em !important}h3{font-size:${SF.pt + 1}pt !important}p{margin:0 0 .35em}` : lcss;
-      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>@page{size:A4;margin:25mm;@bottom-center{content:counter(page)}}table{border-collapse:collapse;margin:.8em 0}td,th{border:1px solid #888;padding:4px 9px;vertical-align:top}th{background:#eee}img{max-width:100%;height:auto}body{font:12pt/1.5 Georgia,'Times New Roman',serif;max-width:700px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:22pt}h2{font-size:16pt;margin-top:1.4em}h3{font-size:13pt}h6{font-size:.83em;font-style:italic;margin:1.67em 0}h6 em{font-style:normal}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:14px;color:#444}code{background:#f2f2f2;padding:0 3px}.dx-refs li{margin:.3em 0}.dx-tabpart+.dx-tabpart{break-before:page}.dx-tabh{font-size:1.5em;font-weight:bold;margin:.2em 0 .6em}.lay-just p,.lay-just li,.lay-just blockquote{text-align:justify}.lay-ind p{text-indent:.75cm}.lay-ind blockquote p,.lay-ind p.al-center,.lay-ind p.al-right{text-indent:0}.dx-prev .al-left{text-align:left}.dx-prev .al-center{text-align:center}.dx-prev .al-right{text-align:right}.dx-prev .al-justify{text-align:justify}.dx-prev p,.dx-prev li{white-space:pre-wrap;tab-size:3em}.dx-ind{display:inline-block;white-space:pre;text-indent:0}.dx-empty+*{margin-top:0}.dx-img{display:block}.al-center .dx-img{margin-left:auto;margin-right:auto}.al-right .dx-img{margin-left:auto}.dx-pb{break-after:page;height:0}${gcss}</style>${html}<script>setTimeout(()=>print(),300)<\/script>`);
+      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>@page{size:A4;margin:25mm;@bottom-center{content:counter(page)}}table{border-collapse:collapse;margin:.8em 0}td,th{border:1px solid #888;padding:4px 9px;vertical-align:top}th{background:#eee}img{max-width:100%;height:auto}body{font:12pt/1.5 Georgia,'Times New Roman',serif;max-width:700px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:22pt}h2{font-size:16pt;margin-top:1.4em}h3{font-size:13pt}h6{font-size:.83em;font-style:italic;margin:1.67em 0}h6 em{font-style:normal}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:14px;color:#444}code{background:#f2f2f2;padding:0 3px}.dx-refs li{margin:.3em 0}.dx-refs.by-name{list-style:none;padding-left:2em}.dx-refs.by-name li{text-indent:-2em}.dx-tabpart+.dx-tabpart{break-before:page}.dx-tabh{font-size:1.5em;font-weight:bold;margin:.2em 0 .6em}.lay-just p,.lay-just li,.lay-just blockquote{text-align:justify}.lay-ind p{text-indent:.75cm}.lay-ind blockquote p,.lay-ind p.al-center,.lay-ind p.al-right{text-indent:0}.dx-prev .al-left{text-align:left}.dx-prev .al-center{text-align:center}.dx-prev .al-right{text-align:right}.dx-prev .al-justify{text-align:justify}.dx-prev p,.dx-prev li{white-space:pre-wrap;tab-size:3em}.dx-ind{display:inline-block;white-space:pre;text-indent:0}.dx-empty+*{margin-top:0}.dx-img{display:block}.al-center .dx-img{margin-left:auto;margin-right:auto}.al-right .dx-img{margin-left:auto}.dx-pb{break-after:page;height:0}${gcss}</style>${html}<script>setTimeout(()=>print(),300)<\/script>`);
       w.document.close(); return;
     }
     if (kind === 'docx') return wordDialog();
@@ -3107,6 +3135,7 @@ const Docs = (() => {
       const rtg = t.closest('[data-dx-rtoggle]')?.dataset.dxRtoggle; if (rtg) { D.rcOpen = D.rcOpen || new Set(); D.rcOpen.has(rtg) ? D.rcOpen.delete(rtg) : D.rcOpen.add(rtg); paintSide(); return; }
       const rfl = t.closest('[data-dx-rfill]')?.dataset.dxRfill; if (rfl) return fillRef(rfl);
       const imd = t.closest('[data-dx-imgdel]')?.dataset.dxImgdel; if (imd) { await deletePicture(imd); return; }
+      const rl = t.closest('[data-dx-reflib]'); if (rl) return editRef(rl.dataset.dxReflib);
       const al = t.closest('[data-dx-addlib]'); if (al) return addLibrary(+al.dataset.dxAddlib);
       if (t.closest('[data-dx="refs"]')) return refsNow(false);
       const cite = t.closest('[data-dx-cite]')?.dataset.dxCite; if (cite) { if (!edMode()) { toast('Switch to Write mode to insert a citation.'); return; } return insertCite(cite); }

@@ -470,6 +470,8 @@ def _para(line: str, al: str = "", first: bool = False):
         return f'<w:p><w:pPr><w:pStyle w:val="Heading{lvl}"/>{jc}</w:pPr>{runs}</w:p>'
     m = re.match(r"^(\s*)([-*+]|\d+[.)])\s+(.*)$", line)
     if m:
+        if m.group(2) == "-" and re.match("(\u2065B\u2065)?\u2064\\d", m.group(3)):          # a reference in a list ordered by name: a hanging indent, no bullet
+            return f'<w:p><w:pPr><w:ind w:left="567" w:hanging="567"/>{jc}</w:pPr>{_runs(m.group(3))}</w:p>'
         lead = "•\t" if m.group(2) in "-*+" else m.group(2) + "\t"
         lvl = min(6, len(m.group(1).replace("\t", "  ")) // 2)          # the level in the list, as in the editor (rich.js)
         return (f'<w:p><w:pPr><w:ind w:left="{567 + 425 * lvl}" w:hanging="283"/>{jc}</w:pPr><w:r><w:t xml:space="preserve">{escape(lead)}</w:t></w:r>'

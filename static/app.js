@@ -658,7 +658,7 @@ function openDetail(id) {
 }
 function closeDetail() {
   state.openId = null;
-  $('#detail').classList.remove('open'); document.body.classList.remove('detail-open');
+  $('#detail').classList.remove('open'); document.body.classList.remove('detail-open', 'ref-open');
   $$('.row.open').forEach(r => r.classList.remove('open'));
 }
 function renderDetail() {

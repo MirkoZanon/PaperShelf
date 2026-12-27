@@ -2,6 +2,11 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.16 – 2026-12-27
+- **The reference list shows while you write**, under the text, in *Edit* and *Suggest*; until now only *Preview* and the exported files had it. It is written from the citations of all the tabs and changes as you cite.
+- It can't be changed by hand, so it always matches the citations. **Edit in library** next to a reference opens the details of that paper over the document: what you correct there shows in the list. If someone else cited a paper you don't have, PaperShelf offers to add it to your library first.
+- **No numbers in a list ordered by name** (APA and the other author–year styles): *Preview*, PDF and Word show it with a hanging indent. Numbered styles keep their numbers, in the order of the citations.
+
 ## 4.15 – 2026-12-27
 - **Citations next to each other share one parenthesis** while you write too: (Rossi, 2019; Smith, 2020) instead of (Rossi, 2019) (Smith, 2020), or [1, 2] in a numbered style. Until now only *Preview*, Word and PDF joined them. Documents you already have show it without any change to their text.
 - With the cursor next to a citation, a paper chosen from **Cite** or from the `[@` list joins that citation; one that is already there is not repeated. In a numbered style three or more become a range: [1–3].

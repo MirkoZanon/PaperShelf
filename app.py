@@ -5441,6 +5441,33 @@ def doc_refs_online(sid, did):
     return jsonify(suggestions=out, checked=tried, error=note)
 
 
+@app.post("/api/shares/<sid>/docs/<did>/refs/paper")
+def doc_refs_paper(sid, did):
+    """The paper of your library behind a reference, to edit it there: from then on its corrections reach this document. A reference that
+    someone else cited may not be in your library ({"id": None}); with "add" it is put there."""
+    db = get_db()
+    st, author, err = _doc_write(db, sid, did)
+    if err:
+        return err
+    b = request.get_json(silent=True) or {}
+    key = str(b.get("key") or "")
+    e = _doc_items(st).get(key)
+    if not e:
+        return error("That reference is not in this document any more.", 404)
+    r = db.execute("SELECT paper_id FROM paper_shares WHERE share_id=? AND item_key=?", (sid, key)).fetchone()
+    pid = r["paper_id"] if r else _find_local(_local_index(db), e.get("meta") or {})
+    if pid is None and b.get("add"):
+        meta = metadata.empty_meta()
+        meta.update({k: v for k, v in (e.get("meta") or {}).items() if v not in (None, "")})
+        if meta.get("doi") and not meta.get("url"):
+            meta["url"] = f"https://doi.org/{meta['doi']}"
+        pid, _ = insert_paper(db, meta)
+    if pid is not None and not r:
+        db.execute("INSERT OR IGNORE INTO paper_shares VALUES (?, ?, ?)", (pid, sid, key))
+    db.commit()
+    return jsonify(id=pid)
+
+
 @app.post("/api/shares/<sid>/docs/<did>/refs/fill")
 def doc_refs_fill(sid, did):
     """Fill in what a reference lacks. The paper of your library is corrected (and the group's copy follows); a paper that only
