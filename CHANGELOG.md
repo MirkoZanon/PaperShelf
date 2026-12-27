@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.19 – 2026-12-27
+- **A tidier toolbar in documents**: it takes one line instead of two, and what belongs together stays together. **Cite**, **Comment** and **Suggest** are always side by side.
+- **New menus**: the style of the line (normal text, headings 1–4, quote), alignment, lists, **Insert** (table, picture, link, page break, bibliography, new tab) and **View** (who wrote what, formatting marks). The closed menus show the style and the alignment of the line you are in.
+- **Table** and **Size** (of a picture) appear only when the cursor is in a table or on a picture. The table menu stays open, so you can add more than one row or column at a time.
+- In a narrower window the names next to the icons go first, then the zoom moves into **View**; only in a very small one the bar takes a second line.
+
 ## 4.18 – 2026-12-27
 - **All the authors in the bibliography of a document**: the full references no longer stop at the first ones with “et al.”, in any style, in *Edit*, *Preview*, PDF, Word and the other exports. The citations in the text keep “et al.”.
 - Some journals (Nature, Science, Cell, PLOS…) ask to shorten long lists of authors: PaperShelf now writes them all, so check their instructions before you submit.

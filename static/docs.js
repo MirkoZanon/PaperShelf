@@ -536,6 +536,64 @@ const Docs = (() => {
     const B = D.R.B, head = B.text.slice(0, B.off[Math.min(idx, B.vis.length)]).split('\n').reverse().find(l => /^#{1,6}\s/.test(l));
     return head ? head.replace(/^#+\s*/, '').trim().slice(0, 40) : '';
   }
+  /* ---- the menus of the toolbar. They open inside it, so their buttons work like the ones of the bar (data-fmt, data-al, data-tbl…) */
+  const LIST_ICON = svgI('M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01');
+  const TAB_ICON = svgI('M4 8h16v11H4zM4 8V5h7v3');
+  const TAB_TIP = 'Add a tab: a separate page of this document, for a section, a part of a proposal or someone&#39;s contribution, as in Google Docs. Word and PDF put the tabs together, each on a new page.';
+  const tmBtn = (k, inner, title, cls = '', hidden = false) => `<span class="dx-tm" data-tmbox="${k}" ${hidden ? 'hidden' : ''}><button data-tm="${k}" class="${cls}" title="${title}" aria-label="${title}" aria-haspopup="menu" aria-expanded="false">${inner}<i class="ar">▾</i></button></span>`;
+  const STYLES = [['h0', 'Normal text'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3'], ['h4', 'Heading 4'], ['quote', 'Quote']];
+  const TM = {      // [attributes, icon, label, shortcut or note]
+    style: () => STYLES.map(([k, l]) => [`data-fmt="${k}"`, '', `<span class="st-${k}">${l}</span>`, /^h[1-4]$/.test(k) ? '#'.repeat(+k[1]) : k === 'quote' ? '&gt;' : '']),
+    more: () => [['data-fmt="strike"', '<s>S</s>', 'Strikethrough'], ['data-fmt="code"', '<code>&lt;/&gt;</code>', 'Code']],
+    align: () => ALIGNS.map(([k, l]) => [`data-al="${k}"`, alIcon(k), l]),
+    list: () => [['data-fmt="ul"', LIST_ICON, 'Bulleted list', '-'], ['data-fmt="ol"', '<b>1.</b>', 'Numbered list', '1.']],
+    insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-fmt="link"', ic('link'), 'Link'], ['data-dx="page-break"', PB_ICON, 'Page break'], ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
+    table: () => [['data-tbl="addrow"', '+', 'Row below'], ['data-tbl="addcol"', '+', 'Column after'], ['data-tbl="delrow"', '−', 'Delete this row'], ['data-tbl="delcol"', '−', 'Delete this column'], ['data-tbl="fmt"', '', 'Line up the columns'], ['data-tbl="deltable"', ic('trash'), 'Delete the table']],
+    pic: () => [...[25, 50, 75, 100].map(w => [`data-imw="${w}"`, '', `${w}% of the text`]), ['data-imw="0"', '', 'Its own size']],
+    view: () => [['data-dx="authors"', ic('users'), 'Who wrote what', D.auth ? '✓' : ''], ...((D.mode === 'write' || (D.mode === 'suggest' && D.can)) && typeof Rich !== 'undefined' && Rich ? [['data-dx="marks"', '<b>**</b>', 'Formatting marks', plainBox() ? '✓' : '', 'Show the formatting marks (**bold**, # title) in the text, as it is saved. Off: you see the formatting itself.']] : []), ...($('.dx-words', D.host)?.offsetParent ? [] : [['data-dx="count"', ic('note'), 'Word count']])],
+  };
+  const TM_KEEP = /^(table|pic)$/;      // these stay open: more than one row or column at a time
+  function tmOff(focus) {
+    const p = $('.dx-tmpop', D.host); if (!p) return; const b = p.parentElement.querySelector('[data-tm]'); p.remove(); b.setAttribute('aria-expanded', 'false'); if (focus) b.focus();
+  }
+  function tmOpen(btn, keyb) {      // keyb: opened with the keyboard
+    const k = btn.dataset.tm, was = btn.getAttribute('aria-expanded') === 'true'; tmOff(); $('.dx-pop')?.remove(); if (was) return;
+    const pop = document.createElement('div'); pop.className = 'dx-pop dx-tmpop tm-' + k; pop.setAttribute('role', 'menu'); pop.setAttribute('aria-label', btn.title);
+    pop.innerHTML = TM[k]().map(([at, i, l, note, tip]) => `<button role="menuitem" ${at} ${tip ? `title="${tip}"` : ''}><span class="mi">${i}</span><span>${l}</span>${note ? `<small>${note}</small>` : ''}</button>`).join('')
+      + (k === 'view' && !$('.dx-tools .dx-gend .dx-zoom', D.host)?.offsetParent ? '<div class="dx-zoomrow"><span>Zoom</span><span class="dx-zoom" role="group" aria-label="Zoom"><button data-dx-zoom="-1" aria-label="Zoom out">−</button><button data-dx-zoom="0" class="dx-zoom-v" title="Back to 100%">100%</button><button data-dx-zoom="1" aria-label="Zoom in">+</button></span></div>' : '');
+    btn.parentElement.appendChild(pop); btn.setAttribute('aria-expanded', 'true'); if (k === 'view') paintZoom(); else tblTools();
+    const over = pop.getBoundingClientRect().right - innerWidth + 8; if (over > 0) pop.style.left = -over + 'px';
+    pop.addEventListener('mousedown', e => e.preventDefault());      // the selection in the text stays
+    pop.addEventListener('click', e => { const b = e.target.closest('button'); if (b && !TM_KEEP.test(k) && !b.dataset.dxZoom) setTimeout(tmOff, 0); });      // after the click has done its work
+    btn.parentElement.onkeydown = e => {
+      if (!pop.isConnected) return; if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); return tmOff(true); }
+      const L = [...pop.querySelectorAll('button')].filter(b => !b.hidden), i = L.indexOf(document.activeElement), to = {ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: L.length - 1}[e.key];
+      if (to != null) { e.preventDefault(); e.stopPropagation(); L[to < 0 ? L.length - 1 : to % L.length].focus(); }
+    };
+    if (keyb) pop.querySelector('button:not([hidden])')?.focus();
+  }
+  document.addEventListener('mousedown', e => { if (D.host && !e.target.closest?.('.dx-tm')) tmOff(); }, true);
+  // what the closed menus show: the style and the alignment of the line, and the menus of the table or the picture with the cursor
+  function paintMenus(ta, al, inTable, inPic) {
+    const v = ta.value, L = v.slice(v.lastIndexOf('\n', ta.selectionStart - 1) + 1).split('\n', 1)[0].replace(/^(\{(left|center|right|justify)\})/, ''), h = /^(#{1,4})\s/.exec(L)?.[1].length || 0, st = h ? 'h' + h : /^>/.test(L) ? 'quote' : 'h0';
+    const sv = $('#dx-st-v', D.host), t = STYLES.find(x => x[0] === st)[1]; if (sv && sv.textContent !== t) sv.textContent = t;
+    $$('.tm-style [data-fmt]', D.host).forEach(b => b.classList.toggle('on', b.dataset.fmt === st));
+    const av = $('#dx-al-v', D.host); if (av && al && av.dataset.k !== al) { av.dataset.k = al; av.innerHTML = alIcon(al); }
+    $('[data-tm="list"]', D.host)?.classList.toggle('on', /^\s*([-*+]|\d+\.)\s/.test(L));
+    let ch = false; for (const [k, on] of [['table', inTable], ['pic', inPic]]) { const b = $(`[data-tmbox="${k}"]`, D.host); if (b && b.hidden === !!on) { if (!on && $('.dx-tmpop', b)) tmOff(); b.hidden = !on; ch = true; } }
+    if (ch) fitTools();
+  }
+  /* the bar stays on one line: in a narrower window first the names next to some icons go, then the zoom (it moves into View), then the
+     other names and the word count. Only on a very small one the groups go on a second line, each in one piece. */
+  let toolsRO = null, toolsW = 0;
+  function fitTools() {
+    const el = $('#dx-tools', D.host); if (!el || !el.offsetWidth) return; const G = el.querySelectorAll(':scope > .dx-g'), a = G[0], z = G[G.length - 1];
+    for (let n = 0; n <= 4; n++) { el.className = 'dx-tools' + [1, 2, 3, 4].filter(x => x <= n).map(x => ' fit' + x).join(''); if (z.offsetTop - a.offsetTop < 8) break; }
+  }
+  function watchTools() {
+    toolsRO?.disconnect(); const el = $('#dx-tools', D.host); if (!el) return; fitTools(); toolsW = el.offsetWidth; if (typeof ResizeObserver === 'undefined') return;
+    toolsRO = new ResizeObserver(() => { if (el.offsetWidth !== toolsW) { toolsW = el.offsetWidth; fitTools(); fitStick(); } }); toolsRO.observe(el);
+  }
   function paint() {
     if (!D.host) return; chipsOff(); dropBox();
     const R = D.R, W = D.can;
@@ -556,24 +614,16 @@ const Docs = (() => {
         ${W || R.canDelete ? `<span class="dx-menu"><button class="btn small" data-dx="more-menu" title="More">⋯</button></span>` : ''}
       </div>
       ${R.gone ? `<div class="dx-gonebar">${ic('alert')}<span><b>${esc(R.byName)}</b> deleted this document for the group. It is no longer shared or updated: this copy stays on your computer only.</span><span class="grow"></span><button class="btn small" data-dx-exp="docx">Export</button><button class="btn small danger" data-dx="purge">Remove from this computer</button></div>` : ''}
-      <div class="dx-tools" role="toolbar" aria-label="Formatting"><button class="dx-olbtn" id="dx-olbtn" data-dx="outline" aria-expanded="false" title="Outline: the headings of the document, to see its structure and jump to a section">${OL_ICON}<span>Outline</span></button>${W && edMode() ? `
-        <button data-dx="undo" id="dx-undo" title="Undo (${MOD}+Z): takes back your last changes, not the ones of others" disabled>↶</button><button data-dx="redo" id="dx-redo" title="Redo (${MOD}+Shift+Z)" disabled>↷</button><span class="dx-sep"></span>
-        <button data-fmt="h1" title="Heading 1"><b>H1</b></button><button data-fmt="h2" title="Heading 2"><b>H2</b></button><button data-fmt="h3" title="Heading 3"><b>H3</b></button><button data-fmt="h4" title="Heading 4"><b>H4</b></button><span class="dx-sep"></span>
-        <button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="under" title="Underline (${MOD}+U)"><u>U</u></button><button data-fmt="strike" title="Strikethrough"><s>S</s></button><button data-fmt="code" title="Code"><code>&lt;/&gt;</code></button><span class="dx-sep"></span>
-        <span class="dx-split"><button data-dx="hl-last" title="Highlight the selected text in this color">${HL_ICON}<i id="dx-hlbar" style="background:${COL[lastCol('hl')]}"></i></button><button data-dx="hl-menu" class="dx-car" title="Highlight colors" aria-label="Highlight colors">▾</button></span><span class="dx-split"><button data-dx="tc-last" title="Write the selected text in this color"><b>A</b><i id="dx-tcbar" style="background:${TEXT_COLORS[lastCol('tc')]}"></i></button><button data-dx="tc-menu" class="dx-car" title="Text colors" aria-label="Text colors">▾</button></span><span class="dx-sep"></span>
-        <button data-dx="fn-menu" class="dx-fnbtn" title="Font: of the selected text or of the whole document, also in Word and PDF" aria-label="Font" aria-haspopup="true"><span id="dx-fn-v">${docFont() || 'Default'}</span> ▾</button>
-        <span class="dx-size" role="group" aria-label="Size of the text"><button data-dx="sz-down" title="Smaller: the selected text, or the word with the cursor (${MOD}+Shift+,)" aria-label="Smaller size">A−</button><button data-dx="sz-menu" title="Size of the text in points, also in Word and PDF" aria-haspopup="true"><span id="dx-sz-v">12</span> ▾</button><button data-dx="sz-up" title="Larger: the selected text, or the word with the cursor (${MOD}+Shift+.)" aria-label="Larger size">A+</button></span><span class="dx-sep"></span>
-        <button data-fmt="ul" title="Bulleted list">• List</button><button data-fmt="ol" title="Numbered list">1. List</button><button data-fmt="quote" title="Quote">❝</button><button data-fmt="link" title="Link">${ic('link')}</button><span class="dx-sep"></span>
-        ${ALIGNS.map(([k, l]) => `<button data-al="${k}" title="${l}" aria-label="${l}">${alIcon(k)}</button>`).join('')}<button data-dx="page-break" title="Page break: what follows starts on a new page (Word, PDF and page view)">${PB_ICON}</button><button data-dx="layout" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper">${LAY_ICON}Layout</button><span class="dx-sep"></span>
-        <button data-fmt="table" title="Insert a table">${ic('table')}Table</button><span class="dx-tt" id="dx-tt" hidden><button data-tbl="addrow" title="Add a row below the cursor">+ Row</button><button data-tbl="addcol" title="Add a column after the cursor">+ Column</button><button data-tbl="delrow" title="Delete the row with the cursor">− Row</button><button data-tbl="delcol" title="Delete the column with the cursor">− Column</button><button data-tbl="fmt" title="Line up the columns">Tidy</button><button data-tbl="deltable" title="Delete the whole table">− Table</button></span><button data-fmt="image" title="Insert a picture (or paste / drop one into the text)">${ic('image')}Picture</button><span class="dx-tt" id="dx-it" hidden>${[25, 50, 75, 100].map(w => `<button data-imw="${w}" title="This picture as wide as ${w}% of the text">${w}%</button>`).join('')}<button data-imw="0" title="The picture's own size">Own size</button></span><span class="dx-sep"></span>
-        <button data-fmt="cite" title="Cite a paper of your library">${ic('book')}Cite</button>
-        ${D.mode === 'write' ? `<button data-dx="refs-here" title="Put the bibliography here: the list of the papers cited in the whole document, always up to date">${ic('plus')}Bibliography</button>` : ''}
-        <button data-fmt="comment" title="Comment on the selected text (${MOD}+Alt+M)">${ic('chat')}Comment</button>
-        ${D.mode === 'write' ? `<button data-fmt="suggest" title="Suggest a change to the selected text">${ic('pen')}Suggest</button>` : ''}
-      ` : ''}<span class="grow"></span>${W && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="Add a tab: a separate page of this document, for a section, a part of a proposal or someone's contribution, as in Google Docs. Word and PDF put the tabs together, each on a new page.">${ic('plus')}<span>Tab</span></button>` : ''}<span class="dx-zoom" role="group" aria-label="Zoom"><button data-dx-zoom="-1" title="Zoom out" aria-label="Zoom out">−</button><button data-dx-zoom="0" id="dx-zoom-v" title="Zoom, only on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Zoom in" aria-label="Zoom in">+</button></span>${(D.mode === 'write' || (D.mode === 'suggest' && W)) && typeof Rich !== 'undefined' && Rich ? `<button class="dx-count dx-marksbtn ${plainBox() ? 'on' : ''}" data-dx="marks" aria-pressed="${plainBox()}" title="Show the formatting marks (**bold**, # title) in the text, as it is saved. Off: you see the formatting itself.">**<span>Marks</span></button>` : ''}<button class="dx-count dx-authbtn ${D.auth ? 'on' : ''}" id="dx-authbtn" data-dx="authors" title="Show who wrote what: each person's text in their own color">${ic('users')}<span>Authors</span></button><button class="dx-count" data-dx="count" title="Words and characters of the document, and of the text you have selected">${ic('note')}<span id="dx-count-t">– words</span></button></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
+      <div class="dx-tools" id="dx-tools" role="toolbar" aria-label="Formatting"><span class="dx-g"><button class="dx-olbtn" id="dx-olbtn" data-dx="outline" aria-expanded="false" title="Outline: the headings of the document, to see its structure and jump to a section">${OL_ICON}<span class="lb1">Outline</span></button>${W && edMode() ? `<button data-dx="undo" id="dx-undo" title="Undo (${MOD}+Z): takes back your last changes, not the ones of others" disabled>↶</button><button data-dx="redo" id="dx-redo" title="Redo (${MOD}+Shift+Z)" disabled>↷</button></span><span class="dx-sep"></span>
+        <span class="dx-g">${tmBtn('style', '<span id="dx-st-v">Normal text</span>', 'Style of the line: normal text, headings, quote', 'dx-stbtn')}<button data-dx="fn-menu" class="dx-fnbtn" title="Font: of the selected text or of the whole document, also in Word and PDF" aria-label="Font" aria-haspopup="true"><span id="dx-fn-v">${docFont() || 'Default'}</span><i class="ar">▾</i></button><span class="dx-size" role="group" aria-label="Size of the text"><button data-dx="sz-down" title="Smaller: the selected text, or the word with the cursor (${MOD}+Shift+,)" aria-label="Smaller size">A−</button><button data-dx="sz-menu" title="Size of the text in points, also in Word and PDF" aria-haspopup="true"><span id="dx-sz-v">12</span><i class="ar">▾</i></button><button data-dx="sz-up" title="Larger: the selected text, or the word with the cursor (${MOD}+Shift+.)" aria-label="Larger size">A+</button></span></span><span class="dx-sep"></span>
+        <span class="dx-g"><button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="under" title="Underline (${MOD}+U)"><u>U</u></button>${tmBtn('more', '', 'Strikethrough and code', 'dx-car')}<span class="dx-split"><button data-dx="hl-last" title="Highlight the selected text in this color">${HL_ICON}<i id="dx-hlbar" style="background:${COL[lastCol('hl')]}"></i></button><button data-dx="hl-menu" class="dx-car" title="Highlight colors" aria-label="Highlight colors">▾</button></span><span class="dx-split"><button data-dx="tc-last" title="Write the selected text in this color"><b>A</b><i id="dx-tcbar" style="background:${TEXT_COLORS[lastCol('tc')]}"></i></button><button data-dx="tc-menu" class="dx-car" title="Text colors" aria-label="Text colors">▾</button></span></span><span class="dx-sep"></span>
+        <span class="dx-g">${tmBtn('align', `<span id="dx-al-v">${alIcon('left')}</span>`, 'Alignment')}${tmBtn('list', LIST_ICON, 'Bulleted or numbered list')}<button data-dx="layout" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper">${LAY_ICON}<span class="lb1">Layout</span></button></span><span class="dx-sep"></span>
+        <span class="dx-g">${tmBtn('insert', `${ic('plus')}<span class="lb3">Insert</span>`, 'Insert a table, a picture, a link, a page break, the bibliography or a tab')}${tmBtn('table', `${ic('table')}<span class="lb3">Table</span>`, 'Rows and columns of the table with the cursor', 'dx-ctx', true)}${tmBtn('pic', `${ic('image')}<span class="lb3">Size</span>`, 'Width of the picture with the cursor', 'dx-ctx', true)}</span><span class="dx-sep"></span>
+        <span class="dx-g"><button data-fmt="cite" title="Cite a paper of your library" aria-label="Cite">${ic('book')}<span class="lb3">Cite</span></button><button data-fmt="comment" title="Comment on the selected text (${MOD}+Alt+M)" aria-label="Comment">${ic('chat')}<span class="lb3">Comment</span></button>${D.mode === 'write' ? `<button data-fmt="suggest" title="Suggest a change to the selected text" aria-label="Suggest">${ic('pen')}<span class="lb3">Suggest</span></button>` : ''}</span>` : '</span>'}
+        <span class="dx-g dx-gend">${W && !edMode() && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="${TAB_TIP}">${ic('plus')}<span>Tab</span></button>` : ''}<button class="dx-count dx-words" data-dx="count" title="Words and characters of the document, and of the text you have selected"><span id="dx-count-t">– words</span></button><span class="dx-zoom" role="group" aria-label="Zoom"><button data-dx-zoom="-1" title="Zoom out" aria-label="Zoom out">−</button><button data-dx-zoom="0" class="dx-zoom-v" title="Zoom, only on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Zoom in" aria-label="Zoom in">+</button></span>${tmBtn('view', `${ic('eye')}<span class="lb1">View</span>`, 'What you see on this screen: who wrote what, formatting marks, zoom', 'dx-vwbtn')}</span></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
       <div class="dx-main"><nav class="dx-ol" id="dx-ol" aria-label="Outline of the document" hidden></nav><div class="dx-page" id="dx-page"></div><aside class="dx-side" id="dx-side"></aside></div>
       <div class="dx-float" id="dx-float"></div></div>`;
-    applyZoom(); paintPage(); paintSide(); paintNow(); fitStick(); countSoon();
+    applyZoom(); watchTools(); paintPage(); paintSide(); paintNow(); fitStick(); countSoon();
   }
   /* ---- the tab bar: one page per section, contribution or part, all in the same document */
   function tabsBarHtml() {
@@ -920,7 +970,7 @@ const Docs = (() => {
       const min = Math.min(...t.hs.map(x => x.lvl));
       return (multi ? `<div class="dx-ol-r">${fold(t, t.name)}<button class="dx-ol-tab ${t.cur ? 'on' : ''}" data-dx-ol="${esc(t.key)}|-1" title="${esc(t.name)}"><span>${esc(t.name)}</span></button></div>` : '')
         + t.hs.map(x => x.text && x.show === x.i ? `<div class="dx-ol-r l${Math.min(4, x.lvl - min + 1)}">${fold(x, x.text)}<button class="dx-ol-i" data-dx-ol="${esc(t.key)}|${x.i}" title="${esc(x.text)}"><span>${esc(x.text)}</span></button></div>` : '').join('');
-    }).join('')}${any ? '' : `<p class="muted small">No headings yet. ${D.can ? 'Start a line with <code>#</code>, <code>##</code>, <code>###</code> or <code>####</code>, or use <b>H1</b> to <b>H4</b> in the toolbar: the sections appear here.' : 'The sections appear here when the document has headings.'}</p>`}</div>`;
+    }).join('')}${any ? '' : `<p class="muted small">No headings yet. ${D.can ? 'Start a line with <code>#</code>, <code>##</code>, <code>###</code> or <code>####</code>, or choose a heading in the toolbar: the sections appear here.' : 'The sections appear here when the document has headings.'}</p>`}</div>`;
     if (el.dataset.h !== h) { const top = $('.dx-ol-l', el)?.scrollTop ?? D.olTop ?? 0, f = el.contains(document.activeElement) ? document.activeElement : null, fk = f && (f.dataset.dxOlf ? `[data-dx-olf="${CSS.escape(f.dataset.dxOlf)}"]` : f.dataset.dxOl ? `[data-dx-ol="${CSS.escape(f.dataset.dxOl)}"]` : f.dataset.dx ? `[data-dx="${f.dataset.dx}"]` : ''); el.innerHTML = h; el.dataset.h = h; $('.dx-ol-l', el).scrollTop = top; if (fk) $(fk, el)?.focus({preventScroll: true}); D.olMark = null; }
     markOutline();
   }
@@ -995,9 +1045,11 @@ const Docs = (() => {
   function applyZoom() {
     const z = zoomNow(), pg = $('#dx-page', D.host); if (!pg) return;
     pg.style.setProperty('--dx-z', z / 100); setPt();
-    const v = $('#dx-zoom-v', D.host); if (v) v.textContent = z + '%';
+    paintZoom(); fitSheet();
+  }
+  function paintZoom() {
+    const z = zoomNow(); $$('.dx-zoom-v', D.host).forEach(v => { v.textContent = z + '%'; });
     D.host.querySelectorAll('[data-dx-zoom]').forEach(b => { const k = +b.dataset.dxZoom; if (k) b.setAttribute('aria-disabled', k < 0 ? z === ZOOMS[0] : z === ZOOMS[ZOOMS.length - 1]); });
-    fitSheet();
   }
   // one point of the document on this screen (--dx-pt): the normal text is 16 px large here, whatever its size in points; in page view points are points
   const basePt = () => sheetFormat()?.pt || D.R?.lay?.pt || 12;
@@ -1257,7 +1309,7 @@ const Docs = (() => {
     const el = $('#dx-leg', D.host); if (!el) return;
     const on = D.auth && D.mode !== 'marks' && D.mode !== 'preview' && D.R;
     el.hidden = !on; el.innerHTML = on ? legendHtml().replace('dx-legend', 'dx-legend dx-legend-bar') : '';
-    $('#dx-authbtn', D.host)?.classList.toggle('on', !!D.auth); fitStick();
+    $('[data-tm="view"]', D.host)?.classList.toggle('on', !!D.auth || ((D.mode === 'write' || D.mode === 'suggest') && plainBox())); fitStick();
   }
   function legendHtml() {
     const R = D.R, counts = {}; R.B.vis.forEach(n => { counts[n.a] = (counts[n.a] || 0) + 1; });
@@ -1423,6 +1475,7 @@ const Docs = (() => {
     if (D.side === 'grant') { clearTimeout(D.gT); D.gT = setTimeout(() => { if (!document.activeElement?.dataset?.glim && D.R) { D.gKey = null; paintSide(); } }, 900); }
     if (D.side === 'submit') { clearTimeout(D.subT); D.subT = setTimeout(() => { if (!document.activeElement?.dataset?.lim && D.R) { D.subKey = null; paintSide(); } }, 900); }
     el.textContent = (sel.words ? `${n(sel.words)} of ${n(all.words)} words` : `${n(all.words)} word${all.words === 1 ? '' : 's'}`) + (hasTabs(D.R) ? ' in this tab' : '');
+    if (el.textContent.length !== el.dataset.n?.length) { el.dataset.n = el.textContent; fitTools(); }
   }
   function countDialog() {
     const all = countOf(docText()), txt = selectedText(), sel = countOf(txt), n = x => x.toLocaleString();
@@ -1513,7 +1566,7 @@ const Docs = (() => {
     const styleBox = `<div class="dx-rstyle"><div class="dx-row"><b>Reference style</b><span class="grow"></span><small class="muted" id="dx-rshint">${rs.id ? (rs.numbered ? 'Numbered citations' : 'Author, year') : 'Author, year (default)'}</small></div>
       ${D.can ? `<select class="input" id="dx-rs" aria-label="Reference style"><option value="">Default – author, year</option>${ST.map(x => `<option value="${esc(x.id)}" ${rs.id === x.id ? 'selected' : ''}>${esc(x.name)}${x.numbered ? ' (numbered)' : ''}</option>`).join('')}</select>
         <input class="input" id="dx-rsj" list="dx-rsjl" placeholder="…or type the journal you write for" autocomplete="off" aria-label="Journal" value="${esc((D.rsjFor === D.id && D.rsjText != null) ? D.rsjText : (SD.journal || ''))}"><datalist id="dx-rsjl"></datalist>` : `<div class="small">${esc(ST.find(x => x.id === rs.id)?.name || 'Default')}</div>`}</div>`;
-    return `${styleBox}${checkHtml()}${D.can ? `<div class="dx-sugrefs"><div class="dx-row"><b>Fits what you are writing</b><span class="grow"></span><button class="btn small" data-dx="refs" title="Find papers that fit the sentence before the cursor">Suggest</button></div><div id="dx-sugrefs">${D.refsHtml || REFS_HINT}</div></div>` : ''}<p class="muted small">Click a paper to put its citation in the text. The reference list is written for you at the end of the document, or where you put it with <b>+ Bibliography</b> in the toolbar.</p>
+    return `${styleBox}${checkHtml()}${D.can ? `<div class="dx-sugrefs"><div class="dx-row"><b>Fits what you are writing</b><span class="grow"></span><button class="btn small" data-dx="refs" title="Find papers that fit the sentence before the cursor">Suggest</button></div><div id="dx-sugrefs">${D.refsHtml || REFS_HINT}</div></div>` : ''}<p class="muted small">Click a paper to put its citation in the text. The reference list is written for you at the end of the document, or where you put it with <b>Insert ▸ Bibliography here</b> in the toolbar.</p>
       <input class="input" id="dx-cq" type="search" placeholder="Search by title, author, year or DOI" aria-label="Search papers" style="margin:8px 0" value="${esc(D.cq || '')}">
       <div id="dx-qres">${D.cqHtml || ''}</div>
       <div id="dx-plist" ${D.cq ? 'hidden' : ''}>${P.map(p => `<button class="dx-paper" data-dx-cite="${esc(p.label)}" data-s="${esc((p.label + ' ' + p.title).toLowerCase())}"><b>${esc(p.cite)}</b><span>${esc(truncate(p.title, 110))}</span><code>[@${esc(p.label)}]</code></button>`).join('') || '<p class="muted small dx-none">No papers cited or shared here yet. Type in the box above to search your library.</p>'}</div>`;
@@ -2020,6 +2073,7 @@ const Docs = (() => {
       case 'strike': out = v.slice(0, s) + '~~struck text~~' + v.slice(e); from = s + 2; to = from + 11; break;
       case 'code': out = v.slice(0, s) + '`' + (sel || 'code') + '`' + v.slice(e); from = s + 1; to = from + (sel || 'code').length; break;
       case 'link': { const t = sel || 'link text'; out = v.slice(0, s) + `[${t}](https://)` + v.slice(e); from = s + t.length + 3; to = from + 8; break; }
+      case 'h0': prefixLine(l => l.replace(/^(#{1,6}\s+|>\s?)/, '')); break;
       case 'h1': case 'h2': case 'h3': case 'h4': { const h = '#'.repeat(+kind[1]) + ' '; const all = v.slice(lineStart, e).split('\n').every(l => l.startsWith(h)); prefixLine(l => (all ? '' : h) + l.replace(/^#{1,6}\s+/, '')); break; }      // the same button again: normal text
       case 'ul': prefixLine(l => l.startsWith('- ') ? l.slice(2) : '- ' + l.replace(/^(\d+\.\s|>\s?)/, '')); break;
       case 'ol': { let n = lastNumber(v.slice(0, lineStart)); prefixLine(l => /^\d+\.\s/.test(l) ? l.replace(/^\d+\.\s/, '') : `${++n}. ${l.replace(/^(- (?!\[)|>\s?)/, '')}`); break; }
@@ -2936,9 +2990,15 @@ const Docs = (() => {
   function fmtState() {      // the buttons show what the text at the cursor already has (its marks are hidden)
     const ta = $('#dx-text', D.host), sv = $('#dx-sz-v', D.host); setPt(); if (ta && sv) sv.textContent = sizeNow(ta); if (ta) paintFont(ta); if (!ta?.rich) return; let on = ta.stylesAt(ta.selectionStart);
     if (ta.selectionEnd > ta.selectionStart) { const f = inlineState(ta), b = [...on].filter(k => !INL[k]); on = new Set([...b, ...Object.keys(INL).filter(f)]); }
-    $$('.dx-tools [data-fmt]', D.host).forEach(b => { if (['h1', 'h2', 'h3', 'h4', 'bold', 'italic', 'under', 'strike', 'code', 'ul', 'ol', 'quote', 'link'].includes(b.dataset.fmt)) b.classList.toggle('on', on.has(b.dataset.fmt)); });
+    $$('.dx-tools [data-fmt]', D.host).forEach(b => { if (['bold', 'italic', 'under', 'strike', 'code', 'ul', 'ol', 'link'].includes(b.dataset.fmt)) b.classList.toggle('on', on.has(b.dataset.fmt)); });
   }
-  function tblTools() { fmtState(); const ta = $('#dx-text', D.host), tt = $('#dx-tt', D.host), it = $('#dx-it', D.host); if (it) it.hidden = !(ta && imgAt(ta)); const inT = ta && (ta.rich ? ta.cell(ta.selectionStart) : null), T = inT ? null : ta && Clip.tableAt(ta.value, ta.selectionStart); if (ta && tt) { const k = inT ? inT.al : T ? T.al[T.col] || 'left' : curAlign(ta); $$('[data-al]', D.host).forEach(b => { b.classList.toggle('on', b.dataset.al === k); b.setAttribute('aria-pressed', b.dataset.al === k); }); } if (tt) { tt.hidden = !(inT || T); $$('[data-tbl]', tt).forEach(b => { const k = b.dataset.tbl; b.hidden = k === 'fmt' ? !!inT : k === 'deltable' ? !inT : /col$/.test(k) && D.mode === 'suggest'; }); } }
+  function tblTools() {
+    fmtState(); const ta = $('#dx-text', D.host); if (!ta || !$('#dx-st-v', D.host)) return;
+    const inT = ta.rich ? ta.cell(ta.selectionStart) : null, T = inT ? null : Clip.tableAt(ta.value, ta.selectionStart), al = inT ? inT.al : T ? T.al[T.col] || 'left' : curAlign(ta);
+    paintMenus(ta, al, inT || T, imgAt(ta));
+    $$('.dx-tools [data-al]', D.host).forEach(b => { b.classList.toggle('on', b.dataset.al === al); });
+    $$('.dx-tools [data-tbl]', D.host).forEach(b => { const k = b.dataset.tbl; b.hidden = k === 'fmt' ? !!inT : k === 'deltable' ? !inT : /col$/.test(k) && D.mode === 'suggest'; });
+  }
   function tblOp(op) {
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
     if (D.mode === 'suggest' && /^(add|del)col$/.test(op)) return toast('In Suggest you can add and delete rows. For a column, leave a comment or switch to Edit.', 'info', 6000);
@@ -3010,7 +3070,7 @@ const Docs = (() => {
     host.addEventListener('mousedown', e => { if (inTx(e.target)) chipsOff(); });
     host.addEventListener('input', e => { if (inTx(e.target)) { chipsOff(true); remoteSoon(); } if (e.target.matches?.('[data-rbox]')) D.repDraft = e.target.value; });
     host.addEventListener('keydown', e => { if (e.target.matches?.('[data-rbox]') && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('[data-dx-rsend]', host)?.click(); } });
-    host.addEventListener('mousedown', e => { if (e.target.closest('#dx-count, .dx-zoom')) e.preventDefault(); });   // keep the selection
+    host.addEventListener('mousedown', e => { if (e.target.closest('.dx-words, .dx-zoom')) e.preventDefault(); });   // keep the selection
     host.addEventListener('dblclick', e => { const b = e.target.closest('.dx-tab.on [data-dx-tab]'); if (b && D.can && D.R && !D.R.gone) { e.preventDefault(); renameTab(D.R.tabs.findIndex(t => t.key === b.dataset.dxTab)); } });
     document.addEventListener('selectionchange', () => { if (D.host && document.contains(D.host)) countSoon(); });
     host.addEventListener('input', subInput); host.addEventListener('change', subInput);
@@ -3119,6 +3179,7 @@ const Docs = (() => {
       if (dx === 'tab-menu') { e.stopPropagation(); return tabMenu(t.closest('button')); }
       const top = t.closest('[data-dx-tabop]'); if (top) { $('.dx-pop')?.remove(); const i = +top.dataset.i, op = top.dataset.dxTabop; if (op === 'rename') return renameTab(i); if (op === 'delete') return deleteTab(i); return moveTab(i, op === 'left' ? -1 : 1); }
       if (dx === 'fab') return togglePreview();
+      const tm = t.closest('[data-tm]'); if (tm) { e.stopPropagation(); return tmOpen(tm, e.detail === 0); }
       if (dx === 'marks') return toggleMarks();
       if (dx === 'outline') return toggleOutline();
       const zm = t.closest('[data-dx-zoom]')?.dataset.dxZoom; if (zm != null) return setZoom(+zm);
