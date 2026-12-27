@@ -362,7 +362,7 @@ const Review = (() => {
     const people = new Set(); Object.values(data.cells).forEach(r => Object.values(r).forEach(l => l.forEach(e => people.add(e.by))));
     el.innerHTML = `<div class="rv-head"><div><b>Group table</b> <span class="muted small">· ${plural(P.length, 'paper')} · click a cell to open it${people.size ? ` · ${plural(people.size, 'contributor')}` : ''}${W ? '' : ' · reader: your entries stay private'}</span></div><span class="grow"></span>
         ${W ? '<button class="btn small" id="rv-addcol">＋ Column</button>' : ''}<button class="btn small" id="rv-refresh" title="Get the latest entries of the others">⟳</button><button class="btn small" id="rv-csv" title="For Excel, Numbers, Google Sheets">⤓ CSV</button><button class="btn small" id="rv-md" title="A table for a text, a wiki or Obsidian">⤓ Markdown</button></div>
-      ${P.length ? `<div class="rv-wrap"><table class="rv rv-shared"><thead><tr><th class="rv-paper">Paper</th>${data.cols.map((c, i) => `<th data-col="${esc(c.id)}"><div class="rv-th">${W ? `<button class="rv-name" data-rename="${esc(c.id)}" title="Rename (for everybody)">${esc(c.name)}</button><button class="rv-colmenu" data-colmenu="${i}" title="Move or delete">⋯</button>` : `<span class="rv-name">${esc(c.name)}</span>`}</div></th>`).join('')}</tr></thead>
+      ${P.length ? `<div class="rv-wrap"><table class="rv rv-shared"><thead><tr><th class="rv-paper">Paper</th>${data.cols.map((c, i) => `<th data-col="${esc(c.id)}" ${W ? 'draggable="true"' : ''}><div class="rv-th">${W ? `<button class="rv-name" data-rename="${esc(c.id)}" title="Rename (for everybody)">${esc(c.name)}</button><button class="rv-colmenu" data-colmenu="${i}" title="Move or delete">⋯</button>` : `<span class="rv-name">${esc(c.name)}</span>`}</div></th>`).join('')}</tr></thead>
         <tbody>${P.map(p => `<tr><td class="rv-paper"><button class="linklike rv-ref" data-open="${p.id}">${esc(ref(p))}</button><div class="rv-t">${esc(truncate(p.title || 'Untitled', 120))}</div>${p.journal ? `<div class="rv-j">${esc(p.journal)}</div>` : ''}<button class="rv-notes" data-rvnotes="${p.id}" title="Show this paper's notes and highlights, to copy from">📝 notes</button></td>
           ${data.cols.map(c => { const E = cellEntries(p.id, c.id); return `<td class="rv-sc" data-pid="${p.id}" data-col="${esc(c.id)}" title="${E.length ? '' : 'Click to add an entry'}"><div class="rv-ents">${E.map(chipHtml).join('')}</div><button class="rv-plus" data-cadd title="Add an entry">＋</button></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`
         : `<div class="empty"><div class="big">▦</div><h2>No papers in this group</h2><div>Add papers to the group and they become rows of this table.</div></div>`}`;
@@ -491,7 +491,7 @@ const Review = (() => {
     const w = c => data.widths[c] ? ` style="width:${data.widths[c]}px;min-width:${data.widths[c]}px"` : '';
     el.innerHTML = `<div class="rv-head"><div><b>Review table</b> <span class="muted small">· ${plural(P.length, 'paper')} · one row per paper, your own columns · saved automatically${state.view.type === 'share' ? ' · only on this computer (not shared)' : ''}</span></div><span class="grow"></span>
         <button class="btn small" id="rv-addcol">＋ Column</button><button class="btn small" id="rv-csv" title="For Excel, Numbers, Google Sheets">⤓ CSV</button><button class="btn small" id="rv-md" title="A table for a text, a wiki or Obsidian">⤓ Markdown</button></div>
-      ${P.length ? `<div class="rv-wrap"><table class="rv"><thead><tr><th class="rv-paper"${w('paper')}>Paper</th>${data.cols.map((c, i) => `<th data-col="${esc(c.id)}"${w(c.id)}><div class="rv-th"><button class="rv-name" data-rename="${esc(c.id)}" title="Rename">${esc(c.name)}</button><button class="rv-colmenu" data-colmenu="${i}" title="Move or delete">⋯</button></div></th>`).join('')}</tr></thead>
+      ${P.length ? `<div class="rv-wrap"><table class="rv"><thead><tr><th class="rv-paper"${w('paper')}>Paper</th>${data.cols.map((c, i) => `<th data-col="${esc(c.id)}" draggable="true"${w(c.id)}><div class="rv-th"><button class="rv-name" data-rename="${esc(c.id)}" title="Rename">${esc(c.name)}</button><button class="rv-colmenu" data-colmenu="${i}" title="Move or delete">⋯</button></div></th>`).join('')}</tr></thead>
         <tbody>${P.map(p => `<tr data-uid="${esc(p.uid)}"><td class="rv-paper"><button class="linklike rv-ref" data-open="${p.id}">${esc(ref(p))}</button><div class="rv-t">${esc(truncate(p.title || 'Untitled', 120))}</div>${p.journal ? `<div class="rv-j">${esc(p.journal)}</div>` : ''}<button class="rv-notes" data-rvnotes="${p.id}" title="Show this paper's notes and highlights, to copy from">📝 notes</button></td>
           ${data.cols.map(c => `<td><textarea data-cell="${esc(c.id)}" rows="2" placeholder="…">${esc((data.cells[p.uid] || {})[c.id] || '')}</textarea></td>`).join('')}</tr>`).join('')}</tbody></table></div>`
         : `<div class="empty"><div class="big">▦</div><h2>No papers in this label</h2><div>Add papers to the label and they become rows of this table.</div></div>`}`;
@@ -581,6 +581,11 @@ const Review = (() => {
   }
   function bind() {
     const el = box(); if (!el) return;
+    Drag.sort(el, {item: 'th[data-col][draggable]', x: true, menu: false, key: th => th.dataset.col, move(th, ref, before) {      // without dragging: Move left, Move right in the ⋯ of the column
+      const id = th.dataset.col, ids = Drag.reorder(data.cols.map(c => c.id), id, ref.dataset.col, before);
+      if (data.shared) return colCall({action: 'move', id, to: ids.indexOf(id)});
+      data.cols = ids.map(i => data.cols.find(c => c.id === i)); draw(); save();
+    }});
     el.addEventListener('input', e => {
       const ta = e.target.closest('textarea[data-cell]'); if (!ta || !data) return;
       const uid = ta.closest('tr').dataset.uid;

@@ -121,9 +121,8 @@ const CV = (() => {
       catch (err) { toast(err.message, 'error'); }
       return;
     }
-    const [i, j, dir] = (d.pimove || d.pidel || d.piadd || d.pipaste || d.pisort || d.pubaddrec || (d.pubadd || '').split(':')[0] || '').split(':').map(Number);
+    const [i, j] = (d.pidel || d.piadd || d.pipaste || d.pisort || d.pubaddrec || (d.pubadd || '').split(':')[0] || '').split(':').map(Number);
     const s = cv().sections[i]; if (!s) return;
-    if (d.pimove !== undefined) { if (moveIn(s.items, j, dir)) await saveNow(); return; }
     if (d.pidel !== undefined) { s.items.splice(j, 1); await saveNow(); return; }
     if (d.piadd !== undefined) { s.items.unshift(newPubItem()); draw(); S.el.querySelector(`[data-pi="${i}:0"]`)?.focus(); return; }
     if (d.pisort !== undefined) { s.items.sort((a, b) => (+b.start || 0) - (+a.start || 0)); await saveNow(); return; }
@@ -230,13 +229,12 @@ const CV = (() => {
     const k = KIND(s.type), on = S.open.has(s.id);
     const n = k === 'entries' ? s.items.filter(it => it.title || it.org || it.description).length : k === 'pubs' ? '' : (s.text || '').trim() ? '✓' : '';
     return `<div class="p-card cv-card cv-sec-card ${s.hidden ? 'hidden-sec' : ''}" data-sec="${i}" id="cv-sec-${esc(s.id)}">
-      <div class="cv-sec-head">
+      <div class="cv-sec-head">${Drag.grip('Drag to move the section')}
         <button class="iconbtn" data-cvtoggle="${esc(s.id)}" title="${on ? 'Close' : 'Edit'}">${on ? '▾' : '▸'}</button>
         <input class="input cv-sec-title" data-b="sections.${i}.title" value="${esc(s.title)}" title="Section heading (as it appears in the CV)">
         <span class="muted small cv-sec-kind" title="Kind of section">${s.title !== TYPE(s.type).title ? esc(TYPE(s.type).title) : ''}${n !== '' ? `${s.title !== TYPE(s.type).title ? ' · ' : ''}${n === 0 ? 'empty' : n === '✓' ? 'filled' : `${n} entr${n === 1 ? 'y' : 'ies'}`}` : ''}</span>
         <span style="flex:1"></span>
-        <button class="iconbtn" data-secmove="-1" title="Move up">↑</button><button class="iconbtn" data-secmove="1" title="Move down">↓</button>
-        <button class="iconbtn" data-sechide title="${s.hidden ? 'Show in the CV' : 'Hide from the CV (kept here)'}">${s.hidden ? '◌' : '◉'}</button>
+                <button class="iconbtn" data-sechide title="${s.hidden ? 'Show in the CV' : 'Hide from the CV (kept here)'}">${s.hidden ? '◌' : '◉'}</button>
         <button class="iconbtn" data-secdel title="Delete the section">✕</button>
       </div>
       ${on ? `<div class="cv-sec-body">${TYPE(s.type).hint ? `<div class="muted small cv-hint">${esc(TYPE(s.type).hint)}</div>` : ''}${bodyHtml(s, i, k)}</div>` : ''}
@@ -255,16 +253,16 @@ const CV = (() => {
     const label = ['skills', 'languages'].includes(s.type);
     const F = FIELDS[s.type] || FIELDS.custom;
     const ta = (path, v, ph, cls = '') => `<textarea class="input one ${cls}" rows="1" data-b="${path}" data-one placeholder="${esc(ph)}">${esc(v)}</textarea>`;
-    return `<div class="cv-items">${s.items.map((it, j) => label ? `<div class="cv-item kv" data-item="${j}">
+    return `<div class="cv-items">${s.items.map((it, j) => label ? `<div class="cv-item kv" data-item="${j}">${Drag.grip()}
         <label class="fl"><span>${s.type === 'languages' ? 'Language' : 'Group'}</span>${ta(`sections.${i}.items.${j}.title`, it.title, s.type === 'languages' ? 'Italian' : 'Programming')}</label>
         <label class="fl grow"><span>${s.type === 'languages' ? 'Level' : 'Skills'}</span>${ta(`sections.${i}.items.${j}.description`, it.description, s.type === 'languages' ? 'native, C1, B2…' : 'Python, MATLAB, R')}</label>
-        <span class="cv-item-act"><button class="iconbtn" data-itmove="-1" title="Up">↑</button><button class="iconbtn" data-itmove="1" title="Down">↓</button><button class="iconbtn" data-itdel title="Delete">✕</button></span></div>`
+        <span class="cv-item-act"><button class="iconbtn" data-itdel title="Delete">✕</button></span></div>`
       : `<div class="cv-item" data-item="${j}">
-        <div class="cv-item-row">
+        <div class="cv-item-row">${Drag.grip()}
           ${F.dates || it.start || it.end ? `<label class="fl dt"><span>${F.dates === 1 ? 'Date' : 'From'}</span><input class="input" data-b="sections.${i}.items.${j}.start" value="${esc(it.start)}" placeholder="2020-06" title="2020, 2020-06 or any text"></label>
           ${F.dates !== 1 || it.end ? `<label class="fl dt"><span>To</span><input class="input" data-b="sections.${i}.items.${j}.end" value="${esc(it.end)}" placeholder="present" title="A date, “present”, or empty"></label>` : ''}` : ''}
           <label class="fl grow"><span>${F.t}</span>${ta(`sections.${i}.items.${j}.title`, it.title, F.tp, 'b')}</label>
-          <span class="cv-item-act"><button class="iconbtn" data-itmove="-1" title="Up">↑</button><button class="iconbtn" data-itmove="1" title="Down">↓</button><button class="iconbtn" data-itdel title="Delete">✕</button></span></div>
+          <span class="cv-item-act"><button class="iconbtn" data-itdel title="Delete">✕</button></span></div>
         <div class="cv-item-row"><label class="fl grow"><span>${F.o}</span>${ta(`sections.${i}.items.${j}.org`, it.org, F.op)}</label>
           ${F.loc === false && !it.location ? '' : `<label class="fl loc"><span>Place</span><input class="input" data-b="sections.${i}.items.${j}.location" value="${esc(it.location)}" placeholder="City, country"></label>`}</div>
         <label class="fl"><span>${F.d}</span><textarea class="input wide" rows="1" data-b="sections.${i}.items.${j}.description" data-grow placeholder="${esc(F.dp)}">${esc(it.description)}</textarea></label>
@@ -394,10 +392,10 @@ const CV = (() => {
   function itemsEditor(s, i) {
     const info = (S.cur.pubs_info || {})[s.id] || {groups: []};
     const num = {}; for (const g of info.groups) for (const r of g.rows) if (r.item) num[r.item] = r.n;
-    return `<div class="cv-pitems">${s.items.map((it, j) => `<div class="cv-pitem">
+    return `<div class="cv-pitems">${s.items.map((it, j) => `<div class="cv-pitem" data-pit="${j}">${Drag.grip()}
         <span class="cv-pl-n">${num[it.id] != null ? num[it.id] + '.' : j + 1 + '.'}</span>
         <textarea class="input" rows="${Math.max(1, Math.ceil((it.title || '').length / 55))}" data-pi="${i}:${j}" placeholder="Authors (year). Title. _Journal_, volume(issue), pages.">${esc(it.title)}</textarea>
-        <span class="cv-pi-act"><button class="iconbtn" data-pimove="${i}:${j}:-1" title="Up">↑</button><button class="iconbtn" data-pimove="${i}:${j}:1" title="Down">↓</button><button class="iconbtn" data-pidel="${i}:${j}" title="Delete">✕</button></span>
+        <span class="cv-pi-act"><button class="iconbtn" data-pidel="${i}:${j}" title="Delete">✕</button></span>
       </div>`).join('')}</div>
       <div class="row-chips"><button class="btn small" data-piadd="${i}">＋ Add a reference</button><button class="btn small" data-pipaste="${i}">Paste a list…</button>
         ${s.items.length > 1 ? `<button class="btn small" data-pisort="${i}" title="Most recent first">Sort by year</button>` : ''}</div>
@@ -676,7 +674,6 @@ const CV = (() => {
     $('#pp-first', m.el).onclick = () => boxes().forEach(b => { b.checked = ['first', 'co-first', 'sole'].includes(works.find(w => w.key === b.value)?.role); });
     $('#pp-ok', m.el).onclick = () => { p.selected = boxes().filter(b => b.checked).map(b => b.value); m.close(true); saveNow(); };
   }
-  function moveIn(arr, i, d) { const j = i + d; if (j < 0 || j >= arr.length) return false; [arr[i], arr[j]] = [arr[j], arr[i]]; return true; }
   const ykey = it => { const e = (it.end || '').toLowerCase(); return [!it.start && !it.end ? 0 : 1, e === 'present' || (!e && it.start) ? '9999' : (e || it.start || ''), it.start || '']; };
 
   function bind(el) {
@@ -722,6 +719,12 @@ const CV = (() => {
       if (v) tags[j] = v; else tags.splice(j, 1);
       setTags(i, tags); await saveNow();
     });
+    // sections, entries of a section, references typed by hand
+    const secOf = x => +x.closest('[data-sec]').dataset.sec;
+    const moveTo = (L, a, b, before) => { const x = L[a], ref = L[b]; L.splice(a, 1); L.splice(L.indexOf(ref) + (before ? 0 : 1), 0, x); return saveNow(); };
+    Drag.sort(el, {item: '.cv-sec-card', grip: '.cv-sec-head .dg', key: x => cv().sections[secOf(x)], move: (x, ref, before) => moveTo(cv().sections, secOf(x), secOf(ref), before)});
+    Drag.sort(el, {item: '.cv-item', grip: '.cv-item .dg', list: secOf, key: x => cv().sections[secOf(x)].items[+x.dataset.item], move: (x, ref, before) => moveTo(cv().sections[secOf(x)].items, +x.dataset.item, +ref.dataset.item, before)});
+    Drag.sort(el, {item: '.cv-pitem', grip: '.cv-pitem .dg', list: secOf, key: x => cv().sections[secOf(x)].items[+x.dataset.pit], move: (x, ref, before) => moveTo(cv().sections[secOf(x)].items, +x.dataset.pit, +ref.dataset.pit, before)});
     let dragPub = null;   // {i, key, cat} or {i, group}
     el.addEventListener('dragstart', e => {
       const r = e.target.closest?.('[data-dkey]'), g = e.target.closest?.('[data-dgroup]');
@@ -852,7 +855,6 @@ const CV = (() => {
       const tg = t.closest('[data-cvtoggle]'); if (tg) { const id = tg.dataset.cvtoggle; S.open.has(id) ? S.open.delete(id) : S.open.add(id); draw(); return; }
       const sec = t.closest('[data-sec]'); if (!sec) return;
       const i = +sec.dataset.sec, s = cv().sections[i];
-      if (t.closest('[data-secmove]')) { if (moveIn(cv().sections, i, +t.closest('[data-secmove]').dataset.secmove)) await saveNow(); return; }
       if (t.closest('[data-sechide]')) { s.hidden = !s.hidden; await saveNow(); return; }
       if (t.closest('[data-secdel]')) {
         const has = s.items.length || (s.text || '').trim();
@@ -864,14 +866,13 @@ const CV = (() => {
       if (td) { const [i, j] = td.dataset.tagdel.split(':').map(Number), tags = tagList(cv().sections[i]); tags.splice(j, 1); setTags(i, tags); await saveNow(); return; }
       const pl = t.closest('[data-pubexcl],[data-pubincl],[data-pubsort]');
       if (pl) { if (S.timer) await save(); await pubListAction(pl); return; }
-      const pb = t.closest('[data-pimove],[data-pidel],[data-piadd],[data-pipaste],[data-pisort],[data-pubaddrec],[data-pubadd],[data-missopen],[data-pubrm]');
+      const pb = t.closest('[data-pidel],[data-piadd],[data-pipaste],[data-pisort],[data-pubaddrec],[data-pubadd],[data-missopen],[data-pubrm]');
       if (pb) { await pubButton(pb); return; }
       const rvb = t.closest('[data-pubreview]'); if (rvb) { if (S.timer) await save(); reviewPubs(rvb.dataset.pubreview); return; }
       if (t.closest('[data-itadd]')) { s.items.push({id: Math.random().toString(16).slice(2, 12), start: '', end: '', title: '', org: '', location: '', description: '', url: ''}); draw(); const rows = sec.ownerDocument.querySelectorAll(`[data-sec="${i}"] .cv-item`); rows[rows.length - 1]?.querySelector('input:not(.dt), input')?.focus(); scheduleSave(); return; }
       if (t.closest('[data-itsort]')) { s.items.sort((a, b) => { const x = ykey(a), y = ykey(b); return (y[0] - x[0]) || y[1].localeCompare(x[1]) || y[2].localeCompare(x[2]); }); await saveNow(); return; }
       const itEl = t.closest('[data-item]'); if (!itEl) return;
       const j = +itEl.dataset.item;
-      if (t.closest('[data-itmove]')) { if (moveIn(s.items, j, +t.closest('[data-itmove]').dataset.itmove)) await saveNow(); return; }
       if (t.closest('[data-itdel]')) { s.items.splice(j, 1); await saveNow(); }
     });
   }

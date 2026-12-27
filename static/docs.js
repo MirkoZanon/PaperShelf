@@ -1775,7 +1775,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     return `<input class="input" id="dx-cq" type="search" placeholder="Search by title, author, year or DOI" aria-label="Search papers" style="margin:0 0 8px" value="${esc(D.cq || '')}">
       <div id="dx-qres">${D.cqHtml || ''}</div>
       <div id="dx-cmore" ${D.cq ? 'hidden' : ''}>${D.can ? `<div class="dx-sugrefs"><div class="dx-row"><b>Fits what you are writing</b><span class="grow"></span><button class="btn small" data-dx="refs" title="Find papers that fit the sentence before the cursor">Suggest</button></div><div id="dx-sugrefs">${D.refsHtml || REFS_HINT}</div></div>` : ''}</div>
-      <div id="dx-plist" ${D.cq ? 'hidden' : ''}>${P.map(p => `<button class="dx-paper" data-dx-cite="${esc(p.label)}" data-s="${esc((p.label + ' ' + p.title).toLowerCase())}"><b>${esc(p.cite)}</b><span>${esc(truncate(p.title, 110))}</span><code>[@${esc(p.label)}]</code></button>`).join('') || '<p class="muted small dx-none">No papers cited or shared here yet. Type in the box above to search your library.</p>'}</div>
+      <div id="dx-plist" ${D.cq ? 'hidden' : ''}>${P.map(p => `<button class="dx-paper" draggable="true" data-dx-cite="${esc(p.label)}" data-s="${esc((p.label + ' ' + p.title).toLowerCase())}"><b>${esc(p.cite)}</b><span>${esc(truncate(p.title, 110))}</span><code>[@${esc(p.label)}]</code></button>`).join('') || '<p class="muted small dx-none">No papers cited or shared here yet. Type in the box above to search your library.</p>'}</div>
       <p class="muted small">Click a paper to put its citation in the text.</p>`;
   }
   function sessions() {
@@ -1808,10 +1808,10 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     const miss = secs.filter(x => x.state === 'missing').length, reqMiss = secs.filter(x => x.state === 'missing' && x.req === 'required').length;
     const roleBox = (a, i) => `<details class="dx-roles"><summary>Contributions${a.roles?.length ? ` (${a.roles.length})` : ''}</summary>${(R.credit || []).map(c => `<label><input type="checkbox" data-sr="${esc(c)}" data-i="${i}" ${(a.roles || []).includes(c) ? 'checked' : ''}> ${esc(c)}</label>`).join('')}</details>`;
     const rows = SD.authors.map((a, i) => `<div class="dx-sauth" data-i="${i}">
-        <div class="dx-row"><input class="input" data-sa="given" data-i="${i}" placeholder="Given name" value="${esc(a.given)}" aria-label="Given name"><input class="input" data-sa="family" data-i="${i}" placeholder="Family name" value="${esc(a.family)}" aria-label="Family name"></div>
+        <div class="dx-row">${Drag.grip('Drag to change the order')}<input class="input" data-sa="given" data-i="${i}" placeholder="Given name" value="${esc(a.given)}" aria-label="Given name"><input class="input" data-sa="family" data-i="${i}" placeholder="Family name" value="${esc(a.family)}" aria-label="Family name"></div>
         <div class="dx-row"><input class="input" data-sa="aff" data-i="${i}" placeholder="Affiliations, e.g. 1,2" value="${esc(a.affRaw ?? (a.aff || []).join(','))}" aria-label="Affiliation numbers"><input class="input" data-sa="orcid" data-i="${i}" placeholder="ORCID 0000-0000-0000-0000" value="${esc(a.orcid)}" aria-label="ORCID"></div>
         <div class="dx-row dx-flags"><label><input type="checkbox" data-sf="corr" data-i="${i}" ${a.corr ? 'checked' : ''}> Corresponding</label><label><input type="checkbox" data-sf="equal" data-i="${i}" ${a.equal ? 'checked' : ''}> Equal contribution</label><label><input type="checkbox" data-sf="lead" data-i="${i}" ${a.lead ? 'checked' : ''}> Lead contact</label>
-          <span class="grow"></span><button class="btn small ghost" data-sub="up" data-i="${i}" title="Move up" ${i ? '' : 'disabled'}>↑</button><button class="btn small ghost" data-sub="down" data-i="${i}" title="Move down" ${i < SD.authors.length - 1 ? '' : 'disabled'}>↓</button><button class="btn small ghost" data-sub="del" data-i="${i}" title="Remove author">✕</button></div>
+          <span class="grow"></span><button class="btn small ghost" data-sub="del" data-i="${i}" title="Remove author">✕</button></div>
         ${roleBox(a, i)}</div>`).join('');
     const journal = D.can ? `<select class="input" id="dx-rs" aria-label="Target journal style"><option value="">No journal chosen</option>${ST.map(x => `<option value="${esc(x.id)}" ${rs.id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
         <input class="input" id="dx-rsj" list="dx-rsjl" placeholder="…or type the journal you write for" autocomplete="off" aria-label="Journal" value="${esc((D.rsjFor === D.id && D.rsjText != null) ? D.rsjText : (SD.journal || ''))}"><datalist id="dx-rsjl"></datalist>` : `<div class="small">${esc(ST.find(x => x.id === rs.id)?.name || 'No journal chosen')}</div>`;
@@ -1890,8 +1890,6 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     else {
       if (a === 'add') A.push({given: '', family: '', aff: [], corr: false, equal: false, lead: false, orcid: '', roles: []});
       else if (a === 'del') A.splice(i, 1);
-      else if (a === 'up' && i > 0) [A[i - 1], A[i]] = [A[i], A[i - 1]];
-      else if (a === 'down' && i < A.length - 1) [A[i + 1], A[i]] = [A[i], A[i + 1]];
       D.sdDirty = true; paintSide();
     }
     return true;
@@ -2594,8 +2592,8 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     return (D.R.papers || []).find(p => p.key === r.keys?.[pid])?.label || '';
   }
   function refsHtml(r) {
-    const g = r.group.map(x => `<button class="dx-paper" data-dx-cite="${esc(x.label)}"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 100))}</span>${x.why.length ? `<small>matches: ${esc(x.why.join(', '))}</small>` : ''}<code>[@${esc(x.label)}]</code></button>`).join('');
-    const l = r.library.map(x => `<div class="dx-paper lib"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 100))}</span>${x.why.length ? `<small>matches: ${esc(x.why.join(', '))}</small>` : ''}<button class="btn small" data-dx-addlib="${x.id}" title="${addTip()}">${inGroup() ? 'Add to group and cite' : 'Cite'}</button></div>`).join('');
+    const g = r.group.map(x => `<button class="dx-paper" draggable="true" data-dx-cite="${esc(x.label)}"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 100))}</span>${x.why.length ? `<small>matches: ${esc(x.why.join(', '))}</small>` : ''}<code>[@${esc(x.label)}]</code></button>`).join('');
+    const l = r.library.map(x => `<div class="dx-paper lib" draggable="true"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 100))}</span>${x.why.length ? `<small>matches: ${esc(x.why.join(', '))}</small>` : ''}<button class="btn small" data-dx-addlib="${x.id}" title="${addTip()}">${inGroup() ? 'Add to group and cite' : 'Cite'}</button></div>`).join('');
     const say = r.about ? `<p class="dx-about" title="${esc(r.about)}">${r.scope === 'paragraph' ? 'No paper fits this sentence, these fit its paragraph:' : 'For:'} <q>${r.about.length > 110 ? '… ' + esc(r.about.slice(-110).replace(/^\S*\s/, '')) : esc(r.about)}</q></p>` : '';
     if (!r.about) return '<p class="muted small">Write a sentence, or put the cursor after one: the papers that fit it are shown here.</p>';
     return (g || l) ? `${say}${g}${l ? `<h4 class="dx-h">${inGroup() ? 'From your library, not in the group yet' : 'From your library'}</h4>${l}` : ''}` : `${say}<p class="muted small">None of your papers fits this text. Search above, or pick a paper from the list below.</p>`;
@@ -2606,8 +2604,8 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     try {
       const r = await api(`${base()}/${q(D.id)}/find`, {method: 'POST', body: {query: v}});
       if ((D.cq || '').trim() !== v) return;      // typed on meanwhile
-      const g = r.group.map(x => `<button class="dx-paper" data-dx-cite="${esc(x.label)}"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 110))}</span><code>[@${esc(x.label)}]</code></button>`).join('');
-      const l = r.library.map(x => `<div class="dx-paper lib"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 110))}</span><button class="btn small" data-dx-addlib="${x.id}" title="${addTip()}">${inGroup() ? 'Add to group and cite' : 'Cite'}</button></div>`).join('');
+      const g = r.group.map(x => `<button class="dx-paper" draggable="true" data-dx-cite="${esc(x.label)}"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 110))}</span><code>[@${esc(x.label)}]</code></button>`).join('');
+      const l = r.library.map(x => `<div class="dx-paper lib" draggable="true"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 110))}</span><button class="btn small" data-dx-addlib="${x.id}" title="${addTip()}">${inGroup() ? 'Add to group and cite' : 'Cite'}</button></div>`).join('');
       D.cqHtml = g || l ? `${g}${l ? `<h4 class="dx-h">${inGroup() ? 'From your library, not in the group yet' : 'From your library'}</h4>${l}` : ''}` : '<p class="muted small dx-none">No paper matches. Check the spelling, or add the paper to your library first.</p>';
       box.innerHTML = D.cqHtml;
     } catch (err) { box.innerHTML = `<p class="muted small">${esc(err.message)}</p>`; }
@@ -3207,9 +3205,13 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
   }
   // while you are in the library the cursor of the text does not blink: a mark shows where a citation would go
   function markCaret() {
-    $('.dx-here', D.host || document)?.remove(); const ta = D.host && $('#dx-text', D.host), pg = ta && $('#dx-page', D.host);
+    noHere(); const ta = D.host && $('#dx-text', D.host), pg = ta && $('#dx-page', D.host);
     if (!pg || !D.split || !edMode() || document.activeElement !== $('#dx-lib iframe', D.host) || !ta.selectionEnd) return;
-    const o = pg.getBoundingClientRect(), r = ta.rich ? ta.spot(ta.selectionEnd) : null; if (!r) return;
+    hereAt(ta, ta.selectionEnd);
+  }
+  const noHere = () => { const i = $('.dx-here', D.host || document); if (i) i.parentNode.removeChild(i); };
+  function hereAt(ta, p) {
+    noHere(); const pg = $('#dx-page', D.host), r = pg && ta.rich ? ta.spot(p) : null; if (!r) return; const o = pg.getBoundingClientRect();
     const i = document.createElement('i'); i.className = 'dx-here'; i.style.cssText = `left:${r.left - o.left - pg.clientLeft}px;top:${r.top - o.top - pg.clientTop}px;height:${r.bottom - r.top}px`; pg.appendChild(i);
   }
   window.addEventListener('blur', () => setTimeout(markCaret, 0)); window.addEventListener('focus', () => setTimeout(markCaret, 0));
@@ -3371,7 +3373,25 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     if (!c.md || c.md === (e.clipboardData.getData('text/plain') || '')) return;          // plain text: the browser does it
     e.preventDefault(); pasteMd(ta, c.md);
   }
-  function onDrop(e) { if (e.dxDone) return; const f = [...(e.dataTransfer?.files || [])].find(x => x.type.startsWith('image/')); if (f && inTx(e.target)) { e.dxDone = true; e.preventDefault(); insertImage(f); } }
+  /* papers dragged into the text, from the library next to it or from the Cite tab: cited where they are left, at the end of the word */
+  const PAPERS = 'application/x-papershelf-papers';
+  const paperDrag = e => Drag.now?.kind === 'cite' || [...(e.dataTransfer?.types || [])].includes(PAPERS);
+  function dropAt(ta, e) { let p = ta.posAt(e.clientX, e.clientY); const v = ta.value, w = /[\p{L}\p{N}]/u; while (p > 0 && p < v.length && w.test(v[p - 1]) && w.test(v[p])) p++; return p; }
+  function dropPapers(e) {
+    const ta = theTx(e.target); e.dxDone = true; e.preventDefault(); noHere(); if (!D.can || !edMode() || !ta.posAt || D.citing) return;
+    let L; if (Drag.now?.kind === 'cite') L = [Drag.now.data]; else { try { L = JSON.parse(e.dataTransfer.getData(PAPERS)).map(x => ({id: x.id, there: (x.groups || []).includes(D.sid)})); } catch (err) { return; } }
+    const p = dropAt(ta, e); ta.focus(); ta.setSelectionRange(p, p); citeAll(L);
+  }
+  async function citeAll(L) {
+    D.citing = true;
+    try {
+      for (const x of L) {
+        const label = x.label || await citeFromLibrary(x.id, x.there); if (label === null) return;
+        if (label) insertCite(label); else toast('The paper was added; cite it from the Cite tab.');
+      }
+    } catch (err) { toast(err.message, 'error'); } finally { D.citing = false; }
+  }
+  function onDrop(e) { if (e.dxDone) return; if (inTx(e.target) && paperDrag(e)) return dropPapers(e); const f = [...(e.dataTransfer?.files || [])].find(x => x.type.startsWith('image/')); if (f && inTx(e.target)) { e.dxDone = true; e.preventDefault(); insertImage(f); } }
   // Tab and Shift + Tab in the text: a tab at the cursor; with some text selected, all its lines move in or out. In a list the item changes level, as rich.js does for one item.
   function tabKey(ta, dir) {
     const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, ed = [], from = v.lastIndexOf('\n', s - 1) + 1, to = e > s && v[e - 1] === '\n' ? e - 1 : e;
@@ -3448,6 +3468,16 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     window.addEventListener('resize', () => { if (D.R && D.host && document.body.contains(D.host)) { const ta = $('#dx-text', D.host); if (ta) autosize(ta); placeFloat(); remoteSoon(); } });      // the lines wrap at another width: the box needs another height
     host.addEventListener('dragover', e => { if (inTx(e.target) && [...(e.dataTransfer?.items || [])].some(x => x.type.startsWith('image/'))) e.preventDefault(); });
     host.addEventListener('drop', onDrop);
+    host.addEventListener('dragover', e => {      // a paper over the text: the mark shows where its citation goes
+      if (!paperDrag(e)) return; const ta = inTx(e.target) && D.can && edMode() ? theTx(e.target) : null; if (!ta?.posAt) { noHere(); return; }
+      e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; hereAt(ta, dropAt(ta, e));
+    });
+    host.addEventListener('dragleave', e => { if (paperDrag(e) && !$('#dx-page', host)?.contains(e.relatedTarget)) noHere(); });
+    document.addEventListener('dragend', () => noHere());
+    Drag.source(host, {item: '.dx-paper[draggable]', kind: 'cite', data: b => b.dataset.dxCite ? {label: b.dataset.dxCite} : {id: +$('[data-dx-addlib]', b).dataset.dxAddlib}});
+    Drag.sort(host, {item: '.dx-sauth', grip: '.dx-sauth .dg', can: () => D.can, key: x => subDraft().authors[+x.dataset.i], move(x, ref, before) {
+      const SD = subDraft(), A = SD.authors; SD.authors = Drag.reorder(A, A[+x.dataset.i], A[+ref.dataset.i], before); D.sdDirty = true; paintSide();
+    }});
     host.addEventListener('input', e => {
       if (inTx(e.target)) {
         if (D.composing) return; if (!D.can) return;

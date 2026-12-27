@@ -685,7 +685,7 @@ def lab_view(st) -> dict:
     tasks = sorted(objs(lab.get("tasks")), key=lambda t: (t.get("pos") or 0, t.get("created") or ""))
     checks = {}
     for c in sorted(objs(lab.get("checks")), key=lambda c: (c.get("pos") or 0, c.get("created") or "")):
-        checks.setdefault(c.get("task") or "", []).append({"id": c["id"], "text": c.get("text") or "", "done": bool(c.get("done")), "due": c.get("due") or ""})
+        checks.setdefault(c.get("task") or "", []).append({"id": c["id"], "text": c.get("text") or "", "done": bool(c.get("done")), "due": c.get("due") or "", "pos": c.get("pos") or 0})
     remarks = {}
     for r in sorted(alive(lab.get("remarks")).values(), key=lambda r: (r.get("created") or "", r.get("c") or 0)):
         remarks.setdefault((r.get("on"), r.get("ref")), []).append(r)

@@ -2617,7 +2617,7 @@ body.pdf-window .app { display: none; } body.pdf-window { background: var(--bg);
 .lab-mc-t .ic { display: inline; }
 
 /* 3.13 authors as rows */
-.au-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto auto; gap: 6px; margin-bottom: 6px; align-items: center; }
+.au-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; margin-bottom: 6px; align-items: center; }
 .au-row .input { width: 100%; min-width: 0; }
 .au-row.bad [data-au=family] { border-color: var(--danger, #c0392b); }
 .au-b { padding: 4px 7px; line-height: 1; height: 30px; display: inline-flex; align-items: center; }
@@ -3201,3 +3201,14 @@ button.dx-dot, .dx-stick .dx-hlpop > button.dx-dot, .dx-selsub button.dx-dot { b
 .cv-pl-row.drop-after, .cv-pl-group.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
 .cv-pl-group.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .cv-pl-hint { margin: -2px 0 6px; }
+/* dragging, the same everywhere (drag.js): the grip, the line where a thing goes, the box it goes into */
+.dg { flex: none; cursor: grab; color: var(--faint); padding: 2px 3px; border-radius: 5px; font-size: 13px; line-height: 1.4; user-select: none; -webkit-user-select: none; }
+.dg:hover, .dg:focus-visible { color: var(--text); background: var(--hover); } .dg:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dg-line { position: fixed; z-index: 190; background: var(--accent); border-radius: 2px; pointer-events: none; }
+.ctx-menu.dg-menu { z-index: 195; min-width: 170px; }
+.dragging:not(.cv-pl-row, .cv-pl-group) { opacity: .45; }
+.drop-into { outline: 2px dashed var(--accent) !important; outline-offset: -2px; background: var(--accent-soft) !important; }
+.lab-pi[draggable="true"], .cal-it[draggable="true"], .rv th[draggable="true"] { cursor: grab; }
+.cv-item-row > .dg { align-self: center; } .cv-item.kv > .dg { align-self: center; } .cv-pitem > .dg { padding-top: 7px; }
+.tw-ck > .dg { margin-right: -6px; margin-left: -4px; }
+.toast .t-undo { font-size: 12.5px; font-weight: 650; color: var(--accent); padding: 4px 8px; border-radius: 6px; } .toast .t-undo:hover { background: var(--hover); color: var(--accent); }

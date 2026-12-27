@@ -41,7 +41,7 @@ const Shares = (() => {
     el.innerHTML = L.length ? L.map(x => {
       const active = state.view.type === 'share' && state.view.id === x.id;
       const n = (typeof areaPapers === 'function' ? areaPapers() : state.papers).filter(p => (p.share_ids || []).includes(x.id)).length;
-      return `<div class="nav-item share-item ${x.role === 'member' ? 'editable' : 'reader'} ${active ? 'active' : ''}" data-share="${esc(x.id)}"
+      return `<div class="nav-item share-item ${x.role === 'member' ? 'editable' : 'reader'} ${active ? 'active' : ''}" draggable="true" data-share="${esc(x.id)}"
           title="${x.role === 'member' ? 'Group – drag papers here to share them' : 'Group – you are a reader (read-only)'}${x.creator && x.creator.by ? '\nCreated by ' + esc(x.creator.name || x.creator.by) : ''}${x.last_error ? '\n⚠ ' + esc(x.last_error) : ''}">
           <span class="caret invisible"></span><span class="ico">${labelIcon(x.color, 'group')}</span><span class="label">${esc(x.name)}</span>
           ${x.last_error ? '<span class="warn-dot" title="Last update had a problem">!</span>' : ''}${Live.count(x.id)}<span class="count">${n}</span>
@@ -550,7 +550,7 @@ const Shares = (() => {
   }
   function check() {
     api('/api/shares').then(d => {
-      const key = L => JSON.stringify(L.map(x => [x.id, x.name, x.papers, x.notes, x.last_error, (x.people || []).map(p => [p.id, p.name, p.joined])])), L = d.shares.filter(x => x.kind !== 'doc');
+      const key = L => JSON.stringify(L.map(x => [x.id, x.name, x.papers, x.notes, x.last_error, (x.people || []).map(p => [p.id, p.name, p.joined])])), L = byRank(d.shares.filter(x => x.kind !== 'doc'));
       if (key(L) !== key(state.shares || [])) loadLibrary().catch(() => {});
       else for (const x of state.shares) x.last_pull = L.find(y => y.id === x.id)?.last_pull || x.last_pull;      // nothing new: only when it was last looked at
     }).catch(() => {});
