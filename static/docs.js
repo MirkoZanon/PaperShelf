@@ -619,13 +619,13 @@ const Docs = (() => {
       <div class="dx-tools" id="dx-tools" role="toolbar" aria-label="Formatting"><span class="dx-g"><button class="dx-olbtn" id="dx-olbtn" data-dx="outline" aria-expanded="false" title="Outline: the headings of the document, to see its structure and jump to a section">${OL_ICON}<span class="lb1">Outline</span></button>${W && edMode() ? `<button data-dx="undo" id="dx-undo" title="Undo (${MOD}+Z): takes back your last changes, not the ones of others" disabled>↶</button><button data-dx="redo" id="dx-redo" title="Redo (${MOD}+Shift+Z)" disabled>↷</button></span><span class="dx-sep"></span>
         <span class="dx-g">${tmBtn('style', '<span id="dx-st-v">Normal text</span>', 'Style of the line: normal text, headings, quote', 'dx-stbtn')}<button data-dx="fn-menu" class="dx-fnbtn" title="Font: of the selected text or of the whole document, also in Word and PDF" aria-label="Font" aria-haspopup="true"><span id="dx-fn-v">${docFont() || 'Default'}</span><i class="ar">▾</i></button><span class="dx-size" role="group" aria-label="Size of the text"><button data-dx="sz-down" title="Smaller: the selected text, or the word with the cursor (${MOD}+Shift+,)" aria-label="Smaller size">A−</button><button data-dx="sz-menu" title="Size of the text in points, also in Word and PDF" aria-haspopup="true"><span id="dx-sz-v">12</span><i class="ar">▾</i></button><button data-dx="sz-up" title="Larger: the selected text, or the word with the cursor (${MOD}+Shift+.)" aria-label="Larger size">A+</button></span></span><span class="dx-sep"></span>
         <span class="dx-g"><button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="under" title="Underline (${MOD}+U)"><u>U</u></button>${tmBtn('more', '', 'Strikethrough and code', 'dx-car')}<span class="dx-split"><button data-dx="hl-last" title="Highlight the selected text in this color">${HL_ICON}<i id="dx-hlbar" style="background:${COL[lastCol('hl')]}"></i></button><button data-dx="hl-menu" class="dx-car" title="Highlight colors" aria-label="Highlight colors">▾</button></span><span class="dx-split"><button data-dx="tc-last" title="Write the selected text in this color"><b>A</b><i id="dx-tcbar" style="background:${TEXT_COLORS[lastCol('tc')]}"></i></button><button data-dx="tc-menu" class="dx-car" title="Text colors" aria-label="Text colors">▾</button></span></span><span class="dx-sep"></span>
-        <span class="dx-g">${tmBtn('align', `<span id="dx-al-v">${alIcon('left')}</span>`, 'Alignment')}${tmBtn('list', LIST_ICON, 'Lists: bullets, numbers, letters, Roman numerals, checklist')}<button data-dx="layout" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper">${LAY_ICON}<span class="lb1">Layout</span></button></span><span class="dx-sep"></span>
+        <span class="dx-g">${tmBtn('align', `<span id="dx-al-v">${alIcon('left')}</span>`, 'Alignment')}${tmBtn('list', LIST_ICON, 'Lists: bullets, numbers, letters, Roman numerals, checklist')}<button data-dx="layout" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper">${LAY_ICON}<span class="lb1">Layout</span></button>${refsBtn()}</span><span class="dx-sep"></span>
         <span class="dx-g">${tmBtn('insert', `${ic('plus')}<span class="lb3">Insert</span>`, 'Insert a table, a picture, a link, a page break, the bibliography or a tab')}${tmBtn('table', `${ic('table')}<span class="lb3">Table</span>`, 'Rows and columns of the table with the cursor', 'dx-ctx', true)}${tmBtn('pic', `${ic('image')}<span class="lb3">Size</span>`, 'Width of the picture with the cursor', 'dx-ctx', true)}</span><span class="dx-sep dx-incap"></span>
-        <span class="dx-g dx-incap"><button data-fmt="cite" title="Cite a paper of your library" aria-label="Cite">${ic('book')}<span class="lb3">Cite</span></button><button data-fmt="comment" title="Comment on the selected text, or suggest another wording for it (${MOD}+Alt+M)" aria-label="Comment">${ic('chat')}<span class="lb3">Comment</span></button></span>` : '</span>'}
+        <span class="dx-g dx-incap"><button data-fmt="cite" title="Cite a paper of your library" aria-label="Cite">${ic('book')}<span class="lb3">Cite</span></button><button data-fmt="comment" title="Comment on the selected text, or suggest another wording for it (${MOD}+Alt+M)" aria-label="Comment">${ic('chat')}<span class="lb3">Comment</span></button></span>` : `${refsBtn()}</span>`}
         <span class="dx-g dx-gend">${W && !edMode() && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="${TAB_TIP}">${ic('plus')}<span>Tab</span></button>` : ''}<button class="dx-count dx-words" data-dx="count" title="Words and characters of the document, and of the text you have selected"><span id="dx-count-t">– words</span></button><span class="dx-zoom" role="group" aria-label="Zoom"><button data-dx-zoom="-1" title="Zoom out" aria-label="Zoom out">−</button><button data-dx-zoom="0" class="dx-zoom-v" title="Zoom, only on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Zoom in" aria-label="Zoom in">+</button></span>${tmBtn('view', `${ic('eye')}<span class="lb1">View</span>`, 'What you see on this screen: who wrote what, formatting marks, zoom', 'dx-vwbtn')}</span></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
       <div class="dx-main"><nav class="dx-ol" id="dx-ol" aria-label="Outline of the document" hidden></nav><div class="dx-page" id="dx-page"></div>${D.split ? '' : '<aside class="dx-side" id="dx-side"></aside>'}</div>
       <div class="dx-float" id="dx-float"></div></div>`;
-    applyZoom(); watchTools(); paintPage(); paintSide(); paintNow(); fitStick(); countSoon();
+    applyZoom(); watchTools(); paintPage(); paintSide(); paintNow(); fitStick(); countSoon(); if (D.refsOpen) refsOpen();
   }
   /* ---- the tab bar: one page per section, contribution or part, all in the same document */
   function tabsBarHtml() {
@@ -1503,10 +1503,9 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
   }
 
   /* ------------------------------------------------------------- side panel */
-  const TAB_IC = {comments: 'chat', cite: 'book', media: 'image', submit: 'export', grant: 'export', history: 'clock'};      // shown in the small panel, over the names
   const TAB_TT = {comments: `Comment on the selected text, or suggest another wording for it (${MOD}+Alt+M)`, cite: 'Cite a paper of your library, or type [@ in the text'};
-  const sideTab = (id, label, n) => `<button data-dx-side="${id}" class="${D.side === id ? 'on' : ''}" ${TAB_TT[id] ? `title="${TAB_TT[id]}"` : ''}>${ic(TAB_IC[id])}<span>${label}</span>${n ? `<span class="lab-n">${n}</span>` : ''}</button>`;
-  const libTab = () => D.standalone ? '' : `<button data-dx-side="library" class="dx-libtab ${D.split && D.side === 'library' ? 'on' : ''}" title="Your library: read a paper, take notes, cite it in the text" aria-label="Library">${ic('books')}<span>Library</span></button>`;
+  const sideTab = (id, label, n) => `<button data-dx-side="${id}" class="${D.side === id ? 'on' : ''}" ${TAB_TT[id] ? `title="${TAB_TT[id]}"` : ''}>${label}${n ? `<span class="lab-n">${n}</span>` : ''}</button>`;
+  const libTab = () => D.standalone ? '' : `<button data-dx-side="library" class="dx-libtab ${D.split && D.side === 'library' ? 'on' : ''}" title="${D.split ? 'Your library' : 'Open your library in a wide panel'}: read a paper, take notes, cite it in the text" aria-label="Library">${ic('books')}${D.split ? 'Library' : ''}</button>`;
   const closeTab = () => D.split ? '<button class="dx-sclose" data-dx="split-off" title="Make the panel small again and give the space to the text" aria-label="Close the wide panel">×</button>' : '';
   // the wide panel (D.split) holds the library and the tools of the document, one tab each. The library page stays loaded behind the tools: it keeps its place
   function paintPanel() {
@@ -1515,7 +1514,8 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     if (!D.R) $('#dx-side', lib).innerHTML = `<div class="dx-stabs"><button class="dx-libtab on">${ic('books')}Library</button>${closeTab()}</div>`;
     try { $('iframe', lib)?.contentDocument?.body?.classList.toggle('can-cite', !!D.R && D.can && !D.R.gone); } catch (e) { /* still loading */ }
   }
-  function paintSide() {
+  function paintSide() { paintSide1(); paintRefs(); }
+  function paintSide1() {
     const el = $('#dx-side', D.host); if (!el) return; paintPanel(); if (!D.R) return;
     // while someone types in a field of the side panel (journal, affiliations, limits…) or has a menu open, do not rebuild it under their hands
     const ae = document.activeElement;
@@ -1645,7 +1645,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
           ${p.issues.some(i => i.f === 'initials' || i.f === 'authors') ? '<p class="muted small">Authors: correct them in your library (paper → Edit details → Authors); the reference here follows.</p>' : ''}
           ${D.can && fields.length ? `<button class="btn small primary" data-dx-rfill="${esc(p.key)}">Save</button>` : ''}</div>` : ''}</div>`;
     };
-    return `<div class="dx-rcheck"><div class="dx-row"><b>Reference check</b><span class="grow"></span>${bad.length && D.can ? `<button class="btn small" data-dx="refcheck-online" title="Looks the DOI or title up on Crossref and suggests what is missing">${ic('refresh')}Check online</button>` : ''}</div>
+    return `<div class="dx-rcheck"><div class="dx-row"><b>Reference check</b><span class="grow"></span>${bad.length && D.can ? `<button class="btn small" data-dx="refcheck-online" title="Looks the DOI or title up on Crossref and suggests what is missing">${ic('search')}Check online</button>` : ''}</div>
       <p class="small ${bad.length ? 'dx-rwarn' : 'muted'}">${bad.length ? `${bad.length} of ${used.length} cited references need a look for ${esc(sn)}.` : `All ${used.length} cited references have what ${esc(sn)} asks.`}</p>
       ${bad.map(row).join('')}</div>`;
   }
@@ -1664,16 +1664,38 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     try { absorb(await api(`${base()}/${q(D.id)}/refs/fill`, {method: 'POST', body: {key, fields}})); Object.keys(D.rcDraft || {}).filter(k => k.startsWith(key + '|')).forEach(k => delete D.rcDraft[k]); delete (D.sugg || {})[key]; paintSide(); paintNow(); toast('Saved.', 'ok', 2000); }
     catch (err) { toast(err.message, 'error'); }
   }
-  function citeHtml() {
-    const P = D.R.papers || [];
+  /* ---- References, on the bar: the style of the references of the whole document and what it still asks for. It stays open while one works in it. */
+  const badRefs = () => (D.R.refstyle || {}).id ? resolveCites(D.R.F.text).used.filter(p => (p.issues || []).length).length : 0;
+  const refsBtn = () => `<button id="dx-refbtn" data-dx="refset" aria-haspopup="dialog" aria-expanded="false" title="References of this document: their style, and what is missing in them"><b class="dx-refic">[1]</b><span class="lb1">References</span><span class="lab-n" hidden></span></button>`;
+  function refsetHtml() {
     const rs = D.R.refstyle || {id: ''}, ST = D.styles || [], SD = subDraft();
     const styleBox = `<div class="dx-rstyle"><div class="dx-row"><b>Reference style</b><span class="grow"></span><small class="muted" id="dx-rshint">${rs.id ? (rs.numbered ? 'Numbered citations' : 'Author, year') : 'Author, year (default)'}</small></div>
       ${D.can ? `<select class="input" id="dx-rs" aria-label="Reference style"><option value="">Default – author, year</option>${ST.map(x => `<option value="${esc(x.id)}" ${rs.id === x.id ? 'selected' : ''}>${esc(x.name)}${x.numbered ? ' (numbered)' : ''}</option>`).join('')}</select>
         <input class="input" id="dx-rsj" list="dx-rsjl" placeholder="…or type the journal you write for" autocomplete="off" aria-label="Journal" value="${esc((D.rsjFor === D.id && D.rsjText != null) ? D.rsjText : (SD.journal || ''))}"><datalist id="dx-rsjl"></datalist>` : `<div class="small">${esc(ST.find(x => x.id === rs.id)?.name || 'Default')}</div>`}</div>`;
-    return `${styleBox}${checkHtml()}${D.can ? `<div class="dx-sugrefs"><div class="dx-row"><b>Fits what you are writing</b><span class="grow"></span><button class="btn small" data-dx="refs" title="Find papers that fit the sentence before the cursor">Suggest</button></div><div id="dx-sugrefs">${D.refsHtml || REFS_HINT}</div></div>` : ''}<p class="muted small">Click a paper to put its citation in the text. The reference list is written for you at the end of the document, or where you put it with <b>Insert ▸ Bibliography here</b> in the toolbar.</p>
-      <input class="input" id="dx-cq" type="search" placeholder="Search by title, author, year or DOI" aria-label="Search papers" style="margin:8px 0" value="${esc(D.cq || '')}">
+    return `${styleBox}${checkHtml()}<p class="muted small">It applies to the whole document and to everyone in it. The list of references is written for you at the end, or where you put it with <b>Insert ▸ Bibliography here</b>.</p>`;
+  }
+  function paintRefs() {
+    const b = $('#dx-refbtn', D.host); if (!b || !D.R) return; const n = badRefs(), l = $('.lab-n', b), t = n ? String(n) : '';
+    if (l.textContent !== t) { l.textContent = t; l.hidden = !n; l.title = `${n} cited reference${n > 1 ? 's need' : ' needs'} a look`; fitTools(); }
+    const pop = $('#dx-refpop', D.host), ae = document.activeElement; if (!pop || (pop.contains(ae) && ae.matches('select, input'))) return;
+    const top = pop.scrollTop; pop.innerHTML = refsetHtml(); pop.scrollTop = top;
+  }
+  function refsOff(focus) { D.refsOpen = false; const p = $('#dx-refpop', D.host); if (!p) return; p.remove(); const b = $('#dx-refbtn', D.host); b?.setAttribute('aria-expanded', 'false'); if (focus) b?.focus(); }
+  function refsOpen(focus) {
+    const b = $('#dx-refbtn', D.host), st = $('#dx-stick', D.host); if (!b || !st) return; tmOff(); $('.dx-pop')?.remove(); D.refsOpen = true;
+    const pop = document.createElement('div'); pop.id = 'dx-refpop'; pop.className = 'dx-refpop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'References of this document'); pop.innerHTML = refsetHtml(); st.appendChild(pop);
+    const o = st.getBoundingClientRect(), r = b.getBoundingClientRect(); pop.style.top = r.bottom - o.top + 6 + 'px'; pop.style.left = Math.max(0, Math.min(r.left - o.left, innerWidth - o.left - pop.offsetWidth - 8)) + 'px'; pop.style.maxHeight = Math.max(200, innerHeight - r.bottom - 24) + 'px';
+    b.setAttribute('aria-expanded', 'true'); if (focus) $('select, input, button', pop)?.focus();
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && D.host && $('#dx-refpop', D.host)) { e.preventDefault(); e.stopImmediatePropagation(); refsOff(true); } }, true);
+  document.addEventListener('mousedown', e => { if (D.host && D.refsOpen && !e.target.closest?.('#dx-refpop, #dx-refbtn')) refsOff(); }, true);
+  function citeHtml() {      // only the tools to find and cite a paper; the style of the references is in References, on the bar
+    const P = D.R.papers || [];
+    return `<input class="input" id="dx-cq" type="search" placeholder="Search by title, author, year or DOI" aria-label="Search papers" style="margin:0 0 8px" value="${esc(D.cq || '')}">
       <div id="dx-qres">${D.cqHtml || ''}</div>
-      <div id="dx-plist" ${D.cq ? 'hidden' : ''}>${P.map(p => `<button class="dx-paper" data-dx-cite="${esc(p.label)}" data-s="${esc((p.label + ' ' + p.title).toLowerCase())}"><b>${esc(p.cite)}</b><span>${esc(truncate(p.title, 110))}</span><code>[@${esc(p.label)}]</code></button>`).join('') || '<p class="muted small dx-none">No papers cited or shared here yet. Type in the box above to search your library.</p>'}</div>`;
+      <div id="dx-cmore" ${D.cq ? 'hidden' : ''}>${D.can ? `<div class="dx-sugrefs"><div class="dx-row"><b>Fits what you are writing</b><span class="grow"></span><button class="btn small" data-dx="refs" title="Find papers that fit the sentence before the cursor">Suggest</button></div><div id="dx-sugrefs">${D.refsHtml || REFS_HINT}</div></div>` : ''}</div>
+      <div id="dx-plist" ${D.cq ? 'hidden' : ''}>${P.map(p => `<button class="dx-paper" data-dx-cite="${esc(p.label)}" data-s="${esc((p.label + ' ' + p.title).toLowerCase())}"><b>${esc(p.cite)}</b><span>${esc(truncate(p.title, 110))}</span><code>[@${esc(p.label)}]</code></button>`).join('') || '<p class="muted small dx-none">No papers cited or shared here yet. Type in the box above to search your library.</p>'}</div>
+      <p class="muted small">Click a paper to put its citation in the text.</p>`;
   }
   function sessions() {
     const R = D.R, all = [];
@@ -3308,7 +3330,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
         const open = D.R.comments.length; if (open) paintSideSoon();
       } else if (e.target.id === 'dx-cq') {
         D.cq = e.target.value; clearTimeout(D.cqT); D.cqT = setTimeout(findPapers, 250);
-        $('#dx-plist', host).hidden = !!D.cq.trim();
+        $('#dx-plist', host).hidden = $('#dx-cmore', host).hidden = !!D.cq.trim();
         if (!D.cq.trim()) { D.cqHtml = ''; $('#dx-qres', host).innerHTML = ''; }
       }
     });
@@ -3350,7 +3372,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     });
     host.addEventListener('focusout', () => { if (D.sideLate) setTimeout(() => { if (D.sideLate && D.R && D.host) paintSide(); }, 450); });
     host.addEventListener('change', async e => {
-      if (D.host.contains(e.target) && e.target.closest('#dx-side') && e.target.matches('select, #dx-rsj')) e.target.blur();
+      if (D.host.contains(e.target) && e.target.closest('#dx-side, #dx-refpop') && e.target.matches('select, #dx-rsj')) e.target.blur();
       if (e.target.id === 'dx-rs' && D.can) { await setRefStyle(e.target.value); return; }
       if (e.target.id === 'dx-rsj' && D.can) {
         const v = e.target.value.trim();
@@ -3393,6 +3415,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       if (dx === 'tc-menu') { e.stopPropagation(); return tcMenu(t.closest('button')); }
       if (dx === 'hl-menu') { e.stopPropagation(); return hlMenu(t.closest('button')); }
       const hlc = t.closest('[data-hl]')?.dataset.hl; if (hlc) { $('.dx-pop')?.remove(); return highlight(hlc); }
+      if (dx === 'refset') return D.refsOpen ? refsOff() : refsOpen(e.detail === 0);
       if (dx === 'layout') return layoutDialog();
       if (dx === 'page-break') return pageBreak();
       if (dx === 'refs-here' || dx === 'refs-end') return placeRefs(dx === 'refs-end');
@@ -3472,7 +3495,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     D.onBack = opt.onBack || null;
     if (D.sid !== sid) { stopPoll(); D.id = null; D.R = null; D.list = null; D.view = null; D.showArch = false; }
     D.sid = sid; D.host = host; D.can = canWrite; skeleton(host);
-    if (!D.styles) api('/api/ref-styles').then(r => { D.styles = r.styles || []; if (D.R && D.side === 'cite') paintSide(); }).catch(() => {});
+    if (!D.styles) api('/api/ref-styles').then(r => { D.styles = r.styles || []; if (D.R) paintSide(); }).catch(() => {});
     if (bound !== host) { bind(host); bound = host; }
     if (D.split && !D.R) D.side = 'library'; wide(D.split); if (D.split) paintPanel();
     if (D.id && D.R && (!opt.open || opt.open === D.id)) { paint(); startPoll(); return; }

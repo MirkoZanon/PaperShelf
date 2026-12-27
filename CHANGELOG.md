@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.32 – 2026-12-27
+- **References**, a new button in the toolbar of a document: the reference style, the journal you write for and the check of what is missing in the references. They were at the top of *Cite*. A number on the button says how many cited references need a look.
+- **Cite is only for citing**: the search comes first, then the papers that fit what you are writing. The names of the papers take the whole width.
+- **The library is an icon again**, set apart from the other tabs of the panel, because it opens a wide panel.
+- The switch *Edit / Suggest* is no longer transparent over the text.
+
 ## 4.31 – 2026-12-27
 - **Updating takes one click and no window**: *Check for updates*, **⬆ Update** and ⟳ show a progress bar next to the name of PaperShelf, install the new version and restart by themselves.
 - **You come back to where you were**: the same document, tab, mode and place in the text, or the same page of the app.
