@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.35 – 2026-12-27
+- **Every drop-down menu of a document has the same look**: same background, rows and spacing, right under its button. The letters of *Text colors* are centered, *None* is no longer squeezed, and *Export* and **⋯** are no longer see-through.
+- **Layout is a drop-down menu**, no longer a window: each choice applies at once, and you see the text change. The **word count** opens the same way.
+- A second click on a button, or Esc, closes its menu. Only one is open at a time.
+- With the library open next to the text, the menus stay over the text, and Export and **⋯** stay on one line with the title.
+
 ## 4.34 – 2026-12-27
 - **The menu over a selected text is short**: bold, italic and underline, then highlight, text color and size, each with its own drop-down menu as in the toolbar. Strikethrough, code, link and *Remove the style* are under **⋯**. A click on the pen or on **A** uses the last color.
 - **Comment from there**: the menu has a **Comment** button, which opens the comment box next to the text.

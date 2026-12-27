@@ -556,19 +556,52 @@ const Docs = (() => {
     pic: () => [...[25, 50, 75, 100].map(w => [`data-imw="${w}"`, '', `${w}% of the text`]), ['data-imw="0"', '', 'Its own size']],
     view: () => [['data-dx="authors"', ic('users'), 'Who wrote what', D.auth ? '✓' : ''], ['data-dx="pasted"', ic('clipboard'), 'Pasted text', D.pasted ? '✓' : '', 'Text that came in by pasting or dropping, as reported by each writer&#39;s own PaperShelf'], ...((D.mode === 'write' || (D.mode === 'suggest' && D.can)) && typeof Rich !== 'undefined' && Rich ? [['data-dx="marks"', '<b>**</b>', 'Formatting marks', plainBox() ? '✓' : '', 'Show the formatting marks (**bold**, # title) in the text, as it is saved. Off: you see the formatting itself.']] : []), ...($('.dx-words', D.host)?.offsetParent ? [] : [['data-dx="count"', ic('note'), 'Word count']])],
   };
+  // under its button; where there is no room on the right, its right side stays on the one of the button. Never out of the bars or the window.
+  function placePop(pop, btn) {
+    const b = btn.getBoundingClientRect(), st = $('#dx-stick', D.host)?.getBoundingClientRect(), lim = Math.min(innerWidth - 8, st ? st.right : innerWidth), y = b.bottom + 6;
+    pop.style.cssText = 'left:0;top:0;right:auto'; const p = pop.getBoundingClientRect(); let x = b.left; if (x + p.width > lim) x = Math.max(8, Math.min(b.right, lim) - p.width);
+    pop.style.cssText = `left:${Math.round(x - p.left)}px;top:${Math.round(y - p.top)}px;right:auto;max-height:${Math.max(160, Math.round(innerHeight - y - 12))}px`;
+  }
+  /* the drop-downs that are not lists of commands (TM): colors, size, font, layout, words, export… One at a time: a second click on the button,
+     Esc or a click elsewhere closes it. keep: it stays open after a choice. */
+  let popNow = null, byKey = false;
+  document.addEventListener('click', e => { byKey = e.detail === 0; }, true);      // opened with the keyboard: the focus goes in it
+  function popOff(focus) {
+    tmOff(); const P = popNow; popNow = null; if (!P) return; const had = P.pop.contains(document.activeElement);
+    P.pop.remove(); P.btn.setAttribute('aria-expanded', 'false'); if (focus && had) ($('#dx-text', D.host) || P.btn).focus({preventScroll: true});
+  }
+  function popOpen(btn, cls, label, html, {keep, dialog} = {}) {
+    const was = popNow?.btn === btn && popNow.pop.isConnected; popOff(); refsOff(); const st = $('#dx-stick', D.host); if (was || !st) return null;
+    const pop = document.createElement('div'); pop.className = 'dx-pop ' + cls; pop.setAttribute('role', dialog ? 'dialog' : 'group'); pop.setAttribute('aria-label', label); pop.innerHTML = html;
+    st.appendChild(pop); popNow = {pop, btn}; btn.setAttribute('aria-expanded', 'true'); placePop(pop, btn);
+    if (byKey) setTimeout(() => pop.querySelector('button:not([disabled]), select:not([disabled]), input')?.focus(), 0);
+    pop.addEventListener('mousedown', e => { if (!e.target.closest('input, select, label')) e.preventDefault(); });      // the selection in the text stays
+    pop.addEventListener('click', e => { if (!keep && e.target.closest('button')) setTimeout(() => { if (popNow?.pop === pop) popOff(); }, 0); });      // after the click has done its work
+    pop.addEventListener('keydown', e => {
+      if (!/^(Arrow|Home|End)/.test(e.key) || e.target.matches('input, select')) return; const L = [...pop.querySelectorAll('button:not([disabled])')], i = L.indexOf(document.activeElement), to = {ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: L.length - 1}[e.key];
+      if (L.length) { e.preventDefault(); e.stopPropagation(); L[(to + L.length) % L.length].focus(); }
+    });
+    return pop;
+  }
+  document.addEventListener('mousedown', e => { if (popNow && !popNow.pop.contains(e.target) && !popNow.btn.contains(e.target)) popOff(); }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && popNow?.pop.isConnected) { e.preventDefault(); e.stopImmediatePropagation(); popOff(true); } }, true);
+  window.addEventListener('resize', () => {
+    if (popNow?.pop.isConnected) placePop(popNow.pop, popNow.btn); if (!D.host) return;
+    const t = $('.dx-tmpop', D.host), rp = $('#dx-refpop', D.host), rb = $('#dx-refbtn', D.host); if (t) placePop(t, t.parentElement.querySelector('[data-tm]')); if (rp && rb) placePop(rp, rb);
+  });
   const TM_KEEP = /^(table|pic)$/;      // these stay open: more than one row or column at a time
   function tmOff(focus) {
     const p = $('.dx-tmpop', D.host); if (!p) return; const b = p.parentElement.querySelector('[data-tm]'); p.remove(); b.setAttribute('aria-expanded', 'false'); if (focus) b.focus();
   }
   const listMenu = item => TM.list().map((x, i, A) => !x[0] ? `<div class="tm-h">${x[2]}<small>${x[3]}</small></div><div class="tm-row" role="group" aria-label="${x[2]}">` : item(x) + (x[2] || (A[i + 1][0] && !A[i + 1][2]) ? '' : '</div>')).join('');
   function tmOpen(btn, keyb) {      // keyb: opened with the keyboard
-    const k = btn.dataset.tm, was = btn.getAttribute('aria-expanded') === 'true'; tmOff(); $('.dx-pop')?.remove(); if (was) return;
+    const k = btn.dataset.tm, was = btn.getAttribute('aria-expanded') === 'true'; popOff(); if (was) return;
     const pop = document.createElement('div'); pop.className = 'dx-pop dx-tmpop tm-' + k; pop.setAttribute('role', 'menu'); pop.setAttribute('aria-label', btn.title);
     const item = ([at, i, l, note, tip]) => `<button role="menuitem" ${at} ${tip ? `title="${tip}"` : ''}><span class="mi">${i}</span><span>${l}</span>${note ? `<small>${note}</small>` : ''}</button>`;
     pop.innerHTML = (k === 'list' ? listMenu(item) : TM[k]().map(item).join(''))
       + (k === 'view' && !$('.dx-tools .dx-gend .dx-zoom', D.host)?.offsetParent ? '<div class="dx-zoomrow"><span>Zoom</span><span class="dx-zoom" role="group" aria-label="Zoom"><button data-dx-zoom="-1" aria-label="Zoom out">−</button><button data-dx-zoom="0" class="dx-zoom-v" title="Back to 100%">100%</button><button data-dx-zoom="1" aria-label="Zoom in">+</button></span></div>' : '');
     btn.parentElement.appendChild(pop); btn.setAttribute('aria-expanded', 'true'); if (k === 'view') paintZoom(); else tblTools();
-    const over = pop.getBoundingClientRect().right - innerWidth + 8; if (over > 0) pop.style.left = -over + 'px';
+    placePop(pop, btn);
     pop.addEventListener('mousedown', e => e.preventDefault());      // the selection in the text stays
     pop.addEventListener('click', e => { const b = e.target.closest('button'); if (b && !TM_KEEP.test(k) && !b.dataset.dxZoom) setTimeout(tmOff, 0); });      // after the click has done its work
     btn.parentElement.onkeydown = e => {
@@ -593,7 +626,12 @@ const Docs = (() => {
   /* the bar stays on one line: in a narrower window first the names next to some icons go, then the zoom (it moves into View), then the
      other names and the word count. Only on a very small one the groups go on a second line, each in one piece. */
   let toolsRO = null, toolsW = 0;
+  function fitBar() {      // the bar with the title: the names next to the icons go before a button falls on a second line
+    const el = D.host && $('.dx-bar', D.host); if (!el || !el.offsetWidth) return; const A = [...el.children].filter(x => x.offsetWidth && !x.matches('.grow, .dx-now, .dx-status'));
+    for (let n = 0; n <= 3; n++) { el.className = 'dx-bar' + [1, 2, 3].filter(x => x <= n).map(x => ' fit' + x).join(''); if (A[A.length - 1].getBoundingClientRect().top - A[0].getBoundingClientRect().top < 12) break; }
+  }
   function fitTools() {
+    fitBar();
     const el = D.host && $('#dx-tools', D.host); if (!el || !el.offsetWidth) return; const G = el.querySelectorAll(':scope > .dx-g'), a = G[0], z = G[G.length - 1];
     for (let n = 0; n <= 4; n++) { el.className = 'dx-tools' + [1, 2, 3, 4].filter(x => x <= n).map(x => ' fit' + x).join(''); if (z.offsetTop - a.offsetTop < 8) break; }
   }
@@ -613,17 +651,17 @@ const Docs = (() => {
         <span class="grow"></span>
         ${D.standalone ? '' : `<button class="btn small dx-ibtn" id="dx-libbtn" data-dx="split" title="Your library next to the text, in the same panel as Comments and Cite">${ic('books')}<span>Library</span></button><button class="btn small dx-ibtn" data-dx="window" title="Open this document in its own window, to keep the library in the main one">${ic('export')}<span>New window</span></button>`}
         ${D.standalone || typeof Shares === 'undefined' ? '' : `<button class="btn small" data-dx="share" title="Who can see this document, and how to share it with someone">${ic((R.people || []).length > 1 ? 'users' : 'user')}<span>${(R.people || []).length > 1 ? (ownShare() ? `Shared with ${(R.people || []).length - 1}` : `Group · ${(R.people || []).length}`) : 'Private · Share'}</span></button>`}
-        <span class="dx-menu"><button class="btn small" data-dx="export-menu">${ic('download')}Export</button></span>
-        ${W || R.canDelete ? `<span class="dx-menu"><button class="btn small" data-dx="more-menu" title="More">⋯</button></span>` : ''}
+        <span class="dx-menu"><button class="btn small" data-dx="export-menu" title="Export" aria-label="Export" aria-haspopup="menu" aria-expanded="false">${ic('download')}<span>Export</span></button></span>
+        ${W || R.canDelete ? `<span class="dx-menu"><button class="btn small" data-dx="more-menu" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false">⋯</button></span>` : ''}
       </div>
       ${R.gone ? `<div class="dx-gonebar">${ic('alert')}<span><b>${esc(R.byName)}</b> deleted this document for the group. It is no longer shared or updated: this copy stays on your computer only.</span><span class="grow"></span><button class="btn small" data-dx-exp="docx">Export</button><button class="btn small danger" data-dx="purge">Remove from this computer</button></div>` : ''}
       <div class="dx-tools" id="dx-tools" role="toolbar" aria-label="Formatting"><span class="dx-g"><button class="dx-olbtn" id="dx-olbtn" data-dx="outline" aria-expanded="false" title="Outline: the headings of the document, to see its structure and jump to a section">${OL_ICON}<span class="lb1">Outline</span></button>${W && edMode() ? `<button data-dx="undo" id="dx-undo" title="Undo (${MOD}+Z): takes back your last changes, not the ones of others" disabled>↶</button><button data-dx="redo" id="dx-redo" title="Redo (${MOD}+Shift+Z)" disabled>↷</button></span><span class="dx-sep"></span>
-        <span class="dx-g">${tmBtn('style', '<span id="dx-st-v">Normal text</span>', 'Style of the line: normal text, headings, quote', 'dx-stbtn')}<button data-dx="fn-menu" class="dx-fnbtn" title="Font: of the selected text or of the whole document, also in Word and PDF" aria-label="Font" aria-haspopup="true"><span id="dx-fn-v">${docFont() || 'Default'}</span><i class="ar">▾</i></button><span class="dx-size" role="group" aria-label="Size of the text"><button data-dx="sz-down" title="Smaller: the selected text, or the word with the cursor (${MOD}+Shift+,)" aria-label="Smaller size">A−</button><button data-dx="sz-menu" title="Size of the text in points, also in Word and PDF" aria-haspopup="true"><span id="dx-sz-v">12</span><i class="ar">▾</i></button><button data-dx="sz-up" title="Larger: the selected text, or the word with the cursor (${MOD}+Shift+.)" aria-label="Larger size">A+</button></span></span><span class="dx-sep"></span>
-        <span class="dx-g"><button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="under" title="Underline (${MOD}+U)"><u>U</u></button>${tmBtn('more', '', 'Strikethrough and code', 'dx-car')}<span class="dx-split"><button data-dx="hl-last" title="Highlight the selected text in this color">${HL_ICON}<i id="dx-hlbar" style="background:${COL[lastCol('hl')]}"></i></button><button data-dx="hl-menu" class="dx-car" title="Highlight colors" aria-label="Highlight colors">▾</button></span><span class="dx-split"><button data-dx="tc-last" title="Write the selected text in this color"><b>A</b><i id="dx-tcbar" style="background:${TEXT_COLORS[lastCol('tc')]}"></i></button><button data-dx="tc-menu" class="dx-car" title="Text colors" aria-label="Text colors">▾</button></span></span><span class="dx-sep"></span>
-        <span class="dx-g">${tmBtn('align', `<span id="dx-al-v">${alIcon('left')}</span>`, 'Alignment')}${tmBtn('list', LIST_ICON, 'Lists: bullets, numbers, letters, Roman numerals, checklist')}<button data-dx="layout" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper">${LAY_ICON}<span class="lb1">Layout</span></button>${refsBtn()}</span><span class="dx-sep"></span>
+        <span class="dx-g">${tmBtn('style', '<span id="dx-st-v">Normal text</span>', 'Style of the line: normal text, headings, quote', 'dx-stbtn')}<button data-dx="fn-menu" class="dx-fnbtn" title="Font: of the selected text or of the whole document, also in Word and PDF" aria-label="Font" aria-haspopup="true" aria-expanded="false"><span id="dx-fn-v">${docFont() || 'Default'}</span><i class="ar">▾</i></button><span class="dx-size" role="group" aria-label="Size of the text"><button data-dx="sz-down" title="Smaller: the selected text, or the word with the cursor (${MOD}+Shift+,)" aria-label="Smaller size">A−</button><button data-dx="sz-menu" aria-expanded="false" title="Size of the text in points, also in Word and PDF" aria-haspopup="true"><span id="dx-sz-v">12</span><i class="ar">▾</i></button><button data-dx="sz-up" title="Larger: the selected text, or the word with the cursor (${MOD}+Shift+.)" aria-label="Larger size">A+</button></span></span><span class="dx-sep"></span>
+        <span class="dx-g"><button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="under" title="Underline (${MOD}+U)"><u>U</u></button>${tmBtn('more', '', 'Strikethrough and code', 'dx-car')}<span class="dx-split"><button data-dx="hl-last" title="Highlight the selected text in this color">${HL_ICON}<i id="dx-hlbar" style="background:${COL[lastCol('hl')]}"></i></button><button data-dx="hl-menu" aria-expanded="false" class="dx-car" title="Highlight colors" aria-label="Highlight colors">▾</button></span><span class="dx-split"><button data-dx="tc-last" title="Write the selected text in this color"><b>A</b><i id="dx-tcbar" style="background:${TEXT_COLORS[lastCol('tc')]}"></i></button><button data-dx="tc-menu" aria-expanded="false" class="dx-car" title="Text colors" aria-label="Text colors">▾</button></span></span><span class="dx-sep"></span>
+        <span class="dx-g">${tmBtn('align', `<span id="dx-al-v">${alIcon('left')}</span>`, 'Alignment')}${tmBtn('list', LIST_ICON, 'Lists: bullets, numbers, letters, Roman numerals, checklist')}<button data-dx="layout" aria-haspopup="dialog" aria-expanded="false" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper" aria-label="Layout">${LAY_ICON}<span class="lb1">Layout</span><i class="ar">▾</i></button>${refsBtn()}</span><span class="dx-sep"></span>
         <span class="dx-g">${tmBtn('insert', `${ic('plus')}<span class="lb3">Insert</span>`, 'Insert a table, a picture, a link, a page break, the bibliography or a tab')}${tmBtn('table', `${ic('table')}<span class="lb3">Table</span>`, 'Rows and columns of the table with the cursor', 'dx-ctx', true)}${tmBtn('pic', `${ic('image')}<span class="lb3">Size</span>`, 'Width of the picture with the cursor', 'dx-ctx', true)}</span><span class="dx-sep dx-incap"></span>
         <span class="dx-g dx-incap"><button data-fmt="cite" title="Cite a paper of your library" aria-label="Cite">${ic('book')}<span class="lb3">Cite</span></button><button data-fmt="comment" title="Comment on the selected text, or suggest another wording for it (${MOD}+Alt+M)" aria-label="Comment">${ic('chat')}<span class="lb3">Comment</span></button></span>` : `${refsBtn()}</span>`}
-        <span class="dx-g dx-gend">${W && !edMode() && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="${TAB_TIP}">${ic('plus')}<span>Tab</span></button>` : ''}<button class="dx-count dx-words" data-dx="count" title="Words and characters of the document, and of the text you have selected"><span id="dx-count-t">– words</span></button><span class="dx-zoom" role="group" aria-label="Zoom"><button data-dx-zoom="-1" title="Zoom out" aria-label="Zoom out">−</button><button data-dx-zoom="0" class="dx-zoom-v" title="Zoom, only on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Zoom in" aria-label="Zoom in">+</button></span>${tmBtn('view', `${ic('eye')}<span class="lb1">View</span>`, 'What you see on this screen: who wrote what, formatting marks, zoom', 'dx-vwbtn')}</span></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
+        <span class="dx-g dx-gend">${W && !edMode() && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="${TAB_TIP}">${ic('plus')}<span>Tab</span></button>` : ''}<button class="dx-count dx-words" data-dx="count" aria-haspopup="dialog" aria-expanded="false" title="Words and characters of the document, and of the text you have selected"><span id="dx-count-t">– words</span></button><span class="dx-zoom" role="group" aria-label="Zoom"><button data-dx-zoom="-1" title="Zoom out" aria-label="Zoom out">−</button><button data-dx-zoom="0" class="dx-zoom-v" title="Zoom, only on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Zoom in" aria-label="Zoom in">+</button></span>${tmBtn('view', `${ic('eye')}<span class="lb1">View</span>`, 'What you see on this screen: who wrote what, formatting marks, zoom', 'dx-vwbtn')}</span></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
       <div class="dx-main"><nav class="dx-ol" id="dx-ol" aria-label="Outline of the document" hidden></nav><div class="dx-page" id="dx-page"></div>${D.split ? '' : '<aside class="dx-side" id="dx-side"></aside>'}</div>
       <div class="dx-float" id="dx-float"></div></div>`;
     applyZoom(); watchTools(); paintPage(); paintSide(); paintNow(); fitStick(); countSoon(); if (D.refsOpen) refsOpen();
@@ -702,10 +740,8 @@ const Docs = (() => {
     const nk = R.tabs.find(t => t.key === key) ? key : R.tabs[j].key; selectTab(nk, {focus: false});
   }
   function tabMenu(btn) {
-    $('.dx-pop')?.remove(); const i = +btn.dataset.i, R = D.R, n = R.tabs.length;
-    const pop = document.createElement('div'); pop.className = 'dx-pop dx-tabpop';
-    pop.innerHTML = `<button data-dx-tabop="rename" data-i="${i}">Rename…</button>${i > 0 ? `<button data-dx-tabop="left" data-i="${i}">Move left</button>` : ''}${i < n - 1 ? `<button data-dx-tabop="right" data-i="${i}">Move right</button>` : ''}${n > 1 ? `<button class="danger" data-dx-tabop="delete" data-i="${i}">Delete tab…</button>` : ''}`;
-    btn.parentElement.appendChild(pop); setTimeout(() => document.addEventListener('click', () => pop.remove(), {once: true}), 0);
+    const i = +btn.dataset.i, R = D.R, n = R.tabs.length;
+    popOpen(btn, 'dx-tabpop', 'Tab', `<button data-dx-tabop="rename" data-i="${i}">Rename…</button>${i > 0 ? `<button data-dx-tabop="left" data-i="${i}">Move left</button>` : ''}${i < n - 1 ? `<button data-dx-tabop="right" data-i="${i}">Move right</button>` : ''}${n > 1 ? `<button class="danger" data-dx-tabop="delete" data-i="${i}">Delete tab…</button>` : ''}`);
   }
   function paintNow() {
     const el = $('#dx-now', D.host); if (!el || !D.R) return;
@@ -1583,17 +1619,15 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     D.lastSel = selectedText() || D.lastSel; const n = x => x.toLocaleString();
     if (D.side === 'grant') { clearTimeout(D.gT); D.gT = setTimeout(() => { if (!document.activeElement?.dataset?.glim && D.R) { D.gKey = null; paintSide(); } }, 900); }
     if (D.side === 'submit') { clearTimeout(D.subT); D.subT = setTimeout(() => { if (!document.activeElement?.dataset?.lim && D.R) { D.subKey = null; paintSide(); } }, 900); }
-    el.textContent = (sel.words ? `${n(sel.words)} of ${n(all.words)} words` : `${n(all.words)} word${all.words === 1 ? '' : 's'}`) + (hasTabs(D.R) ? ' in this tab' : '');
+    el.textContent = (sel.words ? `${n(sel.words)} of ${n(all.words)} words` : `${n(all.words)} word${all.words === 1 ? '' : 's'}`) + (hasTabs(D.R) ? ' in tab' : '');
     if (el.textContent.length !== el.dataset.n?.length) { el.dataset.n = el.textContent; fitTools(); }
   }
-  function countDialog() {
-    const all = countOf(docText()), txt = selectedText(), sel = countOf(txt), n = x => x.toLocaleString();
-    const col = (c, h) => `<div class="dx-cc"><h4>${h}</h4><dl>
-      <dt>Words</dt><dd>${n(c.words)}</dd><dt>Characters</dt><dd>${n(c.chars)}</dd><dt>Characters without spaces</dt><dd>${n(c.noSp)}</dd>
-      <dt>Sentences</dt><dd>${n(c.sentences)}</dd><dt>Paragraphs</dt><dd>${n(c.paras)}</dd><dt>Reading time</dt><dd>${c.read ? '~' + c.read + ' min' : '–'}</dd></dl></div>`;
-    const multi = hasTabs(D.R);
-    modal(`<h3>Word count</h3><div class="dx-cols">${multi ? col(countOf(stripTabs(D.R.F.text)), 'Whole document (all tabs)') + col(all, 'This tab: ' + esc(tabLabel(curTab()))) : col(all, 'Whole document')}${sel.words || sel.chars ? col(sel, 'Selected text') : '<div class="dx-cc dim"><h4>Selected text</h4><p class="muted small">Select some text in the document to count it separately. You can keep the dialog open only for one count at a time.</p></div>'}</div>
-      <p class="muted small">Citations like [@key] and formatting marks are not counted as words. Characters include spaces.</p><div class="modal-actions"><button class="btn primary" data-close>Close</button></div>`);
+  function countMenu(btn) {
+    const txt = selectedText(), sel = countOf(txt), n = x => x.toLocaleString(), multi = hasTabs(D.R), some = sel.words || sel.chars;
+    const C = [...(multi ? [['All tabs', countOf(stripTabs(D.R.F.text))]] : []), [multi ? 'This tab' : 'Document', countOf(docText())], ...(some ? [['Selected', sel]] : [])];
+    const R = [['Words', c => n(c.words)], ['Characters', c => n(c.chars)], ['Without spaces', c => n(c.noSp)], ['Sentences', c => n(c.sentences)], ['Paragraphs', c => n(c.paras)], ['Reading time', c => c.read ? '~' + c.read + ' min' : '–']];
+    popOpen(btn, 'dx-wcpop', 'Word count', `<table><thead><tr><th><b>Word count</b></th>${C.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${R.map(([l, f]) => `<tr><td>${l}</td>${C.map(c => `<td>${f(c[1])}</td>`).join('')}</tr>`).join('')}</tbody></table>
+      <p class="muted small">Citations and formatting marks are not counted.${some ? '' : ' Select some text to count it separately.'}</p>`, {keep: true, dialog: true});
   }
   function fitStick() {   // the side panel sticks right under the two bars
     if (!D.host) return; const st = $('#dx-stick', D.host), dx = $('.dx', D.host); if (st && dx) dx.style.setProperty('--dx-sh', st.offsetHeight + 'px');
@@ -1668,7 +1702,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
   }
   /* ---- References, on the bar: the style of the references of the whole document and what it still asks for. It stays open while one works in it. */
   const badRefs = () => (D.R.refstyle || {}).id ? resolveCites(D.R.F.text).used.filter(p => (p.issues || []).length).length : 0;
-  const refsBtn = () => `<button id="dx-refbtn" data-dx="refset" aria-haspopup="dialog" aria-expanded="false" title="References of this document: their style, and what is missing in them"><b class="dx-refic">[1]</b><span class="lb1">References</span><span class="lab-n" hidden></span></button>`;
+  const refsBtn = () => `<button id="dx-refbtn" data-dx="refset" aria-haspopup="dialog" aria-expanded="false" title="References of this document: their style, and what is missing in them"><b class="dx-refic">[1]</b><span class="lb1">References</span><span class="lab-n" hidden></span><i class="ar">▾</i></button>`;
   function refsetHtml() {
     const rs = D.R.refstyle || {id: ''}, ST = D.styles || [], SD = subDraft();
     const styleBox = `<div class="dx-rstyle"><div class="dx-row"><b>Reference style</b><span class="grow"></span><small class="muted" id="dx-rshint">${rs.id ? (rs.numbered ? 'Numbered citations' : 'Author, year') : 'Author, year (default)'}</small></div>
@@ -1686,9 +1720,9 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
   }
   function refsOff(focus) { D.refsOpen = false; const p = $('#dx-refpop', D.host); if (!p) return; p.remove(); const b = $('#dx-refbtn', D.host); b?.setAttribute('aria-expanded', 'false'); if (focus) b?.focus(); }
   function refsOpen(focus) {
-    const b = $('#dx-refbtn', D.host), st = $('#dx-stick', D.host); if (!b || !st) return; tmOff(); $('.dx-pop')?.remove(); D.refsOpen = true;
+    const b = $('#dx-refbtn', D.host), st = $('#dx-stick', D.host); if (!b || !st) return; popOff(); D.refsOpen = true;
     const pop = document.createElement('div'); pop.id = 'dx-refpop'; pop.className = 'dx-refpop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'References of this document'); pop.innerHTML = refsetHtml(); st.appendChild(pop);
-    const o = st.getBoundingClientRect(), r = b.getBoundingClientRect(); pop.style.top = r.bottom - o.top + 6 + 'px'; pop.style.left = Math.max(0, Math.min(r.left - o.left, innerWidth - o.left - pop.offsetWidth - 8)) + 'px'; pop.style.maxHeight = Math.max(200, innerHeight - r.bottom - 24) + 'px';
+    placePop(pop, b);
     b.setAttribute('aria-expanded', 'true'); if (focus) $('select, input, button', pop)?.focus();
   }
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && D.host && $('#dx-refpop', D.host)) { e.preventDefault(); e.stopImmediatePropagation(); refsOff(true); } }, true);
@@ -2077,27 +2111,23 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     const L = D.R?.lay || {}, [w, h] = L.paper === 'letter' ? [215.9, 279.4] : [210, 297], m = L.margin || 25;
     return {w, h, t: m, r: m, b: m, l: m, pt: L.pt || 12, font: FONTS[L.font] || "Georgia, 'Times New Roman', serif", sp: L.spacing || 0};
   }
-  function layoutDialog() {
-    const L = D.R.lay || {}, sel = (id, k, opts, dflt) => `<select class="input" id="${id}"><option value="">${dflt}</option>${opts.map(([v, l]) => `<option value="${v}" ${String(L[k] ?? '') === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-    const m = modal(`<h3>Layout of the document</h3><p class="muted small">It applies to the whole document, all tabs included, and to everyone who opens it. To align a single paragraph use the buttons in the toolbar.</p>
-      <label class="dx-mopt"><input type="checkbox" id="ly-just" ${L.align ? 'checked' : ''}> Justified text</label>
-      <label class="dx-mopt"><input type="checkbox" id="ly-ind" ${L.indent ? 'checked' : ''}> Indent the first line of each paragraph</label>
-      <div class="dx-lay">
-        <label>Font ${sel('ly-font', 'font', Object.keys(FONTS).map(f => [f, f]), 'Default')}</label>
-        <label>Size ${sel('ly-pt', 'pt', [9, 10, 11, 12, 13, 14].map(x => [x, x + ' pt']), 'Default')}</label>
-        <label>Line spacing ${sel('ly-sp', 'spacing', [[1, 'Single'], [1.15, '1.15'], [1.5, '1.5'], [2, 'Double']], 'Default')}</label>
-        <label>Margins ${sel('ly-mg', 'margin', [[15, 'Narrow (1.5 cm)'], [20, 'Medium (2 cm)'], [25, 'Normal (2.5 cm)'], [30, 'Wide (3 cm)']], 'Default')}</label>
-        <label>Paper ${sel('ly-pp', 'paper', [['A4', 'A4'], ['letter', 'US Letter']], 'Default (A4)')}</label></div>
-      ${isGrant() ? '<p class="muted small">In the funder’s page format, font, size, spacing, margins and paper are those of the funder: here only justified text and the first-line indent count.</p>' : ''}
-      <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ly-ok">Apply</button></div>`, {nofocus: true});
-    $('#ly-ok', m.el).onclick = async () => {
-      const g = id => $('#' + id, m.el).value, lay = {};
-      if ($('#ly-just', m.el).checked) lay.align = 'justify'; if ($('#ly-ind', m.el).checked) lay.indent = true;
-      if (g('ly-font')) lay.font = g('ly-font'); if (g('ly-pp')) lay.paper = g('ly-pp');
-      for (const [id, k] of [['ly-pt', 'pt'], ['ly-sp', 'spacing'], ['ly-mg', 'margin']]) if (g(id)) lay[k] = +g(id);
-      try { await api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {lay}}); D.R.lay = lay; m.close(true); if (D.mode === 'preview') paintPage(); else tblTools(); toast(D.mode === 'preview' ? 'Layout applied.' : 'Layout saved. Size, margins and paper show in Preview (page view), Word and PDF.', 'ok'); }
-      catch (err) { toast(err.message, 'error'); }
-    };
+  function layoutMenu(btn) {      // each choice is saved at once
+    const id = D.id, G = !!sheetFormat(), L0 = D.R.lay || {};
+    const row = (k, l, opts, dflt) => `<label for="ly-${k}">${l}</label><select class="input" id="ly-${k}" data-ly="${k}" ${G ? 'disabled' : ''}><option value="">${dflt}</option>${opts.map(([v, t]) => `<option value="${v}" ${String(L0[k] ?? '') === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+    const pop = popOpen(btn, 'dx-lypop', 'Layout of the document', `<div class="dx-row"><b>Layout</b><span class="grow"></span><small class="muted">Whole document, for everyone in it</small></div>
+      <div class="ly-g">${row('font', 'Font', Object.keys(FONTS).map(f => [f, f]), 'Default')}${row('pt', 'Size', [9, 10, 11, 12, 13, 14].map(x => [x, x + ' pt']), 'Default (12 pt)')}${row('spacing', 'Line spacing', [[1, 'Single'], [1.15, '1.15'], [1.5, '1.5'], [2, 'Double']], 'Default')}${row('margin', 'Margins', [[15, 'Narrow (1.5 cm)'], [20, 'Medium (2 cm)'], [25, 'Normal (2.5 cm)'], [30, 'Wide (3 cm)']], 'Default (2.5 cm)')}${row('paper', 'Paper', [['A4', 'A4'], ['letter', 'US Letter']], 'Default (A4)')}</div>
+      <label class="ly-c"><input type="checkbox" data-ly="align" ${L0.align ? 'checked' : ''}><span>Justified text</span></label>
+      <label class="ly-c"><input type="checkbox" data-ly="indent" ${L0.indent ? 'checked' : ''}><span>Indent the first line of paragraphs</span></label>
+      <p class="muted small">${isGrant() ? 'In the funder’s page format, only justified text and the indent count: the rest is set by the funder.' : 'Size, margins and paper show in Preview, Word and PDF.'}</p>`, {keep: true, dialog: true});
+    if (!pop) return; let last = Promise.resolve();
+    pop.addEventListener('change', e => {
+      if (!e.target.dataset.ly) return; const lay = {};
+      pop.querySelectorAll('[data-ly]').forEach(x => { const k = x.dataset.ly, v = x.type === 'checkbox' ? x.checked : x.value; if (v) lay[k] = k === 'align' ? 'justify' : /^(pt|spacing|margin)$/.test(k) ? +v : v; });
+      last = last.then(async () => {      // one after the other, so the last choice is the one that stays
+        try { await api(`${base()}/${q(id)}`, {method: 'PUT', body: {lay}}); if (D.id !== id || !D.R) return; D.R.lay = lay; if (D.mode === 'preview') paintPage(); else tblTools(); }
+        catch (err) { toast(err.message, 'error'); }
+      });
+    });
   }
   /* ---- bold, italic, underline, strikethrough, colors: marks around the selected text, line by line (a mark never runs over a line, a heading's # or a table cell) */
   const INL = {bold: ['**', '**'], italic: ['*', '*'], under: ['<u>', '</u>'], strike: ['~~', '~~'], code: ['`', '`']};
@@ -2271,15 +2301,13 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     }
     setText(ta, out, from, to); paintSide(); paintMirror();
   }
+  // the colors to choose from, here and in the menu over a selected text
+  const tcDots = () => ['red', 'orange', 'green', 'blue', 'purple', 'grey'].map(c => `<button data-tc="${c}" title="Write in ${c}" aria-label="Write in ${c}" class="dx-dot dx-tcb" style="color:${TEXT_COLORS[c]}">A</button>`).join('') + '<button data-tc="none" title="Back to the normal color" class="dx-dot none">None</button>';
+  const hlDots = () => Object.keys(COL).map(c => `<button data-hl="${c}" title="Highlight ${c}" aria-label="Highlight ${c}" class="dx-dot" style="background:${COL[c]}"></button>`).join('') + '<button data-hl="none" title="No highlight" class="dx-dot none">None</button>';
   function tcMenu(btn) {
-    $('.dx-pop')?.remove(); if (!$('#dx-text', D.host) || !D.can) { toast('Switch to Edit to color text.'); return; }
-    const pop = document.createElement('div'); pop.className = 'dx-pop dx-hlpop';
-    pop.innerHTML = ['red', 'orange', 'green', 'blue', 'purple', 'grey'].map(c => `<button data-tc="${c}" title="${c} text" class="dx-tcb" style="color:${TEXT_COLORS[c]}">A</button>`).join('') + '<button data-tc="none" title="Back to the normal color" class="none">None</button>';
-    document.body.appendChild(pop); const r = btn.getBoundingClientRect();
-    pop.style.cssText = `position:fixed;z-index:200;top:${Math.round(r.bottom + 6)}px;left:${Math.round(Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)))}px`;
-    pop.addEventListener('mousedown', e => e.preventDefault());
-    pop.addEventListener('click', e => { const c = e.target.closest('[data-tc]')?.dataset.tc; if (c) { e.stopPropagation(); pop.remove(); setLast('tc', c); textColor(c); } });
-    setTimeout(() => document.addEventListener('click', () => pop.remove(), {once: true}), 0);
+    if (!$('#dx-text', D.host) || !D.can) { toast('Switch to Edit to color text.'); return; }
+    const pop = popOpen(btn, 'dx-hlpop', 'Text colors', tcDots());
+    pop?.addEventListener('click', e => { const c = e.target.closest('[data-tc]')?.dataset.tc; if (c) { e.stopPropagation(); setLast('tc', c); textColor(c); popOff(); } });
   }
   /* ---- size: {14pt}text{/pt}, in points as in Word. The size of the normal text (Layout) and of the titles is not written. */
   const SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72], SZ_G = /\{(?:[5-9]|[1-9]\d)(?:\.5)?pt\}/g;
@@ -2318,20 +2346,13 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     paintSide(); tblTools();
   }
   function szMenu(btn) {
-    $('.dx-pop')?.remove(); const ta = $('#dx-text', D.host); if (!ta || !D.can) { toast('Switch to Edit to change the size of the text.'); return; }
-    const now = sizeNow(ta), pop = document.createElement('div'); pop.className = 'dx-pop dx-szpop'; pop.setAttribute('role', 'group'); pop.setAttribute('aria-label', 'Size of the text');
-    pop.innerHTML = `<button data-sz="0">Normal</button><div class="dx-szl">${SIZES.map(n => `<button data-sz="${n}" class="${String(n) === now ? 'on' : ''}">${n}</button>`).join('')}</div><label>Other <input class="input" id="dx-sz-in" inputmode="decimal" maxlength="4" aria-label="Size in points, from 5 to 99"> pt</label>`;
-    document.body.appendChild(pop); const r = btn.getBoundingClientRect();
-    pop.style.cssText = `position:fixed;z-index:200;right:auto;top:${Math.round(r.bottom + 6)}px;left:${Math.round(Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)))}px`;
-    const off = e => { if (e && pop.contains(e.target)) return; pop.remove(); document.removeEventListener('click', off); };
-    pop.addEventListener('mousedown', e => { if (!e.target.closest('label')) e.preventDefault(); });
-    pop.addEventListener('click', e => { const n = e.target.closest('[data-sz]')?.dataset.sz; if (n != null) { e.stopPropagation(); off(); textSize(+n); } });
-    pop.addEventListener('keydown', e => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); off(); ta.focus({preventScroll: true}); }
+    const ta = $('#dx-text', D.host); if (!ta || !D.can) { toast('Switch to Edit to change the size of the text.'); return; }
+    const now = sizeNow(ta), pop = popOpen(btn, 'dx-szpop', 'Size of the text', `<button data-sz="0"><span>Normal</span><small>${lineSize(ta.value, ta.selectionStart)} pt</small></button><div class="dx-szl">${SIZES.map(n => `<button data-sz="${n}" class="${String(n) === now ? 'on' : ''}">${n}</button>`).join('')}</div><label><span>Other</span><input class="input" id="dx-sz-in" inputmode="decimal" maxlength="4" aria-label="Size in points, from 5 to 99"><small>pt</small></label>`);
+    pop?.addEventListener('click', e => { const n = e.target.closest('[data-sz]')?.dataset.sz; if (n != null) { e.stopPropagation(); popOff(); textSize(+n); } });
+    pop?.addEventListener('keydown', e => {
       if (e.key !== 'Enter' || e.target.id !== 'dx-sz-in') return; e.preventDefault(); const n = Math.round(parseFloat(e.target.value.replace(',', '.')) * 2) / 2;
-      if (!(n >= 5 && n < 100)) return toast('Write a size from 5 to 99 points.', 'info'); off(); textSize(n);
+      if (!(n >= 5 && n < 100)) return toast('Write a size from 5 to 99 points.', 'info'); popOff(); textSize(n);
     });
-    setTimeout(() => document.addEventListener('click', off), 0);
   }
   /* ---- font: {font:Arial}text{/font} for a piece of text; the one of the whole document is in its Layout. The normal font is not written. */
   const FN_G = /\{font:[\w ]+\}/g;
@@ -2353,36 +2374,26 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     catch (err) { toast(err.message, 'error'); }
   }
   function fnMenu(btn) {
-    $('.dx-pop')?.remove(); const ta = $('#dx-text', D.host); if (!ta || !D.can) { toast('Switch to Edit to change the font.'); return; }
+    const ta = $('#dx-text', D.host); if (!ta || !D.can) { toast('Switch to Edit to change the font.'); return; }
     paintFont(ta); const some = ta.selectionEnd > ta.selectionStart, funder = !!sheetFormat(), canAll = D.mode === 'write' && !funder; let all = canAll && !some;
-    const pop = document.createElement('div'); pop.className = 'dx-pop dx-fnpop'; pop.setAttribute('role', 'group'); pop.setAttribute('aria-label', 'Font');
+    const pop = popOpen(btn, 'dx-fnpop', 'Font', '', {keep: true}); if (!pop) return;
     const draw = () => {
       const now = all ? docFont() : some ? fontNow(ta) : null, dis = !all && !some;
       pop.innerHTML = `${canAll ? `<div class="dx-fnseg"><button data-fnall="0" aria-pressed="${!all}" class="${all ? '' : 'on'}" ${some ? '' : 'disabled title="Select some text first"'}>Selected text</button><button data-fnall="1" aria-pressed="${all}" class="${all ? 'on' : ''}">Whole document</button></div>` : dis ? `<p class="muted small">Select the text to change its font.${funder ? ' The whole document uses the funder’s font.' : ''}</p>` : ''}`
         + ['', ...Object.keys(FONTS)].map(f => `<button data-fn="${f}" ${dis ? 'disabled' : ''} class="${now === f ? 'on' : ''}" ${f ? `style="font-family:${FONTS[f]}"` : ''}>${f || (all || !docFont() ? 'Default' : 'As the document')}</button>`).join('');
     };
-    draw(); document.body.appendChild(pop); const r = btn.getBoundingClientRect();
-    pop.style.cssText = `position:fixed;z-index:200;right:auto;top:${Math.round(r.bottom + 6)}px;left:${Math.round(Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)))}px`;
-    const off = e => { if (e && pop.contains(e.target)) return; pop.remove(); document.removeEventListener('click', off); };
-    pop.addEventListener('mousedown', e => e.preventDefault());
-    pop.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); off(); ta.focus({preventScroll: true}); } });
+    draw(); placePop(pop, btn);
     pop.addEventListener('click', e => {
       e.stopPropagation(); const a = e.target.closest('[data-fnall]')?.dataset.fnall, f = e.target.closest('[data-fn]')?.dataset.fn;
-      if (a != null) { all = a === '1'; draw(); return; } if (f == null) return; off(); if (all) wholeFont(f); else textFont(f);
+      if (a != null) { all = a === '1'; draw(); return; } if (f == null) return; popOff(); if (all) wholeFont(f); else textFont(f);
     });
-    setTimeout(() => document.addEventListener('click', off), 0);
   }
   const HL_RE = /==(?:\{(yellow|green|blue|pink|orange)\})?([^\n=][^\n]*?)==/g;
   const hlMk = (color, t) => color === 'yellow' ? `==${t}==` : `=={${color}}${t}==`;
   function hlMenu(btn) {
-    $('.dx-pop')?.remove(); if (!$('#dx-text', D.host) || !D.can) { toast('Switch to Edit to highlight text.'); return; }
-    const pop = document.createElement('div'); pop.className = 'dx-pop dx-hlpop';
-    pop.innerHTML = ['yellow', 'green', 'blue', 'pink', 'orange'].map(c => `<button data-hl="${c}" title="${c}" style="background:${{yellow: '#ffe14d', green: '#7fdc85', blue: '#7ec0ff', pink: '#ff8cc5', orange: '#ffae5c'}[c]}"></button>`).join('') + '<button data-hl="none">None</button>';
-    document.body.appendChild(pop); const r = btn.getBoundingClientRect();
-    pop.style.cssText = `position:fixed;z-index:200;top:${Math.round(r.bottom + 6)}px;left:${Math.round(Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)))}px`;
-    pop.addEventListener('mousedown', e => e.preventDefault());
-    pop.addEventListener('click', e => { const c = e.target.closest('[data-hl]')?.dataset.hl; if (c) { e.stopPropagation(); pop.remove(); setLast('hl', c); highlight(c); } });
-    setTimeout(() => document.addEventListener('click', () => pop.remove(), {once: true}), 0);
+    if (!$('#dx-text', D.host) || !D.can) { toast('Switch to Edit to highlight text.'); return; }
+    const pop = popOpen(btn, 'dx-hlpop', 'Highlight colors', hlDots());
+    pop?.addEventListener('click', e => { const c = e.target.closest('[data-hl]')?.dataset.hl; if (c) { e.stopPropagation(); setLast('hl', c); highlight(c); popOff(); } });
   }
   // the color last used, on the two buttons of the toolbar
   const HL_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15l-2.5 3.5H4l2-3M8 13l8.5-9 4 4L11 16.5z"/></svg>';
@@ -2425,8 +2436,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       + `<button data-sub="sz" class="st wide" title="Size of the text" aria-haspopup="true" aria-expanded="false"><span class="v"></span><i class="ar">▾</i></button><button data-sub="more" class="st" title="Strikethrough, code, link, remove the style" aria-label="More styles" aria-haspopup="true" aria-expanded="false">⋯</button>`
       + `<span class="dx-selsep"></span><button data-st="comment" class="st wide cm" title="Comment on the selected text (${MOD}+Alt+M)">${ic('chat')}Comment</button>`;
     const SUB = {
-      hl: () => Object.keys(COL).map(c => `<button data-hl="${c}" title="Highlight ${c}" aria-label="Highlight ${c}" style="background:${COL[c]}"></button>`).join('') + '<button data-hl="none" class="none">None</button>',
-      tc: () => ['red', 'orange', 'green', 'blue', 'purple', 'grey'].map(c => `<button data-tc="${c}" title="Write in ${c}" aria-label="Write in ${c}" class="dx-tcb" style="color:${TEXT_COLORS[c]}">A</button>`).join('') + '<button data-tc="none" class="none">None</button>',
+      hl: hlDots, tc: tcDots,
       sz: () => `<button data-sz="-" class="row">A−<span>Smaller</span></button><button data-sz="+" class="row">A+<span>Larger</span></button><button data-sz="0" class="row">12<span>Normal</span></button><div class="dx-szl">${SIZES.map(n => `<button data-sz="${n}">${n}</button>`).join('')}</div>`.replace('>12<', `>${basePt()}<`),
       more: () => `<button data-st="strike" class="row"><s>S</s><span>Strikethrough</span></button><button data-st="code" class="row"><code>&lt;/&gt;</code><span>Code</span></button><button data-st="link" class="row">${ic('link')}<span>Link</span></button><button data-st="clear" class="row" title="Remove bold, italic, underline, strikethrough, colors, size and font">${ic('trash')}<span>Remove the style</span></button>`,
     };
@@ -3092,10 +3102,8 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     closeBox(); window.getSelection()?.removeAllRanges(); backToText();
   }
   function moreMenu(btn) {
-    $('.dx-pop')?.remove(); const R = D.R;
-    const pop = document.createElement('div'); pop.className = 'dx-pop';
-    pop.innerHTML = `${D.can ? `<button data-dx="archive">${R.arch ? 'Move back to documents' : 'Archive'}</button>` : ''}${R.canDelete ? '<button class="danger" data-dx="delete">Delete document…</button>' : ''}`;
-    btn.parentElement.appendChild(pop); setTimeout(() => document.addEventListener('click', () => pop.remove(), {once: true}), 0);
+    const R = D.R, mi = (at, i, l) => `<button ${at}><span class="mi">${ic(i)}</span>${l}</button>`;
+    popOpen(btn, 'dx-cmds', 'More', `${D.can ? mi('data-dx="archive"', 'folder', R.arch ? 'Move back to documents' : 'Archive') : ''}${R.canDelete ? mi('class="danger" data-dx="delete"', 'trash', 'Delete document…') : ''}`);
   }
   async function deleteDocId(id) {
     if (!await confirmBox('Delete this document for the group?', 'It stops being shared and disappears from your list. The other members keep their copy on their own computer until they remove it themselves, so nobody loses work suddenly. This cannot be undone.', {ok: 'Delete', danger: true})) return;
@@ -3234,11 +3242,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
 
   /* ------------------------------------------------------------- export */
   function exportMenu(btn) {
-    $('.dx-pop')?.remove();
-    const pop = document.createElement('div'); pop.className = 'dx-pop';
-    pop.innerHTML = [['docx', 'Word document (.docx)…'], ['pdf', 'PDF (print…)'], ['md', 'Markdown (.md)'], ['txt', 'Plain text (.txt)'], ['package', 'References package (.zip: text + BibTeX, RIS, CSL-JSON)']].map(([k, l]) => `<button data-dx-exp="${k}">${l}</button>`).join('');
-    btn.parentElement.appendChild(pop);
-    setTimeout(() => document.addEventListener('click', () => pop.remove(), {once: true}), 0);
+    popOpen(btn, 'dx-cmds', 'Export', [['docx', 'Word document…', '.docx'], ['pdf', 'PDF (print…)', '.pdf'], ['md', 'Markdown', '.md'], ['txt', 'Plain text', '.txt'], ['package', 'References package', '.zip', 'The text with its references as BibTeX, RIS and CSL-JSON']].map(([k, l, x, t]) => `<button data-dx-exp="${k}" ${t ? `title="${t}"` : ''}><span>${l}</span><small>${x}</small></button>`).join(''));
   }
   async function doExport(kind) {
     await flushAll();
@@ -3430,7 +3434,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     document.addEventListener('keydown', e => { if (e.key === 'Escape') hideBubble(); });
     document.addEventListener('keydown', e => {      // Esc in Preview: back to the text. First it closes what is open over the page, and leaves the box one is writing in
       if (e.key !== 'Escape' || e.isComposing || !D.R || D.mode !== 'preview' || D.view || !D.host?.getClientRects().length) return;
-      const pop = $('.dx-pop'); if (pop) { e.stopPropagation(); pop.remove(); return; }
+      if ($('.dx-pop', D.host)) { e.stopPropagation(); popOff(true); return; }
       if (D.olPop || $('.modal-wrap, .ctx-menu, .menu.open') || (typeof Reader !== 'undefined' && Reader.isOpen()) || (typeof Help !== 'undefined' && Help.isOpen())) return;
       const f = document.activeElement; if (f && (f.isContentEditable || f.matches('textarea, input:not([type=checkbox], [type=radio])'))) return;
       e.preventDefault(); e.stopPropagation(); togglePreview();
@@ -3480,7 +3484,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       if (dx === 'tab-add') return addTab();
       if (dx === 'share') return shareDialog();
       if (dx === 'tab-menu') { e.stopPropagation(); return tabMenu(t.closest('button')); }
-      const top = t.closest('[data-dx-tabop]'); if (top) { $('.dx-pop')?.remove(); const i = +top.dataset.i, op = top.dataset.dxTabop; if (op === 'rename') return renameTab(i); if (op === 'delete') return deleteTab(i); return moveTab(i, op === 'left' ? -1 : 1); }
+      const top = t.closest('[data-dx-tabop]'); if (top) { popOff(); const i = +top.dataset.i, op = top.dataset.dxTabop; if (op === 'rename') return renameTab(i); if (op === 'delete') return deleteTab(i); return moveTab(i, op === 'left' ? -1 : 1); }
       const tm = t.closest('[data-tm]'); if (tm) { e.stopPropagation(); return tmOpen(tm, e.detail === 0); }
       if (dx === 'marks') return toggleMarks();
       if (dx === 'outline') return toggleOutline();
@@ -3494,9 +3498,9 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       if (dx === 'sz-menu') { e.stopPropagation(); return szMenu(t.closest('button')); }
       if (dx === 'tc-menu') { e.stopPropagation(); return tcMenu(t.closest('button')); }
       if (dx === 'hl-menu') { e.stopPropagation(); return hlMenu(t.closest('button')); }
-      const hlc = t.closest('[data-hl]')?.dataset.hl; if (hlc) { $('.dx-pop')?.remove(); return highlight(hlc); }
+      const hlc = t.closest('[data-hl]')?.dataset.hl; if (hlc) { popOff(); return highlight(hlc); }
       if (dx === 'refset') return D.refsOpen ? refsOff() : refsOpen(e.detail === 0);
-      if (dx === 'layout') return layoutDialog();
+      if (dx === 'layout') { e.stopPropagation(); return layoutMenu(t.closest('button')); }
       if (dx === 'page-break') return pageBreak();
       if (dx === 'refs-here' || dx === 'refs-end') { refsOff(); return placeRefs(dx === 'refs-end'); }
       const alk = t.closest('[data-al]')?.dataset.al; if (alk) return align(alk);
@@ -3517,7 +3521,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       if (dx === 'split-off') return setSplit(false);
       const pg = t.closest('[data-dx-purge]')?.dataset.dxPurge; if (pg) return purgeDoc(pg);
       if (dx === 'export-menu') { e.stopPropagation(); return exportMenu(t.closest('button')); }
-      if (t.closest('[data-dx=count]')) return countDialog();
+      if (t.closest('[data-dx=count]')) { const w = $('.dx-words', D.host), seen = w?.offsetParent; if (seen) return countMenu(w); setTimeout(() => countMenu($('[data-tm="view"]', D.host)), 0); return; }
       if (dx === 'authors' || dx === 'pasted') {      // they show in the text, not in Preview: there they take you back to it
         const k = dx === 'authors' ? 'auth' : 'pasted', pv = D.mode === 'preview'; D[k] = pv || !D[k]; if (pv) return gotoMode(D.can ? 'write' : 'marks');
         paintPage(); paintMirror(); return;
@@ -3559,7 +3563,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       if (t.closest('[data-dx-rcancel]')) { D.rep = null; D.repDraft = ''; paintSide(); return; }
       const del = t.closest('[data-dx-cdel]')?.dataset.dxCdel; if (del) { if (await confirmBox('Delete this comment?', 'It disappears for everybody in the group.', {ok: 'Delete', danger: true})) await cmCall('DELETE', `/${q(del)}`); return; }
       const ver = t.closest('[data-dx-ver]')?.dataset.dxVer; if (ver) { const i = ver.indexOf('|'); return viewAt(+ver.slice(0, i), ver.slice(i + 1)); }
-      const exp = t.closest('[data-dx-exp]')?.dataset.dxExp; if (exp) { $('.dx-pop')?.remove(); return doExport(exp); }
+      const exp = t.closest('[data-dx-exp]')?.dataset.dxExp; if (exp) { popOff(); return doExport(exp); }
       const cmr = t.closest('[data-cmref]')?.dataset.cmref; if (cmr) { D.selCm = cmr.split(' ')[0]; D.side = 'comments'; if ($('#dx-text', host)?.rich) remoteSoon(); else paintPage(); paintSide(); $(`.dx-c[data-cm="${CSS.escape(D.selCm)}"]`, host)?.scrollIntoView({block: 'nearest', behavior: 'smooth'}); return; }
     });
   }
