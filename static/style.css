@@ -2695,10 +2695,13 @@ body.pdf-window .app { display: none; } body.pdf-window { background: var(--bg);
 .rc-tag { display: inline-block; padding: 1px 7px; margin: 0 4px 2px 0; border-radius: 10px; background: color-mix(in srgb, var(--warn, #d9822b) 18%, transparent); font-size: 12px; }
 
 .dx-pvbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 10px; font-size: 13px; }
-.dx-sheetwrap { overflow-x: auto; padding: 4px 2px 30px; background: color-mix(in srgb, currentColor 6%, transparent); border-radius: 8px; }
-.dx-sheet { position: relative; box-sizing: border-box; width: 210mm; margin: 14px auto; padding: 25mm; background: #fff; color: #111; box-shadow: 0 1px 8px rgba(0,0,0,.25); font: 12pt/calc(1.2 * var(--spc, 1.5)) Georgia, "Times New Roman", serif; }
-.dx-sheet .dx-prev { max-width: none; font: inherit; } .dx-sheet .dx-prev h1 { font-size: 20pt; } .dx-sheet .dx-prev h2 { font-size: 15pt; } .dx-sheet .dx-prev p, .dx-sheet .dx-prev li { margin: 0 0 .5em; }
-.dx-pbrk { position: absolute; left: 0; right: 0; border-top: 1px dashed #b5b5b5; pointer-events: none; } .dx-pbrk span { position: absolute; right: 8px; top: 3px; font: 10px system-ui, sans-serif; color: #888; }
+.dx-sheetwrap { --dx-desk: color-mix(in srgb, var(--text) 9%, var(--panel)); overflow-x: auto; padding: 4px 2px 30px; background: var(--dx-desk); border-radius: 8px; }
+/* the page view: the text is one column over the sheets (.dx-pgs .pg); .cut covers the lines that would run from one sheet to the next (a table, a quote). The style of the text is in docs.js (sheetCss), the same as in the PDF */
+.dx-sheet { position: relative; box-sizing: border-box; isolation: isolate; color-scheme: light; } .dx-sheet > .dx-prev { position: relative; z-index: 1; } .dx-prev.dx-paged .dx-pb { break-after: column !important; } .dx-prev.dx-paged .dx-tabpart + .dx-tabpart { break-before: column !important; }
+.dx-pgs { position: absolute; inset: 0; pointer-events: none; user-select: none; } .dx-pgs > * { position: absolute; left: 0; right: 0; } .dx-pgs .pg { background: #fff; box-shadow: 0 1px 7px rgba(0,0,0,.28); }
+.dx-pgs .cut { z-index: 2; box-sizing: border-box; border: solid #fff; border-width: var(--b) 0 var(--t); background: linear-gradient(rgba(0,0,0,.16), transparent 7px) var(--dx-desk) padding-box; }
+.dx-pgs b { z-index: 3; text-align: center; font: 10pt/1 Georgia, "Times New Roman", serif; margin-top: -5pt; color: #555; }
+#dx-sheet .dx-gap { user-select: none; } #dx-sheet .dx-gap.bl { display: block; } #dx-sheet .dx-gap.fl { float: left; width: 100%; } #dx-sheet .dx-gap.row td { padding: 0; border-width: 0; }
 
 /* ------------------------------------------------------------ Scientific CV (Researchers → your profile → CV) */
 .ptabs .cnt.hot { background: #d9534f; color: #fff; opacity: 1; border-radius: 9px; padding: 0 6px; font-weight: 700; font-size: 11px; }
@@ -2891,11 +2894,6 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .dx-gcrit { padding-left: 18px; } .dx-gcrit li { margin: 0 0 6px; }
 .dx-gw { display: inline-block; padding: 0 6px; border-radius: 8px; background: color-mix(in srgb, var(--accent, #3b6fd8) 16%, transparent); font-size: 11px; font-weight: 700; }
 .dx-gon { margin-top: 14px; }
-.dx-sheet.dx-gsheet { line-height: 1.15; }
-.dx-sheet.dx-gsheet .dx-prev { line-height: 1.15; }
-.dx-sheet.dx-gsheet .dx-prev h1 { font-size: 1.45em; margin: 0 0 .4em; } .dx-sheet.dx-gsheet .dx-prev h2, .dx-sheet.dx-gsheet .dx-prev h3 { font-size: 1.3em; margin: .8em 0 .3em; }
-.dx-sheet.dx-gsheet .dx-prev h4 { font-size: 1.12em; margin: .8em 0 .3em; } .dx-sheet.dx-gsheet .dx-prev h5, .dx-sheet.dx-gsheet .dx-prev h6 { font-size: 1.02em; margin: .6em 0 .25em; }
-.dx-sheet.dx-gsheet .dx-prev p, .dx-sheet.dx-gsheet .dx-prev li { margin: 0 0 .35em; }
 .dx-mseq.dx-gseq { list-style: none; padding-left: 4px; }
 
 /* tabs of a document (3.43): separate pages of one document, as in Google Docs */
@@ -2922,7 +2920,6 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .dx-tabsep::before { content: 'Tab · '; opacity: .7; }
 .dx-tabpart + .dx-tabpart { margin-top: 28px; padding-top: 18px; border-top: 2px dashed var(--border-soft); }
 .dx-tabh { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); margin: 0 0 6px; }
-.dx-sheet .dx-tabpart + .dx-tabpart { border-top-style: dotted; }
 @media print { .dx-tabpart + .dx-tabpart { break-before: page; border: 0; } }
 
 /* sharing one document (4.0.1) */
@@ -2938,7 +2935,6 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .dx-prev .al-left, .md .al-left { text-align: left; } .dx-prev .al-center, .md .al-center { text-align: center; } .dx-prev .al-right, .md .al-right { text-align: right; } .dx-prev .al-justify, .md .al-justify { text-align: justify; }
 .al-center .dx-img { margin-left: auto; margin-right: auto; } .al-right .dx-img { margin-left: auto; }
 .dx-pb { position: relative; border-top: 1px dashed var(--border); margin: 1.4em 0; } .dx-pb::after { content: "Page break"; position: absolute; right: 0; top: 2px; font: 10px system-ui, sans-serif; color: var(--muted); }
-.dx-sheet .dx-pb { border: 0; margin: 0; } .dx-sheet .dx-pb::after { content: none; }
 @media print { .dx-pb { break-after: page; border: 0; margin: 0; } .dx-pb::after { content: none; } }
 /* style buttons (4.1.3) */
 .dx-split { display: inline-flex; align-items: stretch; } .dx-split button:first-child { position: relative; height: 30px; padding-bottom: 8px; min-width: 28px; justify-content: center; } .dx-split button > i { position: absolute; left: 6px; right: 6px; bottom: 3px; height: 4px; border-radius: 2px; }

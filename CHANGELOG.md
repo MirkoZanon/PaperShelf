@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.29 – 2026-12-27
+- **Preview shows separate pages**: white sheets with their margins and page numbers, instead of one long page with dotted lines. A page ends where it ends in the PDF: same lines, tables that go on with their header row, page breaks, a new page for each tab (turn on *All tabs* to see them all). Word may still break a line earlier or later.
+- The pages are now on by default; *Page view* at the top of *Preview* turns them off. In a narrow window the sheet is made smaller, so that its whole width is seen.
+- To match, *Preview* and the PDF now share one style. The PDF takes the title sizes of *Preview* (slightly smaller) and the line spacing chosen there; *Preview* takes the paragraph and line spacing of the PDF.
+- In the PDF a heading is no longer left alone at the bottom of a page, and the row of a table is not split between two pages.
+
 ## 4.28 – 2026-12-27
 - **Edit and Suggest are next to Preview**, in a small switch at the bottom right of the text. The one in use is coloured: green for *Edit*, amber for *Suggest*. The page has some free space at its end, so the last lines can always be read above it.
 - **Library only in the panel**: the button at the top of the document is gone, and the tab of the panel now has its name. In a small window, where the panel is under the text, the button at the top stays.
