@@ -45,8 +45,24 @@ const Clip = (() => {
     return [line(rows[0]), dash, ...rows.slice(1).map(line)].join('\n');
   }
 
+  /* the type of a list (the marks {list:…} of notes.js), from HTML or from what Word draws before an item */
+  const TYPES = {'lower-roman': 'i', 'upper-roman': 'I', 'lower-alpha': 'a', 'lower-latin': 'a', 'upper-alpha': 'A', 'upper-latin': 'A'};
+  const listMark = sty => sty ? `{list:${sty}} ` : '';
+  function listTypeOf(n, ordered) {
+    const css = [n, n.querySelector(':scope > li')].map(x => /list-style(?:-type)?:\s*([^;]+)/i.exec(x?.getAttribute('style') || '')?.[1] || '').find(Boolean) || '';
+    if (ordered) return TYPES[css.trim().toLowerCase().split(/\s/)[0].replace(/^ps-/, '')] || (/^[iIaA]$/.test(n.getAttribute('type') || '') ? n.getAttribute('type') : '');
+    return /circle/i.test(css) ? 'circle' : /square/i.test(css) ? 'square' : Object.keys(Notes.BULLETS).find(k => css.includes(Notes.BULLETS[k])) || '';
+  }
+  const ROM = {i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 1000};
+  function wordMark(t, prev) {      // "iv." after "iii." -> 4, roman; prev: the type of the item before, for a letter that can be both
+    const m = /^\(?(\d+|[a-z]{1,8})([.)])$/i.exec(t); if (!m) return null; const x = m[1], l = x.toLowerCase(), up = x !== l;
+    if (/^\d/.test(x)) return {n: +x, sep: m[2], sty: ''};
+    if (/^[ivxlcdm]+$/.test(l) && (l.length > 1 || l === 'i' ? !/^a$/i.test(prev || '') : /^i$/i.test(prev || ''))) { let n = 0; for (let k = 0; k < l.length; k++) n += ROM[l[k]] < (ROM[l[k + 1]] || 0) ? -ROM[l[k]] : ROM[l[k]]; return {n, sep: m[2], sty: up ? 'I' : 'i'}; }
+    return l.length > 1 ? null : {n: l.charCodeAt(0) - 96, sep: m[2], sty: up ? 'A' : 'a'};
+  }
+
   function blocks(root) {
-    const out = [];
+    const out = [], wt = [];      // wt: the type of the last Word item of each level
     const listLevel = (el) => { const m = /level(\d+)/i.exec(el.getAttribute('style') || ''); return m ? Math.max(0, +m[1] - 1) : 0; };
     const walk = (node, depth = 0, ordered = null, counter = {n: 0}) => {
       for (const n of node.childNodes) {
@@ -56,16 +72,18 @@ const Clip = (() => {
         if (['style', 'script', 'head', 'img', 'svg', 'xml', 'meta', 'link', 'title'].includes(t) || /^o:|^v:|^w:/.test(t)) continue;
         if (/^h[1-6]$/.test(t)) { const x = inline(n).trim(); if (x) out.push('#'.repeat(+t[1]) + ' ' + x); }
         else if (t === 'table') { const x = table(n); if (x) out.push(x); }
-        else if (t === 'ul' || t === 'ol') { const from = parseInt(n.getAttribute('start'), 10), c = {n: from >= 0 ? from - 1 : 0}; const before = out.length; walk(n, depth + 1, t === 'ol', c); glue(out, before); }
+        else if (t === 'ul' || t === 'ol') { const from = parseInt(n.getAttribute('start'), 10), c = {n: from >= 0 ? from - 1 : 0, sty: listTypeOf(n, t === 'ol')}; const before = out.length; walk(n, depth + 1, t === 'ol', c); glue(out, before); }
         else if (t === 'li') {
           const sub = [...n.children].filter(c => /^(ul|ol)$/i.test(c.tagName)); const clone = n.cloneNode(true); clone.querySelectorAll('ul,ol').forEach(x => x.remove());
           const val = parseInt(n.getAttribute('value'), 10); if (ordered && val >= 0) counter.n = val - 1;
           const more = [...clone.children].filter(c => /^(p|div)$/i.test(c.tagName) && inline(c).trim()).slice(1); more.forEach(c => c.remove());      // an item with several paragraphs: the first is the item, the others follow it
           const x = inline(clone).trim(); const ind = '  '.repeat(Math.max(0, depth - 1));
-          out.push(ind + (ordered ? `${++counter.n}. ` : '- ') + x); more.forEach(c => walk({childNodes: [c]}, depth)); const before = out.length; sub.forEach(s => walk({childNodes: [s]}, depth, null, {n: 0})); glue(out, before - 1, true);
+          out.push(ind + (ordered ? `${++counter.n}. ` : '- ') + (/^\[[ xX]\] /.test(x) ? '' : listMark(counter.sty)) + x); more.forEach(c => walk({childNodes: [c]}, depth)); const before = out.length; sub.forEach(s => walk({childNodes: [s]}, depth, null, {n: 0})); glue(out, before - 1, true);
         }
         else if (t === 'p' || t === 'div' || t === 'section' || t === 'article' || t === 'blockquote' || t === 'pre' || t === 'center') {
           if (/MsoList/i.test(cls) || /mso-list:\s*l\d/i.test(sty)) {                // a Word list item (a plain paragraph with a hand-drawn bullet)
+            const lv = listLevel(n), drawn = [...n.querySelectorAll('[style*="mso-list"]')].find(y => /mso-list:\s*Ignore/i.test(y.getAttribute('style'))), w = drawn && wordMark(clean(drawn.textContent).trim(), wt[lv]); wt.length = Math.min(wt.length, lv + 1); wt[lv] = w?.sty || '';
+            if (w) { out.push('  '.repeat(lv) + `${w.n}${w.sep} ` + listMark(w.sty) + inline(n).trim()); continue; }
             let x = inline(n).trim(); const num = /^(\d+|[a-z]|[ivx]+)[.)]\s+/i.exec(x); const bullet = !num && BUL.test(x);
             x = x.replace(num ? /^(\d+|[a-z]|[ivx]+)[.)]\s+/i : BUL, ''); const ind = '  '.repeat(listLevel(n)); out.push(ind + (num ? `${/^\d+$/.test(num[1]) ? num[1] : '1'}. ` : '- ') + x.trim()); void bullet;
           } else if (n.querySelector('table,ul,ol,h1,h2,h3,h4,h5,h6,p,div')) walk(n, depth, ordered, counter);
@@ -77,7 +95,7 @@ const Clip = (() => {
     walk(root);
     // consecutive list lines stay together, everything else is separated by a blank line
     let md = '', prev = '';
-    for (const b of out) { const isList = /^\s*(- |\d+\. )/.test(b); md += (md ? (isList && /^\s*(- |\d+\. )/.test(prev) ? '\n' : '\n\n') : '') + b; prev = b; }
+    for (const b of out) { const isList = /^\s*(- |\d+[.)] )/.test(b); md += (md ? (isList && /^\s*(- |\d+[.)] )/.test(prev) ? '\n' : '\n\n') : '') + b; prev = b; }
     return md.trim();
   }
   function glue() { /* list lines are joined by the loop above; kept for readability */ }

@@ -31,6 +31,25 @@ const Notes = (() => {
     t = t.replace(FONT_RE, (_, f, x) => `<span class="dx-fn" style="font-family:${FONTS[f]}">${x}</span>`);
     return t.replace(/\u2060/g, '').replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`).replace(/\u0001(\d+)\u0001/g, (_, i) => imgs[+i]);
   }
+  /* the types of lists of the documents: a mark after the bullet or the number, "1. {list:i} text" is shown as "i. text" and "- {list:arrow} text" with
+     an arrow. The number stays a number, so adding items, levels and older versions work as before. The same names are in docexport.py. */
+  const BULLETS = {circle: '○', square: '▪', dash: '–', arrow: '→', check: '✓'}, NUMS = {i: 'lower-roman', I: 'upper-roman', a: 'lower-alpha', A: 'upper-alpha'};
+  const LIST_RE = /^\{list:(\w+)\}[ \t]*/;
+  function listNum(n, sty) {      // 4 -> iv, IV, d, D
+    let s = '', k = n;
+    if (/^i$/i.test(sty) && n > 0 && n < 4000) for (const [v, r] of [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']]) while (k >= v) { s += r; k -= v; }
+    else if (/^a$/i.test(sty) && n > 0) for (; k > 0; k = Math.floor((k - 1) / 26)) s = String.fromCharCode(97 + (k - 1) % 26) + s;
+    else return String(n);
+    return /[IA]/.test(sty) ? s.toUpperCase() : s;
+  }
+  // what is shown for "-" or "3." with a type
+  const listLabel = (mark, sty) => /\d/.test(mark) ? (NUMS[sty] ? listNum(parseInt(mark, 10), sty) : String(parseInt(mark, 10))) + mark.slice(-1) : BULLETS[sty] || '•';
+  const listAttr = (k, sty, sep, css) => {      // the same for a list in HTML; the numbers with a parenthesis are in LIST_CSS
+    const t = k === 'ul' ? (BULLETS[sty] ? `'${BULLETS[sty]}  '` : '') : sep === ')' ? `ps-${NUMS[sty] || 'decimal'}` : '', s = [t && `list-style-type:${t}`, css].filter(Boolean).join(';');
+    return (NUMS[sty] ? ` type="${sty}"` : '') + (s ? ` style="${s}"` : '') + (/^i$/i.test(sty) ? ' class="rom"' : '');
+  };
+  const LIST_CSS = ['decimal', ...Object.values(NUMS)].map(x => `@counter-style ps-${x}{system:extends ${x};suffix:') '}`).join('');
+  { const e = document.createElement('style'); e.textContent = LIST_CSS; document.head.appendChild(e); }
   // layout marks of the documents: {center} (left, right, justify) at the start of a paragraph, heading, list item or quote; <!-- page break -->
   const ALIGN = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
   const alOf = t => { const m = ALIGN.exec(t); return m ? [` class="al-${m[1]}"`, t.slice(m[0].length)] : ['', t]; };
@@ -40,7 +59,7 @@ const Notes = (() => {
     const out = []; let para = [], pAl = '', list = null, quote = [], inCode = false, code = [], empty = 0;
     const line = t => { const n = spaces ? /^\s*/.exec(t)[0].length : 0; return (n ? `<span class="dx-ind">${t.slice(0, n)}</span>` : '') + inline(t.slice(n)); };
     const fPara = () => { if (para.length) { out.push(`<p${pAl}>` + para.map(line).join('<br>').replace(/(<img class="dx-img"[^>]*>)<br>/g, '$1') + '</p>'); para = []; } pAl = ''; };
-    const listHtml = l => { const by = l.lvl - (l.up ? l.up.lvl + 1 : 0); return `<${l.k}${l.start !== 1 ? ` start="${l.start}"` : ''}${by ? ` style="margin-left:${by * 1.6}em"` : ''}>${l.items.join('')}</${l.k}>`; };
+    const listHtml = l => { const by = l.lvl - (l.up ? l.up.lvl + 1 : 0), ml = by ? `margin-left:${by * 1.6}em` : ''; return `<${l.k}${l.start !== 1 ? ` start="${l.start}"` : ''}${listAttr(l.k, l.sty, l.sep, ml)}>${l.items.join('')}</${l.k}>`; };
     const endList = () => { const l = list; list = l.up; if (list) list.items.push(list.items.pop().replace(/<\/li>$/, () => listHtml(l) + '</li>')); else out.push(listHtml(l)); };      // a list inside another one goes in its last item
     const fList = () => { while (list) endList(); };
     const fQuote = () => { if (quote.length) { out.push('<blockquote>' + md(quote.join('\n').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&'), {spaces}) + '</blockquote>'); quote = []; } };
@@ -90,8 +109,9 @@ const Notes = (() => {
         fPara();
         const k = /\d/.test(l[2][0]) ? 'ol' : 'ul', lvl = spaces ? Math.min(6, l[1].replace(/\t/g, '  ').length >> 1) : 0;      // the levels as in Edit (rich.js)
         const num = k === 'ol' ? Math.min(parseInt(l[2], 10), 999999) : 1;
-        while (list && (list.lvl > lvl || (list.lvl === lvl && list.k !== k))) endList();
-        if (!list || list.lvl < lvl) list = {k, lvl, up: list, items: [], start: num, n: num - 1};      // a list goes on from the number that was typed, also after a paragraph
+        const tm = LIST_RE.exec(l[3]), sty = (tm && (k === 'ol' ? NUMS : BULLETS)[tm[1]] && tm[1]) || '', sep = k === 'ol' ? l[2].slice(-1) : ''; if (tm) l[3] = l[3].slice(tm[0].length);
+        while (list && (list.lvl > lvl || (list.lvl === lvl && (list.k !== k || list.sty !== sty || list.sep !== sep)))) endList();
+        if (!list || list.lvl < lvl) list = {k, sty, sep, lvl, up: list, items: [], start: num, n: num - 1};      // a list goes on from the number that was typed, also after a paragraph
         const val = k === 'ol' && num > list.n + 1 ? ` value="${num}"` : ''; list.n = val ? num : list.n + 1;
         const [al, lt] = alOf(l[3]);
         const c = lt.match(/^\[( |x|X)\]\s+(.*)$/);
@@ -404,6 +424,6 @@ const Notes = (() => {
 
   const undock = () => { if (cur?.m?.dock) cur.m.close(); };
   const draft = () => (cur?.m?.dock && $('.nc:not(.nc-edit) .nc-text', cur.m.el)?.value.trim()) || '';
-  return {FONTS, FONT_RE, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
+  return {FONTS, FONT_RE, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
     isOpen: () => !!cur && !cur.m.dock, docked: () => !!cur?.m?.dock};
 })();

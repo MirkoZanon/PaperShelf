@@ -415,7 +415,7 @@ def _norm(t: str) -> str:
     return re.sub(r"[^a-z0-9' ]+", " ", (t or "").lower().replace("’", "'").replace("**", "")).strip()
 
 
-_ALIGN = re.compile(r"^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*\{(?:left|center|right|justify)\}[ \t]*", re.M)      # the layout marks (docexport.py)
+_ALIGN = re.compile(r"^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\}[ \t]*)?|\{(?:left|center|right|justify)\}[ \t]*)", re.M)      # the layout marks (docexport.py)
 
 
 def headings(text: str) -> list:

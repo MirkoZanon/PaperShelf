@@ -469,7 +469,7 @@ def _num(t: str) -> str:
     return m.group(1) if m else ""
 
 
-_ALIGN = re.compile(r"^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*\{(?:left|center|right|justify)\}[ \t]*", re.M)      # the layout marks (docexport.py)
+_ALIGN = re.compile(r"^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\}[ \t]*)?|\{(?:left|center|right|justify)\}[ \t]*)", re.M)      # the layout marks (docexport.py)
 _WIDTH = re.compile(r"(?<=\))\{\d{1,3}%\}")
 _BREAK = re.compile(r"^<!-- page break -->[ \t]*$", re.M)
 

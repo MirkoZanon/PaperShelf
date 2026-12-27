@@ -179,10 +179,12 @@ SEP_RE = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 
 # ---- layout: {center} (left, right, justify) at the start of a paragraph, heading, list item or quote aligns it; ![name](img:id){50%} is the
 # width of a picture; a line with only <!-- page break --> starts a new page (see docs.js). The layout of the whole document is d["lay"].
-ALIGN_RE = re.compile(r"^((?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+|>\s?)?)\s*\{(left|center|right|justify)\}(?: (?![ \t]))?")
+ALIGN_RE = re.compile(r"^((?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\{list:\w+\}[ \t]*)?|>\s?)?)\s*\{(left|center|right|justify)\}(?: (?![ \t]))?")
 WIDTH_RE = re.compile(r"(!\[[^\]\n]*\]\(img:[0-9a-f]{16}\))\{(\d{1,3})%\}")
 BREAK_RE = re.compile(r"^<!-- page break -->[ \t]*$")
 REFS_RE = re.compile(r"^<!-- references -->[ \t]*$", re.M)          # where the bibliography goes (the first one counts); without it, at the end
+LIST_RE = re.compile(r"^(\s*)([-*+]|\d+[.)])(\s+)\{list:(\w+)\}[ \t]*", re.M)          # the type of a list: "1. {list:i} text" is shown as "i. text" (the same names as in notes.js)
+BULLETS = {"circle": "○", "square": "▪", "dash": "–", "arrow": "→", "check": "✓"}
 LAY_FONTS = ("Arial", "Calibri", "Cambria", "Courier New", "Georgia", "Helvetica", "Times New Roman", "Verdana")          # the same as Notes.FONTS (notes.js)
 _BLOCK = re.compile(r"^(#{1,6}\s|\s*([-*+]|\d+[.)])\s|>)")          # a line that is a block of its own (heading, list item, quote)
 
@@ -213,9 +215,28 @@ JOIN = "\u2060"     # next to the star of italics inside a word (*N*s): never sh
 LINE = "\u2028"     # a line break inside a table cell (<br> in the text)
 
 
-def no_layout(text: str) -> str:
-    """The text without its layout marks."""
-    return WIDTH_RE.sub(r"\1", "\n".join(ALIGN_RE.sub(r"\1", l) for l in (text or "").split("\n") if not BREAK_RE.match(l)))
+def list_label(mark: str, sty: str = "") -> str:
+    """What is shown for "-" or "3." in a list of this type: an arrow, "iii."."""
+    if not mark[0].isdigit():
+        return BULLETS.get(sty, "•")
+    n = k = int(mark[:-1])
+    s = ""
+    if sty in ("i", "I") and 0 < n < 4000:
+        for v, r in ((1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")):
+            s += r * (k // v)
+            k %= v
+    elif sty in ("a", "A") and n > 0:
+        while k:
+            k, r = divmod(k - 1, 26)
+            s = chr(97 + r) + s
+    return ((s.upper() if sty in ("I", "A") else s) or str(n)) + mark[-1]
+
+
+def no_layout(text: str, labels: bool = False) -> str:
+    """The text without its layout marks; labels: the items of a list with a type as they are shown (i., a), an arrow)."""
+    text = "\n".join(ALIGN_RE.sub(r"\1", l) for l in (text or "").split("\n") if not BREAK_RE.match(l))
+    text = LIST_RE.sub((lambda m: m.group(1) + list_label(m.group(2), m.group(4)) + m.group(3)) if labels else r"\1\2\3", text)
+    return WIDTH_RE.sub(r"\1", text)
 
 
 def layout_md(text: str) -> str:
@@ -300,7 +321,7 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
     if word is not None:
         word.update(groups=groups, cited=cited, items=items)
     if inline_images:
-        body = layout_md(body)
+        body = LIST_RE.sub(r"\1\2\3", layout_md(body))          # Markdown has only one type of numbers and of bullets
         body = WIDTH_RE.sub(lambda m: (lambda i: f'<img src="data:{images[i.group(2)][0]};base64,{base64.b64encode(images[i.group(2)][1]).decode()}" alt="{escape(i.group(1), {chr(34): "&quot;"})}" width="{m.group(2)}%">'
                                        if images and i.group(2) in images else i.group(0))(IMG_RE.match(m.group(1))), body)
     if inline_images:     # a stand-alone Markdown file carries its pictures inside
@@ -336,7 +357,7 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
 
 
 def plain(md: str) -> str:
-    md = no_layout("\n".join(l for l in md.split("\n") if l != PAGE_BREAK))
+    md = no_layout("\n".join(l for l in md.split("\n") if l != PAGE_BREAK), labels=True)
     s = re.sub(r"^\s*\|.*\|\s*$", lambda m: m.group(0).replace("<br>", " "), md, flags=re.M)
     s = IMG_RE.sub(lambda m: f"[picture: {m.group(1)}]" if m.group(1) else "[picture]", s)
     s = FONT_RE.sub(lambda m: m.group(2), s)
@@ -481,10 +502,15 @@ def _para(line: str, al: str = "", first: bool = False):
     if m:
         if m.group(2) == "-" and re.match("(\u2065B\u2065)?\u2064\\d", m.group(3)):          # a reference in a list ordered by name: a hanging indent, no bullet
             return f'<w:p><w:pPr><w:ind w:left="567" w:hanging="567"/>{jc}</w:pPr>{_runs(m.group(3))}</w:p>'
-        lead = "•\t" if m.group(2) in "-*+" else m.group(2) + "\t"
+        tm = LIST_RE.match(line)
+        sty = tm.group(4) if tm else ""
+        text = line[tm.end():] if tm else m.group(3)
+        box = None if tm else re.match(r"^\[([ xX])\]\s+", text)          # a checklist
+        lead = (("☐" if box.group(1) == " " else "☑") if box else list_label(m.group(2), sty)) + "\t"
+        wide = 227 if sty in ("i", "I") and m.group(2)[0].isdigit() else 0          # room for "viii."
         lvl = min(6, len(m.group(1).replace("\t", "  ")) // 2)          # the level in the list, as in the editor (rich.js)
-        return (f'<w:p><w:pPr><w:ind w:left="{567 + 425 * lvl}" w:hanging="283"/>{jc}</w:pPr><w:r><w:t xml:space="preserve">{escape(lead)}</w:t></w:r>'
-                f'{_runs(m.group(3))}</w:p>')
+        return (f'<w:p><w:pPr><w:ind w:left="{567 + 425 * lvl + wide}" w:hanging="{283 + wide}"/>{jc}</w:pPr><w:r><w:t xml:space="preserve">{escape(lead)}</w:t></w:r>'
+                f'{_runs(text[box.end():] if box else text)}</w:p>')
     m = re.match(r"^>\s?(.*)$", line)
     if m:
         return f'<w:p><w:pPr><w:pStyle w:val="Quote"/>{jc}</w:pPr>{_runs(m.group(1))}</w:p>'

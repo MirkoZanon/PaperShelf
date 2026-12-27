@@ -699,7 +699,8 @@ mark { background: color-mix(in srgb, #f5c542 55%, transparent); color: inherit;
 .md h3, .md h4, .md h5, .md h6 { margin: 8px 0 4px; }
 .md h3 { font-size: 16px; } .md h4 { font-size: 14.5px; } .md h5, .md h6 { font-size: 13.5px; } .md h6, .dx-prev h6 { font-style: italic; } .md h6 em, .dx-prev h6 em { font-style: normal; }
 .md ul, .md ol { margin: 4px 0; padding-left: 20px; }
-.md li.task { list-style: none; margin-left: -16px; }
+.md ol.rom { padding-left: 32px; } .dx-prev ol.rom { padding-left: 48px; }      /* room for viii. */
+.md li.task { list-style: none; margin-left: -16px; } .dx-prev li.task { list-style: none; margin-left: -1.35em; }
 .md blockquote { margin: 4px 0; padding: 2px 10px; border-left: 3px solid var(--border); color: var(--muted); }
 .md code { background: var(--chip); padding: 0 4px; border-radius: 4px; font-size: 12.5px; }
 .md pre { background: var(--chip); padding: 8px; border-radius: 6px; overflow-x: auto; }
@@ -2993,7 +2994,7 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .dx-r-bold { font-weight: 700; } .dx-r-italic { font-style: italic; } .dx-r-bi { font-weight: 700; font-style: italic; } .dx-r-under { text-decoration: underline; text-underline-offset: 2px; } .dx-r-strike { text-decoration: line-through; } .dx-r-under .dx-r-strike, .dx-r-strike .dx-r-under { text-decoration: underline line-through; }
 .dx-r-code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .88em; background: color-mix(in srgb, currentColor 7%, transparent); border-radius: 3px; } .dx-r-link { color: var(--accent, #2f6fd6); text-decoration: underline; text-underline-offset: 2px; }
 .dx-r-hl { background: #ffe14d99; border-radius: 3px; } .dx-r-hl.hl-green { background: #7fdc8599; } .dx-r-hl.hl-blue { background: #7ec0ff99; } .dx-r-hl.hl-pink { background: #ff8cc599; } .dx-r-hl.hl-orange { background: #ffae5c99; }
-.dx-rich .dx-r-li { padding-left: calc(1.6em * (var(--ind, 0) + 1)); text-indent: -1.6em; } .dx-r-bul { display: inline-block; min-width: 1.6em; padding-right: .35em; box-sizing: border-box; text-indent: 0; color: var(--muted); } .dx-r-bul.box { cursor: pointer; color: inherit; }
+.dx-rich .dx-r-li { padding-left: calc(1.6em * var(--ind, 0) + var(--lw, 1.6em)); text-indent: calc(-1 * var(--lw, 1.6em)); } .dx-r-bul { display: inline-block; min-width: var(--lw, 1.6em); padding-right: .35em; box-sizing: border-box; text-indent: 0; color: var(--muted); } .dx-r-bul.box { cursor: pointer; color: inherit; }
 .dx-rich .dx-r-quote { padding-left: 14px; border-left: 3px solid var(--border); color: var(--muted); }
 .dx-rich .dx-r-table { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .8em; background: color-mix(in srgb, currentColor 4%, transparent); } .dx-rich .dx-r-dim { opacity: .5; }
 .dx-rich .dx-r-tr { display: flex; width: min(100%, var(--tw, 100%)); font-size: .94em; line-height: 1.45; } .dx-rich .dx-r-tr.head { font-weight: 600; }
@@ -3082,4 +3083,6 @@ body.doc-window #detail { top: 0; } body.ref-open #detail { z-index: 45; }      
 .dx-tmpop .mi { width: 18px; flex: none; display: inline-flex; justify-content: center; } .tm-style .mi, .tm-pic .mi { display: none; } .dx-tmpop small { margin-left: auto; padding-left: 14px; color: var(--muted); font-size: 12px; }
 .dx-tools .dx-tmpop > button.on { background: var(--accent-soft); color: var(--accent); }
 .tm-style .st-h1 { font-size: 19px; font-weight: 700; } .tm-style .st-h2 { font-size: 16.5px; font-weight: 700; } .tm-style .st-h3 { font-size: 14.5px; font-weight: 700; } .tm-style .st-h4 { font-size: 13px; font-weight: 700; font-style: italic; } .tm-style .st-quote { border-left: 3px solid var(--border); padding-left: 8px; color: var(--muted); }
+.tm-list { width: 236px; } .tm-list .tm-h { display: flex; align-items: baseline; padding: 6px 8px 4px; font-size: 12px; color: var(--muted); } .tm-list .tm-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 0 4px 4px; }
+.dx-tools .tm-list .tm-row > button { justify-content: center; padding: 7px 0; font-size: 14px; border: 1px solid var(--border-soft); border-radius: 7px; } .tm-list .tm-row > button > span:empty { display: none; } .dx-tools .tm-list .tm-row > button.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 .dx-zoomrow { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 2px 10px; margin-top: 4px; border-top: 1px solid var(--border-soft); font-size: 13px; }

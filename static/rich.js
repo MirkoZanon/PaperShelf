@@ -60,8 +60,8 @@ const Rich = (() => {
   const isRow = l => /^\s*\|.*\|\s*$/.test(l) && !/^\s*\|\s*$/.test(l), isSep = l => /^\s*\|[\s:|-]+\|\s*$/.test(l) && l.includes('-'), MID = /^\s*\|(\s*:?-{3,}:?\s*\|?)+\s*$/;
   const bars = l => { const o = []; for (let i = 0; i < l.length; i++) if (l[i] === '|' && l[i - 1] !== '\\') o.push(i); return o; };
   const alignOf = c => { c = c.trim(); return /^:-*:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : 'left'; };
-  const PRE = /^(?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|\s*>\s?|\{(?:left|center|right|justify)\}(?: (?![ \t]))?)+$/;
-  const PRE2 = /^(?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|\s*>\s?)?(?:\s*\{(?:left|center|right|justify)\}(?: (?![ \t]))?)?/;
+  const PRE = /^(?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+|\{list:\w+\}[ \t]*)?|\s*>\s?|\{(?:left|center|right|justify)\}(?: (?![ \t]))?)+$/;
+  const PRE2 = /^(?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+|\{list:\w+\}[ \t]*)?|\s*>\s?)?(?:\s*\{(?:left|center|right|justify)\}(?: (?![ \t]))?)?/;
   function tableFrom(L, i, at, caret, add, struckAt) {      // L[i]: its first line, at: where it begins
     const rows = [], al = bars(L[i + 1]).slice(0, -1).map((b, k, B) => alignOf(L[i + 1].slice(b + 1, B[k + 1] ?? L[i + 1].lastIndexOf('|')))); let o = at, n = i, end = at, lastMid = -1;
     const T = {f: at, rows, al, sep: null, mids: []};
@@ -119,9 +119,9 @@ const Rich = (() => {
       for (const [a, b] of struck) if (a === at + p && b < at + s.length && PRE.test(text.slice(a, b))) { add({f: p, t: b - at, k: 'line', gone: 1}); p = b - at; }      // a title's mark that a suggestion takes away
       const s1 = s.slice(p), q0 = p;
       if ((m = /^(#{1,6})\s+/.exec(s1))) { x.cls = 'dx-r-h' + Math.min(4, m[1].length); x.block = 'h'; x.lvl = m[1].length; p += m[0].length; add({f: q0, t: p, k: 'line', h: 1}); al = ''; }
-      else if ((m = /^(\s*)([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/.exec(s1))) {
-        const num = /\d/.test(m[2]); x.block = num ? 'ol' : 'ul'; x.cls = 'dx-r-li'; x.ind = Math.min(6, m[1].replace(/\t/g, '  ').length >> 1); p += m[0].length; al = '';
-        add({f: q0, t: p, k: 'line', w: 'li', lab: m[3] ? (/x/i.test(m[3]) ? '☑' : '☐') : num ? m[2] : '•', box: m[3] ? m[0].indexOf('[') + 1 : 0});
+      else if ((m = /^(\s*)([-*+]|\d+[.)])\s+(\[[ xX]\]\s+|\{list:(\w+)\}[ \t]*)?/.exec(s1))) {
+        const num = /\d/.test(m[2]), box = m[3]?.[0] === '['; if (num && /^i$/i.test(m[4])) x.wide = 1; x.block = num ? 'ol' : 'ul'; x.cls = 'dx-r-li'; x.ind = Math.min(6, m[1].replace(/\t/g, '  ').length >> 1); p += m[0].length; al = '';
+        add({f: q0, t: p, k: 'line', w: 'li', lab: box ? (/x/i.test(m[3]) ? '☑' : '☐') : Notes.listLabel(m[2], m[4]), box: box ? m[0].indexOf('[') + 1 : 0});
       }
       else if ((m = /^\s*>\s?/.exec(s1))) { x.cls = 'dx-r-quote'; x.block = 'quote'; p += m[0].length; add({f: q0, t: p, k: 'line'}); al = ''; }
       if ((m = AL.exec(s.slice(p)))) { add({f: p, t: p + m[0].length, k: 'line'}); if (x.block) x.al = m[1]; else al = m[1]; p += m[0].length; }
@@ -161,7 +161,7 @@ const Rich = (() => {
     };
     const HIDE = Decoration.replace({}), markOf = new Map(), lineOf = new Map();
     const styleMark = p => { const key = p.s + (p.c || ''); let d = markOf.get(key); if (!d) markOf.set(key, d = Decoration.mark(p.s === 'tc' ? {attributes: {style: `color:${COLORS[p.c]}`}} : p.s === 'sz' ? {attributes: {class: 'dx-sz', style: `font-size:calc(${p.c} * var(--dx-pt, 1pt))`}} : p.s === 'fn' ? {attributes: {class: 'dx-fn', style: `font-family:${FONTS[p.c]}`}} : {class: `dx-r-${p.s}${p.s === 'hl' ? ' hl-' + p.c : ''}`})); return d; };
-    const lineMark = x => { const key = x.cls + (x.al || '') + (x.ind || 0); let d = lineOf.get(key); if (!d) lineOf.set(key, d = Decoration.line({attributes: {class: x.cls + (x.al ? ' al-' + x.al : ''), ...(x.ind ? {style: `--ind:${x.ind}`} : {})}})); return d; };
+    const lineMark = x => { const key = x.cls + (x.al || '') + (x.ind || 0) + (x.wide || ''); let d = lineOf.get(key); if (!d) lineOf.set(key, d = Decoration.line({attributes: {class: x.cls + (x.al ? ' al-' + x.al : ''), ...(x.ind || x.wide ? {style: `--ind:${x.ind || 0}${x.wide ? ';--lw:2.4em' : ''}`} : {})}})); return d; };
     function read(state) {
       const text = state.doc.toString(), sel = state.selection.main, S = scan(text, sel.empty ? sel.head : -1, state.field(K)), cites = opts.cites ? opts.cites(S.toks.filter(k => k.w === 'cite'), text) : new Map(), all = [], hid = [];
       S.toks = S.toks.filter(k => k.w !== 'cite' || cites.has(k.f));      // not one of our papers and not written as a citation: plain text

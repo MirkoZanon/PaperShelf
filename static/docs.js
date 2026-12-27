@@ -65,7 +65,7 @@ const Docs = (() => {
      line is the first tab. The editor shows one tab at a time: R.F is the whole text, R.B the tab on screen (the same
      fields as build(), with the offsets of the tab). */
   const AL_MARK = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
-  const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*\{(?:left|center|right|justify)\}|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%\}|^()<!-- (?:page break|references) -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
+  const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\})?|\{(?:left|center|right|justify)\})|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%\}|^()<!-- (?:page break|references) -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
   const noMarks = t => String(t || '').replace(MARKS_G, '$1');
   const ALIGNS = [['left', 'Align left'], ['center', 'Centre'], ['right', 'Align right'], ['justify', 'Justify: both margins straight']];
   const svgI = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -542,11 +542,14 @@ const Docs = (() => {
   const TAB_TIP = 'Add a tab: a separate page of this document, for a section, a part of a proposal or someone&#39;s contribution, as in Google Docs. Word and PDF put the tabs together, each on a new page.';
   const tmBtn = (k, inner, title, cls = '', hidden = false) => `<span class="dx-tm" data-tmbox="${k}" ${hidden ? 'hidden' : ''}><button data-tm="${k}" class="${cls}" title="${title}" aria-label="${title}" aria-haspopup="menu" aria-expanded="false">${inner}<i class="ar">▾</i></button></span>`;
   const STYLES = [['h0', 'Normal text'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3'], ['h4', 'Heading 4'], ['quote', 'Quote']];
+  // the types of lists: kind : type : what follows the number (the marks {list:…} are in notes.js)
+  const LISTS = [['ul::', '•', 'Dots'], ['ul:circle:', '○', 'Circles'], ['ul:square:', '▪', 'Squares'], ['ul:dash:', '–', 'Dashes'], ['ul:arrow:', '→', 'Arrows'], ['ul:check:', '✓', 'Check marks'],
+    ['ol::.', '1.', '1. 2. 3.'], ['ol:a:.', 'a.', 'a. b. c.'], ['ol:i:.', 'i.', 'i. ii. iii.'], ['ol:I:.', 'I.', 'I. II. III.'], ['ol::)', '1)', '1) 2) 3)'], ['ol:a:)', 'a)', 'a) b) c)'], ['ol:i:)', 'i)', 'i) ii) iii)'], ['ol:A:.', 'A.', 'A. B. C.']];
   const TM = {      // [attributes, icon, label, shortcut or note]
     style: () => STYLES.map(([k, l]) => [`data-fmt="${k}"`, '', `<span class="st-${k}">${l}</span>`, /^h[1-4]$/.test(k) ? '#'.repeat(+k[1]) : k === 'quote' ? '&gt;' : '']),
     more: () => [['data-fmt="strike"', '<s>S</s>', 'Strikethrough'], ['data-fmt="code"', '<code>&lt;/&gt;</code>', 'Code']],
     align: () => ALIGNS.map(([k, l]) => [`data-al="${k}"`, alIcon(k), l]),
-    list: () => [['data-fmt="ul"', LIST_ICON, 'Bulleted list', '-'], ['data-fmt="ol"', '<b>1.</b>', 'Numbered list', '1.']],
+    list: () => [['', '', 'Bulleted list', '-'], ...LISTS.filter(x => x[0].startsWith('ul')), ['', '', 'Numbered list', '1.'], ...LISTS.filter(x => x[0].startsWith('ol')), ['data-lt="task"', '☐', 'Checklist', '- [ ]']].map(x => /^(ul|ol):/.test(x[0]) ? [`data-lt="${x[0]}" aria-label="${x[2]}"`, x[1], '', '', x[2]] : x),
     insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-fmt="link"', ic('link'), 'Link'], ['data-dx="page-break"', PB_ICON, 'Page break'], ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
     table: () => [['data-tbl="addrow"', '+', 'Row below'], ['data-tbl="addcol"', '+', 'Column after'], ['data-tbl="delrow"', '−', 'Delete this row'], ['data-tbl="delcol"', '−', 'Delete this column'], ['data-tbl="fmt"', '', 'Line up the columns'], ['data-tbl="deltable"', ic('trash'), 'Delete the table']],
     pic: () => [...[25, 50, 75, 100].map(w => [`data-imw="${w}"`, '', `${w}% of the text`]), ['data-imw="0"', '', 'Its own size']],
@@ -556,10 +559,12 @@ const Docs = (() => {
   function tmOff(focus) {
     const p = $('.dx-tmpop', D.host); if (!p) return; const b = p.parentElement.querySelector('[data-tm]'); p.remove(); b.setAttribute('aria-expanded', 'false'); if (focus) b.focus();
   }
+  const listMenu = item => TM.list().map((x, i, A) => !x[0] ? `<div class="tm-h">${x[2]}<small>${x[3]}</small></div><div class="tm-row" role="group" aria-label="${x[2]}">` : item(x) + (x[2] || (A[i + 1][0] && !A[i + 1][2]) ? '' : '</div>')).join('');
   function tmOpen(btn, keyb) {      // keyb: opened with the keyboard
     const k = btn.dataset.tm, was = btn.getAttribute('aria-expanded') === 'true'; tmOff(); $('.dx-pop')?.remove(); if (was) return;
     const pop = document.createElement('div'); pop.className = 'dx-pop dx-tmpop tm-' + k; pop.setAttribute('role', 'menu'); pop.setAttribute('aria-label', btn.title);
-    pop.innerHTML = TM[k]().map(([at, i, l, note, tip]) => `<button role="menuitem" ${at} ${tip ? `title="${tip}"` : ''}><span class="mi">${i}</span><span>${l}</span>${note ? `<small>${note}</small>` : ''}</button>`).join('')
+    const item = ([at, i, l, note, tip]) => `<button role="menuitem" ${at} ${tip ? `title="${tip}"` : ''}><span class="mi">${i}</span><span>${l}</span>${note ? `<small>${note}</small>` : ''}</button>`;
+    pop.innerHTML = (k === 'list' ? listMenu(item) : TM[k]().map(item).join(''))
       + (k === 'view' && !$('.dx-tools .dx-gend .dx-zoom', D.host)?.offsetParent ? '<div class="dx-zoomrow"><span>Zoom</span><span class="dx-zoom" role="group" aria-label="Zoom"><button data-dx-zoom="-1" aria-label="Zoom out">−</button><button data-dx-zoom="0" class="dx-zoom-v" title="Back to 100%">100%</button><button data-dx-zoom="1" aria-label="Zoom in">+</button></span></div>' : '');
     btn.parentElement.appendChild(pop); btn.setAttribute('aria-expanded', 'true'); if (k === 'view') paintZoom(); else tblTools();
     const over = pop.getBoundingClientRect().right - innerWidth + 8; if (over > 0) pop.style.left = -over + 'px';
@@ -567,7 +572,7 @@ const Docs = (() => {
     pop.addEventListener('click', e => { const b = e.target.closest('button'); if (b && !TM_KEEP.test(k) && !b.dataset.dxZoom) setTimeout(tmOff, 0); });      // after the click has done its work
     btn.parentElement.onkeydown = e => {
       if (!pop.isConnected) return; if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); return tmOff(true); }
-      const L = [...pop.querySelectorAll('button')].filter(b => !b.hidden), i = L.indexOf(document.activeElement), to = {ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: L.length - 1}[e.key];
+      const L = [...pop.querySelectorAll('button')].filter(b => !b.hidden), i = L.indexOf(document.activeElement), to = {ArrowDown: i + 1, ArrowUp: i - 1, ...(k === 'list' ? {ArrowRight: i + 1, ArrowLeft: i - 1} : {}), Home: 0, End: L.length - 1}[e.key];
       if (to != null) { e.preventDefault(); e.stopPropagation(); L[to < 0 ? L.length - 1 : to % L.length].focus(); }
     };
     if (keyb) pop.querySelector('button:not([hidden])')?.focus();
@@ -579,7 +584,8 @@ const Docs = (() => {
     const sv = $('#dx-st-v', D.host), t = STYLES.find(x => x[0] === st)[1]; if (sv && sv.textContent !== t) sv.textContent = t;
     $$('.tm-style [data-fmt]', D.host).forEach(b => b.classList.toggle('on', b.dataset.fmt === st));
     const av = $('#dx-al-v', D.host); if (av && al && av.dataset.k !== al) { av.dataset.k = al; av.innerHTML = alIcon(al); }
-    $('[data-tm="list"]', D.host)?.classList.toggle('on', /^\s*([-*+]|\d+\.)\s/.test(L));
+    $('[data-tm="list"]', D.host)?.classList.toggle('on', /^\s*([-*+]|\d+[.)])\s/.test(L));
+    const lt = listItem(L)?.type; $$('.tm-list [data-lt]', D.host).forEach(b => { b.classList.toggle('on', b.dataset.lt === lt); });
     let ch = false; for (const [k, on] of [['table', inTable], ['pic', inPic]]) { const b = $(`[data-tmbox="${k}"]`, D.host); if (b && b.hidden === !!on) { if (!on && $('.dx-tmpop', b)) tmOff(); b.hidden = !on; ch = true; } }
     if (ch) fitTools();
   }
@@ -617,7 +623,7 @@ const Docs = (() => {
       <div class="dx-tools" id="dx-tools" role="toolbar" aria-label="Formatting"><span class="dx-g"><button class="dx-olbtn" id="dx-olbtn" data-dx="outline" aria-expanded="false" title="Outline: the headings of the document, to see its structure and jump to a section">${OL_ICON}<span class="lb1">Outline</span></button>${W && edMode() ? `<button data-dx="undo" id="dx-undo" title="Undo (${MOD}+Z): takes back your last changes, not the ones of others" disabled>↶</button><button data-dx="redo" id="dx-redo" title="Redo (${MOD}+Shift+Z)" disabled>↷</button></span><span class="dx-sep"></span>
         <span class="dx-g">${tmBtn('style', '<span id="dx-st-v">Normal text</span>', 'Style of the line: normal text, headings, quote', 'dx-stbtn')}<button data-dx="fn-menu" class="dx-fnbtn" title="Font: of the selected text or of the whole document, also in Word and PDF" aria-label="Font" aria-haspopup="true"><span id="dx-fn-v">${docFont() || 'Default'}</span><i class="ar">▾</i></button><span class="dx-size" role="group" aria-label="Size of the text"><button data-dx="sz-down" title="Smaller: the selected text, or the word with the cursor (${MOD}+Shift+,)" aria-label="Smaller size">A−</button><button data-dx="sz-menu" title="Size of the text in points, also in Word and PDF" aria-haspopup="true"><span id="dx-sz-v">12</span><i class="ar">▾</i></button><button data-dx="sz-up" title="Larger: the selected text, or the word with the cursor (${MOD}+Shift+.)" aria-label="Larger size">A+</button></span></span><span class="dx-sep"></span>
         <span class="dx-g"><button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="under" title="Underline (${MOD}+U)"><u>U</u></button>${tmBtn('more', '', 'Strikethrough and code', 'dx-car')}<span class="dx-split"><button data-dx="hl-last" title="Highlight the selected text in this color">${HL_ICON}<i id="dx-hlbar" style="background:${COL[lastCol('hl')]}"></i></button><button data-dx="hl-menu" class="dx-car" title="Highlight colors" aria-label="Highlight colors">▾</button></span><span class="dx-split"><button data-dx="tc-last" title="Write the selected text in this color"><b>A</b><i id="dx-tcbar" style="background:${TEXT_COLORS[lastCol('tc')]}"></i></button><button data-dx="tc-menu" class="dx-car" title="Text colors" aria-label="Text colors">▾</button></span></span><span class="dx-sep"></span>
-        <span class="dx-g">${tmBtn('align', `<span id="dx-al-v">${alIcon('left')}</span>`, 'Alignment')}${tmBtn('list', LIST_ICON, 'Bulleted or numbered list')}<button data-dx="layout" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper">${LAY_ICON}<span class="lb1">Layout</span></button></span><span class="dx-sep"></span>
+        <span class="dx-g">${tmBtn('align', `<span id="dx-al-v">${alIcon('left')}</span>`, 'Alignment')}${tmBtn('list', LIST_ICON, 'Lists: bullets, numbers, letters, Roman numerals, checklist')}<button data-dx="layout" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper">${LAY_ICON}<span class="lb1">Layout</span></button></span><span class="dx-sep"></span>
         <span class="dx-g">${tmBtn('insert', `${ic('plus')}<span class="lb3">Insert</span>`, 'Insert a table, a picture, a link, a page break, the bibliography or a tab')}${tmBtn('table', `${ic('table')}<span class="lb3">Table</span>`, 'Rows and columns of the table with the cursor', 'dx-ctx', true)}${tmBtn('pic', `${ic('image')}<span class="lb3">Size</span>`, 'Width of the picture with the cursor', 'dx-ctx', true)}</span><span class="dx-sep"></span>
         <span class="dx-g"><button data-fmt="cite" title="Cite a paper of your library" aria-label="Cite">${ic('book')}<span class="lb3">Cite</span></button><button data-fmt="comment" title="Comment on the selected text (${MOD}+Alt+M)" aria-label="Comment">${ic('chat')}<span class="lb3">Comment</span></button>${D.mode === 'write' ? `<button data-fmt="suggest" title="Suggest a change to the selected text" aria-label="Suggest">${ic('pen')}<span class="lb3">Suggest</span></button>` : ''}</span>` : '</span>'}
         <span class="dx-g dx-gend">${W && !edMode() && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="${TAB_TIP}">${ic('plus')}<span>Tab</span></button>` : ''}<button class="dx-count dx-words" data-dx="count" title="Words and characters of the document, and of the text you have selected"><span id="dx-count-t">– words</span></button><span class="dx-zoom" role="group" aria-label="Zoom"><button data-dx-zoom="-1" title="Zoom out" aria-label="Zoom out">−</button><button data-dx-zoom="0" class="dx-zoom-v" title="Zoom, only on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Zoom in" aria-label="Zoom in">+</button></span>${tmBtn('view', `${ic('eye')}<span class="lb1">View</span>`, 'What you see on this screen: who wrote what, formatting marks, zoom', 'dx-vwbtn')}</span></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
@@ -1451,7 +1457,7 @@ const Docs = (() => {
     const cl = $('#asg-clear', m.el); if (cl) cl.onclick = () => send({to: [], due: ''});
   }
   /* ---- words and characters, of everything and of the selection ---- */
-  const stripMd = t => noMarks(t).replace(/\u2060/g, '').replace(/<br>/g, ' ').replace(/<\/?u>|\{\/?(red|orange|green|blue|purple|grey|gray|yellow|pink|pt|[\d.]+pt|font(?::[\w ]+)?)?\}/g, '').replace(/\[@[^\]]*\]/g, ' ').replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '').replace(/[*_`|~]/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
+  const stripMd = t => noMarks(t).replace(/\u2060/g, '').replace(/<br>/g, ' ').replace(/<\/?u>|\{\/?(red|orange|green|blue|purple|grey|gray|yellow|pink|pt|[\d.]+pt|font(?::[\w ]+)?)?\}/g, '').replace(/\[@[^\]]*\]/g, ' ').replace(/^\s*(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '').replace(/[*_`|~]/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
   function countOf(raw) {
     const t = stripMd(raw), words = (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’\-.,]*/gu) || []).length;
     const chars = Array.from(String(raw || '').replace(/\n/g, ' ')).length, noSp = Array.from(t.replace(/\s/g, '')).length;
@@ -1899,7 +1905,7 @@ const Docs = (() => {
     if (kind(L[b].t) === 'p') while (b < L.length - 1 && kind(L[b + 1].t) === 'p') b++;
     const out = []; let run = null;
     for (let i = a; i <= b; i++) {
-      const {o: at, t} = L[i], k = kind(t), pre = k === 'b' ? /^(#{1,6}\s+|\s*([-*+]|\d+[.)])\s+|>\s?)/.exec(t)?.[0].length || 0 : 0, m = AL_MARK.exec(t.slice(pre));
+      const {o: at, t} = L[i], k = kind(t), pre = k === 'b' ? /^(#{1,6}\s+|\s*([-*+]|\d+[.)])\s+(?:\{list:\w+\}[ \t]*)?|>\s?)/.exec(t)?.[0].length || 0 : 0, m = AL_MARK.exec(t.slice(pre));
       if (k !== 'p') run = null;
       if (k === 'x' || (!k && a !== b)) continue;
       if (!run || k !== 'p') { const x = {at: at + pre, marks: []}; out.push(x); if (k === 'p') run = x; if (m) x.marks.push({at: at + pre, n: m[0].length, k: m[1]}); }
@@ -2003,7 +2009,7 @@ const Docs = (() => {
     for (const t of v.split('\n')) {
       const ls = o, le = o + t.length; o = le + 1; if (le <= s || ls >= e || !t.trim() || /^<!--.*-->\s*$/.test(t)) continue;
       const row = /^\s*\|/.test(t); if (row && /^[\s|:-]+$/.test(t)) continue;
-      const pre = row ? 0 : /^(#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|>\s?)?(\s*\{(?:left|center|right|justify)\}(?: (?![ \t]))?)?/.exec(t)[0].length;
+      const pre = row ? 0 : /^(#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+|\{list:\w+\}[ \t]*)?|>\s?)?(\s*\{(?:left|center|right|justify)\}(?: (?![ \t]))?)?/.exec(t)[0].length;
       const a = Math.max(s, ls + pre), b = Math.min(e, le); if (a >= b) continue;
       let p = a; for (const c of row ? v.slice(a, b).split(/(?<!\\)\|/) : [v.slice(a, b)]) { const x = p + c.length - c.trimStart().length, y = p + c.trimEnd().length; if (y > x) out.push([x, y]); p += c.length + 1; }
     }
@@ -2065,7 +2071,7 @@ const Docs = (() => {
     let out, from = s, to = e;
     const lineStart = v.lastIndexOf('\n', s - 1) + 1;
     const prefixLine = p => { const L = v.slice(lineStart, e).split('\n').map(l => p(l)).join('\n'); out = v.slice(0, lineStart) + L + v.slice(e); to = lineStart + L.length; from = lineStart; };
-    if (/^(h\d|ul|ol|quote|table)$/.test(kind) && ta.rich && ta.cell(s)) return toast('Titles, lists and other tables don’t go inside a table.', 'info');
+    if (/^(h\d|quote|table)$/.test(kind) && ta.rich && ta.cell(s)) return toast('Titles, lists and other tables don’t go inside a table.', 'info');
     switch (kind) {
       case 'bold': out = v.slice(0, s) + '**' + (sel || 'bold text') + '**' + v.slice(e); from = s + 2; to = from + (sel || 'bold text').length; break;
       case 'italic': out = v.slice(0, s) + '*' + (sel || 'italic text') + '*' + v.slice(e); from = s + 1; to = from + (sel || 'italic text').length; break;
@@ -2075,21 +2081,53 @@ const Docs = (() => {
       case 'link': { const t = sel || 'link text'; out = v.slice(0, s) + `[${t}](https://)` + v.slice(e); from = s + t.length + 3; to = from + 8; break; }
       case 'h0': prefixLine(l => l.replace(/^(#{1,6}\s+|>\s?)/, '')); break;
       case 'h1': case 'h2': case 'h3': case 'h4': { const h = '#'.repeat(+kind[1]) + ' '; const all = v.slice(lineStart, e).split('\n').every(l => l.startsWith(h)); prefixLine(l => (all ? '' : h) + l.replace(/^#{1,6}\s+/, '')); break; }      // the same button again: normal text
-      case 'ul': prefixLine(l => l.startsWith('- ') ? l.slice(2) : '- ' + l.replace(/^(\d+\.\s|>\s?)/, '')); break;
-      case 'ol': { let n = lastNumber(v.slice(0, lineStart)); prefixLine(l => /^\d+\.\s/.test(l) ? l.replace(/^\d+\.\s/, '') : `${++n}. ${l.replace(/^(- (?!\[)|>\s?)/, '')}`); break; }
       case 'table': { const T = '| Column 1 | Column 2 | Column 3 |\n|----------|----------|----------|\n|          |          |          |\n|          |          |          |'; const pre = s && v[s - 1] !== '\n' ? '\n\n' : s && v[s - 2] !== '\n' ? '\n' : '', post = v[e] === '\n' ? '\n' : '\n\n'; out = v.slice(0, s) + pre + T + post + v.slice(e); from = s + pre.length + 2; to = from + 8; break; }
       case 'quote': prefixLine(l => l.startsWith('> ') ? l.slice(2) : '> ' + l); break;
       default: return;
     }
-    if (ta.rich && s === e && /^(h\d|ul|ol|quote)$/.test(kind)) { const le = v.indexOf('\n', e) < 0 ? v.length : v.indexOf('\n', e), left = le - s; from = to = Math.max(lineStart, (out.indexOf('\n', lineStart) < 0 ? out.length : out.indexOf('\n', lineStart)) - left); }      // the cursor stays where it was
+    if (ta.rich && s === e && /^(h\d|quote)$/.test(kind)) { const le = v.indexOf('\n', e) < 0 ? v.length : v.indexOf('\n', e), left = le - s; from = to = Math.max(lineStart, (out.indexOf('\n', lineStart) < 0 ? out.length : out.indexOf('\n', lineStart)) - left); }      // the cursor stays where it was
     setText(ta, out, from, to); paintSide(); tblTools();
   }
-  // the number of the last numbered item above, in the same section (0 = none): the list button goes on from there, also after a paragraph
-  function lastNumber(above) {
+  /* ---- lists. An item: its level, its type as in LISTS ("ol:i:."; 'task' with a box), its number, the length of what comes before the text */
+  function listItem(l) {
+    const m = /^([ \t]*)([-*+]|(\d{1,9})([.)]))[ \t]+(?:(\[[ xX]\])(?:[ \t]+|$)|\{list:(\w+)\}[ \t]*)?/.exec(l); if (!m) return null;
+    const ol = m[3] != null, sty = (ol ? Notes.NUMS : Notes.BULLETS)[m[6]] ? m[6] : '';
+    return {ws: m[1], lvl: m[1].replace(/\t/g, '  ').length >> 1, type: m[5] ? 'task' : ol ? `ol:${sty}:${m[4]}` : `ul:${sty}:`, n: ol ? +m[3] : 0, len: m[0].length};
+  }
+  // gives a type to the selected lines or, with only the cursor in an item, to its list (the items of its level); the type they already have takes the list off
+  function listType(type) {
+    const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
+    const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, L = []; let o = 0; for (const t of v.split('\n')) { L.push({o, t, x: listItem(t)}); o += t.length + 1; }
+    if (ta.rich ? ta.cell(s) : Clip.tableAt(v, s)) return toast('Titles, lists and other tables don’t go inside a table.', 'info');
+    const at = p => L.findIndex(l => p <= l.o + l.t.length), a = at(s), b = at(e > s && v[e - 1] === '\n' ? e - 1 : e), one = L[a].x;
+    let T = []; for (let i = a; i <= b; i++) if (a === b || (L[i].t.trim() && !/^\s*\||^<!--.*-->\s*$/.test(L[i].t))) T.push(i); if (!T.length) return;
+    const off = T.every(i => L[i].x?.type === type), whole = !off && s === e && one;
+    if (whole) for (const d of [-1, 1]) for (let i = a + d; L[i]?.x && L[i].x.lvl >= one.lvl; i += d) { if (L[i].x.lvl > one.lvl) continue; if (L[i].x.type !== one.type) break; T.push(i); }
+    T.sort((x, y) => x - y);
+    const [kind, sty, sep] = type.split(':'), n = [], ed = [];
+    for (const i of T) {
+      const {o: from, t, x} = L[i], lvl = x?.lvl || 0; let mark = '';
+      if (!off) {
+        if (kind === 'ol') {
+          n.length = Math.min(n.length, lvl + 1);      // a new list inside the next item
+          if (n[lvl] == null) { const p = L[i - 1]?.x; n[lvl] = /^ol/.test(x?.type) && (whole || !(p?.lvl === lvl && /^ol/.test(p.type))) ? x.n - 1 : lastNumber(v.slice(0, from), type, lvl); }
+          mark = `${++n[lvl]}${sep} `;
+        } else mark = '- ';
+        mark = (x?.ws || '') + mark + (sty ? `{list:${sty}} ` : kind === 'task' ? '[ ] ' : '');
+      }
+      const del = x ? x.len : /^(?:#{1,6}\s+|\s*>\s?|[ \t]+)?/.exec(t)[0].length; if (t.slice(0, del) !== mark) ed.push({at: from, del, ins: mark});
+    }
+    if (!ed.length) return;
+    const move = p => { let d = 0; for (const x of ed) { if (x.at > p) break; d += p >= x.at + x.del ? x.ins.length - x.del : x.at + x.ins.length - p; } return p + d; };
+    const s2 = move(s); put(ta, ed, s2, Math.max(s2, move(e))); paintSide(); tblTools();
+  }
+  // the number of the last item of the same type above, in the same section (0 = none): a new list goes on from there, also after a paragraph
+  function lastNumber(above, type, lvl) {
     const L = above.split('\n');
     for (let i = L.length - 1; i >= 0; i--) {
       if (/^#{1,6}\s/.test(L[i]) || TAB_RE.test(L[i]) || /^\s*(-{3,}|\*{3,})\s*$/.test(L[i])) return 0;
-      const m = /^(\d{1,6})\.\s/.exec(L[i]); if (m) return +m[1];
+      const x = listItem(L[i]); if (x && x.lvl === lvl && /^ol/.test(x.type)) return x.type === type ? x.n : 0;
+      if (lvl && L[i].trim() && (!x || x.lvl < lvl)) return 0;
     }
     return 0;
   }
@@ -2781,9 +2819,10 @@ const Docs = (() => {
   }
   // a suggestion in words: "Heading 2", "bold" when only the look changes; otherwise the text without its marks
   const LOOK = [['bold', /\*\*/g], ['italic', /(?<!\*)\*(?!\*)|\*\*\*/g], ['underline', /<u>/g], ['strikethrough', /~~/g], ['highlight', /==/g], ['text color', /\{(red|orange|green|blue|purple|grey|gray)\}/g], ['link', /\]\(/g], ['code', /`/g]];
-  const PREFIX = /^(#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|\s*>\s?)?(\s*\{(?:left|center|right|justify)\}(?: (?![ \t]))?)?/;
+  const PREFIX = /^(#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+|\{list:\w+\}[ \t]*)?|\s*>\s?)?(\s*\{(?:left|center|right|justify)\}(?: (?![ \t]))?)?/;
   const words = t => t.split('\n').filter(l => !/^\s*\|[\s:|-]*-[\s:|-]*\|\s*$/.test(l)).map(l => l.replace(PREFIX, '').replace(/<br>/g, ' ').replace(/^\s*\||\|\s*$/g, '').replace(/(?<!\\)\|/g, ' · ').replace(/\*{1,3}|<\/?u>|~~|==(\{\w+\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\{[\d.]+pt\}|\{font:[\w ]+\}|\{\/(?:pt|font)\}|`|\u2060/g, '').replace(/!\[([^\]]*)\]\(img:[^)]*\)(\{\d+%\})?/g, (_m, n) => `(picture: ${n})`).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')).join('\n');
-  const blockName = l => { const p = PREFIX.exec(l) || [], a = p[1] || '', al = /\w+/.exec(p[2] || '')?.[0]; return [/^#/.test(a) ? 'Heading ' + a.trim().length : /^\s*[-*+]\s+\[/.test(a) ? 'checklist' : /^\s*[-*+]/.test(a) ? 'bulleted list' : /\d/.test(a) ? 'numbered list' : />/.test(a) ? 'quote' : '', al ? (al === 'justify' ? 'justified' : al === 'center' ? 'centred' : 'aligned ' + al) : ''].filter(Boolean).join(', ') || 'normal text'; };
+  const listName = t => (/^ol/.test(t) ? 'numbered list' : 'bulleted list') + (/^(ul::|ol::\.)$/.test(t) ? '' : ` (${(LISTS.find(x => x[0] === t) || [])[2]?.toLowerCase().replace(/^i\b.*/, m => /^ol:I/.test(t) ? m.toUpperCase() : m) || 'other numbers'})`);
+  const blockName = l => { const p = PREFIX.exec(l) || [], a = p[1] || '', al = /\w+/.exec(p[2] || '')?.[0]; return [/^#/.test(a) ? 'Heading ' + a.trim().length : /^\s*[-*+]\s+\[/.test(a) ? 'checklist' : listItem(a) ? listName(listItem(a).type) : />/.test(a) ? 'quote' : '', al ? (al === 'justify' ? 'justified' : al === 'center' ? 'centred' : 'aligned ' + al) : ''].filter(Boolean).join(', ') || 'normal text'; };
   function sugWords(c, now, B) {      // -> {fmt} or {del, ins}
     const rep = c.rep || '', at = c.anchor ? (c.ins ? visAfter(B, c.anchor[1]) : visBefore(B, c.anchor[0])) : 0, end = c.ins ? at : visAfter(B, c.anchor[1]);
     if (at != null && end != null) {      // the marks at the beginning of a line
@@ -2937,7 +2976,7 @@ const Docs = (() => {
       const html = previewHtml(D.R.B, D.R.title, {all: true, heads: !!P.tabhead});
       const LF = layFormat(), lcss = `@page{size:${LF.w}mm ${LF.h}mm;margin:${LF.t}mm}body{font:${LF.pt}pt/${LF.sp ? +(1.2 * LF.sp).toFixed(3) : 1.5} ${LF.font}}@media print{body{max-width:none;margin:0;padding:0}}`;
       const SF = sheetFormat(), gcss = SF ? `@page{size:${SF.w}mm ${SF.h}mm;margin:${SF.t}mm ${SF.r}mm ${SF.b}mm ${SF.l}mm}body{font:${SF.pt}pt/1.15 ${SF.font} !important;max-width:none !important;margin:0 !important;padding:0 !important}h1{font-size:${SF.pt + 5}pt !important}h2{font-size:${SF.pt + 2}pt !important;margin-top:.9em !important}h3{font-size:${SF.pt + 1}pt !important}p{margin:0 0 .35em}` : lcss;
-      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>@page{size:A4;margin:25mm;@bottom-center{content:counter(page)}}table{border-collapse:collapse;margin:.8em 0}td,th{border:1px solid #888;padding:4px 9px;vertical-align:top}th{background:#eee}img{max-width:100%;height:auto}body{font:12pt/1.5 Georgia,'Times New Roman',serif;max-width:700px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:22pt}h2{font-size:16pt;margin-top:1.4em}h3{font-size:13pt}h6{font-size:.83em;font-style:italic;margin:1.67em 0}h6 em{font-style:normal}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:14px;color:#444}code{background:#f2f2f2;padding:0 3px}.dx-refs li{margin:.3em 0}.dx-refs.by-name{list-style:none;padding-left:2em}.dx-refs.by-name li{text-indent:-2em}.dx-tabpart+.dx-tabpart{break-before:page}.dx-tabh{font-size:1.5em;font-weight:bold;margin:.2em 0 .6em}.lay-just p,.lay-just li,.lay-just blockquote{text-align:justify}.lay-ind p{text-indent:.75cm}.lay-ind blockquote p,.lay-ind p.al-center,.lay-ind p.al-right{text-indent:0}.dx-prev .al-left{text-align:left}.dx-prev .al-center{text-align:center}.dx-prev .al-right{text-align:right}.dx-prev .al-justify{text-align:justify}.dx-prev p,.dx-prev li{white-space:pre-wrap;tab-size:3em}.dx-ind{display:inline-block;white-space:pre;text-indent:0}.dx-empty+*{margin-top:0}.dx-img{display:block}.al-center .dx-img{margin-left:auto;margin-right:auto}.al-right .dx-img{margin-left:auto}.dx-pb{break-after:page;height:0}${gcss}</style>${html}<script>setTimeout(()=>print(),300)<\/script>`);
+      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>${Notes.LIST_CSS}ol.rom{padding-left:3em}li.task{list-style:none;margin-left:-1.35em}@page{size:A4;margin:25mm;@bottom-center{content:counter(page)}}table{border-collapse:collapse;margin:.8em 0}td,th{border:1px solid #888;padding:4px 9px;vertical-align:top}th{background:#eee}img{max-width:100%;height:auto}body{font:12pt/1.5 Georgia,'Times New Roman',serif;max-width:700px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:22pt}h2{font-size:16pt;margin-top:1.4em}h3{font-size:13pt}h6{font-size:.83em;font-style:italic;margin:1.67em 0}h6 em{font-style:normal}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:14px;color:#444}code{background:#f2f2f2;padding:0 3px}.dx-refs li{margin:.3em 0}.dx-refs.by-name{list-style:none;padding-left:2em}.dx-refs.by-name li{text-indent:-2em}.dx-tabpart+.dx-tabpart{break-before:page}.dx-tabh{font-size:1.5em;font-weight:bold;margin:.2em 0 .6em}.lay-just p,.lay-just li,.lay-just blockquote{text-align:justify}.lay-ind p{text-indent:.75cm}.lay-ind blockquote p,.lay-ind p.al-center,.lay-ind p.al-right{text-indent:0}.dx-prev .al-left{text-align:left}.dx-prev .al-center{text-align:center}.dx-prev .al-right{text-align:right}.dx-prev .al-justify{text-align:justify}.dx-prev p,.dx-prev li{white-space:pre-wrap;tab-size:3em}.dx-ind{display:inline-block;white-space:pre;text-indent:0}.dx-empty+*{margin-top:0}.dx-img{display:block}.al-center .dx-img{margin-left:auto;margin-right:auto}.al-right .dx-img{margin-left:auto}.dx-pb{break-after:page;height:0}${gcss}</style>${html}<script>setTimeout(()=>print(),300)<\/script>`);
       w.document.close(); return;
     }
     if (kind === 'docx') return wordDialog();
@@ -2978,11 +3017,11 @@ const Docs = (() => {
   function pasteMd(ta, md) {
     if (ta.rich && ta.cell(ta.selectionStart)) {      // into a cell: a table fills the cells from here on, the rest is the text of the cell
       const L = md.trim().split('\n'); if (Clip.isRow(L[0]) && Clip.isRow(L[1] || '')) { ta.focus({preventScroll: true}); ta.fill(L.filter((l, i) => i !== 1 && Clip.isRow(l)).map(l => Clip.cells(l))); D.sel = selection(); return tblTools(); }
-      ta.focus({preventScroll: true}); ta.type(md.trim().replace(/^#{1,6}\s+/gm, '').replace(/^\s*[-*+]\s+/gm, '• '), 'input.paste'); return;
+      ta.focus({preventScroll: true}); ta.type(md.trim().replace(/^#{1,6}\s+/gm, '').replace(/^(\s*[-*+]|\s*\d+[.)])\s+\{list:(\w+)\}[ \t]*/gm, (_, m, y) => Notes.listLabel(m.trim(), y) + ' ').replace(/^\s*[-*+]\s+/gm, '• '), 'input.paste'); return;
     }
-    const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, multi = /\n/.test(md) || /^(\||- |\d+\. |#)/.test(md);
+    const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, multi = /\n/.test(md) || /^(\||- |\d+[.)] |#)/.test(md);
     let pre = '', post = '';
-    if (multi) { if (s && v[s - 1] !== '\n') pre = '\n\n'; else if (s > 1 && v[s - 2] !== '\n') pre = '\n'; if (e < v.length && v[e] !== '\n') post = '\n\n'; else if (e < v.length - 1 && v[e + 1] !== '\n' && /^(\||- |\d+\. )/.test(md) === false) post = '\n'; }
+    if (multi) { if (s && v[s - 1] !== '\n') pre = '\n\n'; else if (s > 1 && v[s - 2] !== '\n') pre = '\n'; if (e < v.length && v[e] !== '\n') post = '\n\n'; else if (e < v.length - 1 && v[e + 1] !== '\n' && /^(\||- |\d+[.)] )/.test(md) === false) post = '\n'; }
     const ins = pre + md + post; setText(ta, v.slice(0, s) + ins + v.slice(e), s + ins.length, null, 'input.box.paste');
     paintNow(); refsSoon(); tblTools();
     toast('Pasted with its formatting (headings, lists, tables).');
@@ -2990,7 +3029,7 @@ const Docs = (() => {
   function fmtState() {      // the buttons show what the text at the cursor already has (its marks are hidden)
     const ta = $('#dx-text', D.host), sv = $('#dx-sz-v', D.host); setPt(); if (ta && sv) sv.textContent = sizeNow(ta); if (ta) paintFont(ta); if (!ta?.rich) return; let on = ta.stylesAt(ta.selectionStart);
     if (ta.selectionEnd > ta.selectionStart) { const f = inlineState(ta), b = [...on].filter(k => !INL[k]); on = new Set([...b, ...Object.keys(INL).filter(f)]); }
-    $$('.dx-tools [data-fmt]', D.host).forEach(b => { if (['bold', 'italic', 'under', 'strike', 'code', 'ul', 'ol', 'link'].includes(b.dataset.fmt)) b.classList.toggle('on', on.has(b.dataset.fmt)); });
+    $$('.dx-tools [data-fmt]', D.host).forEach(b => { if (['bold', 'italic', 'under', 'strike', 'code', 'link'].includes(b.dataset.fmt)) b.classList.toggle('on', on.has(b.dataset.fmt)); });
   }
   function tblTools() {
     fmtState(); const ta = $('#dx-text', D.host); if (!ta || !$('#dx-st-v', D.host)) return;
@@ -3053,11 +3092,11 @@ const Docs = (() => {
       if (D.R && !D.view && (e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyP') { e.preventDefault(); togglePreview(); return; }
       if (inTx(e.target) && (e.metaKey || e.ctrlKey) && e.altKey && e.key.toLowerCase() === 'm') { e.preventDefault(); D.side = 'comments'; paintSide(); $('#dx-cnew', host)?.focus(); }
       if (inTx(e.target) && e.key === 'Enter' && D.can && !e.shiftKey && !e.metaKey && !e.ctrlKey) {   // continue a list
-        const t = theTx(e.target), s = t.selectionStart, ls = t.value.lastIndexOf('\n', s - 1) + 1, line = t.value.slice(ls, s), m = line.match(/^(\s*)(- \[[ x]\] |[-*] |(\d+)\. |> )(.*)$/);
+        const t = theTx(e.target), s = t.selectionStart, ls = t.value.lastIndexOf('\n', s - 1) + 1, line = t.value.slice(ls, s), m = line.match(/^(\s*)(- \[[ x]\] |[-*] (?:\{list:\w+\} ?)?|(\d+)([.)] (?:\{list:\w+\} ?)?)|> )(.*)$/);
         if (m && s === t.selectionEnd) {
           e.preventDefault();
-          if (!m[4].trim()) { setText(t, t.value.slice(0, ls) + t.value.slice(s), ls); tblTools(); return; }   // an empty item ends the list
-          const nxt = m[3] ? `${m[1]}${+m[3] + 1}. ` : m[2].startsWith('- [') ? `${m[1]}- [ ] ` : m[1] + m[2];
+          if (!m[5].trim()) { setText(t, t.value.slice(0, ls) + t.value.slice(s), ls); tblTools(); return; }   // an empty item ends the list
+          const nxt = m[3] ? m[1] + (+m[3] + 1) + m[4] : m[2].startsWith('- [') ? `${m[1]}- [ ] ` : m[1] + m[2];
           if (t.rich) return t.type('\n' + nxt);
           t.value = t.value.slice(0, s) + '\n' + nxt + t.value.slice(t.selectionEnd); const p = s + 1 + nxt.length; t.setSelectionRange(p, p); editTo(t.value); autosize(t);
         }
@@ -3227,6 +3266,7 @@ const Docs = (() => {
       if (subClick(t)) return;
       const side = t.closest('[data-dx-side]')?.dataset.dxSide; if (side) { D.side = side; paintSide(); return refsSoon(0); }
       const tb = t.closest('[data-tbl]')?.dataset.tbl; if (tb) return tblOp(tb);
+      const lt = t.closest('[data-lt]')?.dataset.lt; if (lt) return listType(lt);
       const fmt = t.closest('[data-fmt]')?.dataset.fmt;
       if (fmt) { if (fmt === 'comment' || fmt === 'suggest') { D.sel = selection(); D.side = 'comments'; paintSide(); if (fmt === 'suggest') return addComment(true); $('#dx-cnew', host)?.focus(); return; } if (fmt === 'cite') { D.side = 'cite'; paintSide(); refsSoon(0); $('#dx-cq', host)?.focus(); return; } if (fmt === 'image') return pickImage(); return wrap(fmt); }
       const imi = t.closest('[data-dx-imgins]')?.dataset.dxImgins; if (imi) { const [id, nm] = imi.split('|'); const ta = $('#dx-text', host); if (ta) { const v = ta.value, s2 = ta.selectionStart; insertAtCursor(`${s2 && v[s2 - 1] !== '\n' ? '\n\n' : ''}![${nm}](img:${id})\n\n`); } return; }

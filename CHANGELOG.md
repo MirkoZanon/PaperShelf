@@ -2,6 +2,15 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.20 – 2026-12-27
+- **More types of lists in documents**: the list menu of the toolbar now has Roman numerals (i. ii. iii., I. II. III., i) ii) iii)), letters (a. b. c., A. B. C., a) b) c)), numbers with a parenthesis (1) 2) 3)), and circles, squares, dashes, arrows and check marks next to the usual dots.
+- **Checklist** is in the same menu: click a box to tick it. Word and *Preview* show the boxes too.
+- With the cursor in a list, another type changes the whole list at that level, so each level can have its own; with some lines selected, only those. **Enter** goes on with the same type.
+- The types show in *Edit*, *Suggest*, *Preview*, PDF, Word and plain text. In a Markdown file they are plain numbers or bullets.
+- Numbered lists pasted from Word keep their numbers, letters or Roman numerals, instead of becoming bullets.
+- Fix: a list written as 1) 2) 3) was shown as 1. 2. 3. in *Preview* and PDF, and **Enter** did not continue it.
+- People in the document with an older version see a mark such as `{list:i}` at the start of those items until they update.
+
 ## 4.19 – 2026-12-27
 - **A tidier toolbar in documents**: it takes one line instead of two, and what belongs together stays together. **Cite**, **Comment** and **Suggest** are always side by side.
 - **New menus**: the style of the line (normal text, headings 1–4, quote), alignment, lists, **Insert** (table, picture, link, page break, bibliography, new tab) and **View** (who wrote what, formatting marks). The closed menus show the style and the alignment of the line you are in.
