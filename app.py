@@ -44,6 +44,7 @@ import concepts
 import insights
 import journals
 import metadata
+import abstracts
 import pdffinder
 import people
 import report
@@ -167,6 +168,8 @@ NEW_PAPER_COLUMNS = {
     "status_at": "TEXT NOT NULL DEFAULT ''", "read_at": "TEXT NOT NULL DEFAULT ''", "read_page": "INTEGER",
     "read_pages": "INTEGER", "alerts": "TEXT NOT NULL DEFAULT ''", "published": "TEXT NOT NULL DEFAULT ''",
     "checked_at": "TEXT NOT NULL DEFAULT ''",
+    # 4.12: "new …" = its abstract is to be looked for, otherwise when it was last looked for
+    "abstract_at": "TEXT NOT NULL DEFAULT ''",
 }
 NEW_GROUP_COLUMNS = {"uid": "TEXT", "updated_at": "TEXT NOT NULL DEFAULT ''", "color": "TEXT NOT NULL DEFAULT ''",
                      "review": "TEXT NOT NULL DEFAULT ''"}
@@ -470,6 +473,15 @@ def store_citation_data(db, pid, data: dict):
                 data.get("cited_by_count"), now(), pid))
 
 
+ABS_WAKE = threading.Event()     # there are abstracts to look for (see abstracts_loop)
+
+
+def want_abstract(db, pid):
+    """Look for the abstract of this paper in the background, if it has none. To be called before the commit."""
+    db.execute("UPDATE papers SET abstract_at=? WHERE id=? AND trim(abstract)=''", ("new " + now(), pid))
+    ABS_WAKE.set()
+
+
 def insert_paper(db, meta, group_id=None):
     """Insert (or find the existing copy of) a paper. Returns (id, was_duplicate)."""
     dup = find_duplicate(db, meta)
@@ -503,6 +515,7 @@ def insert_paper(db, meta, group_id=None):
         if not (row["pdf_path"] and os.path.isfile(row["pdf_path"])):
             path = pdffinder.save_pdf(pdf_bytes, meta, get_settings(db)["pdf_dir"])
             db.execute("UPDATE papers SET pdf_path=? WHERE id=?", (str(path), pid))
+    want_abstract(db, pid)
     db.commit()
     return pid, duplicate
 
@@ -615,6 +628,7 @@ def try_download(db, pid) -> dict:
     except OSError as exc:
         return {"ok": False, "error": f"Could not save the PDF: {exc}", "tried": [], "landing": landing}
     db.execute("UPDATE papers SET pdf_path=?, updated_at=? WHERE id=?", (res["path"], now(), pid))
+    want_abstract(db, pid)
     db.commit()
     return {"ok": True, **res}
 
@@ -745,6 +759,96 @@ def fulltext_loop():
         finally:
             db.close()
         STOP.wait(2 if n else 60)
+
+
+# ---- abstracts (see abstracts.py)
+# What the loop is doing, for the window "Check for abstracts": how many papers were asked for and found
+ABS_RUN = {"total": 0, "online": 0, "pdf": 0, "silent": [], "offline": False}
+
+
+def _abstracts_step(db) -> int | None:
+    """Look for the next abstracts. Returns how many papers were looked at, None when offline."""
+    rows = db.execute("SELECT * FROM papers WHERE abstract_at LIKE 'new%' AND trim(abstract)='' ORDER BY id DESC LIMIT ?",
+                      (abstracts.BATCH,)).fetchall()
+    if not rows:
+        return 0
+    papers = [row_to_paper(r, {}) for r in rows]
+
+    def tell(p, text, source):
+        ts = now()
+        if text:    # never over an abstract written in the meantime
+            n = db.execute("UPDATE papers SET abstract=?, abstract_at=?, updated_at=? WHERE id=? AND trim(abstract)=''",
+                           (text, ts, ts, p["id"])).rowcount
+            ABS_RUN["pdf" if source == abstracts.FROM_PDF else "online"] += n
+        else:       # asked again in the meantime (e.g. a PDF was attached): it stays in the queue
+            db.execute("UPDATE papers SET abstract_at=? WHERE id=? AND abstract_at=?", (ts, p["id"], p["abstract_at"]))
+        db.commit()
+
+    try:
+        silent = abstracts.find(papers, get_settings(db)["email"], tell)
+    except abstracts.Offline:
+        return None
+    ABS_RUN["silent"] = sorted({*ABS_RUN["silent"], *silent})
+    return len(papers)
+
+
+def abstracts_loop():
+    """Look for the missing abstracts in the background: papers just added, and the whole library when asked."""
+    pause = 60
+    while not STOP.is_set():
+        ABS_WAKE.clear()
+        db = connect()
+        try:
+            n = _abstracts_step(db)
+        except Exception as exc:  # noqa: BLE001 - background task
+            logging.getLogger("papershelf").warning("looking for abstracts failed: %s", exc)
+            n = None
+        finally:
+            db.close()
+        ABS_RUN["offline"] = n is None
+        if n:
+            pause = 60
+            continue
+        if ABS_WAKE.wait(pause if n is None else 60):
+            STOP.wait(0.7)      # the paper is being saved; others may be coming too
+        pause = min(pause * 2, 900) if n is None else 60
+
+
+@app.get("/api/library/abstracts")
+def library_abstracts():
+    """The papers without abstract, and how the search is going."""
+    db = get_db()
+    rows = db.execute("SELECT id, title, authors, year, doi, abstract_at FROM papers WHERE trim(abstract)='' ORDER BY id DESC").fetchall()
+    total = db.execute("SELECT COUNT(*) FROM papers").fetchone()[0]
+    return jsonify(total=total, run=ABS_RUN, waiting=sum(r["abstract_at"].startswith("new") for r in rows),
+                   missing=[{"id": r["id"], "title": r["title"], "doi": bool(r["doi"]), "looked": bool(r["abstract_at"]),
+                             "label": refcheck.label({"authors": json.loads(r["authors"] or "[]"), "year": r["year"]})} for r in rows])
+
+
+@app.post("/api/library/abstracts/check")
+def library_abstracts_check():
+    """Look for the abstracts of all the papers that have none (or of the ids given). {"stop": true} ends the search."""
+    body = request.get_json(silent=True) or {}
+    db = get_db()
+    if body.get("stop"):
+        db.execute("UPDATE papers SET abstract_at='' WHERE abstract_at LIKE 'new%'")
+        db.commit()
+        return jsonify(ok=True)
+    ids = [int(i) for i in body.get("ids") or []] or [r[0] for r in db.execute("SELECT id FROM papers WHERE trim(abstract)=''")]
+    ABS_RUN.update(total=len(ids), online=0, pdf=0, silent=[])
+    for pid in ids:
+        want_abstract(db, pid)
+    db.commit()
+    ABS_WAKE.set()
+    return jsonify(ok=True, total=len(ids))
+
+
+@app.post("/api/library/abstracts/news")
+def library_abstracts_news():
+    """Of these papers, the ones whose search has ended."""
+    db = get_db()
+    ids = [int(i) for i in (request.get_json(silent=True) or {}).get("ids") or []]
+    return jsonify(papers=[p for p in load_papers(db, ids) if not p["abstract_at"].startswith("new")])
 
 
 @app.get("/api/search-topic")
@@ -996,9 +1100,13 @@ def library_refcheck_fill():
 @app.put("/api/papers/<int:pid>")
 def update_paper(pid):
     db = get_db()
-    if not load_paper(db, pid):
+    old = load_paper(db, pid)
+    if not old:
         return error("Paper not found", 404)
     apply_changes(db, pid, request.get_json(silent=True) or {})
+    new = load_paper(db, pid)
+    if any(new[f] != old[f] for f in ("doi", "arxiv_id", "url")) or (new["title"] != old["title"] and not new["doi"]):
+        want_abstract(db, pid)      # now it can be found
     db.commit()
     _resync_shared_meta(db, [pid])
     return jsonify(paper=load_paper(db, pid))
@@ -1064,6 +1172,7 @@ def refresh_paper(pid):
     if meta.get("_pdf_bytes") and not p["pdf_exists"]:
         path = pdffinder.save_pdf(meta["_pdf_bytes"], meta, get_settings(db)["pdf_dir"])
         db.execute("UPDATE papers SET pdf_path=? WHERE id=?", (str(path), pid))
+    want_abstract(db, pid)
     db.commit()
     _resync_shared_meta(db, [pid])
     return jsonify(paper=load_paper(db, pid))
@@ -1110,6 +1219,7 @@ def upload_pdf(pid):
         return error("That file doesn't look like a PDF.")
     path = pdffinder.save_pdf(data, p, get_settings(db)["pdf_dir"])
     db.execute("UPDATE papers SET pdf_path=?, updated_at=? WHERE id=?", (str(path), now(), pid))
+    want_abstract(db, pid)
     db.commit()
     return jsonify(paper=load_paper(db, pid))
 
@@ -1510,7 +1620,7 @@ def assign_papers(gid):
 # --------------------------------------------------------------------------- #
 # API: institutional access (library proxy + Downloads folder)
 # --------------------------------------------------------------------------- #
-WATCHER = watchermod.DownloadWatcher(connect, lambda db: get_settings(db), move_to_trash)
+WATCHER = watchermod.DownloadWatcher(connect, lambda db: get_settings(db), move_to_trash, want_abstract)
 
 
 @app.post("/api/papers/<int:pid>/await")
@@ -6818,6 +6928,7 @@ def main():
     threading.Thread(target=live_loop, daemon=True).start()
     threading.Thread(target=sjr_watch_loop, daemon=True).start()
     threading.Thread(target=fulltext_loop, daemon=True).start()
+    threading.Thread(target=abstracts_loop, daemon=True).start()
     WATCHER.start()
     import flask.cli
     logging.getLogger("werkzeug").setLevel(logging.ERROR)  # keep the Terminal window quiet

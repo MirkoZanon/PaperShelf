@@ -28,10 +28,11 @@ def _norm(s):
 
 
 class DownloadWatcher:
-    def __init__(self, connect, get_settings, on_remove=None):
+    def __init__(self, connect, get_settings, on_remove=None, on_attach=None):
         self.connect = connect            # () -> sqlite3 connection
         self.get_settings = get_settings  # (db) -> dict
         self.on_remove = on_remove        # (path) -> None, e.g. move to Trash
+        self.on_attach = on_attach        # (db, paper id) -> None, before the commit
         self.awaiting: dict[int, float] = {}
         self.seen: dict[str, tuple] = {}
         self.sizes: dict[str, int] = {}
@@ -168,6 +169,8 @@ class DownloadWatcher:
         path = pdffinder.save_pdf(data, paper, settings["pdf_dir"])
         db.execute("UPDATE papers SET pdf_path=?, updated_at=? WHERE id=?",
                    (str(path), metadata_now(), paper_id))
+        if self.on_attach:
+            self.on_attach(db, paper_id)
         db.commit()
         with self.lock:
             self.awaiting.pop(paper_id, None)

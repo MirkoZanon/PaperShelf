@@ -2,6 +2,14 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.13 – 2026-12-27
+- **Abstracts by themselves**: when you add a paper, in any way (DOI, link, PDF, from a profile or from a group), PaperShelf looks for its abstract in the background and shows it in the paper as soon as it is found. Until now many papers, for example from Elsevier or Springer, stayed without.
+- **Check for abstracts**: the new **✓ Abstracts** button above the list, next to *Check refs*, looks for all the abstracts missing in your library. You see how it goes, you can close the window while it works, and at the end it lists the papers for which nothing was found.
+- It looks in arXiv, Europe PMC (with PubMed), Crossref, OpenAlex and Semantic Scholar, then in the publisher's page and in the PDF saved on your computer. Abstracts you already have are never changed.
+- A paper without abstract has a **Look for the abstract** button. If you add a DOI or a PDF later, PaperShelf looks again by itself. Without internet, it tries again later.
+- Only the DOI (or arXiv / PubMed number) is sent, or the title for papers without one. PDFs are read on your computer.
+- The box of the abstract is now as tall as its text.
+
 ## 4.12 – 2026-12-27
 - **Your own order of publications in the CV**: ↑ and ↓ next to each paper move it inside its group, also for papers added automatically from your profile. New papers come in at the top of their group; *Sort by year again* forgets the order you set.
 - **Only papers**: a tick above the list of publications leaves out conference abstracts, posters, data, software and other items at once, with *Chosen by me* and with *Everything, automatically*.

@@ -34,7 +34,7 @@ from pathlib import Path
 from winapi import NO_WINDOW
 
 JSON_COLS = {"authors", "keywords", "refs", "related", "note_list"}
-SKIP_COLS = {"id", "pdf_path"}
+SKIP_COLS = {"id", "pdf_path", "abstract_at"}   # what makes sense on one computer only
 MAX_PDF_BYTES = 95 * 1024 * 1024  # GitHub refuses files over 100 MB
 
 GIT_MISSING = ("Git is not installed. On a Mac open the Terminal app and run:  xcode-select --install   "

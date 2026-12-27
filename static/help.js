@@ -37,6 +37,8 @@ const Help = (() => {
         <li><b>PDF files</b>: drop them anywhere on the window; the DOI inside fills in the details.</li>
         <li><b>From the browser</b>: drag the two buttons from <b>Settings → General → Browser buttons</b> to your bookmarks bar.</li>
         <li>Wrong details? Edit any field, or <b>↻ Update metadata</b>. The same DOI is never added twice.</li></ul>
+      <h4>Abstracts</h4>
+      <p>PaperShelf looks for the abstract of every paper you add and shows it in the paper's details. For papers already in the library: <b>✓ Abstracts</b> above the list looks for all the missing ones. It uses public sources (arXiv, Europe PMC / PubMed, Crossref, OpenAlex, Semantic Scholar), the publisher's page and your PDF. Some papers have none, such as letters and editorials.</p>
       <h4>Labels</h4>
       <ul><li>A paper can have <b>any number of labels</b>; they can be nested. Click a label to list its papers. Deleting a label never deletes papers.</li>
         <li>Drag papers onto a label (select several with ${kbd(isMac() ? '⌘' : 'Ctrl')}- or ${kbd('Shift')}-click), or <b>right-click</b> a paper for the label menu.</li>

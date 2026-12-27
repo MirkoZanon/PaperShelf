@@ -406,6 +406,7 @@ python app.py [--port 5055] [--no-browser]
 app.py            web server (Flask), database (SQLite), API
 metadata.py       links/DOIs/titles → paper details (Crossref, OpenAlex, arXiv, PubMed, page meta tags)
 pdffinder.py      legal open-access PDF search and download
+abstracts.py      finds missing abstracts (public databases, publisher page, saved PDF)
 citations.py      citation styles and exports (txt, rtf, html, BibTeX, RIS, CSL-JSON, CSV)
 sync.py           GitHub sync (plain-text library in a git repository, last-edit-wins merge)
 people.py         researcher profiles (ORCID, OpenAlex, Wikidata, PubMed roles, Google Scholar import)

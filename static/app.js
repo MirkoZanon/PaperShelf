@@ -143,6 +143,7 @@ function renderAll() {
   renderSidebar(); renderList(); renderMode();
   const editing = $('#detail-body').contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
   if (state.openId && !editing) renderDetail();
+  Abstracts.watch();
 }
 
 /* ------------------------------------------------------------------ groups */
@@ -705,7 +706,7 @@ function detailRest(p, link, authorsText) {
     <div class="fld"><span>Labels</span><div class="group-checks">${state.groups.length ? groupChecks(p) : '<span class="muted">No labels yet – create one with ＋ next to Labels in the sidebar.</span>'}</div><div class="lsugg" id="lsugg"></div></div>
     ${typeof Shares !== 'undefined' ? Shares.detailField(p) : ''}
     ${p.annotation_count ? `<div class="fld"><span>Highlights</span><div class="hl-summary">🖍 ${p.annotation_count} highlight${p.annotation_count > 1 ? 's' : ''} in the PDF · <button class="linklike" data-act="read">open reader</button> · <button class="linklike" data-act="hl-notes">copy them into a note</button></div></div>` : ''}
-    <details class="fld d-sec" ${p.abstract ? 'open' : ''}><summary>Abstract</summary><textarea data-f="abstract" rows="9" placeholder="No abstract">${esc(p.abstract)}</textarea></details>
+    ${Abstracts.field(p)}
     <div class="fld"><span>Keywords</span><div class="kw-edit">${p.keywords.map((k, i) => `<span class="chip">${esc(k)}<button data-kwdel="${i}" title="Remove">×</button></span>`).join('')}<input id="kw-input" placeholder="Add keyword + Enter"></div></div>
     <div class="fld"><span class="fld-row">Reference <select id="cite-style" title="Citation style (also used for exports)">${state.styles.map(s => `<option value="${s.id}" ${s.id === state.settings.default_style ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></span><div class="cite-box" id="cite-box"><span class="muted">…</span></div></div>
     ${citationSection(p)}
@@ -749,7 +750,7 @@ function flashSaved() {
 async function savePaper(id, changes, {rerender = true} = {}) {
   try {
     const d = await api(`/api/papers/${id}`, {method: 'PUT', body: changes});
-    upsertPaper(d.paper); renderSidebar(); renderList();
+    upsertPaper(d.paper); renderSidebar(); renderList(); Abstracts.watch();
     if (state.openId === id) { if (rerender) renderDetail(); else { loadCitation(id); const h = $('#detail-body .d-head'); if (h) h.outerHTML = detailHead(d.paper); } flashSaved(); }
     return d.paper;
   } catch (err) { toast(err.message, 'error'); return null; }
@@ -2076,6 +2077,7 @@ function bind() {
   $('#bulk-list').addEventListener('click', openShareList);
   $('#export-btn').addEventListener('click', openExport);
   $('#refcheck-btn').addEventListener('click', () => RefCheck.open());
+  $('#abstracts-btn').addEventListener('click', () => Abstracts.open());
   $('#settings-btn').addEventListener('click', openSettings);
   $('#sync-btn').addEventListener('click', syncNow);
   $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab === 'library' ? (state.libScope === 'library' ? 'library' : 'reading') : b.dataset.tab); });
@@ -2135,6 +2137,7 @@ function bind() {
     const act = a.dataset.act;
     if (await Smart.detailAct(act, p)) return;
     if (act === 'findpdf') { setBusy(a, true, 'Searching…'); await findPdf(id); setBusy(a, false); }
+    if (act === 'findabs') { Abstracts.look(id); return; }
     if (act === 'attach') pickAttach(id);
     if (act === 'openapp' || act === 'reveal') api(`/api/papers/${id}/open`, {method: 'POST', body: {reveal: act === 'reveal'}}).catch(err => toast(err.message, 'error'));
     if (act === 'copy') copyCitation(id);
