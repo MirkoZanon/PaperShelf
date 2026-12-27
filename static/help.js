@@ -24,7 +24,7 @@ const Help = (() => {
         <tr><td><b>Write</b></td><td>Documents you write alone or with a group.</td></tr>
         <tr><td><b>Lab</b></td><td>Ideas, plans and tasks of your groups.</td></tr>
         <tr><td><b>Researchers</b></td><td>Profiles and publication lists of scientists.</td></tr>
-        <tr><td><b>Top right</b></td><td>🔔 news · ⟳ update everything · ? this guide · ⚙︎ settings.</td></tr></table>
+        <tr><td><b>Top right</b></td><td>🔔 news · ⟳ update everything (hold the mouse on it to see what it is doing, or what the last update found) · ? this guide · ⚙︎ settings.</td></tr></table>
       ${tip('Everything is saved at once. Closing the window or the computer loses nothing.')}
       <h4>Start and stop</h4>
       <p>First time: open <code>start.command</code> (Mac) or <code>start.bat</code> (Windows). Then <b>⚙︎ Settings → General → App, window &amp; shortcuts</b> installs PaperShelf as an app with its own icon. To stop it: <b>Settings → ⏻ Quit</b>.</p>
@@ -183,7 +183,7 @@ const Help = (() => {
         <tr><td>Git is not installed</td><td>Step 4, then press ⟳.</td></tr>
         <tr><td>GitHub refused access</td><td>Token wrong, expired, or without this repository: make a new one.</td></tr>
         <tr><td>Repository not found</td><td>Copy the address again from the repository page.</td></tr>
-        <tr><td>⟳ is red</td><td>Hover it to read the last error.</td></tr></table>`},
+        <tr><td>⟳ is red</td><td>Hold the mouse on it to read the last error.</td></tr></table>`},
 
     {id: 'updates', icon: '⬆️', title: 'Install & update', html: () => `
       <h4>Two separate folders</h4>

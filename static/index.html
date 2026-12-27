@@ -17,6 +17,7 @@
 </head>
 <body class="look-glass">
 <script>/* the look before anything is drawn (no flash of the wrong colour) */ try { const l = JSON.parse(localStorage.getItem('papershelf-look') || '{}'); if (l.look === 'flat') document.body.classList.remove('look-glass'); if (l.accent && l.accent !== 'green') document.body.dataset.accent = l.accent; } catch (e) { /* ignore */ }</script>
+<div id="notice" role="status"></div>
 <div class="app">
   <header>
     <div class="menu-wrap brand-wrap">

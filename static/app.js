@@ -1647,28 +1647,46 @@ function updateSyncButton() {
   const b = $('#sync-btn'); const s = state.settings;
   b.style.display = '';
   const what = [s.sync_repo ? 'sync your library with your other computers' : '', ((state.shares || []).length || s.share_gist) ? 'update your groups' : '', 'check for a new version of PaperShelf'].filter(Boolean);
-  b.title = (s.last_sync_error ? `⚠ Last library sync failed: ${s.last_sync_error}\n` : '') + 'Update now: ' + what.join(', ') +
-    (s.last_sync ? `\n(last library sync: ${new Date(s.last_sync).toLocaleString()})` : '');
+  b.title = syncStep ? syncStep : (s.last_sync_error ? `⚠ Last library sync failed: ${s.last_sync_error}\n` : '') + 'Update now: ' + what.join(', ') +
+    (s.last_sync ? `\n(last library sync: ${new Date(s.last_sync).toLocaleString()})` : '') + (syncDone ? `\n${syncDone}` : '');
   b.classList.toggle('warn', !!s.last_sync_error);
   if (typeof Account !== 'undefined') Account.paint();
 }
 let syncing = false, lastQuiet = Date.now();
+// An update shows only the turning arrows: what it is doing, and what the last one found, are in the button's tooltip.
+let syncRuns = 0, syncStep = '', syncDone = '';
+function syncStart(step) { syncRuns++; $('#sync-btn').classList.add('spinning'); syncSay(step); }
+function syncSay(step) { syncStep = step; updateSyncButton(); }
+function syncEnd(done) {
+  syncRuns = Math.max(0, syncRuns - 1);
+  if (done) syncDone = `Last update, ${new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}: ${done}`;
+  if (!syncRuns) { $('#sync-btn').classList.remove('spinning'); syncStep = ''; }
+  updateSyncButton();
+}
+// A problem of an update: a line above the header that moves the page down, so it covers nothing. It stays until closed or until the next update.
+function notice(msg) {
+  const el = $('#notice'); el.innerHTML = '';
+  if (msg) {
+    el.innerHTML = '<span></span><button type="button" aria-label="Close" title="Close">×</button>';
+    el.querySelector('span').textContent = msg; el.querySelector('button').onclick = () => notice('');
+  }
+  el.classList.toggle('show', !!msg);
+}
 document.addEventListener('visibilitychange', async () => {   // coming back to the app: fetch what the other computers did (quietly)
   const s = state.settings || {};
   if (document.visibilityState !== 'visible' || syncing || !s.sync_repo || s.sync_auto !== '1' || Date.now() - lastQuiet < 120000) return;
   lastQuiet = Date.now();
   try { const d = await api('/api/sync', {method: 'POST'}); state.settings = d.settings; const st = d.stats;
-    if (st.added || st.updated || st.removed) { await loadLibrary(); toast(`Library updated from your other computers (${[st.added && st.added + ' new', st.updated && st.updated + ' updated', st.removed && st.removed + ' removed'].filter(Boolean).join(', ')}).`, 'ok'); }
+    if (st.added || st.updated || st.removed) { await loadLibrary(); syncDone = `Library updated from your other computers (${[st.added && st.added + ' new', st.updated && st.updated + ' updated', st.removed && st.removed + ' removed'].filter(Boolean).join(', ')}).`; }
     updateSyncButton(); } catch (e) { /* silent */ }
 });
 async function syncNow() {
   // one button for everything: your library on your other computers, shared labels & notes, new app versions
   if (syncing) return;
-  syncing = true; const b = $('#sync-btn'); b.classList.add('spinning');
-  const t = toast('Updating…', 'info', 0);
+  syncing = true; notice(''); syncStart('Updating…');
   const done = [], problems = []; let newVersion = null;
   if (state.settings.sync_repo) {
-    t.set('Syncing your library with your other computers…');
+    syncSay('Syncing your library with your other computers…');
     try {
       const d = await api('/api/sync', {method: 'POST'});
       state.settings = d.settings; const st = d.stats;
@@ -1682,7 +1700,7 @@ async function syncNow() {
     }
   }
   if ((state.shares || []).length || state.settings.share_gist) {
-    t.set('Updating groups…');
+    syncSay('Updating groups…');
     try {
       const d = await api('/api/shares/sync', {method: 'POST', body: {}});
       const L = Object.values(d.result.lists || {});
@@ -1697,23 +1715,21 @@ async function syncNow() {
   }
   const fd = Feed.data;
   if (!fd || fd.followed.some(f => !f.muted) || fd.topics.length) {
-    t.set('Looking for new papers by the researchers you follow…');
+    syncSay('Looking for new papers by the researchers you follow…');
     try { const d = await Feed.check({quiet: true}); if (d && d.new) done.push(`${d.new} new paper${d.new > 1 ? 's' : ''} in What's new`); }
     catch (err) { problems.push("What's new: " + err.message); }
   }
   if (state.settings.lib_check !== '') {
-    t.set('Checking your library (retractions, published versions)…');
+    syncSay('Checking your library (retractions, published versions)…');
     try { const d = await Smart.runChecks({quiet: true}); if (d.summary && d.summary.length) done.push(...d.summary); }
     catch (err) { problems.push('library check: ' + err.message); }
   }
-  t.set('Checking for a new version of PaperShelf…');
+  syncSay('Checking for a new version of PaperShelf…');
   try { const d = await Updates.check({force: true}); if (d.available) newVersion = d; else if (d.configured !== false) done.push(`PaperShelf ${d.current} is the latest version`); }
   catch (err) { problems.push('update check: ' + err.message); }
-  t.close();
   try { await loadLibrary(); } catch (e) { /* ignore */ }
-  syncing = false; b.classList.remove('spinning'); updateSyncButton();
-  if (done.length) toast('✓ ' + done.join(' · ') + '.', 'ok', 7000);
-  if (problems.length) toast('⚠ ' + problems.join(' · '), 'error', 12000);
+  syncing = false; syncEnd(done.length ? done.join(' · ') + '.' : '');
+  if (problems.length) notice('⚠ ' + problems.join(' · '));
   if (newVersion) Updates.open();
 }
 
@@ -1792,7 +1808,11 @@ function setMode(mode) { state.mode = mode; savePrefs(); renderMode(true); }
 function bind() {
   // the header can be one or two rows: the panels that start below it follow its real height
   const hdr = document.querySelector('header');
-  if (hdr && window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--hdr', hdr.offsetHeight + 'px')).observe(hdr);
+  if (hdr && window.ResizeObserver) {
+    const note = $('#notice'), root = document.documentElement.style;
+    const ro = new ResizeObserver(() => { root.setProperty('--note', note.offsetHeight + 'px'); root.setProperty('--hdr', hdr.offsetHeight + note.offsetHeight + 'px'); });
+    ro.observe(hdr); ro.observe(note);
+  }
   // Add bar
   $('#add-form').addEventListener('submit', async e => {
     e.preventDefault();

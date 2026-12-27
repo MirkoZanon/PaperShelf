@@ -115,10 +115,10 @@ const Shares = (() => {
     catch (err) { toast(err.message, 'error'); }
   }
   async function syncNow(id = null, quiet = false) {
-    const t = quiet ? null : toast('Updating groups…', 'info', 0);
+    let done = '';
+    if (!quiet) { notice(''); syncStart('Updating groups…'); }
     try {
       const d = await api('/api/shares/sync', {method: 'POST', body: id ? {id} : {}});
-      t?.close();
       let gotPdf = 0;
       for (const x of (state.shares || []).filter(s => s.pdf_folder && (!id || s.id === id))) {
         try { const r = await api(`/api/shares/${x.id}/pdfs/sync`, {method: 'POST'}); gotPdf += r.received || 0; } catch (_) { /* a folder that is not reachable is shown in the group's window */ }
@@ -127,8 +127,10 @@ const Shares = (() => {
       const L = Object.values(d.result.lists);
       const added = L.reduce((n, r) => n + (r.added || 0), 0), un = L.reduce((n, r) => n + (r.untagged || 0), 0);
       const errs = L.filter(r => r.error || (r.errors || []).length).length;
-      if (!quiet) toast(`Groups updated${added ? ` · ${added} new paper${added > 1 ? 's' : ''}` : ''}${gotPdf ? ` · ${gotPdf} PDF${gotPdf > 1 ? 's' : ''} received` : ''}${un ? ` · ${un} left a group` : ''}${d.result.restored ? ` · ${d.result.restored} group(s) restored from your GitHub` : ''}${errs ? ' · some people could not be read (see the group)' : ''}.`, errs ? 'info' : 'ok', 7000);
-    } catch (err) { t?.close(); if (!quiet) toast(err.message, 'error', 9000); }
+      done = `groups updated${added ? ` · ${added} new paper${added > 1 ? 's' : ''}` : ''}${gotPdf ? ` · ${gotPdf} PDF${gotPdf > 1 ? 's' : ''} received` : ''}${un ? ` · ${un} left a group` : ''}${d.result.restored ? ` · ${d.result.restored} group(s) restored from your GitHub` : ''}.`;
+      if (!quiet && errs) notice('⚠ Groups: some people could not be read (see the group).');
+    } catch (err) { if (!quiet) notice('⚠ Groups: ' + err.message); }
+    if (!quiet) syncEnd(done);
   }
 
   /* ------------------------------------------------------------ dialogs */
