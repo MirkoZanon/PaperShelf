@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.38 – 2026-12-27
+- **Drag the tabs of a document**: in a document with more than one tab, drag a tab along the tab bar to put it somewhere else; a line shows where it will go. *Move left* and *Move right* in the tab's ⋯ menu still work.
+- If someone else is writing in the document at the same time, the new order reaches them without touching their text: only the tab you move (or the tabs it jumps over, if they are shorter) is written again, and tabs where another person is working are left where they are. They stay in their tab, with their cursor where it was.
+
 ## 4.37 – 2026-12-27
 - **Drag and drop in the CV publications**: drag a paper by its handle (⠿) to put it anywhere in its group, and drag the title of a group to move the whole group, for example *Preprints* above *Journal articles*. With *Chosen by me* a paper dropped into another group takes that group's type. The order you set is used in the PDF and in every export.
 - **Order by date, both ways**: *Newest first* or *Oldest first* above the list sorts every group by publication date (and forgets the order set by dragging). New papers come in at the top with *Newest first* and at the bottom with *Oldest first*.

@@ -2899,6 +2899,11 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .dx-tab.on > button[data-dx-tab]:hover { background: none; }
 .dx-tab .lab-n { min-width: 16px; line-height: 16px; padding: 0 5px; font-size: 10.5px; }
 .dx-tabwho { width: 8px; height: 8px; border-radius: 50%; background: hsl(var(--c) 62% 50%); flex: none; box-shadow: 0 0 0 2px var(--panel); }
+.dx-tab[draggable="true"] > button[data-dx-tab] { cursor: grab; }
+.dx-tab.dragging { opacity: .45; }
+.dx-tab.drop-l::before, .dx-tab.drop-r::after { content: ''; position: absolute; top: 3px; bottom: 3px; width: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.dx-tab.drop-l::before { left: -3px; }
+.dx-tab.drop-r::after { right: -3px; }
 .dx-tabmore { border: 0; background: none; cursor: pointer; color: var(--muted); padding: 2px 8px 2px 0; font-size: 14px; line-height: 1; }
 .dx-tabmore:hover { color: var(--text); }
 .dx-tab .dx-pop { left: 0; right: auto; min-width: 170px; }

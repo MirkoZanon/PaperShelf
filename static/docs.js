@@ -102,8 +102,10 @@ const Docs = (() => {
   function viewOf(F, remember = true) {
     const R = D.R, tabs = parseTabs(F); R.tabs = tabs;
     let t = tabs.find(x => x.key === D.tab);
+    if (!t && D.tab && D.tabIn) { const k = F.idx.get(D.tabIn); if (k != null && !F.nodes[k].dead) t = tabAtOff(tabs, F.off[F.pref[k] - 1]); }      // its line is new (a tab moved by someone): the tab that has its text
     if (!t && D.tab && D.tab !== 'main' && D.tabAt != null) t = tabs.find(x => x.m >= 0 && Math.abs(x.m - D.tabAt) < 3);
-    t = t || tabs[0]; if (remember) { D.tab = t.key; D.tabAt = t.m; }
+    t = t || tabs[0];
+    if (remember) { D.tab = t.key; D.tabAt = t.m; const v = t.e > t.s ? F.vis[offToIdx(F, t.s)] : null; D.tabIn = v ? v.c + '|' + v.a : null; }
     return hasTabs(R) ? sliceB(F, t) : F;
   }
   const curTab = () => { const ts = D.R?.tabs || []; return ts.find(t => t.key === D.tab) || ts[0]; };
@@ -486,7 +488,7 @@ const Docs = (() => {
     stopPoll(); clearTimeout(D.flushT); if (box && box.did !== id) closeBox(true);
     try {
       const r = await api(`${base()}/${q(id)}`);
-      if (!keep || id !== D.id) { D.tab = null; D.tabAt = null; D.tabState = {}; D.allTabs = false; }
+      if (!keep || id !== D.id) { D.tab = null; D.tabAt = null; D.tabIn = null; D.tabState = {}; D.allTabs = false; }
       if (id !== D.id) { D.refsHtml = ''; D.refsKey = null; refsSeq++; }
       D.id = id; D.gRes = null; D.gKey = null; D.gOpen = null; D.can = r.can_write; D.sq = new Map(); D.mode = keep ? D.mode : 'write'; D.view = null; D.selCm = null;
       D.hist = {undo: [], redo: []};
@@ -677,7 +679,7 @@ const Docs = (() => {
     }
     return `<div class="dx-tabs${multi ? '' : ' solo'}" role="tablist" aria-label="Tabs of this document">${multi ? R.tabs.map((t, i) => {
       const on = t.key === cur.key, n = open.get(t.key), ppl = here.get(t.key) || [];
-      return `<span class="dx-tab ${on ? 'on' : ''}"><button role="tab" aria-selected="${on}" data-dx-tab="${esc(t.key)}" title="${on && W ? 'Double-click to rename' : esc(tabLabel(t))}">${esc(tabLabel(t))}${n ? `<span class="lab-n" title="${n} open comment${n > 1 ? 's' : ''}">${n}</span>` : ''}${ppl.slice(0, 3).map(a => `<i class="dx-tabwho" style="--c:${auHue(a)}" title="${esc(peopleName(a))} is in this tab"></i>`).join('')}</button>${on && W ? `<button class="dx-tabmore" data-dx="tab-menu" data-i="${i}" title="Rename, move or delete this tab" aria-label="Tab options">⋯</button>` : ''}</span>`;
+      return `<span class="dx-tab ${on ? 'on' : ''}"${W ? ' draggable="true"' : ''}><button role="tab" aria-selected="${on}" data-dx-tab="${esc(t.key)}" title="${on && W ? 'Double-click to rename. Drag to move it.' : W ? `${esc(tabLabel(t))}. Drag to move it.` : esc(tabLabel(t))}">${esc(tabLabel(t))}${n ? `<span class="lab-n" title="${n} open comment${n > 1 ? 's' : ''}">${n}</span>` : ''}${ppl.slice(0, 3).map(a => `<i class="dx-tabwho" style="--c:${auHue(a)}" title="${esc(peopleName(a))} is in this tab"></i>`).join('')}</button>${on && W ? `<button class="dx-tabmore" data-dx="tab-menu" data-i="${i}" title="Rename, move or delete this tab" aria-label="Tab options">⋯</button>` : ''}</span>`;
     }).join('') : ''}${W ? `<button class="dx-tabadd" data-dx="tab-add" title="Add a tab: a separate page of this document">+</button>` : ''}</div>`;
   }
   function paintTabs() { const el = $('#dx-tabsbar', D.host); if (el && D.R) { el.innerHTML = tabsBarHtml(); fitStick(); } }
@@ -726,18 +728,57 @@ const Docs = (() => {
     const parts = tabParts(); parts.splice(i, 1);
     editFull(joinTabs(parts)); selectTab(R.tabs[Math.max(0, i - 1)].key); toast('Tab deleted.');
   }
-  // moving a tab: the shorter of the two tabs is taken out and written again on the other side (its comments lose their place)
-  async function moveTab(i, dir) {
-    const R = D.R, j = i + dir; if (!D.can || j < 0 || j >= R.tabs.length) return;
-    const parts = tabParts(), lo = Math.min(i, j), hi = Math.max(i, j);
-    if (parts[lo].line == null) parts[lo].line = tabLine('Main');
-    const mv = parts[lo].body.length + 40 < parts[hi].body.length ? lo : hi, key = R.tabs[i].key, cms = R.comments.filter(c => !c.parent && c.state === 'open' && cmTab(c) === R.tabs[mv].key).length;
-    if (cms && !await confirmBox('Move the tab?', `To move it, the text of “${tabLabel(R.tabs[mv])}” is written again in its new place: its ${cms} open comment${cms > 1 ? 's' : ''} will no longer point to the text.`, {ok: 'Move'})) return;
-    const rest = parts.slice(), [x] = rest.splice(mv, 1);
-    editFull(joinTabs(rest));
-    const back = tabParts(); back.splice(mv === lo ? lo + 1 : lo, 0, x);
-    editFull(joinTabs(back));
-    const nk = R.tabs.find(t => t.key === key) ? key : R.tabs[j].key; selectTab(nk, {focus: false});
+  // moving a tab to another place: the tabs are text, so the smaller side is taken out and written again on the other side
+  // (the tab itself, or the tabs it jumps over). Tabs where someone else is working are kept still when possible, so their text
+  // and cursor stay where they are; comments in the text that is written again lose their place.
+  const moveTab = (i, dir) => moveTabTo(i, i + dir);
+  async function moveTabTo(i, j) {
+    const R = D.R, n = R.tabs.length; if (!D.can || R.gone || i === j || i < 0 || j < 0 || i >= n || j >= n) return;
+    if (D.mode === 'suggest') await flushAll();
+    const parts = tabParts();
+    const busy = new Set(); for (const a of activeAuthors(90000)) { const sp = lastSpot(a, R.F); if (sp != null) busy.add(tabAtOff(R.tabs, R.F.off[Math.min(sp, R.F.vis.length)]).key); }
+    const cost = (a, b) => { let c = 0; for (let k = a; k <= b; k++) c += parts[k].body.length + 40 + (busy.has(R.tabs[k].key) ? 1e7 : 0); return c; };
+    const [a, b] = i < j ? (cost(i, i) <= cost(i + 1, j) ? [i, i] : [i + 1, j]) : (cost(i, i) <= cost(j, i - 1) ? [i, i] : [j, i - 1]);
+    const ord = [...Array(n).keys()]; ord.splice(j, 0, ...ord.splice(i, 1));
+    const cms = R.comments.filter(c => !c.parent && c.state === 'open' && (k => k >= a && k <= b)(R.tabs.findIndex(t => t.key === cmTab(c)))).length;
+    if (cms && !await confirmBox('Move the tab?', `To move it, the text of ${a === b ? `“${tabLabel(R.tabs[a])}”` : `${b - a + 1} tabs`} is written again in its new place: ${cms} open comment${cms > 1 ? 's' : ''} will no longer point to the text.`, {ok: 'Move'})) return;
+    const cur = Math.max(0, R.tabs.findIndex(t => t.key === D.tab)), curTo = ord.indexOf(cur), keep = cur < a || cur > b ? D.tab : null;
+    // two precise changes, so every other tab keeps its characters (and the other person's cursor and their typing in it)
+    const T = R.tabs, st = k => T[k].m >= 0 ? T[k].m : 0, blk = parts.slice(a, b + 1), ed = [];
+    const del = a > 0 ? {at: T[a - 1].e, del: T[b].e - T[a - 1].e} : {at: 0, del: T[b].e + 1 - 0};
+    if (ord.indexOf(a) > a) {            // the block goes after the tab y
+      const y = ord[ord.indexOf(a) - 1];
+      ed.push(del, {at: T[y].e, ins: '\n' + joinTabs(blk.map((p, k) => k || p.line != null ? p : {...p, line: tabLine('Main')}))});
+    } else {                             // the block goes before the tab y
+      const y = ord[ord.indexOf(b) + 1], main = T[y].m < 0;
+      ed.push({at: st(y), ins: joinTabs(blk) + '\n' + (main ? tabLine('Main') + '\n' : '')}, del);
+    }
+    R.B = R.F; if (!editMany(ed)) { R.B = viewOf(R.F); return; }
+    selectTab(keep && R.tabs.some(t => t.key === keep) ? keep : (R.tabs[curTo] || R.tabs[0]).key, {focus: false});
+  }
+  // dragging a tab along the bar: a line shows where it goes
+  function tabDrag(host) {
+    let from = -1;
+    const spans = () => [...host.querySelectorAll('.dx-tabs .dx-tab')];
+    const mark = (el, side) => { for (const s of spans()) s.classList.remove('drop-l', 'drop-r'); if (el) el.classList.add(side ? 'drop-r' : 'drop-l'); };
+    const target = e => { const el = e.target.closest?.('.dx-tabs .dx-tab'); if (!el) return null; const r = el.getBoundingClientRect(), right = e.clientX > r.left + r.width / 2, k = spans().indexOf(el); return {el, right, to: k + (right ? 1 : 0)}; };
+    host.addEventListener('dragstart', e => {
+      const el = e.target.closest?.('.dx-tabs .dx-tab'); if (!el || !D.can || !D.R || D.R.gone) return;
+      from = spans().indexOf(el); el.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/x-papershelf-tab', String(from));
+    });
+    host.addEventListener('dragover', e => {
+      if (from < 0) return; const t = target(e); if (!t) return mark(null);
+      e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+      mark(t.to === from || t.to === from + 1 ? null : t.el, t.right);
+    });
+    host.addEventListener('dragleave', e => { if (from >= 0 && !e.relatedTarget?.closest?.('.dx-tabs')) mark(null); });
+    host.addEventListener('drop', e => {
+      if (from < 0) return; const t = target(e); if (!t) return; e.preventDefault();
+      const i = from, j = t.to > i ? t.to - 1 : t.to; mark(null);
+      if (i !== j) moveTabTo(i, j);
+    });
+    host.addEventListener('dragend', () => { from = -1; mark(null); for (const s of spans()) s.classList.remove('dragging'); });
   }
   function tabMenu(btn) {
     const i = +btn.dataset.i, R = D.R, n = R.tabs.length;
@@ -3476,6 +3517,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       }
     });
     host.addEventListener('keydown', onKey);
+    tabDrag(host);
     host.addEventListener('click', async e => {
       const t = e.target;
       const ddel = t.closest('[data-dx-del]'); if (ddel) { e.stopPropagation(); return deleteDocId(ddel.dataset.dxDel); }
