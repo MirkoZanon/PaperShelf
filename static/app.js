@@ -64,18 +64,59 @@ async function api(path, opts = {}) {
 }
 api.running = 0; api.last = 0;
 
+/* Short messages: in the blank space at the top, next to the name (in the PDF reader and in a document's own window: in their top bar), so they
+   cover no text. One at a time, the newest; the one before comes back if it was hardly seen, is an error, or is about work still going on (ms 0). */
+const Toasts = {
+  all: () => $$('.toast:not(.out)', $('#toasts')),
+  close(el) {
+    if (!el.isConnected || el.classList.contains('out')) return;
+    clearTimeout(el._t); el.classList.add('out'); setTimeout(() => { el.remove(); Toasts.show(); }, el.classList.contains('on') ? 160 : 0);
+  },
+  show() {
+    const L = Toasts.all(), top = L[L.length - 1];
+    for (const el of L.slice(0, -1)) if (el.classList.contains('on')) {
+      clearTimeout(el._t); el.classList.remove('on');
+      const seen = Date.now() - el._at; el._left -= seen;
+      if (el._ms && !el.classList.contains('error') && seen > 2000) el.remove(); else el._left = Math.max(el._left, 2500);
+    }
+    document.body.classList.toggle('has-toast', !!top);
+    if (!top) return;
+    if (!top.classList.contains('on')) { top.classList.add('on'); top._at = Date.now(); if (top._ms) top._t = setTimeout(() => Toasts.close(top), top._left); }
+    Toasts.place();
+  },
+  // the free part of the bar at the top of what is on the screen; if there is none, over the bar itself, never over the page
+  place() {
+    const box = $('#toasts'), has = c => document.body.classList.contains(c); if (!has('has-toast')) return;
+    const put = (left, top, width, height) => Object.assign(box.style, {left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`});
+    const main = !has('reader-open') && !has('doc-window'), bar = $(main ? 'header' : has('reader-open') ? '.r-bar' : '#docwin .dx-bar'), b = bar?.getBoundingClientRect();
+    if (!b || !b.width || b.bottom <= 0) { put(12, 8, Math.min(460, innerWidth - 24), 42); return; }
+    const free = e => e.id === 'notice' || e.id === 'toast-slot' || e.classList.contains('grow') || (e.classList.contains('nt-read-group') && !$('#add-form').offsetWidth);
+    const rect = e => { if (!e.classList.contains('r-title')) return e.getBoundingClientRect(); const g = document.createRange(), a = e.getBoundingClientRect(); g.selectNodeContents(e); const t = g.getBoundingClientRect(); return {left: a.left, top: a.top, bottom: a.bottom, right: Math.min(a.right, t.right), width: a.width, height: a.height}; };      // the title of the PDF: only its words
+    const flat = e => getComputedStyle(e).display === 'contents' ? [...e.children].flatMap(flat) : [e];
+    const kids = [...bar.children].flatMap(flat).filter(e => !free(e)).map(rect).filter(r => r.width && r.height);
+    const line = kids[0] || b, mid = (line.top + line.bottom) / 2, row = kids.filter(r => r.top < mid && r.bottom > mid).sort((x, y) => x.left - y.left);
+    let left = b.left + 12, width = 0, x = b.left;
+    for (const r of [...row, {left: b.right, right: b.right}]) { const w = r.left - x - 20; if (w > width) { width = w; left = x + 10; } x = Math.max(x, r.right); }
+    const h = Math.min(42, Math.max(34, b.height - 8)), add = main && $('#add-form').offsetWidth ? $('#add-form').getBoundingClientRect() : null;
+    if (width < 185 && add) { put(add.left, (add.top + add.bottom - h) / 2, Math.min(560, Math.max(185, add.width)), h); return; }      // over the box to add a paper
+    if (width < 185) { const t = $('.r-title', bar); left = main && row[0] ? row[0].right + 10 : t ? t.getBoundingClientRect().left : b.left + 12; width = Math.min(420, b.right - left - 12); }
+    put(left, Math.max(4, mid - h / 2), Math.min(460, width), h);
+  },
+};
+window.addEventListener('resize', () => Toasts.place());
+document.addEventListener('DOMContentLoaded', () => new MutationObserver(() => Toasts.place()).observe(document.body, {attributes: true, attributeFilter: ['class']}));
 function toast(msg, kind = 'info', ms = 4500) {
+  if (PANEL) { try { return window.parent.toast(msg, kind, ms); } catch (e) { /* shown here */ } }      // the library next to a document: the main window says it
+  Toasts.all().forEach(t => { if (t._ms && t._msg === String(msg)) t.remove(); });
   const el = document.createElement('div');
-  el.className = `toast ${kind}`;
-  el.innerHTML = `<span></span><button aria-label="Close">×</button>`;
-  el.querySelector('span').textContent = msg;
-  $('#toasts').appendChild(el);
-  const stack = $$('.toast', $('#toasts'));
-  if (stack.length > 3) stack.slice(0, stack.length - 3).forEach(t => t.remove());
-  const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 200); };
-  el.querySelector('button').onclick = close;
-  if (ms) setTimeout(close, ms);
-  return {close, set: m => { el.querySelector('span').textContent = m; }};
+  el.className = `toast ${kind}`; el._ms = el._left = ms;
+  el.innerHTML = `<span></span><button aria-label="Close" title="Close">×</button>`;
+  const t = el.querySelector('span'), set = m => { el._msg = String(m); t.textContent = m; t.title = m; };
+  set(msg);
+  t.onclick = () => { if (t.scrollHeight > t.clientHeight + 2) modal(`<h3>Message</h3><p style="overflow-wrap:anywhere">${esc(el._msg)}</p><div class="modal-actions"><button class="btn primary" data-close>OK</button></div>`); };
+  el.querySelector('button').onclick = () => Toasts.close(el);
+  $('#toasts').appendChild(el); Toasts.show();
+  return {close: () => Toasts.close(el), set};
 }
 
 function modal(html, {wide = false, nofocus = false} = {}) {

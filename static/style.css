@@ -176,13 +176,27 @@ main { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
 .tried { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; padding-left: 18px; }
 .tried li { margin-bottom: 3px; word-break: break-all; }
 .bookmarklet { display: inline-block; background: var(--accent); color: var(--accent-ink); font-weight: 600; text-decoration: none; padding: 6px 12px; border-radius: 8px; cursor: grab; margin: 4px 6px 4px 0; }
-#toasts { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 80; align-items: center; pointer-events: none; }
-.toast { pointer-events: auto; background: #23262b; color: #f2f3f5; border-radius: 10px; padding: 10px 10px 10px 14px; box-shadow: var(--shadow); display: flex; gap: 12px; align-items: center; max-width: min(620px, 92vw); font-size: 13.5px; animation: up .18s ease; }
-.toast.ok { border-left: 4px solid #4fc282; }
-.toast.error { border-left: 4px solid #ef6b6b; }
-.toast.info { border-left: 4px solid var(--accent); }
-.toast button { background: none; border: 0; color: #aab; cursor: pointer; font-size: 16px; }
-.toast.out { opacity: 0; transition: opacity .2s; }
+/* short messages, in the free space of the top bar (Toasts in app.js finds the place) */
+#toasts { position: fixed; z-index: 100; pointer-events: none; display: flex; align-items: center; }
+.toast { display: none; pointer-events: auto; align-items: center; gap: 4px; max-width: 100%; max-height: 100%; box-sizing: border-box; padding: 3px 4px 3px 11px; border-radius: 10px; font-size: 12.5px; line-height: 1.3;
+  color: var(--text); background: linear-gradient(var(--tint, transparent), var(--tint, transparent)), linear-gradient(var(--panel), var(--panel)), var(--bg, #fff); border: 1px solid var(--border); }      /* nothing shows through */
+.toast.on { display: flex; animation: toastin .18s ease; }
+@keyframes toastin { from { opacity: 0; transform: translateX(-6px); } }
+.toast > span { flex: 1; min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.toast.ok, .toast.info { --tint: color-mix(in srgb, var(--accent) 10%, transparent); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+.toast.error { --tint: color-mix(in srgb, var(--danger) 12%, transparent); border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
+.toast button { flex: none; background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1; padding: 4px 6px; } .toast button:hover { color: var(--text); }
+.toast.out { opacity: 0; transition: opacity .15s; }
+@media print { #toasts { display: none; } }
+#toast-slot { display: none; }
+@media (min-width: 1280px) {      /* the library: the Add box gives some room, elsewhere the space is free */
+  body.has-toast:not(.panel):not(.tab-people):not(.tab-lab):not(.tab-home):not(.tab-write) #notice:not(.show) ~ #toast-slot { display: block; flex: 0 0 clamp(200px, calc(100vw - 1100px), 330px); }
+  body.has-toast:not(.panel) #toast-slot ~ #tabs .nt-read-group { min-width: 190px; }
+}
+@media (min-width: 1280px) {
+  body.has-toast #notice { visibility: hidden; }      /* an update goes on under a short message, and shows again after it */
+}
+@media (min-width: 801px) and (max-width: 1279px) { body.has-toast:is(.tab-people, .tab-lab, .tab-home, .tab-write) #notice { visibility: hidden; } }
 @keyframes up { from { transform: translateY(8px); opacity: 0; } }
 #drop-overlay { position: fixed; inset: 0; background: color-mix(in srgb, var(--accent) 14%, transparent); border: 3px dashed var(--accent); z-index: 70; display: none; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; color: var(--accent); pointer-events: none; }
 #drop-overlay.show { display: flex; }
@@ -2388,12 +2402,9 @@ body .view-head.vh-mid > .filters { grid-row: 3; }
 .dx-fab { border: 1px solid var(--border-soft); background: var(--accent); color: var(--accent-ink, #fff); font: 600 13px/1 inherit; padding: 11px 18px; border-radius: 999px; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.22); }
 .dx-fab:hover { filter: brightness(1.08); }
 .dx-fab.on { background: var(--panel); color: var(--text); border-color: var(--accent); }
-.dx-pres { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.dx-pr { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; border: 1px solid var(--border-soft); background: var(--panel); color: var(--text); border-radius: 999px; padding: 5px 12px 5px 6px; font-size: 12.5px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.16); }
-.dx-pr span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dx-pr.typing { border-color: #2b8551; }
-.dx-pr.warn { border-color: #d9822b; background: #fff4e5; color: #6a3b00; }
-body.look-glass.dark .dx-pr.warn, :root[data-theme="dark"] .dx-pr.warn { background: #3a2a12; color: #ffd9a8; }
+button.dx-live { border: 0; background: none; font: inherit; color: inherit; padding: 2px 6px 2px 2px; border-radius: 999px; cursor: default; } button.dx-live[data-dx-pres] { cursor: pointer; } button.dx-live[data-dx-pres]:hover { background: var(--hover); }
+button.dx-live.warn { background: #fff4e5; } button.dx-live.warn .dx-live-t, button.dx-live.warn .dx-live-t b { color: #6a3b00; } button.dx-live.warn .dx-live-t { max-width: 300px; }
+body.look-glass.dark button.dx-live.warn, :root[data-theme="dark"] button.dx-live.warn { background: #3a2a12; } body.look-glass.dark button.dx-live.warn :is(.dx-live-t, b), :root[data-theme="dark"] button.dx-live.warn :is(.dx-live-t, b) { color: #ffd9a8; }
 @media print { .dx-float { display: none; } }
 /* 2.29.2 – main separation lines of a table with merged header cells stay visible all the way down */
 .md th.tg, .md td.tg, .dx-prev th.tg, .dx-prev td.tg { border-right: 2px solid color-mix(in srgb, currentColor 38%, transparent); }
@@ -3073,8 +3084,8 @@ body.ref-open .dx-modebar { display: none; }
 #notice .nc-bar.indet i { background: repeating-linear-gradient(-45deg, var(--accent) 0 12px, var(--accent-soft) 12px 24px); background-size: 34px 34px; animation: upstripe .8s linear infinite; }
 @keyframes upstripe { to { background-position: 34px 0; } }
 body:is(.tab-home, .tab-write, .tab-lab, .tab-people) #notice.show ~ #tabs .nt-read-group { display: none; }      /* only the library has the Add box: elsewhere that space is free */
-@media (min-width: 1061px) { body:not(.panel) #notice.show ~ #tabs .nt-read-group { min-width: 230px; } }
-@media (min-width: 801px) and (max-width: 1060px) {      /* the library, no room beside the Add box: a row of its own in the header */
+@media (min-width: 1280px) { body:not(.panel) #notice.show ~ #tabs .nt-read-group { min-width: 230px; } }
+@media (min-width: 801px) and (max-width: 1279px) {      /* the library, no room beside the Add box: a row of its own in the header */
   body:not(.panel):not(.tab-home):not(.tab-write):not(.tab-lab):not(.tab-people) header:has(#notice.show) { flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; row-gap: 8px; }
   body:not(.panel):not(.tab-home):not(.tab-write):not(.tab-lab):not(.tab-people) #notice.show { order: 6; flex: 1 1 100%; max-width: none; }
   body:not(.panel):not(.tab-home):not(.tab-write):not(.tab-lab):not(.tab-people) #notice.show ~ #tabs .nt-read-group { flex: 1 1 0; }

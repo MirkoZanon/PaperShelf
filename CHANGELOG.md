@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.36 – 2026-12-27
+- **No more messages at the bottom**: “PDF attached”, “Citation copied”, errors and all the other short messages now show at the top, in the free space next to the name of PaperShelf, in every page. In the PDF reader and in the separate window of a document they are in the bar at the top.
+- They show one at a time: an error, or work still going on, comes back after a newer message. If a message is long, hold the mouse on it or click it to read it in full.
+- In a small window, where there is no free space, they cover a part of the top bar for a few seconds, never the text.
+- **Who is in the document** is now only at the top, next to its title, no longer at the bottom right too. Click a person to go where they are; orange means that they are writing in your paragraph.
+
 ## 4.35 – 2026-12-27
 - **Every drop-down menu of a document has the same look**: same background, rows and spacing, right under its button. The letters of *Text colors* are centered, *None* is no longer squeezed, and *Export* and **⋯** are no longer see-through.
 - **Layout is a drop-down menu**, no longer a window: each choice applies at once, and you see the text change. The **word count** opens the same way.

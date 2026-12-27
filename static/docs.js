@@ -743,38 +743,40 @@ const Docs = (() => {
     const i = +btn.dataset.i, R = D.R, n = R.tabs.length;
     popOpen(btn, 'dx-tabpop', 'Tab', `<button data-dx-tabop="rename" data-i="${i}">Rename…</button>${i > 0 ? `<button data-dx-tabop="left" data-i="${i}">Move left</button>` : ''}${i < n - 1 ? `<button data-dx-tabop="right" data-i="${i}">Move right</button>` : ''}${n > 1 ? `<button class="danger" data-dx-tabop="delete" data-i="${i}">Delete tab…</button>` : ''}`);
   }
-  function paintNow() {
+  // who is in the document, next to its title
+  function paintPeople() {
     const el = $('#dx-now', D.host); if (!el || !D.R) return;
-    const act = activeAuthors();
-    el.innerHTML = act.slice(0, 3).map(a => {
-      const typing = typingNow(a), sp = lastSpot(a), sec = sp == null ? '' : sectionAt(sp);
-      return `<span class="dx-live ${typing ? 'typing' : ''}" title="${esc(peopleName(a))}${typing ? ' is writing' : presOf(a)?.on ? (presOf(a).reader ? ' is reading this document' : ' has this document open') : ' was here a moment ago'}"><span class="dx-live-p">${av(au(a), peopleName(a), 22)}</span><span class="dx-live-t"><b>${esc(peopleName(a).split(' ')[0])}</b>${typing ? ' is writing' : presOf(a)?.reader ? ' is reading' : ' is here'}${sec ? ` · ${esc(sec)}` : ''}</span></span>`;
+    const act = activeAuthors(), my = myPara(), h = act.slice(0, 3).map(a => {
+      const typing = typingNow(a), sp = lastSpot(a), sec = sp == null ? '' : sectionAt(sp), at = whereIs(a, my);
+      return `<button type="button" class="dx-live ${at?.near ? 'warn' : typing ? 'typing' : ''}" ${at ? `data-dx-pres="${at.off}"` : ''} title="${at ? 'Go to where they are: ' : ''}${esc(peopleName(a))}${typing ? ' is writing' : presOf(a)?.on ? (presOf(a).reader ? ' is reading this document' : ' has this document open') : ' was here a moment ago'}"><span class="dx-live-p">${av(au(a), peopleName(a), 22)}</span><span class="dx-live-t"><b>${esc(peopleName(a).split(' ')[0])}</b>${at?.near ? ' is writing in your paragraph' : typing ? ' is writing' : presOf(a)?.reader ? ' is reading' : ' is here'}${sec ? ` · ${esc(sec)}` : ''}</span></button>`;
     }).join('') + (act.length > 3 ? `<span class="muted small">+${act.length - 3}</span>` : '');
+    if (el._h !== h) { el._h = h; el.innerHTML = h; }
+  }
+  function paintNow() {
+    if (!$('#dx-now', D.host) || !D.R) return;
     if (!$('.dx-tabpop', D.host)) paintTabs();
     paintFloat(); outlineSoon(); refListSoon();
   }
-  /* ---- always at hand, bottom of the page: who is working where (warns when it is your paragraph) and the Preview switch */
+  /* ---- always at hand, bottom of the page: the Preview switch. Who is working where is in the bar at the top (it warns when it is your paragraph) */
   const paraRange = (text, off) => { const a = text.lastIndexOf('\n\n', off - 1), b = text.indexOf('\n\n', off); return [a < 0 ? 0 : a + 2, b < 0 ? text.length : b]; };
+  const myPara = () => { const B = D.R.B, ta = $('#dx-text', D.host); return ta && D.mode === 'write' && ta.value === B.text ? paraRange(B.text, ta.selectionStart) : null; };
+  function whereIs(a, my) {
+    const B = D.R.B, sp = lastSpot(a); if (sp == null) return null;
+    const off = B.off[Math.min(sp, B.vis.length)] ?? 0;
+    return {off, near: !!my && paraRange(B.text, off)[0] === my[0] && (typingNow(a) || Date.now() - lastAt(a) < 30000)};
+  }
   function placeFloat() {
     const el = $('#dx-float', D.host), pg = $('#dx-page', D.host); if (!el || !pg) return;
     const r = pg.getBoundingClientRect(); el.style.right = Math.max(12, window.innerWidth - r.right + 12) + 'px';
   }
   function paintFloat() {
     const el = $('#dx-float', D.host); if (!el || !D.R) return;
-    updUndoBtns();
+    updUndoBtns(); paintPeople();
     if (D.view) { el.innerHTML = ''; return; }
-    const R = D.R, B = R.B, ta = $('#dx-text', D.host), mine = ta && D.mode === 'write' && ta.value === B.text ? paraRange(B.text, ta.selectionStart) : null;
-    let warn = null;
-    const rows = activeAuthors(90000).slice(0, 4).map(a => {
-      const sp = lastSpot(a); if (sp == null) return '';
-      const off = B.off[Math.min(sp, B.vis.length)], pr = paraRange(B.text, off), who = peopleName(a).split(' ')[0], sec = sectionAt(sp);
-      const near = !!mine && pr[0] === mine[0] && (typingNow(a) || Date.now() - lastAt(a) < 30000); if (near) warn = warn || who;
-      return `<button class="dx-pr ${near ? 'warn' : typingNow(a) ? 'typing' : ''}" data-dx-pres="${off}" title="Go to where ${esc(peopleName(a))} is">${av(au(a), peopleName(a), 20)}<span><b>${esc(who)}</b> ${near ? 'is writing in your paragraph' : typingNow(a) ? 'is writing' : 'is here'}${sec ? ` · ${esc(sec)}` : ''}</span></button>`;
-    }).join('');
+    const mine = myPara(), by = mine && activeAuthors(90000).find(a => whereIs(a, mine)?.near), warn = by ? peopleName(by).split(' ')[0] : '';
     const key = warn ? warn + (mine ? mine[0] : '') : ''; if (key && key !== D.warned) toast(`${warn} is writing in this paragraph. Your edits will merge, but you may want to wait or move on.`); D.warned = key;
     const W = D.can, prev = D.mode === 'preview' || (D.mode === 'marks' && W);
-    el.innerHTML = (rows ? `<div class="dx-pres">${rows}</div>` : '') +
-      `<div class="dx-modebar">${prev ? '' : `<div class="seg dx-modes" role="group" aria-label="How you write"><button data-dx-mode="write" class="${D.mode === 'write' ? 'on' : ''}" title="${W ? 'Write directly in the document' : 'Read the document'}">${W ? 'Edit' : 'Read'}</button>${W ? `<button data-dx-mode="suggest" class="${D.mode === 'suggest' ? 'on' : ''}" title="Keep writing in the document: every change you make is recorded as a suggestion that the others can accept or reject">Suggest</button>` : ''}${W ? '' : `<button data-dx-mode="marks" class="${D.mode === 'marks' ? 'on' : ''}" title="Read with comments and suggestions in the text">Review</button>`}</div>`}<button class="dx-fab ${prev ? 'on' : ''}" data-dx="fab" title="${prev ? 'Back to the text you were editing' : 'See the formatted document (tables, pictures, citations)'} (${MOD}+Alt+P${D.mode === 'preview' ? ' or Esc' : ''})">${prev ? (D.can ? 'Back to editing' : 'Back to the text') : 'Preview'}</button></div>`;
+    el.innerHTML = `<div class="dx-modebar">${prev ? '' : `<div class="seg dx-modes" role="group" aria-label="How you write"><button data-dx-mode="write" class="${D.mode === 'write' ? 'on' : ''}" title="${W ? 'Write directly in the document' : 'Read the document'}">${W ? 'Edit' : 'Read'}</button>${W ? `<button data-dx-mode="suggest" class="${D.mode === 'suggest' ? 'on' : ''}" title="Keep writing in the document: every change you make is recorded as a suggestion that the others can accept or reject">Suggest</button>` : ''}${W ? '' : `<button data-dx-mode="marks" class="${D.mode === 'marks' ? 'on' : ''}" title="Read with comments and suggestions in the text">Review</button>`}</div>`}<button class="dx-fab ${prev ? 'on' : ''}" data-dx="fab" title="${prev ? 'Back to the text you were editing' : 'See the formatted document (tables, pictures, citations)'} (${MOD}+Alt+P${D.mode === 'preview' ? ' or Esc' : ''})">${prev ? (D.can ? 'Back to editing' : 'Back to the text') : 'Preview'}</button></div>`;
     placeFloat(); remoteLayer();
   }
   function scroller() { for (let e = D.host; e && e !== document.body; e = e.parentElement) { const o = getComputedStyle(e).overflowY; if (o === 'auto' || o === 'scroll') return e; } return document.scrollingElement; }
