@@ -458,7 +458,7 @@ const Lab = (() => {
       <div class="lab-plist">
         <div class="lab-plist-h"><b>Plans</b>${w ? `<button class="btn small" data-lnewplan title="A project or a milestone that groups tasks">${ic('plus', 14)}New plan</button>` : ''}</div>
         <button class="lab-pi ${S.plan === 'all' ? 'on' : ''}" data-lplan="all"><span class="lab-pi-h"><b>All tasks</b><span class="lab-n">${live.length || ''}</span></span></button>
-        ${d.plans.filter(p => !p.arch).map(p => { const x = planProg(p.id); return `<button class="lab-pi ${S.plan === p.id ? 'on' : ''}" data-lplan="${esc(p.id)}" title="${esc(p.goal || '')}">
+        ${d.plans.filter(p => !p.arch).map(p => { const x = planProg(p.id); return `<button class="lab-pi ${S.plan === p.id ? 'on' : ''}" ${w ? 'draggable="true"' : ''} data-lplan="${esc(p.id)}" title="${esc(p.goal || '')}">
             <span class="lab-pi-h"><b>${esc(p.name)}</b><span class="lab-task-ppl">${p.people.map(y => av(y.id, y.name, 18)).join('')}</span></span>
             ${prog(x.done, x.n)}
             <span class="lab-pi-m muted small"><span>${x.done}/${x.n} done</span>${p.remarks.length ? `<span class="ov-i">${ic('message', 12)}${p.remarks.length}</span>` : ''}<span class="grow"></span>${dueChip(p.due, x.n && x.done === x.n ? 'done' : '')}</span></button>`; }).join('')}
@@ -605,7 +605,7 @@ const Lab = (() => {
       const ck = t.checklist, done = ck.filter(c => c.done).length;
       $('#tw-ck-head', el).innerHTML = `${ic('checks', 17)}<h4>Checklist</h4>${ck.length ? `<span class="tw-count ${done === ck.length ? 'all' : ''}">${done} of ${ck.length}</span><span class="grow"></span>${prog(done, ck.length)}` : '<span class="muted small">Small steps to tick, one by one</span>'}`;
       if (!(inM && a.matches('.tw-ck-text'))) {
-        $('#tw-ck-list', el).innerHTML = ck.map(c => `<div class="tw-ck ${c.done ? 'done' : ''}" data-ck="${esc(c.id)}"><input type="checkbox" ${c.done ? 'checked' : ''} ${ro} data-ckdone aria-label="Done">
+        $('#tw-ck-list', el).innerHTML = ck.map(c => `<div class="tw-ck ${c.done ? 'done' : ''}" data-ck="${esc(c.id)}">${w ? Drag.grip() : ''}<input type="checkbox" ${c.done ? 'checked' : ''} ${ro} data-ckdone aria-label="Done">
           <input class="tw-ck-text" value="${esc(c.text)}" maxlength="300" ${ro} data-cktext><input type="date" class="tw-ck-due ${c.due ? 'set' : ''} ${c.due && !c.done && c.due < today() ? 'overdue' : ''}" value="${esc(c.due || '')}" ${ro} data-ckdue title="Deadline of this step (optional)" aria-label="Deadline of this step">${w ? `<button type="button" class="tw-ck-del" data-ckdel title="Remove this item">${ic('x', 14)}</button>` : ''}</div>`).join('');
       }
       $('#tw-th-head', el).innerHTML = `${ic('message', 17)}<h4>Notes</h4>${t.remarks.length ? `<span class="tw-count">${t.remarks.length}</span>` : '<span class="muted small">Considerations, updates and questions about this task</span>'}`;
@@ -616,6 +616,9 @@ const Lab = (() => {
       }
       if (!(inM && a.closest('#tw-side') && a.matches('select, input'))) $('#tw-side', el).innerHTML = sideHtml(t);
     }
+    Drag.sort(el, {item: '.tw-ck', grip: '.dg', can: () => w, key: r => r.dataset.ck, move(r, ref, before) {
+      const L = get().checklist, k = r.dataset.ck, ids = Drag.reorder(L.map(c => c.id), k, ref.dataset.ck, before); return setPlace('checks', ids.map(i => L.find(c => c.id === i)), k);
+    }});
     S.tw = {id, m, paint};
     paint();
     m.onclose = () => {   // what was being typed in the title or the description is not lost
@@ -627,7 +630,7 @@ const Lab = (() => {
       if (Object.keys(body).length) put(body);
     };
     const addItems = async texts => {
-      let pos = get().checklist.length + 1;
+      let pos = Math.max(0, ...get().checklist.map(c => c.pos || 0)) + 1;
       for (const text of texts) if (text) await call('/checks', {method: 'POST', body: {task: id, text: text.slice(0, 300), pos: pos++}});
       $('#tw-ck-new', el)?.focus();
     };
@@ -694,7 +697,7 @@ const Lab = (() => {
   }
   async function newTask(body, {open = false} = {}) {
     const old = new Set(S.data.tasks.map(y => y.id));
-    const d = await call('/tasks', {method: 'POST', body: {status: 'todo', ...body}});
+    const d = await call('/tasks', {method: 'POST', body: {status: 'todo', pos: Math.max(0, ...S.data.tasks.map(t => t.pos || 0)) + 1, ...body}});
     const nt = d?.tasks.find(y => !old.has(y.id));
     if (nt && open) taskWindow(nt.id);
     return nt;
@@ -721,6 +724,7 @@ const Lab = (() => {
       if (!body.name) { $('#pl-name', m.el).focus(); return; }
       const tpl = TEMPLATES[$('input[name="pl-tpl"]:checked', m.el)?.value];
       if (!pl && tpl) body.tasks = tpl.tasks.map(([title, checklist]) => ({title, checklist}));
+      if (!pl) body.pos = Math.max(0, ...S.data.plans.map(x => x.pos || 0)) + 1;
       const old = new Set(S.data.plans.map(x => x.id));
       const d = await call(pl ? `/plans/${encodeURIComponent(pl.id)}` : '/plans', {method: pl ? 'PUT' : 'POST', body});
       if (!d) return;
@@ -880,22 +884,61 @@ const Lab = (() => {
         else if (e.target.closest('[data-composer]')) { e.preventDefault(); savePost(); }
       }
     });
-    // drag the tasks between the columns
-    let drag = null;
-    el.addEventListener('dragstart', e => { const tk = e.target.closest?.('[data-task]'); if (!tk || !W()) return; drag = tk.dataset.task; tk.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', drag); });
-    el.addEventListener('dragend', e => { e.target.closest?.('[data-task]')?.classList.remove('dragging'); $$('.lab-col.over', el).forEach(c => c.classList.remove('over')); drag = null; });
-    el.addEventListener('dragover', e => { const col = e.target.closest('.lab-col'); if (!col || !drag) return; e.preventDefault(); $$('.lab-col.over', el).forEach(c => c !== col && c.classList.remove('over')); col.classList.add('over'); });
-    el.addEventListener('drop', async e => {
-      const col = e.target.closest('.lab-col'); if (!col || !drag) return; e.preventDefault();
-      const id = drag, st = col.dataset.col; drag = null; col.classList.remove('over');
-      const tk = S.data.tasks.find(x => x.id === id); if (!tk || tk.status === st) return;
-      const cards = $$('.lab-task', col).filter(c => c.dataset.task !== id);
-      const after = cards.find(c => e.clientY < c.getBoundingClientRect().top + c.offsetHeight / 2);
-      const P = S.data.tasks.filter(x => x.status === st).map(x => x.pos || 0);
-      const pos = after ? (S.data.tasks.find(x => x.id === after.dataset.task)?.pos || 0) - 0.5 : (P.length ? Math.max(...P) + 1 : 1);
-      tk.status = st; render();   // at once, then saved
-      call(`/tasks/${encodeURIComponent(id)}`, {method: 'PUT', body: {status: st, pos}});
+    // a task goes to another column, to a plan or to a day of the small calendar; in "the order I drag them" also to a place in its column
+    const T = id => S.data?.tasks.find(x => x.id === id), manual = () => ORDER === 'manual';
+    const colTasks = st => shownTasks().filter(t => t.status === st);      // as they are drawn, the hidden ones too
+    Drag.source(el, {item: '.lab-task[data-task]', kind: 'task', data: c => c.dataset.task, can: () => W()});
+    const colAt = e => Drag.now?.kind === 'task' && T(Drag.now.data) ? e.target.closest?.('.lab-col') : null;
+    const cardAt = (col, e) => manual() ? Drag.place($$('.lab-task', col), e) : null;
+    const colOff = c => { Drag.hideLine(); $$('.lab-col.over', el).forEach(x => x !== c && x.classList.remove('over')); };
+    el.addEventListener('dragover', e => {
+      if (Drag.now?.kind !== 'task') return; const col = colAt(e); colOff(col); if (!col) return;
+      e.preventDefault(); const p = cardAt(col, e);
+      col.classList.toggle('over', T(Drag.now.data).status !== col.dataset.col);
+      if (p && p.ref.dataset.task !== Drag.now.data) Drag.showLine(p.ref, p.before);
     });
+    el.addEventListener('dragend', () => colOff(null));
+    el.addEventListener('drop', e => {
+      const col = colAt(e); if (!col) return; e.preventDefault();
+      const id = Drag.now.data, st = col.dataset.col, tk = T(id), p = cardAt(col, e), ref = p?.ref.dataset.task; colOff(null);
+      if (tk.status === st && !manual()) { toast('The tasks are ordered by deadline. To order them yourself, choose “In the order I drag them” above the board.', 'info', 7000); return; }
+      if (ref === id) return;
+      moveTask(id, st, ref, p?.before);
+    });
+    function moveTask(id, st, ref = null, before = false) {
+      const tk = T(id), L = colTasks(st).filter(t => t !== tk), i = ref ? L.findIndex(t => t.id === ref) + (before ? 0 : 1) : L.length, set = tk.status === st ? {} : {status: st};
+      L.splice(i, 0, tk); tk.status = st; if (!manual()) render();   // at once, then saved
+      return setPlace('tasks', L, id, set);
+    }
+    Drag.into(el, {target: '.lab-pi[data-lplan]', kinds: ['task'], ok: (b, w) => {
+      const to = b.dataset.lplan, t = T(w.data); return !!t && to !== 'all' && (to === 'archive' ? !t.arch : (t.plan || '') !== (to === 'none' ? '' : to));
+    }, async drop(b, w) {
+      const to = b.dataset.lplan, t = T(w.data), was = t.plan || '', path = `/tasks/${encodeURIComponent(t.id)}`, name = `“${truncate(t.title, 40)}”`;
+      if (to === 'archive') { if (await call(path, {method: 'PUT', body: {arch: true}})) toast(`${name} archived.`, 'ok', 7000, () => call(path, {method: 'PUT', body: {arch: false}})); return; }
+      const plan = to === 'none' ? '' : to, pl = S.data.plans.find(x => x.id === plan);
+      if (await call(path, {method: 'PUT', body: {plan}})) toast(pl ? `${name} moved to the plan “${truncate(pl.name, 40)}”.` : `${name} is now without a plan.`, 'ok', 7000, () => call(path, {method: 'PUT', body: {plan: was}}));
+    }});
+    Drag.sort(el, {item: '.lab-pi[draggable]', kind: 'plan', data: b => b.dataset.lplan, key: b => b.dataset.lplan, can: () => W(), move(b, ref, before) {
+      const L = S.data.plans.filter(p => !p.arch), id = b.dataset.lplan, ids = Drag.reorder(L.map(p => p.id), id, ref.dataset.lplan, before);
+      return setPlace('plans', ids.map(i => L.find(p => p.id === i)), id);
+    }});
+    Drag.into(el, {target: '.lab-mc-d[data-lmcday]', kinds: ['task', 'plan'], ok: () => W(), async drop(b, w) {
+      const day = b.dataset.lmcday, o = w.kind === 'task' ? T(w.data) : S.data.plans.find(p => p.id === w.data); if (!o || o.due === day) return;
+      const was = o.due || '', path = `/${w.kind}s/${encodeURIComponent(o.id)}`;
+      if (await call(path, {method: 'PUT', body: {due: day}})) toast(`The deadline of “${truncate(o.title || o.name, 40)}” is ${dueTxt(day)}.`, 'ok', 7000, () => call(path, {method: 'PUT', body: {due: was}}));
+    }});
+    // the same without dragging: right click on a task (its plan and its deadline are in its window)
+    el.addEventListener('contextmenu', e => {
+      const c = e.target.closest('.lab-task[data-task]'), t = c && W() && T(c.dataset.task); if (!t) return;
+      const L = colTasks(t.status), i = L.indexOf(t), go = (k, before) => () => moveTask(t.id, t.status, L[k].id, before);
+      Drag.menu(e, [['Open', () => taskWindow(t.id)], ...BOARD.filter(([st]) => st !== t.status).map(([st, l]) => [`Move to ${l}`, () => moveTask(t.id, st)]),
+        ...(manual() ? [...(i > 0 ? [['Move up', go(i - 1, true)]] : []), ...(i < L.length - 1 ? [['Move down', go(i + 1, false)]] : [])] : [])], truncate(t.title, 50));
+    });
+  }
+  // plans, tasks or items of a checklist in a new order (L, with the one that moved already in its place): only that one changes, if there is room between its neighbours
+  function setPlace(coll, L, id, set = {}) {
+    const i = L.findIndex(x => x.id === id), at = x => x ? x.pos || 0 : null, pos = Drag.between(at(L[i - 1]), at(L[i + 1]));
+    return pos != null ? call(`/${coll}/${encodeURIComponent(id)}`, {method: 'PUT', body: {...set, pos}}) : call('/order', {method: 'POST', body: {coll, ids: L.map(x => x.id), id, set}});
   }
   async function sendComment(art, p) {
     const ta = $('.lc-text', art), body = ta?.value.trim(); if (!body) { ta?.focus(); return; }

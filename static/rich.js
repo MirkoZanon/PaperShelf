@@ -440,6 +440,7 @@ const Rich = (() => {
     ta.focus = o => { if (foc) return nat.call(ta, o); foc = true; try { view.focus(); } finally { foc = false; } };
     // where a place of the text is on the screen; the boxes of a piece of it
     ta.spot = p => { const c = view.coordsAtPos(clamp(p), 1) || view.coordsAtPos(clamp(p), -1); if (c) return c; const b = view.lineBlockAt(clamp(p)), r = ta.getBoundingClientRect(); return {left: r.left, right: r.left, top: view.documentTop + b.top, bottom: view.documentTop + b.bottom}; };
+    ta.posAt = (x, y) => view.posAtCoords({x, y}, false);      // the place of the text nearest to a point of the screen
     ta.rects = (a, b) => {
       if (b <= a) { const c = ta.spot(a); return [{left: c.left, top: c.top, width: 0, height: c.bottom - c.top}]; }
       try { const x = view.domAtPos(a, 1), y = view.domAtPos(b, -1), r = document.createRange(); r.setStart(x.node, x.offset); r.setEnd(y.node, y.offset); const l = [...r.getClientRects()].filter(q => q.width > 0); if (l.length) return l; } catch (e) { /* not on the page */ }

@@ -2,6 +2,17 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.39 – 2026-12-27
+- **Drag to move, in the whole app**: a green line shows where the thing will go, a dashed box what you are dropping it into. Where a click already does something else, drag by the handle (⠿).
+- **Reading list**: drag the papers into the order you want to read them, also between *To read* and *Reading now*. The list then uses the new sort *My order*.
+- **Labels**: drag a label to change its place, or onto another one to make it a sub-label. In *All papers*, papers can also be dropped on *Read*, *To read*, *Reading now* and *Starred* (under *More* on the left). Groups can be put in your own order, which stays on this computer.
+- **Citations**: with the library open next to a document, drag a paper into the text to cite it exactly there. It works from the *Cite* tab too.
+- **Lab**: drag tasks up and down in a column, onto a plan, or onto a day of the small calendar to set the deadline. Plans and checklist items can be put in order too.
+- **Calendar**: drag an event or a deadline to another day.
+- **Also**: the sections and entries of a CV, the authors of a paper or of a document, and the columns of a review table.
+- **Undo**: when a drag changes a date, a status or a place in the Library, Lab or calendar, the message at the top has an *Undo* button.
+- **Without dragging**: click the handle, or right-click where there is none, for *Move up*, *Move down* and the other choices. With the handle selected, Alt + ↑ ↓ works too. The old ↑ ↓ buttons are gone.
+
 ## 4.38 – 2026-12-27
 - **Drag the tabs of a document**: in a document with more than one tab, drag a tab along the tab bar to put it somewhere else; a line shows where it will go. *Move left* and *Move right* in the tab's ⋯ menu still work.
 - If someone else is writing in the document at the same time, the new order reaches them without touching their text: only the tab you move (or the tabs it jumps over, if they are shorter) is written again, and tabs where another person is working are left where they are. They stay in their tab, with their cursor where it was.

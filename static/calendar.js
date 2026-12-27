@@ -30,7 +30,8 @@ const Cal = (() => {
   const byDay = () => { const m = {}; for (const i of shown()) (m[i.date] ||= []).push(i); return m; };
 
   /* ---------------------------------------------------------------- views */
-  const chip = i => `<button class="cal-it k-${i.kind} t-${i.type} ${done(i) ? 'done' : ''}" data-ci="${esc(i.key)}" title="${esc(i.title)}${i.start ? ' · ' + esc(when(i)) : ''}${i.group_name && !C.group ? ' · ' + esc(i.group_name) : ''}">${i.type === 'task' ? ic('check') : i.type === 'plan' ? ic('pin') : i.type === 'note' ? ic('pen') : ''}${i.start ? `<b>${esc(i.start)}</b> ` : ''}${esc(i.title)}</button>`;
+  const movable = i => i.can_write && i.type !== 'note';      // the date of a document task is in its comment
+  const chip = i => `<button class="cal-it k-${i.kind} t-${i.type} ${done(i) ? 'done' : ''}" data-ci="${esc(i.key)}" ${movable(i) ? 'draggable="true"' : ''} title="${esc(i.title)}${i.start ? ' · ' + esc(when(i)) : ''}${i.group_name && !C.group ? ' · ' + esc(i.group_name) : ''}">${i.type === 'task' ? ic('check') : i.type === 'plan' ? ic('pin') : i.type === 'note' ? ic('pen') : ''}${i.start ? `<b>${esc(i.start)}</b> ` : ''}${esc(i.title)}</button>`;
   function monthHtml() {
     const first = new Date(C.cur.getFullYear(), C.cur.getMonth(), 1, 12), start = monday(first), M = byDay();
     const cells = [];
@@ -176,6 +177,15 @@ const Cal = (() => {
       }
       const cd = t.closest('[data-cd]'); if (cd && (C.canWrite || !C.group)) eventDialog({date: cd.dataset.cd});
     });
+    // an event or a deadline dragged to another day
+    const item = k => C.items.find(x => x.key === k);
+    Drag.source(h, {item: '.cal-it[draggable]', kind: 'cal', data: b => b.dataset.ci});
+    Drag.into(h, {target: '[data-cd]', kinds: ['cal'], ok: (d, w) => { const i = item(w.data); return !!i && i.date !== d.dataset.cd; }, async drop(d, w) {
+      const i = item(w.data), was = i.date, day = d.dataset.cd;
+      const put = date => api(`/api/shares/${encodeURIComponent(i.group)}/lab/${{event: 'events', task: 'tasks', step: 'checks', plan: 'plans'}[i.type]}/${encodeURIComponent(i.type === 'step' ? i.ck : i.id)}`, {method: 'PUT', body: i.type === 'event' ? {date} : {due: date}});
+      const go = async date => { try { await put(date); } catch (err) { toast(err.message, 'error'); return false; } await reload(); return true; };
+      if (await go(day)) toast(`“${truncate(i.title, 40)}” moved to ${fmt(parse(day), {weekday: 'short', day: 'numeric', month: 'short'})}${i.start ? `, ${i.start}` : ''}.`, 'ok', 7000, () => go(was));
+    }});
     h.addEventListener('change', e => {
       const t = e.target;
       if (t.matches('[data-cmine]')) { C.mine = t.checked; store(); render(); }

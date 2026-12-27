@@ -8,12 +8,15 @@ const STATUS_LABEL = {to_read: 'To read', reading: 'Reading', read: 'Read'};
 const TYPE_LABEL = {article: 'Journal article', preprint: 'Preprint', conference: 'Conference paper', chapter: 'Book chapter',
   book: 'Book', thesis: 'Thesis', report: 'Report', dataset: 'Dataset', webpage: 'Web page', other: 'Other'};
 const firstFamily = p => (p.authors[0]?.family || '').toLowerCase();
+// "My order": the place given by dragging; a paper never moved has the one of when it was added, so new papers are at the top
+const queueKey = p => p.queue ?? -Date.parse(p.added_at) / 1000 - p.id * 1e-6;
 const SORTS = {
   added_desc: ['Recently added', (a, b) => b.added_at.localeCompare(a.added_at) || b.id - a.id],
   year_desc: ['Year (newest first)', (a, b) => (b.year || 0) - (a.year || 0) || a.title.localeCompare(b.title)],
   year_asc: ['Year (oldest first)', (a, b) => (a.year || 9999) - (b.year || 9999) || a.title.localeCompare(b.title)],
   author: ['First author A–Z', (a, b) => firstFamily(a).localeCompare(firstFamily(b)) || (a.year || 0) - (b.year || 0)],
   title: ['Title A–Z', (a, b) => a.title.localeCompare(b.title)],
+  mine: ['My order (drag the papers)', (a, b) => queueKey(a) - queueKey(b) || b.id - a.id],
 };
 
 // the library next to a document (docs.js): this page inside the main one, with the library only. Header, notices and checks are those of the main page
@@ -38,11 +41,11 @@ function loadPrefs() {
     state.collapsed = new Set(p.collapsed || []);
     if (['list', 'map', 'discover'].includes(p.mode)) state.mode = p.mode;
     if (p.tab === 'people' || p.tab === 'lab') state.tab = p.tab;
-    state.libScope = p.libScope === 'library' ? 'library' : (p.libScope === 'reading' ? 'reading' : null); state.navMore = !!p.navMore; state.kwOpen = p.kwOpen !== false; state.details = !!p.details; state.arrange = p.arrange || {}; state.grpMode = p.grpMode === 'combo' ? 'combo' : 'each'; state.grpClosed = new Set(p.grpClosed || []); state.grpRank = p.grpRank || {}; state.closed = new Set(p.v >= 2 ? (p.closed || []) : []); state.sidePin = p.sidePin || {};  // v2.2.1: sections open again once
+    state.libScope = p.libScope === 'library' ? 'library' : (p.libScope === 'reading' ? 'reading' : null); state.navMore = !!p.navMore; state.kwOpen = p.kwOpen !== false; state.details = !!p.details; state.arrange = p.arrange || {}; state.grpMode = p.grpMode === 'combo' ? 'combo' : 'each'; state.grpClosed = new Set(p.grpClosed || []); state.grpRank = p.grpRank || {}; state.shareRank = p.shareRank || []; state.closed = new Set(p.v >= 2 ? (p.closed || []) : []); state.sidePin = p.sidePin || {};  // v2.2.1: sections open again once
   } catch (e) { /* storage unavailable */ }
 }
 function savePrefs() {
-  try { localStorage.setItem(PREFS, JSON.stringify({sort: state.sort, includeSub: state.includeSub, collapsed: [...state.collapsed], mode: state.mode, tab: state.tab, libScope: state.libScope, navMore: !!state.navMore, kwOpen: state.kwOpen !== false, details: !!state.details, arrange: state.arrange || {}, grpMode: state.grpMode || 'each', grpClosed: [...(state.grpClosed || [])], grpRank: state.grpRank || {}, closed: [...(state.closed || [])], sidePin: state.sidePin || {}, v: 2})); }
+  try { localStorage.setItem(PREFS, JSON.stringify({sort: state.sort, includeSub: state.includeSub, collapsed: [...state.collapsed], mode: state.mode, tab: state.tab, libScope: state.libScope, navMore: !!state.navMore, kwOpen: state.kwOpen !== false, details: !!state.details, arrange: state.arrange || {}, grpMode: state.grpMode || 'each', grpClosed: [...(state.grpClosed || [])], grpRank: state.grpRank || {}, shareRank: state.shareRank || [], closed: [...(state.closed || [])], sidePin: state.sidePin || {}, v: 2})); }
   catch (e) { /* ignore */ }
 }
 
@@ -105,16 +108,17 @@ const Toasts = {
 };
 window.addEventListener('resize', () => Toasts.place());
 document.addEventListener('DOMContentLoaded', () => new MutationObserver(() => Toasts.place()).observe(document.body, {attributes: true, attributeFilter: ['class']}));
-function toast(msg, kind = 'info', ms = 4500) {
-  if (PANEL) { try { return window.parent.toast(msg, kind, ms); } catch (e) { /* shown here */ } }      // the library next to a document: the main window says it
+function toast(msg, kind = 'info', ms = 4500, undo = null) {      // undo: what its Undo button does
+  if (PANEL) { try { return window.parent.toast(msg, kind, ms, undo); } catch (e) { /* shown here */ } }      // the library next to a document: the main window says it
   Toasts.all().forEach(t => { if (t._ms && t._msg === String(msg)) t.remove(); });
   const el = document.createElement('div');
   el.className = `toast ${kind}`; el._ms = el._left = ms;
-  el.innerHTML = `<span></span><button aria-label="Close" title="Close">×</button>`;
+  el.innerHTML = `<span></span>${undo ? '<button class="t-undo">Undo</button>' : ''}<button class="t-x" aria-label="Close" title="Close">×</button>`;
+  if (undo) el.querySelector('.t-undo').onclick = () => { Toasts.close(el); undo(); };
   const t = el.querySelector('span'), set = m => { el._msg = String(m); t.textContent = m; t.title = m; };
   set(msg);
   t.onclick = () => { if (t.scrollHeight > t.clientHeight + 2) modal(`<h3>Message</h3><p style="overflow-wrap:anywhere">${esc(el._msg)}</p><div class="modal-actions"><button class="btn primary" data-close>OK</button></div>`); };
-  el.querySelector('button').onclick = () => Toasts.close(el);
+  el.querySelector('.t-x').onclick = () => Toasts.close(el);
   $('#toasts').appendChild(el); Toasts.show();
   return {close: () => Toasts.close(el), set};
 }
@@ -170,7 +174,7 @@ function setBusy(btn, busy, label) {
 /* ------------------------------------------------------------------ data */
 async function loadLibrary() {
   const d = await api('/api/library');
-  state.papers = d.papers; state.groups = d.groups; state.shares = (d.shares || []).filter(x => x.kind !== 'doc'); state.docShares = (d.shares || []).filter(x => x.kind === 'doc'); state.settings = d.settings; state.dataDir = d.data_dir;
+  state.papers = d.papers; state.groups = d.groups; state.shares = byRank((d.shares || []).filter(x => x.kind !== 'doc')); state.docShares = (d.shares || []).filter(x => x.kind === 'doc'); state.settings = d.settings; state.dataDir = d.data_dir;
   applyLook(state.settings.look, state.settings.accent);
   state.styles = d.styles || []; state.platform = d.platform || ''; state.version = d.version || ''; $('#brand-v').textContent = state.version; state.appDir = d.app_dir || '';
   updateSyncButton();
@@ -183,6 +187,8 @@ async function loadLibrary() {
   if (typeof Bell !== 'undefined' && state.shares.length) Bell.load();   // the groups may have news
   if (typeof Lab !== 'undefined') Lab.refresh();
 }
+// your groups in the order you gave them (kept on this computer); new ones at the end
+function byRank(L) { const R = state.shareRank || [], at = x => { const i = R.indexOf(x.id); return i < 0 ? R.length : i; }; return [...L].sort((a, b) => at(a) - at(b)); }
 function upsertPaper(p) {
   const i = state.papers.findIndex(x => x.id === p.id);
   if (i >= 0) state.papers[i] = p; else state.papers.unshift(p);
@@ -253,10 +259,62 @@ async function deleteGroup(gid) {
     await loadLibrary();
   } catch (err) { toast(err.message, 'error'); }
 }
-async function moveGroup(gid, parentId) {
-  if (gid === parentId) return;
-  try { await api(`/api/groups/${gid}`, {method: 'PUT', body: {parent_id: parentId}}); await loadLibrary(); }
-  catch (err) { toast(err.message, 'error'); }
+// a label into another one (null: the top level), next to one of the labels there or, without it, at the end
+async function moveGroup(gid, parentId, refId = null, before = false) {
+  if (gid === parentId || gid === refId || descendants(gid).has(parentId)) return;
+  const L = childrenOf(parentId).map(g => g.id).filter(i => i !== gid), at = L.indexOf(refId); L.splice(at < 0 ? L.length : at + (before ? 0 : 1), 0, gid);
+  try {
+    const d = await api('/api/groups/order', {method: 'POST', body: {parent_id: parentId, ids: L}});
+    state.groups = d.groups; if (parentId) state.collapsed.delete(parentId); savePrefs(); renderAll();
+  } catch (err) { toast(err.message, 'error'); }
+}
+// the same without dragging: right click on a label
+function groupMenu(e, gid) {
+  const g = state.groups.find(x => x.id === gid); if (!g) return;
+  const up = g.parent_id ?? null, L = childrenOf(up), i = L.indexOf(g), prev = L[i - 1], next = L[i + 1], items = [];
+  if (prev) items.push(['Move up', () => moveGroup(gid, up, prev.id, true)]);
+  if (next) items.push(['Move down', () => moveGroup(gid, up, next.id, false)]);
+  if (prev) items.push([`Move into “${truncate(prev.name, 30)}”`, () => moveGroup(gid, prev.id)]);
+  if (up) { const p = state.groups.find(x => x.id === up); items.push([`Move out of “${truncate(p?.name || '', 30)}”`, () => moveGroup(gid, p?.parent_id ?? null, up, false)]); }
+  items.push(['Add a sub-label…', () => createGroup(gid)], ['Rename…', () => renameGroup(gid)], ['Delete…', () => deleteGroup(gid)]);
+  Drag.menu(e, items, g.name);
+}
+
+/* ---- the reading list in your own order: only the papers that move get a new place, so two computers do not disturb each other */
+const canOrder = () => state.tab === 'library' && state.area === 'reading' && !PANEL && (state.arrange || {}).reading !== 'groups';
+async function movePapers(ids, refId, before) {
+  const ref = paperById(refId); if (!ref || ids.includes(refId)) return;
+  const now = p => p.status === 'reading', mine = SORTS.mine[1], moved = ids.map(paperById).filter(Boolean);
+  const part = areaPapers().filter(p => now(p) === now(ref) && !ids.includes(p.id)).sort(mine), i = part.indexOf(ref) + (before ? 0 : 1);
+  const n = moved.length, a = part[i - 1] && queueKey(part[i - 1]), b = part[i] && queueKey(part[i]);
+  const lo = a ?? b - n - 1, step = a == null || b == null ? 1 : (b - a) / (n + 1);
+  let items = moved.map((p, k) => ({id: p.id, queue: lo + step * (k + 1)}));
+  if ([a ?? -Infinity, ...items.map(x => x.queue), b ?? Infinity].some((x, k, L) => k && x <= L[k - 1])) {      // no room left between those two: the whole part is spaced again
+    const all = [...part]; all.splice(i, 0, ...moved); const from = queueKey(part[0]); items = all.map((p, k) => ({id: p.id, queue: from + k}));
+  }
+  const was = moved.map(p => ({id: p.id, queue: queueKey(p), status: p.status})), other = moved.filter(p => now(p) !== now(ref));
+  for (const x of items) if (other.some(p => p.id === x.id)) x.status = now(ref) ? 'reading' : 'to_read';
+  const send = async L => { try { const d = await api('/api/papers/order', {method: 'POST', body: {items: L}}); d.papers.forEach(upsertPaper); renderAll(); return true; } catch (err) { toast(err.message, 'error'); return false; } };
+  const first = state.sort !== 'mine';
+  if (first) { state.sort = 'mine'; $('#sort').value = 'mine'; savePrefs(); }
+  if (!(await send(items))) return;
+  if (other.length) toast(`${other.length > 1 ? `${other.length} papers` : `“${truncate(other[0].title, 50)}”`} moved to ${now(ref) ? 'Reading now' : 'To read'}.`, 'ok', 7000, () => send(was));
+  else if (first) toast('The reading list is now in your own order. To change it back, use the sort menu above the list.', 'ok', 7000);
+}
+// the same without dragging, from the menu of a paper: up, down, to the top, to the end of its part of the list
+function stepPapers(ids, how) {
+  const now = p => p.status === 'reading', p0 = paperById(ids[0]), part = state.visible.map(paperById).filter(p => p && now(p) === now(p0)), at = part.map((p, i) => ids.includes(p.id) ? i : -1).filter(i => i >= 0);
+  const rest = part.filter(p => !ids.includes(p.id)); if (!rest.length) return;
+  const ref = how === 'top' ? rest[0] : how === 'end' ? rest[rest.length - 1] : how === 'up' ? part.slice(0, at[0]).pop() : part.slice(at[at.length - 1] + 1)[0];
+  if (ref) movePapers(ids, ref.id, how === 'top' || how === 'up');
+}
+async function setStatus(ids, changes, what) {      // papers dropped on Read, Starred… in the sidebar
+  const was = ids.map(paperById).filter(Boolean).map(p => ({id: p.id, status: p.status, starred: p.starred})), n = was.length;
+  const put = async (L, c) => { const d = await api('/api/papers/bulk', {method: 'POST', body: {ids: L, changes: c}}); d.papers.forEach(upsertPaper); };
+  try {
+    await put(ids, changes); renderAll();
+    toast(`${n} paper${n > 1 ? 's' : ''} moved to ${what}.`, 'ok', 7000, async () => { try { for (const w of was) await put([w.id], 'status' in changes ? {status: w.status} : {starred: w.starred}); renderAll(); } catch (err) { toast(err.message, 'error'); } });
+  } catch (err) { toast(err.message, 'error'); }
 }
 async function assign(gid, ids, action = 'add') {
   if (!ids.length) return;
@@ -732,9 +790,8 @@ function detailHead(p) {
     </div>`;
 }
 // the authors of a paper as rows (given name, surname): nobody has to guess where a name ends
-const authorRow = (a = {}) => `<div class="au-row"><input class="input" data-au="given" placeholder="First name(s) or initials" value="${esc(a.given || '')}" maxlength="120" autocomplete="off">
+const authorRow = (a = {}) => `<div class="au-row">${Drag.grip('Drag to change the order')}<input class="input" data-au="given" placeholder="First name(s) or initials" value="${esc(a.given || '')}" maxlength="120" autocomplete="off">
   <input class="input" data-au="family" placeholder="Surname" value="${esc(a.family || '')}" maxlength="120" autocomplete="off">
-  <button class="btn small au-b" data-auup type="button" title="Move up" aria-label="Move up">↑</button><button class="btn small au-b" data-audown type="button" title="Move down" aria-label="Move down">↓</button>
   <button class="btn small au-b" data-audel type="button" title="Remove this author" aria-label="Remove this author">${ic('trash')}</button></div>`;
 const authorRows = list => (list && list.length ? list : [{}]).map(authorRow).join('');
 const readAuthors = () => $$('#au-rows .au-row').map(r => ({given: r.querySelector('[data-au=given]').value.replace(/[,;]+/g, ' ').replace(/\s+/g, ' ').trim(), family: r.querySelector('[data-au=family]').value.replace(/[,;]+/g, ' ').replace(/\s+/g, ' ').trim()})).filter(a => a.family || a.given);
@@ -1472,6 +1529,7 @@ function rowMenu(e, id) {
     <div class="ctx-item ctx-parent">🏷 Labels<span class="ctx-arrow">›</span><div class="ctx-sub">${state.groups.length ? labelItems() : '<div class="ctx-empty">No labels yet</div>'}<div class="ctx-sep"></div><button class="ctx-item" data-c="newlabel">＋ New label…</button></div></div>
     ${shares.length ? `<div class="ctx-item ctx-parent">👥 Groups<span class="ctx-arrow">›</span><div class="ctx-sub">${shares.map(x => `<button class="ctx-item ctx-check ${shHas(x.id) ? 'on' : ''}" data-cs="${esc(x.id)}"><span class="ctx-tick">${shHas(x.id) ? '✓' : ''}</span>${labelIcon(x.color, 'link')}<span>${esc(x.name)}</span></button>`).join('')}</div></div>` : ''}
     <div class="ctx-item ctx-parent">◐ Status<span class="ctx-arrow">›</span><div class="ctx-sub">${Object.entries({to_read: 'To read', reading: 'Reading now', read: 'Read'}).map(([k, l]) => `<button class="ctx-item ctx-check ${P.every(p => p.status === k) ? 'on' : ''}" data-cst="${k}"><span class="ctx-tick">${P.every(p => p.status === k) ? '✓' : ''}</span><span>${l}</span></button>`).join('')}</div></div>
+    ${canOrder() && state.visible.length > ids.length ? `<div class="ctx-item ctx-parent">↕ Move<span class="ctx-arrow">›</span><div class="ctx-sub">${[['top', 'To the top'], ['up', 'Up'], ['down', 'Down'], ['end', 'To the end']].map(([k, l]) => `<button class="ctx-item" data-cmv="${k}">${l}</button>`).join('')}</div></div>` : ''}
     <div class="ctx-sep"></div>
     ${one ? `<button class="ctx-item" data-c="pdf">📄 ${one.pdf_exists ? 'Open PDF' : 'Get the PDF'}</button>${one.pdf_exists ? '<button class="ctx-item" data-c="delpdf">🗑 Delete the PDF…</button>' : ''}<button class="ctx-item" data-c="notes">📝 Notes</button><button class="ctx-item" data-c="details">ⓘ Details</button><button class="ctx-item" data-c="cite">❝ Copy citation</button>` : `<button class="ctx-item" data-c="export">⤓ Export references</button>${P.some(p => p.pdf_exists) ? `<button class="ctx-item" data-c="delpdf">🗑 Delete ${P.filter(p => p.pdf_exists).length} PDF${P.filter(p => p.pdf_exists).length > 1 ? 's' : ''}…</button>` : ''}`}
     <button class="ctx-item" data-c="star">${P.every(p => p.starred) ? '☆ Unstar' : '★ Star'}</button>
@@ -1496,6 +1554,7 @@ function rowMenu(e, id) {
       return;
     }
     if (b.dataset.cs) { close(); shHas(b.dataset.cs) ? Shares.removePapers(b.dataset.cs, ids) : Shares.addPapers(b.dataset.cs, ids); return; }
+    if (b.dataset.cmv) { close(); stepPapers(ids, b.dataset.cmv); return; }
     if (b.dataset.cst) {
       close();
       try { const d = await api('/api/papers/bulk', {method: 'POST', body: {ids, changes: {status: b.dataset.cst}}}); d.papers.forEach(upsertPaper); renderAll(); }
@@ -1972,7 +2031,7 @@ function bind() {
   document.addEventListener('click', e => {
     if (!state.openId || !e.isTrusted) return;
     const t = e.target;
-    if (t.closest('#detail, .row, .modal-wrap, .toast, .color-pop, .menu, #toasts, .reader, #reader, .help-panel, #help')) return;
+    if (t.closest('#detail, .row, .modal-wrap, .toast, .color-pop, .menu, .ctx-menu, #toasts, .reader, #reader, .help-panel, #help')) return;
     if (topModal() || Reader.isOpen() || Help.isOpen()) return;
     closeDetail();
   }, true);
@@ -2021,20 +2080,22 @@ function bind() {
   $('#new-group').addEventListener('click', e => { e.stopPropagation(); createGroup(null); });
 
   // Drag & drop: papers -> groups, groups -> groups
-  let dragKind = null;
+  let dragKind = null, dragIds = [], dragId = 0;      // the papers, or the label
   document.addEventListener('dragstart', e => {
     const row = e.target.closest?.('.row');
     const grp = e.target.closest?.('.group-item');
     if (row) {
       const id = +row.dataset.id;
       const ids = state.selected.has(id) ? [...state.selected] : [id];
-      dragKind = 'papers'; e.dataTransfer.setData('text/plain', JSON.stringify(ids)); e.dataTransfer.effectAllowed = 'copyMove';
+      dragKind = 'papers'; dragIds = ids; e.dataTransfer.setData('text/plain', JSON.stringify(ids));
+      e.dataTransfer.setData('application/x-papershelf-papers', JSON.stringify(ids.map(i => ({id: i, groups: paperById(i)?.share_ids || []}))));      // into the text of a document: a citation (docs.js)
+      e.dataTransfer.effectAllowed = 'copyMove';
       // a small label instead of the whole row, so you can see where you drop it
       const gh = document.createElement('div'); gh.className = 'drag-ghost';
       gh.textContent = ids.length > 1 ? `📄 ${ids.length} papers` : `📄 ${truncate(paperById(id)?.title || 'Paper', 42)}`;
       document.body.appendChild(gh); e.dataTransfer.setDragImage(gh, 14, 14); setTimeout(() => gh.remove(), 0);
     } else if (grp) {
-      dragKind = 'group'; e.dataTransfer.setData('text/plain', grp.dataset.group); e.dataTransfer.effectAllowed = 'move';
+      dragKind = 'group'; dragId = +grp.dataset.group; e.dataTransfer.setData('text/plain', grp.dataset.group); e.dataTransfer.effectAllowed = 'move';
     }
   });
   document.addEventListener('dragend', () => { dragKind = null; $$('.drop').forEach(x => x.classList.remove('drop')); Side.close(600); });
@@ -2042,7 +2103,9 @@ function bind() {
   document.addEventListener('click', e => { if (e.target.closest('[data-sidepin], #side-toggle, #people-side-toggle')) { e.stopPropagation(); Side.toggle(); } }, true);  // ☰ / 📌: always open or hides by itself
   $('#side-hot').addEventListener('mouseenter', () => Side.open());
   $('#side-hot').addEventListener('dragenter', () => Side.open());
-  document.addEventListener('mousemove', e => {  // moving away from the open sidebar hides it again
+  document.addEventListener('mousemove', e => {  // moving away (a drag whose origin was drawn again ends without a word: here it is over)
+    if (dragKind && !e.buttons) { dragKind = null; Drag.hideLine(); $$('.drop').forEach(x => x.classList.remove('drop')); }
+    // from the open sidebar hides it again
     if (!dragKind && e.clientX > 300 && document.body.classList.contains('side-open') && !Side.timer2) {
       Side.timer2 = setTimeout(() => { Side.timer2 = null; }, 120); Side.close(250);
     }
@@ -2058,24 +2121,52 @@ function bind() {
     if (e.target.closest('[data-view], [data-group], [data-share]')) Side.close(150);
   });
   $('#list').addEventListener('contextmenu', e => { const row = e.target.closest('.row'); if (row) rowMenu(e, +row.dataset.id); });
+  $('#sidebar').addEventListener('contextmenu', e => { const g = e.target.closest('.group-item'); if (g) groupMenu(e, +g.dataset.group); });
+  const SHELF = '.nav-item[data-view^="status:"], .nav-item[data-view="starred"]';      // where papers can be put, besides labels and groups
+  // a label over another one: near its edges it goes before or after it, in the middle inside it. null: not there
+  const labelSpot = e => {
+    if (e.target.closest('#labels-head')) return {el: $('#labels-head'), into: null};
+    const el = e.target.closest('.group-item'), id = el && +el.dataset.group; if (!el || descendants(dragId).has(id)) return null;
+    const r = el.getBoundingClientRect(), y = (e.clientY - r.top) / r.height, g = state.groups.find(x => x.id === id), open = childrenOf(id).some(x => x.id !== dragId) && !state.collapsed.has(id);
+    return y < .28 ? {el, ref: g, before: true} : y > .72 && !open ? {el, ref: g, before: false} : {el, into: id};
+  };
+  // what is folded opens when you stay on it
+  let foldAt = null, foldT = 0;
+  const unfold = e => {
+    const el = e.target.closest('.nav-more, .group-item'), k = !el ? null : el.matches('.nav-more') ? 'more' : +el.dataset.group;
+    if (k === foldAt) return; clearTimeout(foldT); foldAt = k;
+    if (k === 'more' ? !state.navMore : k && k !== dragId && state.collapsed.has(k) && childrenOf(k).length) foldT = setTimeout(() => { if (!dragKind) return; if (k === 'more') state.navMore = true; else state.collapsed.delete(k); savePrefs(); renderSidebar(); }, 650);
+  };
   $('#sidebar').addEventListener('dragover', e => {
-    if (!dragKind) return;
-    const target = e.target.closest('.group-item') || (dragKind === 'papers' ? e.target.closest('.share-item.editable') : null)
-      || (dragKind === 'group' ? e.target.closest('#labels-head') : null);
+    if (!dragKind) return; unfold(e);
+    const s = dragKind === 'group' ? labelSpot(e) : null;
+    const target = s ? (s.ref ? null : s.el) : dragKind === 'papers' ? e.target.closest('.group-item, .share-item.editable') || e.target.closest(SHELF) : null;
     $$('.drop').forEach(x => x !== target && x.classList.remove('drop'));
-    if (target) { e.preventDefault(); target.classList.add('drop'); }
+    if (s?.ref) Drag.showLine(s.el, s.before); else Drag.hideLine();
+    if (target) target.classList.add('drop');
+    if (target || s) e.preventDefault();
   });
+  $('#sidebar').addEventListener('dragleave', e => { if (dragKind && !$('#sidebar').contains(e.relatedTarget)) { Drag.hideLine(); $$('.drop').forEach(x => x.classList.remove('drop')); clearTimeout(foldT); foldAt = null; } });
   $('#sidebar').addEventListener('drop', e => {
-    const target = e.target.closest('.group-item') || e.target.closest('#labels-head') || e.target.closest('.share-item.editable');
-    $$('.drop').forEach(x => x.classList.remove('drop'));
-    if (!target || !dragKind) return;
-    e.preventDefault();
-    const data = e.dataTransfer.getData('text/plain');
-    if (dragKind === 'papers' && target.dataset.share) { Shares.addPapers(target.dataset.share, JSON.parse(data)); dragKind = null; return; }
-    if (dragKind === 'papers' && target.dataset.group) assign(+target.dataset.group, JSON.parse(data));
-    if (dragKind === 'group') moveGroup(+data, target.dataset.group ? +target.dataset.group : null);
-    dragKind = null;
+    $$('.drop').forEach(x => x.classList.remove('drop')); Drag.hideLine(); clearTimeout(foldT); foldAt = null;
+    if (!dragKind) return;
+    const kind = dragKind, s = kind === 'group' ? labelSpot(e) : null, id = dragId; dragKind = null;
+    if (kind === 'group') { if (!s) return; e.preventDefault(); if (s.ref) moveGroup(id, s.ref.parent_id ?? null, s.ref.id, s.before); else moveGroup(id, s.into); return; }
+    const target = e.target.closest('.group-item, .share-item.editable') || e.target.closest(SHELF); if (!target) return;
+    e.preventDefault(); const ids = dragIds;
+    if (target.dataset.share) Shares.addPapers(target.dataset.share, ids);
+    else if (target.dataset.group) assign(+target.dataset.group, ids);
+    else if (target.dataset.view === 'starred') setStatus(ids, {starred: true}, 'Starred');
+    else { const v = target.dataset.view.split(':')[1]; setStatus(ids, {status: v}, v === 'reading' ? 'Reading now' : STATUS_LABEL[v]); }
   });
+  Drag.sort($('#sharelist'), {item: '.share-item', key: el => el.dataset.share, move(el, ref, before) {
+    state.shareRank = Drag.reorder(state.shares.map(x => x.id), el.dataset.share, ref.dataset.share, before); state.shares = byRank(state.shares); savePrefs(); renderSidebar();
+  }});
+  // the reading list in your own order
+  const rowSpot = e => { if (dragKind !== 'papers' || !canOrder()) return null; const p = Drag.place($$('#list .row'), e); return p && !dragIds.includes(+p.ref.dataset.id) ? p : null; };
+  $('#list').addEventListener('dragover', e => { if (dragKind !== 'papers') return; const p = rowSpot(e); if (!p) { Drag.hideLine(); return; } e.preventDefault(); Drag.showLine(p.ref, p.before); });
+  $('#list').addEventListener('dragleave', e => { if (dragKind === 'papers' && !$('#list').contains(e.relatedTarget)) Drag.hideLine(); });
+  $('#list').addEventListener('drop', e => { const p = rowSpot(e); if (!p) return; e.preventDefault(); Drag.hideLine(); dragKind = null; movePapers(dragIds, +p.ref.dataset.id, p.before); });
 
   // Files dropped on the window -> import
   let dragDepth = 0;
@@ -2193,6 +2284,10 @@ function bind() {
       savePaper(p.id, {keywords: [...p.keywords, ...words.filter(w => !have.has(w.toLowerCase()))]}).then(() => $('#kw-input')?.focus());
     }
   });
+  Drag.sort(body, {item: '.au-row', grip: '.dg', move(el, ref, before) {
+    ref.parentNode.insertBefore(el, before ? ref : ref.nextSibling);
+    const rows = readAuthors(); if (!rows.some(x => !x.family)) return savePaper(state.openId, {authors: rows}, {rerender: false});
+  }});
   body.addEventListener('click', async e => {
     const id = state.openId; if (!id) return;
     const p = paperById(id);
@@ -2202,8 +2297,6 @@ function bind() {
     const saveAu = () => { const rows = readAuthors(); if (!rows.some(x => !x.family)) savePaper(id, {authors: rows}, {rerender: false}); };
     if (e.target.closest('#au-add')) { rowsEl.insertAdjacentHTML('beforeend', authorRow()); rowsEl.lastElementChild.querySelector('input').focus(); return; }
     if (e.target.closest('[data-audel]')) { const r = rowOf(e.target); if (rowsEl.children.length > 1) r.remove(); else r.querySelectorAll('input').forEach(x => { x.value = ''; }); saveAu(); return; }
-    if (e.target.closest('[data-auup]')) { const r = rowOf(e.target); if (r.previousElementSibling) r.parentNode.insertBefore(r, r.previousElementSibling); saveAu(); return; }
-    if (e.target.closest('[data-audown]')) { const r = rowOf(e.target); if (r.nextElementSibling) r.parentNode.insertBefore(r.nextElementSibling, r); saveAu(); return; }
     if (e.target.closest('#au-paste-go')) {
       const add = parseAuthors($('#au-paste').value); if (!add.length) return;
       const have = readAuthors(); rowsEl.innerHTML = authorRows([...have, ...add]); $('#au-paste').value = ''; saveAu(); return;

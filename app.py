@@ -168,6 +168,8 @@ NEW_PAPER_COLUMNS = {
     "status_at": "TEXT NOT NULL DEFAULT ''", "read_at": "TEXT NOT NULL DEFAULT ''", "read_page": "INTEGER",
     "read_pages": "INTEGER", "alerts": "TEXT NOT NULL DEFAULT ''", "published": "TEXT NOT NULL DEFAULT ''",
     "checked_at": "TEXT NOT NULL DEFAULT ''",
+    # 4.39: the place in "My order" of the reading list; empty = by when it was added (see queueKey in app.js)
+    "queue": "REAL",
     # 4.12: "new …" = its abstract is to be looked for, otherwise when it was last looked for
     "abstract_at": "TEXT NOT NULL DEFAULT ''",
 }
@@ -542,6 +544,9 @@ def apply_changes(db, pid, body: dict):
     if "starred" in body:
         sets.append("starred=?")
         vals.append(1 if body["starred"] else 0)
+    if isinstance(body.get("queue"), (int, float)):
+        sets.append("queue=?")
+        vals.append(float(body["queue"]))
     if "pdf_path" in body and not body["pdf_path"]:
         sets.append("pdf_path=?")
         vals.append("")
@@ -1124,6 +1129,16 @@ def bulk_update():
     return jsonify(papers=load_papers(db, body.get("ids") or []))
 
 
+@app.post("/api/papers/order")
+def order_papers():
+    """Papers moved in the reading list: their place, and the status when they went to the other part of the list."""
+    db, items = get_db(), [x for x in (request.get_json(silent=True) or {}).get("items") or [] if isinstance(x, dict) and _int(x.get("id"))]
+    for x in items:
+        apply_changes(db, _int(x["id"]), {k: x[k] for k in ("queue", "status") if k in x})
+    db.commit()
+    return jsonify(papers=load_papers(db, [x["id"] for x in items]))
+
+
 @app.delete("/api/papers/<int:pid>")
 def delete_paper(pid):
     return _delete([pid], request.args.get("files") == "1", request.args.get("unshare", "1") == "1")
@@ -1581,6 +1596,26 @@ def update_group(gid):
     db.commit()
     row = db.execute("SELECT id, uid, name, parent_id, position, color FROM collections WHERE id=?", (gid,)).fetchone()
     return jsonify(group=dict(row))
+
+
+@app.post("/api/groups/order")
+def order_groups():
+    """The labels inside one label (or at the top level), in their new order; one of them may come from somewhere else."""
+    body, db = request.get_json(silent=True) or {}, get_db()
+    parent, ids = _int(body.get("parent_id")) or None, list(dict.fromkeys(_int(i) for i in body.get("ids") or []))
+    if parent and not group_exists(db, parent):
+        return error("Parent label not found", 404)
+    rows = {r["id"]: r for r in db.execute("SELECT id, parent_id, position FROM collections")}
+    if any(i not in rows for i in ids):
+        return error("Label not found", 404)
+    if parent and any(parent in group_descendants(db, i) for i in ids):
+        return error("A label can't be moved inside itself.")
+    for n, i in enumerate(ids, 1):
+        if rows[i]["position"] != n or rows[i]["parent_id"] != parent:      # only what changed: the other computers merge by time
+            db.execute("UPDATE collections SET parent_id=?, position=?, updated_at=? WHERE id=?", (parent, n, now(), i))
+    db.commit()
+    return jsonify(groups=[dict(r) for r in db.execute(
+        "SELECT id, uid, name, parent_id, position, color FROM collections ORDER BY position, name COLLATE NOCASE")])
 
 
 @app.delete("/api/groups/<int:gid>")
@@ -3329,9 +3364,12 @@ def share_table_cols(sid):
                 return error("Give the column a name.")
             sharing.set_col(st, author, cid, name=name)
         elif act == "move":
-            j = i + (-1 if b.get("dir") == "left" else 1)
+            if "to" in b:                             # dragged: its new place among the columns
+                j = max(0, min(len(cols) - 1, _int(b.get("to")) or 0))
+            else:
+                j = i + (-1 if b.get("dir") == "left" else 1)
             if 0 <= j < len(cols):
-                cols[i], cols[j] = cols[j], cols[i]
+                cols.insert(j, cols.pop(i))
                 for k, c in enumerate(cols, 1):       # renumber, so that the order is the same for everybody
                     if c["pos"] != k:
                         sharing.set_col(st, author, c["id"], pos=k)
@@ -4513,6 +4551,21 @@ def _lab_fields(db, sid, coll, b) -> dict:
         keys = _lab_keys(db, sid, [b["paper_id"]]) if b.get("paper_id") else []
         f["paper"] = keys[0] if keys else ""
     return f
+
+
+@app.post("/api/shares/<sid>/lab/order")
+def lab_order(sid):
+    """Plans, tasks or items of a checklist numbered again in this order (dragged between two that had the same place)."""
+    def fn(db, st, author, b):
+        coll, ids = b.get("coll"), [str(i) for i in b.get("ids") or []]
+        if coll not in ("plans", "tasks", "checks"):
+            return error("Not found", 404)
+        have = (st.get("lab") or {}).get(coll) or {}
+        for n, oid in enumerate((i for i in ids if i in have), 1):
+            f = _lab_fields(db, sid, coll, b.get("set") or {}) if oid == b.get("id") else {}
+            if f or sharing.obj_fields(have[oid]).get("pos") != n:
+                sharing.set_fields(st, author, coll, oid, **{**f, "pos": n})
+    return _lab_call(sid, fn)
 
 
 @app.post("/api/shares/<sid>/lab/<coll>")
