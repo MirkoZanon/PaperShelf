@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.28 – 2026-12-27
+- **Edit and Suggest are next to Preview**, in a small switch at the bottom right of the text. The one in use is coloured: green for *Edit*, amber for *Suggest*. The page has some free space at its end, so the last lines can always be read above it.
+- **Library only in the panel**: the button at the top of the document is gone, and the tab of the panel now has its name. In a small window, where the panel is under the text, the button at the top stays.
+- In the small panel each tab has an icon over its name.
+- With the panel wide, the title and the buttons of the document stay on one line.
+
 ## 4.27 – 2026-12-27
 - **The Preview button is back** at the bottom right of the text, always within reach. In *Preview* the same button says **Back to editing** and returns to *Edit* or *Suggest*, whichever you were in; ⌘/Ctrl+Alt+P and Esc work too.
 - The switch at the top now has only **Edit** and **Suggest**, so *Preview* is in one place.

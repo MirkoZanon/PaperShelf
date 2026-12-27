@@ -610,10 +610,7 @@ const Docs = (() => {
         <span class="dx-status ${D.status}" id="dx-status">${W ? 'Saved' : 'Read only'}</span>
         <span class="dx-now" id="dx-now"></span>
         <span class="grow"></span>
-        <div class="seg dx-modes"><button data-dx-mode="write" class="${D.mode === 'write' ? 'on' : ''}" title="${W ? 'Write directly in the document' : 'Read the document'}">${W ? 'Edit' : 'Read'}</button>
-          ${W ? `<button data-dx-mode="suggest" class="${D.mode === 'suggest' ? 'on' : ''}" title="Keep writing in the document: every change you make is recorded as a suggestion that the others can accept or reject">Suggest</button>` : ''}
-          ${W ? '' : `<button data-dx-mode="marks" class="${D.mode === 'marks' ? 'on' : ''}" title="Read with comments and suggestions in the text">Review</button>`}</div>
-        ${D.standalone ? '' : `<button class="btn small dx-ibtn ${D.split && D.side === 'library' ? 'on' : ''}" id="dx-libbtn" data-dx="split" title="Your library next to the text, in the same panel as Comments and Cite">${ic('books')}<span>Library</span></button><button class="btn small dx-ibtn" data-dx="window" title="Open this document in its own window, to keep the library in the main one">${ic('export')}<span>New window</span></button>`}
+        ${D.standalone ? '' : `<button class="btn small dx-ibtn" id="dx-libbtn" data-dx="split" title="Your library next to the text, in the same panel as Comments and Cite">${ic('books')}<span>Library</span></button><button class="btn small dx-ibtn" data-dx="window" title="Open this document in its own window, to keep the library in the main one">${ic('export')}<span>New window</span></button>`}
         ${D.standalone || typeof Shares === 'undefined' ? '' : `<button class="btn small" data-dx="share" title="Who can see this document, and how to share it with someone">${ic((R.people || []).length > 1 ? 'users' : 'user')}<span>${(R.people || []).length > 1 ? (ownShare() ? `Shared with ${(R.people || []).length - 1}` : `Group · ${(R.people || []).length}`) : 'Private · Share'}</span></button>`}
         <span class="dx-menu"><button class="btn small" data-dx="export-menu">${ic('download')}Export</button></span>
         ${W || R.canDelete ? `<span class="dx-menu"><button class="btn small" data-dx="more-menu" title="More">⋯</button></span>` : ''}
@@ -738,9 +735,9 @@ const Docs = (() => {
       return `<button class="dx-pr ${near ? 'warn' : typingNow(a) ? 'typing' : ''}" data-dx-pres="${off}" title="Go to where ${esc(peopleName(a))} is">${av(au(a), peopleName(a), 20)}<span><b>${esc(who)}</b> ${near ? 'is writing in your paragraph' : typingNow(a) ? 'is writing' : 'is here'}${sec ? ` · ${esc(sec)}` : ''}</span></button>`;
     }).join('');
     const key = warn ? warn + (mine ? mine[0] : '') : ''; if (key && key !== D.warned) toast(`${warn} is writing in this paragraph. Your edits will merge, but you may want to wait or move on.`); D.warned = key;
-    const prev = D.mode === 'preview' || (D.mode === 'marks' && D.can);
+    const W = D.can, prev = D.mode === 'preview' || (D.mode === 'marks' && W);
     el.innerHTML = (rows ? `<div class="dx-pres">${rows}</div>` : '') +
-      `<button class="dx-fab ${prev ? 'on' : ''}" data-dx="fab" title="${prev ? 'Back to the text you were editing' : 'See the formatted document (tables, pictures, citations)'} (${MOD}+Alt+P${D.mode === 'preview' ? ' or Esc' : ''})">${prev ? (D.can ? 'Back to editing' : 'Back to the text') : 'Preview'}</button>`;
+      `<div class="dx-modebar">${prev ? '' : `<div class="seg dx-modes" role="group" aria-label="How you write"><button data-dx-mode="write" class="${D.mode === 'write' ? 'on' : ''}" title="${W ? 'Write directly in the document' : 'Read the document'}">${W ? 'Edit' : 'Read'}</button>${W ? `<button data-dx-mode="suggest" class="${D.mode === 'suggest' ? 'on' : ''}" title="Keep writing in the document: every change you make is recorded as a suggestion that the others can accept or reject">Suggest</button>` : ''}${W ? '' : `<button data-dx-mode="marks" class="${D.mode === 'marks' ? 'on' : ''}" title="Read with comments and suggestions in the text">Review</button>`}</div>`}<button class="dx-fab ${prev ? 'on' : ''}" data-dx="fab" title="${prev ? 'Back to the text you were editing' : 'See the formatted document (tables, pictures, citations)'} (${MOD}+Alt+P${D.mode === 'preview' ? ' or Esc' : ''})">${prev ? (D.can ? 'Back to editing' : 'Back to the text') : 'Preview'}</button></div>`;
     placeFloat(); remoteLayer();
   }
   function scroller() { for (let e = D.host; e && e !== document.body; e = e.parentElement) { const o = getComputedStyle(e).overflowY; if (o === 'auto' || o === 'scroll') return e; } return document.scrollingElement; }
@@ -1336,7 +1333,7 @@ const Docs = (() => {
       pg.innerHTML = `<div class="dx-tawrap"><div class="dx-mirror" id="dx-mirror" aria-hidden="true"></div><textarea id="dx-text" class="dx-text" spellcheck="true" ${W ? '' : 'readonly'} placeholder="${W ? 'Start writing…  Use # for headings, **bold**, - for lists, [@Smith2020] to cite a paper.' : ''}" aria-label="Document text"></textarea></div>`;
       const ta = $('#dx-text', pg); ta.value = R.B.text; autosize(ta); paintMirror();
     } else if (D.mode === 'suggest' && W) {
-      const bar = `<div class="dx-sugbar">${ic('pen')}<span><b>Suggesting.</b> Write and delete as usual: your changes show in the text as suggestions (deleted text struck out, new text in green) and the others can accept or reject them.</span><span class="grow"></span><button class="btn small" data-dx-mode="write">Back to editing</button></div>`;
+      const bar = `<div class="dx-sugbar">${ic('pen')}<span><b>Suggesting.</b> Write and delete as usual: your changes show in the text as suggestions (deleted text struck out, new text in green) and the others can accept or reject them.</span></div>`;
       if (!plainBox()) {
         pg.innerHTML = bar + '<div class="dx-tawrap dx-richwrap dx-sugrich"></div>'; D.C = composite(); D.items = D.C.items; const ta = richBox(pg.lastChild, D.C); ta.comp = D.C; richMarks(ta); remoteSoon();
         if (D.focusSrc) { D.focusSrc = false; const S = D.sel, n = R.B.vis.length; ta.focus({preventScroll: true}); const x = D.C.at(Math.min(S?.a ?? n, n)); ta.setSelectionRange(x, S?.b > S?.a ? D.C.at(Math.min(S.b, n), true) : x); D.sel = selection(); }
@@ -1415,13 +1412,14 @@ const Docs = (() => {
   }
 
   /* ------------------------------------------------------------- side panel */
-  const sideTab = (id, label, n) => `<button data-dx-side="${id}" class="${D.side === id ? 'on' : ''}">${label}${n ? `<span class="lab-n">${n}</span>` : ''}</button>`;
-  const libTab = () => D.standalone ? '' : `<button data-dx-side="library" class="dx-libtab ${D.split && D.side === 'library' ? 'on' : ''}" title="Your library: read a paper, take notes, cite it in the text" aria-label="Library">${ic('books')}${D.split ? 'Library' : ''}</button>`;
+  const TAB_IC = {comments: 'chat', cite: 'book', media: 'image', submit: 'export', grant: 'export', history: 'clock'};      // shown in the small panel, over the names
+  const sideTab = (id, label, n) => `<button data-dx-side="${id}" class="${D.side === id ? 'on' : ''}">${ic(TAB_IC[id])}<span>${label}</span>${n ? `<span class="lab-n">${n}</span>` : ''}</button>`;
+  const libTab = () => D.standalone ? '' : `<button data-dx-side="library" class="dx-libtab ${D.split && D.side === 'library' ? 'on' : ''}" title="Your library: read a paper, take notes, cite it in the text" aria-label="Library">${ic('books')}<span>Library</span></button>`;
   const closeTab = () => D.split ? '<button class="dx-sclose" data-dx="split-off" title="Make the panel small again and give the space to the text" aria-label="Close the wide panel">×</button>' : '';
   // the wide panel (D.split) holds the library and the tools of the document, one tab each. The library page stays loaded behind the tools: it keeps its place
   function paintPanel() {
     const lib = $('#dx-lib', D.host), tools = !!D.R && D.side !== 'library'; if (!D.split || !lib) return;
-    lib.classList.toggle('tools', tools); $('#dx-libbtn', D.host)?.classList.toggle('on', !tools);
+    lib.classList.toggle('tools', tools);
     if (!D.R) $('#dx-side', lib).innerHTML = `<div class="dx-stabs"><button class="dx-libtab on">${ic('books')}Library</button>${closeTab()}</div>`;
     try { $('iframe', lib)?.contentDocument?.body?.classList.toggle('can-cite', !!D.R && D.can && !D.R.gone); } catch (e) { /* still loading */ }
   }
@@ -2928,7 +2926,7 @@ const Docs = (() => {
     if (on && D.side !== 'library') { D.sideWas = D.side; D.side = 'library'; } else if (!on && D.side === 'library') D.side = D.sideWas || 'comments';
     const keep = splitKeep(), main = D.R && $('.dx-main', D.host); wide(on);      // the text box stays the same: its cursor too
     if (main) { const a = $('#dx-side', main); if (on) a?.remove(); else if (!a) main.insertAdjacentHTML('beforeend', '<aside class="dx-side" id="dx-side"></aside>'); }
-    $('#dx-libbtn', D.host)?.classList.toggle('on', on); paintSide(); if (!main) return;
+    paintSide(); if (!main) return;
     const ta = $('#dx-text', D.host); if (ta) autosize(ta); fitTools(); fitStick(); if (keep) scroller().scrollTop += keep.now() - keep.y; placeFloat(); remoteSoon(); if (!on) refsSoon(0);
   }
   function wide(on) {

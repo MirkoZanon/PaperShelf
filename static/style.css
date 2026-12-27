@@ -2320,7 +2320,6 @@ body.look-glass .dx-bar { background: var(--g-hero); border: 1px solid var(--bor
 .dx-bar .seg { margin: 0; align-self: center; }
 .dx-bar .seg button { padding: 0 13px; height: 28px; font-size: 13px; display: inline-flex; align-items: center; }
 .dx-bar .btn.small, .dx-bar .btn.small.dx-ibtn { height: 34px; display: inline-flex; align-items: center; gap: 4px; }
-.dx-bar .dx-modes { height: 34px; box-sizing: border-box; align-items: center; }
 .dx-bar .dx-title { height: 34px; box-sizing: border-box; }
 .dx-bar .dx-menu { display: inline-flex; }
 
@@ -3059,7 +3058,7 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .dx-erh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; } .dx-erh h2 { margin: 0; } .dx-erh .ic { width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px; }
 .dx-refs.by-name { list-style: none; padding-left: 2em; } .dx-refs.by-name li { text-indent: -2em; }
 body.doc-window #detail { top: 0; } body.ref-open #detail { z-index: 45; }      /* the paper of a reference opens over the document */
-body.ref-open .dx-fab { display: none; }
+body.ref-open .dx-modebar { display: none; }
 .dx-erh span, .dx-r-refs > span, :is(.dx-edrefs, .dx-r-refs) li .linklike { font-family: var(--dx-ui, Inter, system-ui, -apple-system, 'Segoe UI', sans-serif); font-size: 12.5px; } :is(.dx-edrefs, .dx-r-refs) li .linklike { margin-left: 6px; opacity: .55; } :is(.dx-edrefs, .dx-r-refs) li:hover .linklike, :is(.dx-edrefs, .dx-r-refs) li .linklike:focus-visible { opacity: 1; }
 @media print { .dx-edrefs .linklike, .dx-erh span { display: none; } }
 .dx-erh .btn { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; margin-left: auto; }
@@ -3136,3 +3135,15 @@ body.panel main .view-head > .head-right { flex: 1 1 100%; order: 5; } body.pane
 body.panel main .view-head > .filters { order: 6; flex: 1 1 100%; }
 body.panel #refcheck-btn, body.panel #abstracts-btn { display: none; }      /* the care of the library is for the Library page */
 @media (max-width: 900px) { body.panel #detail { width: auto; left: 0; } }      /* a paper takes the whole panel, Close goes back to the list */
+
+/* ===== the floating switch Edit / Suggest beside Preview; the names of the tabs under their icons in the small panel ===== */
+.dx-modebar { display: flex; align-items: center; gap: 8px; }
+.dx-modebar .dx-modes { margin: 0; padding: 3px; border-radius: 999px; background: var(--bg, #fff); border: 1px solid var(--border); box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+.dx-modebar .dx-modes button { border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 600; box-shadow: none; }
+.dx-modebar .dx-modes button.on { background: var(--accent-soft); color: var(--accent); } .dx-modebar .dx-modes button[data-dx-mode="suggest"].on { background: color-mix(in srgb, #e0a82e 24%, var(--bg, #fff)); color: color-mix(in srgb, #8a5a10 70%, var(--text)); }
+.dx-page { padding-bottom: 76px; }      /* the last lines can be read above the switch */
+.dx-main .dx-stabs button { flex-direction: column; gap: 3px; padding: 8px 2px 7px; font-size: 11.5px; position: relative; } .dx-main .dx-stabs button .i { width: 16px; height: 16px; }
+.dx-main .dx-stabs .lab-n { position: absolute; top: 3px; left: calc(50% + 7px); margin: 0; font-size: 10px; } #dx-lib .dx-stabs button:not(.dx-libtab) > .i { display: none; }
+.docs-host.split #dx-libbtn { display: none; } @media (min-width: 1001px) { #dx-libbtn { display: none; } }      /* only where the panel is under the text, not beside it */
+@media print { .dx-page { padding-bottom: 0; } }
+.docs-host.split .dx-ibtn span, .docs-host.split .dx-now:empty { display: none; } .docs-host.split .dx-bar .dx-title { flex: 1 1 120px; min-width: 0; width: 0; text-overflow: ellipsis; } .docs-host.split .dx-bar > .grow { flex: 0; }
