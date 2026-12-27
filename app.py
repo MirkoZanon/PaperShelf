@@ -1909,10 +1909,11 @@ def _cv_photo_for(db, source: str, prof) -> str:
 
 
 def _cv_out(db, row, cv=None):
-    cv = cv or json.loads(row["data"])
+    cv = dict(cv or json.loads(row["data"]))
+    cv["_hidden"] = _cv_hidden(db, row["person_id"])
     _, prof, works = _cv_person(db, row["person_id"])
     sug = cvmod.suggestions(cv, prof, works if prof else None, github_photo=bool(_cv_github_user(db)))
-    return {"id": row["id"], "person_id": row["person_id"], "cv": cv, "suggestions": sug,
+    return {"id": row["id"], "person_id": row["person_id"], "cv": {k: v for k, v in cv.items() if k != "_hidden"}, "suggestions": sug,
             "has_original": bool(row["file_name"]), "file_name": row["file_name"],
             "github": _cv_github_user(db), "profile_photo": bool(((prof or {}).get("photo") or {}).get("data")),
             "works": [{"key": w.get("key"), "title": w.get("title"), "year": w.get("year"), "venue": w.get("venue"),
@@ -2140,9 +2141,16 @@ def cv_pubs(cid):
     return jsonify(_cv_out(db, _cv_row(db, cid), cv))
 
 
+def _cv_hidden(db, pid) -> list:
+    """Works you hid in your profile (Researchers tab): they leave the CV too."""
+    r = db.execute("SELECT excluded FROM people WHERE id=?", (pid,)).fetchone() if pid else None
+    return json.loads(r["excluded"] or "[]") if r else []
+
+
 def _cv_render_args(db, row):
     cv = json.loads(row["data"])
     _, prof, works = _cv_person(db, row["person_id"])
+    cv["_hidden"] = _cv_hidden(db, row["person_id"])
     return cv, prof or {}, works
 
 

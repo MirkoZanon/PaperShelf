@@ -120,6 +120,7 @@ STYLES = [
 STYLE_IDS = {s["id"] for s in STYLES}
 ACCENTS = ["#2e7d55", "#0e7c80", "#2f62d0", "#1f3a68", "#6a4fd1", "#8b2e3c", "#c25a1c", "#3a3f47"]
 PUB_CATS = ["article", "preprint", "conference", "book", "abstract", "thesis", "data", "other"]
+PAPER_CATS = ["article", "preprint", "conference", "book", "thesis"]   # "only papers": no abstracts, posters, data or other
 PUB_LABELS = {"article": "Journal articles", "preprint": "Preprints", "conference": "Conference papers",
               "abstract": "Abstracts & posters", "book": "Books & chapters", "thesis": "Theses", "data": "Data & software",
               "other": "Other"}
@@ -140,7 +141,7 @@ def section(typ: str, title: str = "", **kw) -> dict:
     if typ == "publications":
         s["pubs"] = {"source": "curated", "cats": ["article", "preprint", "conference", "book"], "group": True,
                      "only_selected": False, "selected": [], "style": "apa", "numbered": True, "highlight": True,
-                     "roles": "first", "max": 0}
+                     "roles": "first", "max": 0, "excluded": [], "papers_only": False, "order": []}
     if typ == "metrics":
         s["metrics"] = ["works_count", "cited_by_count", "h_index", "i10_index"]
     s.update(kw)
@@ -1800,8 +1801,9 @@ def review_info(cv: dict, works: list) -> list:
                     "authors": (w.get("authors") or [])[:4], "n_authors": len(w.get("authors") or []), "role": w.get("role"),
                     "note": w.get("cat_note") or ""})
     # entries kept from earlier profiles that are no longer there
+    hidden = set(cv.get("_hidden") or [])
     for k, v in lst.items():
-        if k not in keyset:
+        if k not in keyset and k not in hidden:
             sn = v.get("snap") or {}
             out.append({"key": k, "state": "in", "cat": v.get("cat") or sn.get("category") or "other", "profile_cat": None, "rec": True,
                         "why": "no longer in your profile: kept from the copy saved in the CV", "dup_of": "", "title": sn.get("title"),
@@ -1854,8 +1856,11 @@ def curated_works(cv: dict, works: list) -> list:
     """The works chosen for the CV: fresh from the profile when they are still there, else from the saved copy."""
     byk = {w["key"]: w for w in works or [] if w.get("key")}
     by_doi = {(w.get("doi") or "").lower(): w for w in works or [] if w.get("doi")}
+    hidden = set(cv.get("_hidden") or [])   # hidden in your profile (Researchers tab): out of the CV too
     out = []
     for k, v in (cv.get("pubs_list") or {}).items():
+        if k in hidden:
+            continue
         sn = v.get("snap") or {}
         w = byk.get(k) or (by_doi.get((sn.get("doi") or "").lower()) if sn.get("doi") else None)
         w = dict(w) if w else dict(sn, key=k)
@@ -1978,6 +1983,14 @@ def _plain_name(n: str) -> str:
     return re.sub(r"(?i)^(dr|prof|dott|dott\.ssa|ing)\.?\s+", "", n).strip()
 
 
+def _in_order(ws: list, order: list) -> list:
+    """Your own order (moved with ↑ ↓) where you set one; papers not placed yet come first, newest first."""
+    if not order:
+        return ws
+    pos = {k: i for i, k in enumerate(order)}
+    return sorted(ws, key=lambda w: pos.get(w.get("key"), -1))
+
+
 def _pub_groups(sec: dict, works: list, cv: dict | None = None) -> list:
     """[(label, [(html, text, work-or-None)])]"""
     import citations
@@ -1987,6 +2000,8 @@ def _pub_groups(sec: dict, works: list, cv: dict | None = None) -> list:
     out = []
     if p.get("source") == "curated":
         chosen = curated_works(cv or {}, works)
+        if p.get("papers_only"):
+            chosen = [w for w in chosen if w.get("category") in PAPER_CATS]
         by_cat: dict = {}
         for w in chosen:
             by_cat.setdefault(w["category"], []).append(w)
@@ -1994,19 +2009,23 @@ def _pub_groups(sec: dict, works: list, cv: dict | None = None) -> list:
         if p.get("max"):
             keep = {id(w) for w in sorted(chosen, key=lambda w: -(w.get("year") or 0))[:int(p["max"])]}
             by_cat = {c: [w for w in v if id(w) in keep] for c, v in by_cat.items()}
-        groups = [(PUB_LABELS.get(c, c), by_cat[c]) for c in order] if p.get("group", True) else \
-            [("", sorted(chosen, key=lambda w: (-(w.get("year") or 0), (w.get("title") or "").lower())))]
+        groups = [(PUB_LABELS.get(c, c), _in_order(by_cat[c], p.get("order"))) for c in order] if p.get("group", True) else \
+            [("", _in_order(sorted(chosen, key=lambda w: (-(w.get("year") or 0), (w.get("title") or "").lower())), p.get("order")))]
         for label, g in groups:
             if g:
                 out.append((label, [(citations.cite_html(people.item_to_paper(w), style), citations.cite_text(people.item_to_paper(w), style), w) for w in g]))
     elif p.get("source", "profile") == "profile" and works:
-        cats = p.get("cats") or PUB_CATS
+        cats = p.get("cats") if isinstance(p.get("cats"), list) else PUB_CATS
+        if p.get("papers_only"):
+            cats = [c for c in cats if c in PAPER_CATS]
         sel = set(p.get("selected") or [])
-        ws = [w for w in works if w.get("category") in cats and (not p.get("only_selected") or w.get("key") in sel)]
+        excl = set(p.get("excluded") or [])     # works you unticked: they stay out, new ones still come in
+        ws = [w for w in works if w.get("category") in cats and w.get("key") not in excl and (not p.get("only_selected") or w.get("key") in sel)]
         ws.sort(key=lambda w: (-(w.get("year") or 0), (w.get("title") or "").lower()))
         if p.get("max"):
             ws = ws[:int(p["max"])]
-        groups = [(PUB_LABELS.get(c, c), [w for w in ws if w.get("category") == c]) for c in cats] if p.get("group", True) else [("", ws)]
+        ws = _in_order(ws, p.get("order"))
+        groups = [(PUB_LABELS.get(c, c), [w for w in ws if w.get("category") == c]) for c in PUB_CATS if c in cats] if p.get("group", True) else [("", ws)]
         for label, g in groups:
             if not g:
                 continue

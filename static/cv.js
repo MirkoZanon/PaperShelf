@@ -337,18 +337,45 @@ const CV = (() => {
   }
   /* the list as the PDF numbers it, divided by type */
   function pubListHtml(s, i, editable) {
-    const info = (S.cur.pubs_info || {})[s.id];
+    const info = (S.cur.pubs_info || {})[s.id], p = s.pubs;
     if (!info) return '<div class="muted small">…</div>';
     const rows = info.groups.filter(g => g.rows.some(r => r.key));
-    if (!rows.length) return `<div class="cv-empty-list muted small">No contribution in the CV yet.${editable ? ' Use “Add or remove contributions…”.' : ''}</div>`;
-    return `<div class="cv-publist">${info.groups.map(g => {
+    const excl = editable ? [] : (S.cur.works || []).filter(w => (p.excluded || []).includes(w.key));
+    const only = `<label class="cv-chk"><input type="checkbox" data-b="sections.${i}.pubs.papers_only" ${p.papers_only ? 'checked' : ''}> Only papers <span class="muted">(leave out abstracts, posters, data and other items)</span></label>`;
+    const tools = `<div class="cv-pl-tools">${only}<span style="flex:1"></span>${(p.order || []).length ? `<button class="btn small" data-pubsortyear="${i}" title="Forget the order you set">Sort by year again</button>` : ''}</div>`;
+    if (!rows.length) return tools + `<div class="cv-empty-list muted small">No contribution in the CV yet.${editable ? ' Use “Add or remove contributions…”.' : ''}</div>` + exclHtml(excl, i);
+    return tools + `<div class="cv-publist">${info.groups.map(g => {
       const rr = g.rows.filter(r => r.key);
       if (!rr.length) return '';
-      return `${g.label ? `<div class="cv-pl-group">${esc(g.label)} <span class="muted">${rr.length}</span></div>` : ''}` + rr.map(r => `<div class="cv-pl-row">
+      return `${g.label ? `<div class="cv-pl-group">${esc(g.label)} <span class="muted">${rr.length}</span></div>` : ''}` + rr.map((r, k) => `<div class="cv-pl-row">
+        <span class="cv-pl-mv"><button class="iconbtn" data-pubmv="${i}:-1:${esc(r.key)}" title="Move up" ${k ? '' : 'disabled'}>↑</button><button class="iconbtn" data-pubmv="${i}:1:${esc(r.key)}" title="Move down" ${k < rr.length - 1 ? '' : 'disabled'}>↓</button></span>
         <span class="cv-pl-n">${r.n != null ? r.n + '.' : '•'}</span><span class="cv-pl-t">${mdHtml(r.text)}</span>
-        ${editable ? `<select class="input small cv-pl-cat" data-pubcatk="${esc(r.key)}" title="Type: the group it appears in">${Object.entries(S.meta.pub_labels).map(([k, l]) => `<option value="${k}" ${r.cat === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
-          <button class="iconbtn" data-pubrm="${esc(r.key)}" title="Take it out of the CV (it will not be proposed again)">✕</button>` : ''}</div>`).join('');
-    }).join('')}</div>`;
+        ${editable ? `<select class="input small cv-pl-cat" data-pubcatk="${esc(r.key)}" title="Type: the group it appears in">${Object.entries(S.meta.pub_labels).map(([k2, l]) => `<option value="${k2}" ${r.cat === k2 ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+          <button class="iconbtn" data-pubrm="${esc(r.key)}" title="Take it out of the CV (it will not be proposed again)">✕</button>`
+        : `<button class="iconbtn" data-pubexcl="${i}:${esc(r.key)}" title="Leave this one out (new papers keep coming in)">✕</button>`}</div>`).join('');
+    }).join('')}</div>` + exclHtml(excl, i);
+  }
+  function exclHtml(excl, i) {
+    if (!excl.length) return '';
+    return `<details class="cv-pubopts"><summary>${excl.length} left out by you</summary><div class="cv-publist">${excl.map(w => `<div class="cv-pl-row dim">
+      <span class="cv-pl-t">${esc(w.title || '')} <span class="muted">${esc(w.venue || '')} ${w.year || ''}</span></span>
+      <button class="btn small" data-pubincl="${i}:${esc(w.key)}">Put back</button></div>`).join('')}</div></details>`;
+  }
+  async function pubListAction(b) {
+    const d = b.dataset;
+    if (d.pubsortyear !== undefined) { cv().sections[+d.pubsortyear].pubs.order = []; await saveNow(); return; }
+    const [si, rest] = [(d.pubmv || d.pubexcl || d.pubincl).split(':')[0], (d.pubmv || d.pubexcl || d.pubincl).split(':').slice(1).join(':')];
+    const s = cv().sections[+si], p = s.pubs;
+    if (d.pubexcl !== undefined) { p.excluded = [...new Set([...(p.excluded || []), rest])]; await saveNow(); return; }
+    if (d.pubincl !== undefined) { p.excluded = (p.excluded || []).filter(k => k !== rest); await saveNow(); return; }
+    // move inside its group; the whole list as you see it becomes your order
+    const dir = +rest.split(':')[0], key = rest.split(':').slice(1).join(':');
+    const groups = ((S.cur.pubs_info || {})[s.id] || {groups: []}).groups.map(g => g.rows.filter(r => r.key).map(r => r.key));
+    const g = groups.find(x => x.includes(key)); if (!g) return;
+    const j = g.indexOf(key), k = j + dir; if (k < 0 || k >= g.length) return;
+    [g[j], g[k]] = [g[k], g[j]];
+    p.order = groups.flat();
+    await saveNow();
   }
   function mdHtml(t) {
     return esc(t || '').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^\w*])_(?!\s)(.+?)(?<!\s)_(?![\w*])/g, '$1<i>$2</i>');
@@ -782,6 +809,8 @@ const CV = (() => {
       if (t.closest('[data-pubpick]')) { pickPapers(i); return; }
       const td = t.closest('[data-tagdel]');
       if (td) { const [i, j] = td.dataset.tagdel.split(':').map(Number), tags = tagList(cv().sections[i]); tags.splice(j, 1); setTags(i, tags); await saveNow(); return; }
+      const pl = t.closest('[data-pubmv],[data-pubexcl],[data-pubincl],[data-pubsortyear]');
+      if (pl) { if (S.timer) await save(); await pubListAction(pl); return; }
       const pb = t.closest('[data-pimove],[data-pidel],[data-piadd],[data-pipaste],[data-pisort],[data-pubaddrec],[data-pubadd],[data-missopen],[data-pubrm]');
       if (pb) { await pubButton(pb); return; }
       const rvb = t.closest('[data-pubreview]'); if (rvb) { if (S.timer) await save(); reviewPubs(rvb.dataset.pubreview); return; }

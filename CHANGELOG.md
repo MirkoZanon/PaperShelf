@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.12 – 2026-12-27
+- **Your own order of publications in the CV**: ↑ and ↓ next to each paper move it inside its group, also for papers added automatically from your profile. New papers come in at the top of their group; *Sort by year again* forgets the order you set.
+- **Only papers**: a tick above the list of publications leaves out conference abstracts, posters, data, software and other items at once, with *Chosen by me* and with *Everything, automatically*.
+- **Leave out single papers with *Everything, automatically***: ✕ next to a paper takes it out of the CV while new papers keep coming in by themselves; *Left out by you* puts it back.
+- Fix: a work you hide in your profile (Researchers tab) now leaves the CV too, instead of staying there from the copy saved in the CV.
+
 ## 4.11 – 2026-12-26
 - **A fourth level of titles in documents**: **H4** in the toolbar, next to H1, H2 and H3, or `####` and a space at the start of a line. It is in bold italics, so it can be told from the level above it.
 - It works in *Edit*, *Suggest*, *Preview*, page view and PDF, in the outline, and in Word, where it is a real “Heading 4”. Until now a line with `####` looked like a title only while writing: *Preview* and Word showed the signs.

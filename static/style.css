@@ -3049,3 +3049,8 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .dx-pop.dx-fnpop { min-width: 0; width: 230px; max-height: 70vh; overflow: auto; background: var(--bg, #fff); } .dx-pop.dx-fnpop [data-fn] { font-size: 15px; } .dx-pop.dx-fnpop [data-fn].on { background: var(--accent-soft); color: var(--accent); }
 .dx-pop.dx-fnpop button:disabled { opacity: .45; cursor: default; } .dx-fnpop p { margin: 6px 11px; }
 .dx-fnseg { display: flex; gap: 2px; margin: 4px 4px 6px; padding: 2px; border-radius: 8px; background: var(--hover); } .dx-pop.dx-fnpop .dx-fnseg button { flex: 1; padding: 6px 4px; text-align: center; font-size: 12.5px; white-space: nowrap; border-radius: 6px; } .dx-pop.dx-fnpop .dx-fnseg button.on { background: var(--bg, #fff); box-shadow: 0 1px 2px rgba(0,0,0,.18); font-weight: 600; }
+/* CV publications: order, papers only, left out */
+.cv-pl-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 6px; }
+.cv-pl-mv { display: flex; flex-direction: column; flex: 0 0 auto; margin-top: -2px; }
+.cv-pl-mv .iconbtn { font-size: 11px; padding: 0 4px; line-height: 1.2; }
+.cv-pl-mv .iconbtn[disabled] { opacity: .25; cursor: default; }
