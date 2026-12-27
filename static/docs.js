@@ -2915,13 +2915,47 @@ const Docs = (() => {
     await loadList(); paintList(); toast('The document is open in its own window. Write there; this window is free for your library.');
   }
   function setSplit(on) {
-    D.split = on; D.host.classList.toggle('split', on); document.body.classList.toggle('dx-split-on', on);
+    D.split = on; if (on) placeSplit(); D.host.classList.toggle('split', on); document.body.classList.toggle('dx-split-on', on);
     const lib = $('#dx-lib', D.host);
     if (on && lib && !$('iframe', lib)) {
       lib.innerHTML = `<div class="dx-libbar"><b>${ic('books')} Your library</b><span class="muted small">Read papers and take notes while you write</span><span class="grow"></span><button class="btn small" data-dx="split">Close</button></div><iframe title="Your library" src="/?embed=1"></iframe>`;
       $('iframe', lib).addEventListener('load', e => { try { e.target.contentWindow.setTab?.('library'); } catch (err) { /* ignore */ } });
     }
     if (D.R) paint();
+  }
+
+  /* the divider between the document and the library: how much of the width the text takes, in % (kept on this computer) */
+  const SPLIT0 = 52, SPLIT_MIN = [400, 360];      // the least width, in px, of the text and of the library (also in style.css)
+  const splitNow = () => { let v = D.splitAt; if (!v) { try { v = +localStorage.getItem('papershelf-split'); } catch (e) { /* ignore */ } } return v > 0 && v < 100 ? v : SPLIT0; };
+  const splitRoom = () => D.host.clientWidth - $('#dx-grip', D.host).offsetWidth;
+  function placeSplit() {
+    const v = splitNow(), g = $('#dx-grip', D.host); D.host.style.setProperty('--dx-sp-a', v + 'fr'); D.host.style.setProperty('--dx-sp-b', 100 - v + 'fr');
+    g?.setAttribute('aria-valuenow', Math.round(v)); g?.setAttribute('aria-valuetext', `Document ${Math.round(v)}%, library ${100 - Math.round(v)}%`);
+  }
+  function splitTo(v, keep) {      // v: % for the text; keep: the line being read, which stays where it is while the text wraps again
+    const w = splitRoom(); if (!(w > 0)) return;
+    D.splitAt = Math.min(100 - SPLIT_MIN[1] / w * 100, Math.max(SPLIT_MIN[0] / w * 100, v)); placeSplit();
+    if (!D.R) return; const ta = $('#dx-text', D.host); if (ta) autosize(ta); fitStick();
+    if (keep) scroller().scrollTop += keep.now() - keep.y;
+    placeFloat(); remoteSoon();
+  }
+  const saveSplit = () => { try { localStorage.setItem('papershelf-split', +D.splitAt.toFixed(2)); } catch (e) { /* ignore */ } };
+  const splitKeep = () => D.R && $('#dx-page', D.host) ? readingPoint() : null;
+  function bindGrip(host) {
+    const g = $('#dx-grip', host); let drag = null, raf = 0;
+    const move = () => { raf = 0; if (drag) splitTo((drag.x - drag.off - host.getBoundingClientRect().left) / splitRoom() * 100, drag.keep); };
+    const end = () => { if (!drag) return; if (raf) { cancelAnimationFrame(raf); move(); } const moved = drag.moved; drag = null; document.body.classList.remove('dx-gripping'); if (moved) saveSplit(); };
+    g.addEventListener('pointerdown', e => {
+      if (e.button) return; e.preventDefault(); chipsOff(true); closePop(); hideBubble();      // the cursor stays in the text
+      drag = {x: e.clientX, off: e.clientX - g.getBoundingClientRect().left, keep: splitKeep(), moved: false}; g.setPointerCapture(e.pointerId); document.body.classList.add('dx-gripping');
+    });
+    g.addEventListener('pointermove', e => { if (!drag || e.clientX === drag.x) return; drag.x = e.clientX; drag.moved = true; if (!raf) raf = requestAnimationFrame(move); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => g.addEventListener(t, end));
+    g.addEventListener('dblclick', () => { splitTo(SPLIT0, splitKeep()); saveSplit(); });
+    g.addEventListener('keydown', e => {
+      const d = {ArrowLeft: -2, ArrowRight: 2}[e.key]; if ((!d && e.key !== 'Home') || e.metaKey || e.ctrlKey || e.altKey) return;
+      e.preventDefault(); splitTo(d ? splitNow() + d : SPLIT0, splitKeep()); saveSplit();
+    });
   }
 
   /* ------------------------------------------------------------- sharing: a document is seen by the members of its group */
@@ -3295,14 +3329,17 @@ const Docs = (() => {
 
   /* ------------------------------------------------------------- mounting inside the Lab (or in a window of its own) */
   function paintList() { if (D.host) root().innerHTML = listHtml(); }
-  const skeleton = host => { if (!$('#dx-root', host)) host.innerHTML = '<div id="dx-root"></div><div id="dx-lib"></div>'; };
+  const skeleton = host => { if (!$('#dx-root', host)) {
+    host.innerHTML = '<div id="dx-root"></div><div id="dx-grip" role="separator" aria-orientation="vertical" aria-label="Width of the document and of the library" aria-valuemin="0" aria-valuemax="100" tabindex="0" title="Drag to give more space to the document or to the library. Double-click: back to the usual widths."><i></i></div><div id="dx-lib"></div>';
+    bindGrip(host);
+  } };
   let bound = null;
   async function mount(host, sid, canWrite, opt = {}) {
     D.onBack = opt.onBack || null;
     if (D.sid !== sid) { stopPoll(); D.id = null; D.R = null; D.list = null; D.view = null; D.showArch = false; }
     D.sid = sid; D.host = host; D.can = canWrite; skeleton(host);
     if (!D.styles) api('/api/ref-styles').then(r => { D.styles = r.styles || []; if (D.R && D.side === 'cite') paintSide(); }).catch(() => {});
-    host.classList.toggle('split', D.split);
+    if (D.split) placeSplit(); host.classList.toggle('split', D.split);
     document.body.classList.toggle('dx-split-on', D.split);
     if (bound !== host) { bind(host); bound = host; }
     if (D.split && !$('iframe', $('#dx-lib', host))) setSplit(true);

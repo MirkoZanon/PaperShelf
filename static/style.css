@@ -3092,3 +3092,13 @@ body.doc-window #detail { top: 0; } body.ref-open #detail { z-index: 45; }      
 #notice button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1; padding: 2px 6px; }
 #notice button:hover { color: var(--text); }
 @media print { #notice { display: none !important; } .app { height: 100vh; } }
+/* ===== the divider between a document and the library next to it: drag it to decide who gets more space ===== */
+.docs-host.split { grid-template-columns: minmax(400px, var(--dx-sp-a, 52fr)) 14px minmax(360px, var(--dx-sp-b, 48fr)); gap: 0; }
+#dx-grip { align-self: stretch; cursor: col-resize; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
+#dx-grip > i { position: sticky; top: 8px; display: flex; align-items: center; justify-content: center; height: calc(100vh - 20px); }
+#dx-grip > i::before { content: ''; width: 4px; height: 44px; border-radius: 3px; background: var(--border); transition: height .15s, background .15s; }
+#dx-grip:hover > i::before, #dx-grip:focus-visible > i::before, body.dx-gripping #dx-grip > i::before { height: 100%; background: var(--accent); }
+.docs-host:not(.split) #dx-grip { display: none; }
+body.dx-gripping { cursor: col-resize; user-select: none; -webkit-user-select: none; } body.dx-gripping iframe { pointer-events: none; }
+@media (max-width: 1100px) { .docs-host.split { grid-template-columns: minmax(0, 1fr); gap: 14px; } #dx-grip { display: none; } }
+.dx-libbar > b { white-space: nowrap; } .dx-libbar > .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dx-libbar > .btn { flex: none; }

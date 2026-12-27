@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.23 – 2026-12-27
+- **Text and library side by side, with the widths you want**: when a document is open next to the library, drag the divider between them to give more space to one or the other. The line you are reading stays in place while the text moves.
+- Double-click the divider to go back to the usual widths. PaperShelf remembers your choice on this computer.
+
 ## 4.22 – 2026-12-27
 - **Updating no longer writes over the page**: while ⟳ works you see only its arrows turning. The messages at the bottom of the window (“Updating…”, “library synced…”, “groups updated…”) are gone, also when you update a single group.
 - To know more, hold the mouse on ⟳: it says what it is doing, and afterwards what the last update found.
