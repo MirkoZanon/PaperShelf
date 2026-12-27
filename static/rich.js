@@ -41,7 +41,7 @@ const Rich = (() => {
     if (cell) { each(/<br>/g, (m, a, b) => { out.push({f: a, t: b, k: 'atom', w: 'br'}); blank(a, b); }); each(/\\(?=\|)/g, (m, a, b) => { out.push({f: a, t: b, k: 'esc'}); }); }
     each(/`([^`\n]+)`/g, (m, a, b) => { const p = {s: 'code'}; out.push({f: a, t: a + 1, k: 'open', p}, {f: b - 1, t: b, k: 'close', p}); blank(a, b); });
     each(/\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:|doi:)[^)\s]*)\)/g, (m, a, b) => { const p = {s: 'link', url: m[2]}, u = a + 1 + m[1].length; out.push({f: a, t: a + 1, k: 'open', p}, {f: u, t: b, k: 'close', p, url: 1}); blank(a, a + 1); blank(u, b); });
-    each(/\[([^\]\n]{0,60}?-?@[^\]\n]{1,200})\](?!\()/g, (m, a, b) => { out.push({f: a, t: b, k: 'atom', w: 'cite', raw: m[0]}); blank(a, b); });
+    each(/\[([^\]\n]{0,60}?-?@[^\]\n]{1,2000})\](?!\()/g, (m, a, b) => { out.push({f: a, t: b, k: 'atom', w: 'cite', raw: m[0]}); blank(a, b); });
     each(/(^|[^\w@.\-\/\u0001])@([A-Za-z][A-Za-z0-9]*)(?![\w@])/g, (m, a, b) => { const f = a + m[1].length; out.push({f, t: b, k: 'atom', w: 'cite', raw: '@' + m[2]}); });
     let c = key === line ? -1 : caret;
     if (c >= 0) { const n = /\s+$/.exec(s.slice(0, c))[0].length; if (s[c - n - 1] === '*') c = -1; else s = s.slice(0, c - n) + 'x'.repeat(n) + s.slice(c); }
@@ -161,13 +161,13 @@ const Rich = (() => {
     const styleMark = p => { const key = p.s + (p.c || ''); let d = markOf.get(key); if (!d) markOf.set(key, d = Decoration.mark(p.s === 'tc' ? {attributes: {style: `color:${COLORS[p.c]}`}} : p.s === 'sz' ? {attributes: {class: 'dx-sz', style: `font-size:calc(${p.c} * var(--dx-pt, 1pt))`}} : p.s === 'fn' ? {attributes: {class: 'dx-fn', style: `font-family:${FONTS[p.c]}`}} : {class: `dx-r-${p.s}${p.s === 'hl' ? ' hl-' + p.c : ''}`})); return d; };
     const lineMark = x => { const key = x.cls + (x.al || '') + (x.ind || 0); let d = lineOf.get(key); if (!d) lineOf.set(key, d = Decoration.line({attributes: {class: x.cls + (x.al ? ' al-' + x.al : ''), ...(x.ind ? {style: `--ind:${x.ind}`} : {})}})); return d; };
     function read(state) {
-      const text = state.doc.toString(), sel = state.selection.main, S = scan(text, sel.empty ? sel.head : -1, state.field(K)), cites = opts.cites ? opts.cites(S.toks.filter(k => k.w === 'cite')) : new Map(), all = [], hid = [];
+      const text = state.doc.toString(), sel = state.selection.main, S = scan(text, sel.empty ? sel.head : -1, state.field(K)), cites = opts.cites ? opts.cites(S.toks.filter(k => k.w === 'cite'), text) : new Map(), all = [], hid = [];
       S.toks = S.toks.filter(k => k.w !== 'cite' || cites.has(k.f));      // not one of our papers and not written as a citation: plain text
       for (const x of S.lines) if (x.cls || x.al) all.push(lineMark(x).range(x.f));
       for (const k of S.toks) {
         if (k.k === 'open' && k.p.close.f > k.t) all.push(styleMark(k.p).range(k.t, k.p.close.f));
         k.shown = (k.w === 'cite' || k.url) && openAt(k, sel); if (k.shown) { all.push(Decoration.mark({class: 'dx-r-raw'}).range(k.f, k.t)); continue; }
-        const r = (k.w ? Decoration.replace({widget: widget(k, cites)}) : HIDE).range(k.f, k.t); all.push(r); hid.push(r);
+        const r = (k.w ? Decoration.replace({widget: widget(k, cites)}) : HIDE).range(k.f, k.t); all.push(r); hid.push(r); const sk = k.w === 'cite' && cites.get(k.f)?.skip; if (sk) { const h = HIDE.range(k.t, sk); all.push(h); hid.push(h); }
       }
       const box = [];
       for (const T of S.tables) T.rows.forEach((r, i) => {
@@ -369,10 +369,10 @@ const Rich = (() => {
       }
       const one = !text.slice(from, to).includes('\n'), H = toks.filter(k => k.k === 'open').map(k => k.p);
       if (one) for (const p of H) { const o = p.open.f >= from, c = p.close.t <= to; if (o && c) continue; if (p.close.f <= from || p.open.t >= to) continue; if (!o && p.open.t <= from) a += text.slice(p.open.f, p.open.t); if (!c && p.close.f >= to) b = text.slice(p.close.f, p.close.t) + b; }
-      let s = '', plain = '', q = from; const cites = opts.cites ? opts.cites(toks.filter(k => k.w === 'cite')) : new Map();
+      let s = '', plain = '', q = from; const cites = opts.cites ? opts.cites(toks.filter(k => k.w === 'cite'), text, from, to) : new Map();
       for (const k of toks) {
         if (k.f < from || k.t > to) continue; const lone = one && k.p && !(k.p.open.f >= from && k.p.close.t <= to) && !(k.k === 'open' ? k.p.close.f >= to : k.p.open.t <= from);
-        s += text.slice(q, k.f); plain += text.slice(q, k.f); q = k.t; const c = k.w === 'cite' ? cites.get(k.f)?.t : null;
+        s += text.slice(q, k.f); plain += text.slice(q, k.f); q = (k.w === 'cite' && cites.get(k.f)?.skip) || k.t; const c = k.w === 'cite' ? cites.get(k.f)?.t : null;
         if (!lone) s += c || text.slice(k.f, k.t); plain += c || (k.k === 'bar' ? (k.pad || k.f === tables.find(T => k.f >= T.f && k.f <= T.t)?.rows.find(r => k.f >= r.f && k.f <= r.t)?.f || k.t - k.f > 3 || text[k.t] === '\n' ? '' : '\t') : k.w === 'br' ? ' ' : k.w === 'li' ? k.lab + ' ' : k.w === 'img' ? k.alt : '');
       }
       s += text.slice(q, to); plain += text.slice(q, to);

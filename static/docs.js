@@ -697,7 +697,8 @@ const Docs = (() => {
       cites: citeLabels, html: md => mdHtml(md).replace(/calc\(([\d.]+) \* var\(--dx-pt, 1pt\)\)/g, '$1pt'), onKey, onPaste, onDrop, onSelect: () => { if (D.R) D.sel = selection(); }, top: () => $('#dx-stick', D.host)?.getBoundingClientRect().height || 0});
   }
   // what a citation looks like in the text: numbered over the whole document, as in Preview. Map: where it is -> {t, title, bad}
-  function citeLabels(toks) {
+  // Citations side by side share one parenthesis, as in Preview: [@a] [@b] is (A, 2020; B, 2019). from, to: only the ones in that piece.
+  function citeLabels(toks, text = '', from = 0, to = Infinity) {
     const R = D.R, out = new Map(); if (!R || !toks.length) return out;
     const C = citer(), t = R.refstyle?.numbered && hasTabs(R) ? curTab() : null; if (t && t.s > 0) resolveWith(R.F.text.slice(0, t.s), C);
     for (const k of toks) {
@@ -705,6 +706,13 @@ const Docs = (() => {
       const ps = (g == null ? [{key: k.raw.slice(1)}] : citeSegs(g)).map(y => y.key && C.by.get(y.key)), known = ps.filter(Boolean);
       out.set(k.f, {t: x, title: known.map(p => p.title).join(' · '), bad: known.length < ps.length});
     }
+    const num = !!R.refstyle?.numbered, br = num ? R.refstyle.br || ['[', ']'] : ['(', ')'];
+    toks.forEach((k, i) => {
+      const n = toks[i + 1], a = out.get(k.f), b = n && out.get(n.f); if (!a || !b || k.raw[0] !== '[' || !n.raw.startsWith('[@') || k.f < from || n.t > to) return;
+      const gap = text.slice(k.t, n.f); if (!/^[ \t]*[;,]?[ \t]*$/.test(gap)) return;
+      const p = gap.search(/[;,]/); if (p >= 0) a.skip = k.t + p + 1;      // a sign typed between the two: not shown, the parenthesis has its own
+      a.t = a.t.slice(0, -br[1].length) + (num ? ',' : ';'); b.t = (/[ \t]$/.test(gap) ? '' : ' ') + b.t.slice(br[0].length);
+    });
     return out;
   }
   async function toggleMarks() {
@@ -1069,7 +1077,7 @@ const Docs = (() => {
     return {by, used, group, bare};
   }
   function resolveWith(text, C) {
-    let out = text.replace(/<!-- \/?authors -->[ \t]*\n?/g, '').replace(/\][ \t]*[;,]?[ \t]*\[@/g, '; @').replace(/\[([^\]\n]{0,60}?-?@[^\]\n]{1,200})\](?!\()/g, (m, g) => C.group(g) ?? m);
+    let out = text.replace(/<!-- \/?authors -->[ \t]*\n?/g, '').replace(/\][ \t]*[;,]?[ \t]*\[@/g, '; @').replace(/\[([^\]\n]{0,60}?-?@[^\]\n]{1,2000})\](?!\()/g, (m, g) => C.group(g) ?? m);
     out = out.replace(/(^|[^\w@.\-\/])@([A-Za-z][A-Za-z0-9]*)(?![\w@])/g, (m, pre, key) => { const x = C.bare(key); return x == null ? m : pre + x; });
     return {text: out, used: C.used};
   }
@@ -2292,7 +2300,9 @@ const Docs = (() => {
   let popSeq = 0;
   async function citePopup(ta) {
     if (!edMode() || !D.can) return closePop();
-    const c = ta.selectionStart, m = /\[@([^\]\s;,]*)$/.exec(ta.value.slice(Math.max(0, c - 60), c));
+    const c = ta.selectionStart, near = ta.value.slice(Math.max(0, c - 400), c);
+    let m = /\[@([^\]\s;,]*)$/.exec(near), more = false;
+    if (!m && /\[[^\[\]\n]*@[^\[\]\n]*[;,][ \t]*@[^\]\s;,]*$/.test(near)) { m = /@([^\]\s;,]*)$/.exec(near); more = true; }      // one more paper inside a citation: [@a; @
     if (!m) return closePop();
     const seq = ++popSeq; let r;
     try { r = await askRefs({...refsAt(ta), before: ta.value.slice(Math.max(0, c - 6000), c - m[0].length)}, m[1]); } catch (e) { return; }
@@ -2300,7 +2310,7 @@ const Docs = (() => {
     let items = [...r.group, ...r.library.map(x => ({...x, lib: true}))];
     if (!items.length && !m[1]) items = (D.R.papers || []).slice(0, 6).map(p => ({label: p.label, cite: p.cite, title: p.title}));
     if (!items.length) return closePop();
-    const xy = caretXY(ta, c); D.pop = {items, sel: 0, start: c - m[0].length, end: c, ...xy}; drawPop();
+    const xy = caretXY(ta, c); D.pop = {items, sel: 0, start: c - m[0].length, end: c, more, ...xy}; drawPop();
   }
   async function pickPop(i) {
     const P = D.pop, x = P?.items[i]; if (!x) return; closePop();
@@ -2311,7 +2321,28 @@ const Docs = (() => {
       if (label === null) return;
       if (!label) { toast('The paper was added; cite it from the list on the right.'); return; }
     }
-    const ins = `[@${label}]`; put(ta, [{at: P.start, del: P.end - P.start, ins}], P.start + ins.length); paintSide();
+    if (P.more) { const ins = '@' + label, open = !/^[^\[\]\n]*\]/.test(ta.value.slice(P.end)); put(ta, [{at: P.start, del: P.end - P.start, ins: ins + (open ? ']' : '')}], P.start + ins.length + 1); paintSide(); return; }
+    putCite(ta, label, P.start, P.end);
+  }
+  // a citation from s to e. Next to another one it goes inside it: [@a; @b], shown as (A, 2020; B, 2019) or [1, 2].
+  // Not while suggesting (each citation is accepted or rejected by itself) and not in a very long one: side by side they look the same.
+  function putCite(ta, label, s, e) {
+    const v = ta.value, has = g => citeSegs(g).some(x => x.key === label);
+    if (D.mode === 'write') {
+      const cut = e > s ? [{at: s, del: e - s, ins: ''}] : [];
+      const b = /\[([^\[\]\n]{0,60}?-?@[^\[\]\n]{1,200})\]([ \t]*[;,]?[ \t]*)$/.exec(v.slice(Math.max(0, s - 400), s));
+      if (b && b[1].length + label.length < 190) {
+        const at = s - b[2].length - 1, ins = has(b[1]) ? '' : `; @${label}`;
+        const gap = b[2].length && !/^[^\s.,;:!?)\]]/.test(v.slice(e)) ? b[2].length : 0;      // the space before the new one goes too, unless a word follows
+        put(ta, [...(ins ? [{at, del: 0, ins}] : []), ...(gap || e > s ? [{at: s - gap, del: e - s + gap, ins: ''}] : [])], s + ins.length - gap); paintSide(); return;
+      }
+      const a = /^([ \t]*)\[([^\[\]\n]{0,60}?-?@[^\[\]\n]{1,200})\](?!\()/.exec(v.slice(e, e + 400));
+      if (a && a[2].length + label.length < 190) {
+        const at = e + a[1].length + 1, ins = has(a[2]) ? '' : `@${label}; `;
+        put(ta, [...cut, ...(ins ? [{at, del: 0, ins}] : [])], e + a[0].length + ins.length - (e - s)); paintSide(); return;
+      }
+    }
+    const ins = `[@${label}]`; put(ta, [{at: s, del: e - s, ins}], s + ins.length); paintSide();
   }
   // a citation in place of the selected text; when that is a whole highlighted placeholder (==REF==) its highlight marks go too
   function insertCite(label) {
@@ -2320,7 +2351,7 @@ const Docs = (() => {
       const s = ta.selectionStart, e = ta.selectionEnd; HL_RE.lastIndex = 0; let m;
       while ((m = HL_RE.exec(ta.value))) { const i = m.index + m[0].length - 2 - m[2].length; if (s === i && e === i + m[2].length) { ta.setSelectionRange(m.index, m.index + m[0].length); break; } }
     }
-    insertAtCursor(`[@${label}]`);
+    if (ta && D.can) putCite(ta, label, ta.selectionStart, ta.selectionEnd); else insertAtCursor(`[@${label}]`);
   }
   function insertAtCursor(text) {
     const ta = $('#dx-text', D.host); if (!ta || !D.can) { toast('Switch to Write mode to insert text.'); return; }

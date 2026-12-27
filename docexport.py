@@ -11,7 +11,7 @@ import zipfile
 from xml.sax.saxutils import escape
 import citations
 
-CITE_RE = re.compile(r"\[([^\]\n]{0,60}?-?@[^\]\n]{1,200})\](?!\()")
+CITE_RE = re.compile(r"\[([^\]\n]{0,60}?-?@[^\]\n]{1,2000})\](?!\()")
 
 
 def _family(a) -> str:

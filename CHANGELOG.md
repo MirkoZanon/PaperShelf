@@ -2,6 +2,13 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.15 – 2026-12-27
+- **Citations next to each other share one parenthesis** while you write too: (Rossi, 2019; Smith, 2020) instead of (Rossi, 2019) (Smith, 2020), or [1, 2] in a numbered style. Until now only *Preview*, Word and PDF joined them. Documents you already have show it without any change to their text.
+- With the cursor next to a citation, a paper chosen from **Cite** or from the `[@` list joins that citation; one that is already there is not repeated. In a numbered style three or more become a range: [1–3].
+- To add a paper inside a citation, double-click it and type `; @`: the list of papers opens there too.
+- In *Suggest* each citation is still a suggestion of its own, so it can be accepted or rejected by itself.
+- Fix: very long groups of citations were shown as marks instead of citations.
+
 ## 4.14 – 2026-12-27
 - **Cite a paper of your library in one click** in a private document or in one shared with single people: the button now says **Cite** and puts the citation in the text and the paper in the reference list. There is no group there, so PaperShelf no longer speaks of one or asks to add the paper to it. In the documents of a real group it still asks, because the paper joins the papers of the group.
 - The people you share the document with see the reference (title, authors, year, journal, DOI), never the PDF or your notes. A paper cited in such a document is no longer added to their library, and deleting it from yours leaves its reference in the document. The others need this version too for their library to stay as it is.

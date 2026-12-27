@@ -448,7 +448,7 @@ def _ordered(found) -> set:
 
 
 _IMG = re.compile(r"!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)")
-_CITE = re.compile(r"\[([^\]\n]{0,60}?-?@[^\]\n]{1,200})\](?!\()")
+_CITE = re.compile(r"\[([^\]\n]{0,60}?-?@[^\]\n]{1,2000})\](?!\()")
 _BAREC = re.compile(r"(?<![\w@.\-/])@[A-Za-z][A-Za-z0-9]*(?![\w@])")
 _FRONT_END = {"abstract", "keywords", "summary", "significance", "oneline", "highlights", "authorsummary"}
 _AFTER = {"refs", "ack", "contrib", "compete", "funding", "data", "code", "ethics", "addinfo", "authornote", "consent"}

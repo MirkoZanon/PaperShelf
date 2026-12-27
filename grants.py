@@ -545,7 +545,7 @@ def _own(lines, heads, ln):
 
 # ---------------------------------------------------------------- how much room the text takes, in the scheme's format
 _IMG = re.compile(r"!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)")
-_CITE = re.compile(r"\[([^\]\n]{0,60}?-?@[^\]\n]{1,200})\](?!\()")
+_CITE = re.compile(r"\[([^\]\n]{0,60}?-?@[^\]\n]{1,2000})\](?!\()")
 _BAREC = re.compile(r"(?<![\w@.\-/])@[A-Za-z][A-Za-z0-9]*(?![\w@])")
 _NOTE = re.compile(r"^\s*\[[^\]\n]*\]\s*$")
 PAPER = {"A4": (210.0, 297.0), "letter": (215.9, 279.4)}
