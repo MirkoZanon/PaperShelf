@@ -342,13 +342,19 @@ const CV = (() => {
     const rows = info.groups.filter(g => g.rows.some(r => r.key));
     const excl = editable ? [] : (S.cur.works || []).filter(w => (p.excluded || []).includes(w.key));
     const only = `<label class="cv-chk"><input type="checkbox" data-b="sections.${i}.pubs.papers_only" ${p.papers_only ? 'checked' : ''}> Only papers <span class="muted">(leave out abstracts, posters, data and other items)</span></label>`;
-    const tools = `<div class="cv-pl-tools">${only}<span style="flex:1"></span>${(p.order || []).length ? `<button class="btn small" data-pubsortyear="${i}" title="Forget the order you set">Sort by year again</button>` : ''}</div>`;
+    const custom = (p.order || []).length || (p.group_order || []).length;
+    const tools = `<div class="cv-pl-tools">${only}<span style="flex:1"></span>
+      <span class="muted small">Order:</span><div class="seg small-seg">
+        <button data-pubsort="${i}:newest" class="${!custom && p.sort !== 'oldest' ? 'on' : ''}" title="By publication date, the most recent first">Newest first</button>
+        <button data-pubsort="${i}:oldest" class="${!custom && p.sort === 'oldest' ? 'on' : ''}" title="By publication date, the oldest first">Oldest first</button>
+        ${custom ? '<button class="on" disabled title="The order you set by dragging">Your order</button>' : ''}</div></div>
+      <div class="muted small cv-pl-hint">Drag a paper (⠿) to move it${editable ? ', also into another group to change its type' : ''}; drag a group's title to move the whole group.</div>`;
     if (!rows.length) return tools + `<div class="cv-empty-list muted small">No contribution in the CV yet.${editable ? ' Use “Add or remove contributions…”.' : ''}</div>` + exclHtml(excl, i);
     return tools + `<div class="cv-publist">${info.groups.map(g => {
       const rr = g.rows.filter(r => r.key);
       if (!rr.length) return '';
-      return `${g.label ? `<div class="cv-pl-group">${esc(g.label)} <span class="muted">${rr.length}</span></div>` : ''}` + rr.map((r, k) => `<div class="cv-pl-row">
-        <span class="cv-pl-mv"><button class="iconbtn" data-pubmv="${i}:-1:${esc(r.key)}" title="Move up" ${k ? '' : 'disabled'}>↑</button><button class="iconbtn" data-pubmv="${i}:1:${esc(r.key)}" title="Move down" ${k < rr.length - 1 ? '' : 'disabled'}>↓</button></span>
+      return `${g.label ? `<div class="cv-pl-group" draggable="${g.cat ? 'true' : 'false'}" data-dgroup="${i}:${g.cat || ''}" title="Drag to move the whole group">${g.cat ? '<span class="cv-grip">⠿</span>' : ''}${esc(g.label)} <span class="muted">${rr.length}</span></div>` : ''}` + rr.map((r, k) => `<div class="cv-pl-row" draggable="true" data-dpub="${i}" data-dkey="${esc(r.key)}" data-dcat="${esc(g.cat || '')}">
+        <span class="cv-grip" title="Drag to move">⠿</span>
         <span class="cv-pl-n">${r.n != null ? r.n + '.' : '•'}</span><span class="cv-pl-t">${mdHtml(r.text)}</span>
         ${editable ? `<select class="input small cv-pl-cat" data-pubcatk="${esc(r.key)}" title="Type: the group it appears in">${Object.entries(S.meta.pub_labels).map(([k2, l]) => `<option value="${k2}" ${r.cat === k2 ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
           <button class="iconbtn" data-pubrm="${esc(r.key)}" title="Take it out of the CV (it will not be proposed again)">✕</button>`
@@ -363,19 +369,11 @@ const CV = (() => {
   }
   async function pubListAction(b) {
     const d = b.dataset;
-    if (d.pubsortyear !== undefined) { cv().sections[+d.pubsortyear].pubs.order = []; await saveNow(); return; }
-    const [si, rest] = [(d.pubmv || d.pubexcl || d.pubincl).split(':')[0], (d.pubmv || d.pubexcl || d.pubincl).split(':').slice(1).join(':')];
+    if (d.pubsort !== undefined) { const [si, how] = d.pubsort.split(':'); const p = cv().sections[+si].pubs; p.order = []; p.group_order = []; p.sort = how; await saveNow(); return; }
+    const [si, rest] = [(d.pubexcl || d.pubincl).split(':')[0], (d.pubexcl || d.pubincl).split(':').slice(1).join(':')];
     const s = cv().sections[+si], p = s.pubs;
     if (d.pubexcl !== undefined) { p.excluded = [...new Set([...(p.excluded || []), rest])]; await saveNow(); return; }
     if (d.pubincl !== undefined) { p.excluded = (p.excluded || []).filter(k => k !== rest); await saveNow(); return; }
-    // move inside its group; the whole list as you see it becomes your order
-    const dir = +rest.split(':')[0], key = rest.split(':').slice(1).join(':');
-    const groups = ((S.cur.pubs_info || {})[s.id] || {groups: []}).groups.map(g => g.rows.filter(r => r.key).map(r => r.key));
-    const g = groups.find(x => x.includes(key)); if (!g) return;
-    const j = g.indexOf(key), k = j + dir; if (k < 0 || k >= g.length) return;
-    [g[j], g[k]] = [g[k], g[j]];
-    p.order = groups.flat();
-    await saveNow();
   }
   function mdHtml(t) {
     return esc(t || '').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^\w*])_(?!\s)(.+?)(?<!\s)_(?![\w*])/g, '$1<i>$2</i>');
@@ -724,6 +722,61 @@ const CV = (() => {
       if (v) tags[j] = v; else tags.splice(j, 1);
       setTags(i, tags); await saveNow();
     });
+    let dragPub = null;   // {i, key, cat} or {i, group}
+    el.addEventListener('dragstart', e => {
+      const r = e.target.closest?.('[data-dkey]'), g = e.target.closest?.('[data-dgroup]');
+      if (r) dragPub = {i: +r.dataset.dpub, key: r.dataset.dkey, cat: r.dataset.dcat};
+      else if (g && g.getAttribute('draggable') === 'true') { const [gi, cat] = g.dataset.dgroup.split(':'); dragPub = {i: +gi, group: cat}; }
+      else return;
+      e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'cv');
+      (r || g).classList.add('dragging');
+    });
+    const dropTarget = e => {
+      if (!dragPub) return null;
+      if (dragPub.group) { const g = e.target.closest('[data-dgroup]'); return g && +g.dataset.dgroup.split(':')[0] === dragPub.i && g.dataset.dgroup.split(':')[1] ? g : null; }
+      const r = e.target.closest('[data-dkey]') || e.target.closest('[data-dgroup]');
+      if (!r) return null;
+      const ri = +(r.dataset.dpub ?? r.dataset.dgroup.split(':')[0]), rc = r.dataset.dcat ?? r.dataset.dgroup.split(':')[1];
+      const curated = cv().sections[dragPub.i]?.pubs.source === 'curated';
+      return ri === dragPub.i && (rc === dragPub.cat || (curated && rc)) ? r : null;
+    };
+    el.addEventListener('dragover', e => {
+      const r = dropTarget(e); if (!r) return;
+      e.preventDefault();
+      S.el.querySelectorAll('.drop-before,.drop-after').forEach(x => x.classList.remove('drop-before', 'drop-after'));
+      const box = r.getBoundingClientRect();
+      r.classList.add(e.clientY < box.top + box.height / 2 && (r.dataset.dkey !== undefined || dragPub.group) ? 'drop-before' : 'drop-after');
+    });
+    el.addEventListener('dragend', () => { dragPub = null; S.el.querySelectorAll('.dragging,.drop-before,.drop-after').forEach(x => x.classList.remove('dragging', 'drop-before', 'drop-after')); });
+    el.addEventListener('drop', async e => {
+      const r = dropTarget(e); if (!r) return;
+      e.preventDefault();
+      const before = r.classList.contains('drop-before'), dp = dragPub; dragPub = null;
+      S.el.querySelectorAll('.dragging,.drop-before,.drop-after').forEach(x => x.classList.remove('dragging', 'drop-before', 'drop-after'));
+      const s = cv().sections[dp.i], p = s.pubs;
+      const groups = ((S.cur.pubs_info || {})[s.id] || {groups: []}).groups.filter(g => g.cat && g.rows.some(x => x.key));
+      if (dp.group) {                       // a whole group
+        const cats = groups.map(g => g.cat), to = r.dataset.dgroup.split(':')[1];
+        if (to === dp.group) return;
+        cats.splice(cats.indexOf(dp.group), 1);
+        cats.splice(cats.indexOf(to) + (before ? 0 : 1), 0, dp.group);
+        p.group_order = cats; await saveNow(); return;
+      }
+      const seqs = Object.fromEntries(groups.map(g => [g.cat, g.rows.filter(x => x.key).map(x => x.key)]));
+      const toCat = r.dataset.dcat ?? r.dataset.dgroup.split(':')[1];
+      if (r.dataset.dkey === dp.key) return;
+      seqs[dp.cat] = (seqs[dp.cat] || []).filter(k => k !== dp.key);
+      const tgt = seqs[toCat] = seqs[toCat] || [];
+      const at = r.dataset.dkey !== undefined ? tgt.indexOf(r.dataset.dkey) + (before ? 0 : 1) : 0;   // on a group's title: at its top
+      tgt.splice(at, 0, dp.key);
+      p.order = groups.map(g => g.cat).flatMap(c => seqs[c] || []);
+      if (toCat !== dp.cat) {               // into another group: its type changes (Chosen by me)
+        if (S.timer) await save();
+        try { S.cur = await api(`/api/cv/${S.cur.id}/pubs`, {method: 'POST', body: {cats: {[dp.key]: toCat}}}); } catch (err) { toast(err.message, 'error'); return; }
+        cv().sections[dp.i].pubs.order = p.order;
+      }
+      await saveNow();
+    });
     let dragTag = null;
     el.addEventListener('dragstart', e => { const c = e.target.closest?.('[data-tag]'); if (c) { dragTag = c.dataset.tag; e.dataTransfer.effectAllowed = 'move'; } });
     el.addEventListener('dragover', e => { if (dragTag && e.target.closest('[data-tag]')) e.preventDefault(); });
@@ -809,7 +862,7 @@ const CV = (() => {
       if (t.closest('[data-pubpick]')) { pickPapers(i); return; }
       const td = t.closest('[data-tagdel]');
       if (td) { const [i, j] = td.dataset.tagdel.split(':').map(Number), tags = tagList(cv().sections[i]); tags.splice(j, 1); setTags(i, tags); await saveNow(); return; }
-      const pl = t.closest('[data-pubmv],[data-pubexcl],[data-pubincl],[data-pubsortyear]');
+      const pl = t.closest('[data-pubexcl],[data-pubincl],[data-pubsort]');
       if (pl) { if (S.timer) await save(); await pubListAction(pl); return; }
       const pb = t.closest('[data-pimove],[data-pidel],[data-piadd],[data-pipaste],[data-pisort],[data-pubaddrec],[data-pubadd],[data-missopen],[data-pubrm]');
       if (pb) { await pubButton(pb); return; }

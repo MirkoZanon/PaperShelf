@@ -2,6 +2,11 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.37 – 2026-12-27
+- **Drag and drop in the CV publications**: drag a paper by its handle (⠿) to put it anywhere in its group, and drag the title of a group to move the whole group, for example *Preprints* above *Journal articles*. With *Chosen by me* a paper dropped into another group takes that group's type. The order you set is used in the PDF and in every export.
+- **Order by date, both ways**: *Newest first* or *Oldest first* above the list sorts every group by publication date (and forgets the order set by dragging). New papers come in at the top with *Newest first* and at the bottom with *Oldest first*.
+- The ↑ ↓ arrows next to each paper are replaced by dragging.
+
 ## 4.36 – 2026-12-27
 - **No more messages at the bottom**: “PDF attached”, “Citation copied”, errors and all the other short messages now show at the top, in the free space next to the name of PaperShelf, in every page. In the PDF reader and in the separate window of a document they are in the bar at the top.
 - They show one at a time: an error, or work still going on, comes back after a newer message. If a message is long, hold the mouse on it or click it to read it in full.

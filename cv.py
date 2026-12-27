@@ -141,7 +141,7 @@ def section(typ: str, title: str = "", **kw) -> dict:
     if typ == "publications":
         s["pubs"] = {"source": "curated", "cats": ["article", "preprint", "conference", "book"], "group": True,
                      "only_selected": False, "selected": [], "style": "apa", "numbered": True, "highlight": True,
-                     "roles": "first", "max": 0, "excluded": [], "papers_only": False, "order": []}
+                     "roles": "first", "max": 0, "excluded": [], "papers_only": False, "order": [], "group_order": [], "sort": "newest"}
     if typ == "metrics":
         s["metrics"] = ["works_count", "cited_by_count", "h_index", "i10_index"]
     s.update(kw)
@@ -1919,7 +1919,7 @@ def pubs_info(cv: dict, works: list) -> dict:
                     ei += 1
                 rr.append(row)
                 n -= 1
-            gout.append({"label": label, "rows": rr})
+            gout.append({"label": label, "rows": rr, "cat": {v: k for k, v in PUB_LABELS.items()}.get(label)})
         info = {"groups": gout, "total": total}
         if p.get("source") == "manual" and works:
             texts = [it.get("title") or "" for it in sec.get("items") or []]
@@ -1983,12 +1983,26 @@ def _plain_name(n: str) -> str:
     return re.sub(r"(?i)^(dr|prof|dott|dott\.ssa|ing)\.?\s+", "", n).strip()
 
 
-def _in_order(ws: list, order: list) -> list:
-    """Your own order (moved with ↑ ↓) where you set one; papers not placed yet come first, newest first."""
+def _by_date(ws: list, p: dict) -> list:
+    """Newest first (the default) or oldest first."""
+    old = p.get("sort") == "oldest"
+    return sorted(ws, key=lambda w: ((w.get("year") or 0) if old else -(w.get("year") or 0), (w.get("title") or "").lower()))
+
+
+def _in_order(ws: list, order: list, p: dict | None = None) -> list:
+    """Your own order (dragged) where you set one; papers not placed yet come by date: at the top, newest first,
+    or at the bottom when the list goes oldest first."""
     if not order:
         return ws
     pos = {k: i for i, k in enumerate(order)}
-    return sorted(ws, key=lambda w: pos.get(w.get("key"), -1))
+    miss = len(order) if (p or {}).get("sort") == "oldest" else -1
+    return sorted(ws, key=lambda w: pos.get(w.get("key"), miss))
+
+
+def _cat_order(cats: list, p: dict) -> list:
+    """The groups in your order (Preprints before Journal articles, if you dragged them so), the rest as usual."""
+    go = [c for c in (p.get("group_order") or []) if c in cats]
+    return go + [c for c in PUB_CATS if c in cats and c not in go]
 
 
 def _pub_groups(sec: dict, works: list, cv: dict | None = None) -> list:
@@ -2005,12 +2019,12 @@ def _pub_groups(sec: dict, works: list, cv: dict | None = None) -> list:
         by_cat: dict = {}
         for w in chosen:
             by_cat.setdefault(w["category"], []).append(w)
-        order = [c for c in PUB_CATS if c in by_cat]
+        order = _cat_order(list(by_cat), p)
         if p.get("max"):
             keep = {id(w) for w in sorted(chosen, key=lambda w: -(w.get("year") or 0))[:int(p["max"])]}
             by_cat = {c: [w for w in v if id(w) in keep] for c, v in by_cat.items()}
-        groups = [(PUB_LABELS.get(c, c), _in_order(by_cat[c], p.get("order"))) for c in order] if p.get("group", True) else \
-            [("", _in_order(sorted(chosen, key=lambda w: (-(w.get("year") or 0), (w.get("title") or "").lower())), p.get("order")))]
+        groups = [(PUB_LABELS.get(c, c), _in_order(_by_date(by_cat[c], p), p.get("order"), p)) for c in order] if p.get("group", True) else \
+            [("", _in_order(_by_date(chosen, p), p.get("order"), p))]
         for label, g in groups:
             if g:
                 out.append((label, [(citations.cite_html(people.item_to_paper(w), style), citations.cite_text(people.item_to_paper(w), style), w) for w in g]))
@@ -2024,8 +2038,8 @@ def _pub_groups(sec: dict, works: list, cv: dict | None = None) -> list:
         ws.sort(key=lambda w: (-(w.get("year") or 0), (w.get("title") or "").lower()))
         if p.get("max"):
             ws = ws[:int(p["max"])]
-        ws = _in_order(ws, p.get("order"))
-        groups = [(PUB_LABELS.get(c, c), [w for w in ws if w.get("category") == c]) for c in PUB_CATS if c in cats] if p.get("group", True) else [("", ws)]
+        ws = _in_order(_by_date(ws, p), p.get("order"), p)
+        groups = [(PUB_LABELS.get(c, c), [w for w in ws if w.get("category") == c]) for c in _cat_order(cats, p)] if p.get("group", True) else [("", ws)]
         for label, g in groups:
             if not g:
                 continue
