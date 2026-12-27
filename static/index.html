@@ -17,13 +17,13 @@
 </head>
 <body class="look-glass">
 <script>/* the look before anything is drawn (no flash of the wrong colour) */ try { const l = JSON.parse(localStorage.getItem('papershelf-look') || '{}'); if (l.look === 'flat') document.body.classList.remove('look-glass'); if (l.accent && l.accent !== 'green') document.body.dataset.accent = l.accent; } catch (e) { /* ignore */ }</script>
-<div id="notice" role="status"></div>
 <div class="app">
   <header>
     <div class="menu-wrap brand-wrap">
-      <button class="brand" aria-label="PaperShelf – Home" id="brand-btn" type="button" title="Home"><svg class="logo" viewBox="0 0 28 28" width="26" height="26" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="color-mix(in srgb, var(--accent) 80%, #fff)"/><stop offset="1" stop-color="var(--accent)"/></linearGradient></defs><rect width="28" height="28" rx="7.5" fill="url(#lg)"/><rect x="5.2" y="7" width="3.6" height="13" rx=".9" fill="var(--accent-ink)"/><rect x="9.6" y="9" width="3.3" height="11" rx=".9" fill="color-mix(in srgb, var(--accent-ink) 82%, var(--accent))"/><rect x="13.7" y="7.8" width="3.4" height="12.2" rx=".9" fill="#f4bf54"/><rect x="18.4" y="8.2" width="3.4" height="12" rx=".9" fill="var(--accent-ink)" transform="rotate(-14 21.8 20.2)"/><rect x="4.4" y="20.6" width="19.2" height="1.6" rx=".8" fill="var(--accent-ink)"/></svg>PaperShelf</button>
+      <button class="brand" aria-label="PaperShelf – Home" id="brand-btn" type="button" title="Home"><svg class="logo" viewBox="0 0 28 28" width="26" height="26" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="color-mix(in srgb, var(--accent) 80%, #fff)"/><stop offset="1" stop-color="var(--accent)"/></linearGradient></defs><rect width="28" height="28" rx="7.5" fill="url(#lg)"/><rect x="5.2" y="7" width="3.6" height="13" rx=".9" fill="var(--accent-ink)"/><rect x="9.6" y="9" width="3.3" height="11" rx=".9" fill="color-mix(in srgb, var(--accent-ink) 82%, var(--accent))"/><rect x="13.7" y="7.8" width="3.4" height="12.2" rx=".9" fill="#f4bf54"/><rect x="18.4" y="8.2" width="3.4" height="12" rx=".9" fill="var(--accent-ink)" transform="rotate(-14 21.8 20.2)"/><rect x="4.4" y="20.6" width="19.2" height="1.6" rx=".8" fill="var(--accent-ink)"/></svg>PaperShelf<span class="brand-v" id="brand-v"></span></button>
       <div class="menu brand-menu" id="brand-menu"></div>
     </div>
+    <div id="notice" role="status"></div>
     <button class="btn small panel-only" id="panel-back" type="button" title="Back to your library">‹ Library</button>
     <div id="tabs" class="navtabs">
     <div class="nt-read-group">

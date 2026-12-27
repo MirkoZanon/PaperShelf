@@ -127,7 +127,7 @@ async function loadLibrary() {
   const d = await api('/api/library');
   state.papers = d.papers; state.groups = d.groups; state.shares = (d.shares || []).filter(x => x.kind !== 'doc'); state.docShares = (d.shares || []).filter(x => x.kind === 'doc'); state.settings = d.settings; state.dataDir = d.data_dir;
   applyLook(state.settings.look, state.settings.accent);
-  state.styles = d.styles || []; state.platform = d.platform || ''; state.version = d.version || ''; state.appDir = d.app_dir || '';
+  state.styles = d.styles || []; state.platform = d.platform || ''; state.version = d.version || ''; $('#brand-v').textContent = state.version; state.appDir = d.app_dir || '';
   updateSyncButton();
   const ids = new Set(state.papers.map(p => p.id));
   state.selected = new Set([...state.selected].filter(i => ids.has(i)));
@@ -1673,12 +1673,14 @@ function syncEnd(done) {
   if (!syncRuns) { $('#sync-btn').classList.remove('spinning'); syncStep = ''; }
   updateSyncButton();
 }
-// A problem of an update: a line above the header that moves the page down, so it covers nothing. It stays until closed or until the next update.
+// A problem of an update: in the free space of the header, next to the name, so it covers nothing. It stays until closed or until the next update.
 function notice(msg) {
   const el = $('#notice'); el.innerHTML = '';
   if (msg) {
-    el.innerHTML = '<span></span><button type="button" aria-label="Close" title="Close">×</button>';
-    el.querySelector('span').textContent = msg; el.querySelector('button').onclick = () => notice('');
+    el.innerHTML = '<button type="button" class="nc-t"></button><button type="button" class="nc-x" aria-label="Close" title="Close">×</button>';
+    const t = el.querySelector('.nc-t'); t.textContent = msg; t.title = msg;
+    t.onclick = () => modal(`<h3>Update</h3><p style="overflow-wrap:anywhere">${esc(msg)}</p><div class="modal-actions"><button class="btn primary" data-close>OK</button></div>`);
+    el.querySelector('.nc-x').onclick = () => notice('');
   }
   el.classList.toggle('show', !!msg);
 }
@@ -1818,11 +1820,7 @@ function setMode(mode) { state.mode = mode; savePrefs(); renderMode(true); }
 function bind() {
   // the header can be one or two rows: the panels that start below it follow its real height
   const hdr = document.querySelector('header');
-  if (hdr && window.ResizeObserver) {
-    const note = $('#notice'), root = document.documentElement.style;
-    const ro = new ResizeObserver(() => { root.setProperty('--note', note.offsetHeight + 'px'); root.setProperty('--hdr', hdr.offsetHeight + note.offsetHeight + 'px'); });
-    ro.observe(hdr); ro.observe(note);
-  }
+  if (hdr && window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--hdr', hdr.offsetHeight + 'px')).observe(hdr);
   // Add bar
   $('#add-form').addEventListener('submit', async e => {
     e.preventDefault();

@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.26 – 2026-12-27
+- **The version of PaperShelf** shows at the top, next to its name.
+- If an update has a problem, the reason now shows in the free space beside the name, instead of a line above the header. In a small window it may take a row of its own under the name. Click it to read it in full, × closes it.
+
 ## 4.25 – 2026-12-27
 - **One panel on the right for the library and the tools**: **Library** is now a tab next to *Comments*, *Cite*, *Pictures*, *Submit* and *History*. With the library open the other tools are always one click away, no longer at the end of the document.
 - **Cite from the library**: every paper in the panel has a **❝ Cite** button, in the list, in its details and while you read its PDF. The citation goes where the cursor is in the text, and a small mark shows that place while you look for papers. Papers cited one after the other share one parenthesis.
