@@ -3946,6 +3946,13 @@ def materialize_share(db, sid, st, group_id=None) -> dict:
     """Make the library match the list: new papers are added (with the list's label), papers removed
     from the list only lose the label - they stay in the library."""
     stats = {"added": 0, "tagged": 0, "untagged": 0}
+    if st.get("kind") == "doc":       # a document shared on its own: what the others cite stays in the document, not in your library
+        live = sharing.items(st)
+        for r in db.execute("SELECT item_key FROM paper_shares WHERE share_id=?", (sid,)).fetchall():
+            if r["item_key"] not in live:
+                db.execute("DELETE FROM paper_shares WHERE share_id=? AND item_key=?", (sid, r["item_key"]))
+        db.commit()
+        return stats
     idx = _local_index(db)
     current = {r["item_key"]: r["paper_id"] for r in db.execute("SELECT * FROM paper_shares WHERE share_id=?", (sid,))}
     dismissed = {r["item_key"]: r["lamport"] for r in db.execute("SELECT * FROM share_dismissed WHERE share_id=?", (sid,))}
@@ -3992,7 +3999,7 @@ def share_forget_papers(db, ids, unshare=True) -> set:
     q = f"SELECT * FROM paper_shares WHERE paper_id IN ({','.join('?' * len(ids))})"
     for r in db.execute(q, ids).fetchall():
         row, st = _load_share(db, r["share_id"])
-        if not st:
+        if not st or st.get("kind") == "doc":       # a citation stays in its document, with its reference
             continue
         e = st["items"].get(r["item_key"])
         author = _my_author(st, ident)
@@ -4895,7 +4902,7 @@ def _doc_payload(db, sid, did, have=None, st=None, **extra):
     now_in = {p["k"]: {"k": p["k"], "at": p["t"], "a": p["a"], "on": True, "n": p["name"], "reader": p["reader"]} for p in online if p["did"] == did}
     pres = {k: {"k": k, "at": p.get("at"), "a": p.get("a")} for k, p in (d.get("pres") or {}).items()
             if k != mine and sharing.au_base(k) != (author or ident["user"]) and not LIVE.known(sharing.au_base(k))}
-    return jsonify(id=did, title=d["title"]["v"], arch=bool(d["arch"]["v"]), gone=gone, by=d["by"], by_name=who(d["by"]),
+    return jsonify(id=did, kind=st.get("kind") or "", title=d["title"]["v"], arch=bool(d["arch"]["v"]), gone=gone, by=d["by"], by_name=who(d["by"]),
                    can_write=bool(author) and not gone, can_delete=bool(author) and (d["by"] in ({ident["user"], ident["local"]} - {""}) or len(sharing.people(st)) <= 1) and not gone,
                    me=author or ident["user"], ok=_opkey(author, ident) or ident["user"],
                    people=[{"id": a, "name": n} for a, n in names.items()], ops=ops,
@@ -4996,10 +5003,21 @@ def docs_new(sid):
     return _docs_list(db, sid, st, id=did)
 
 
+def _cited_items(st, d) -> dict:
+    """{item key: details} of the papers a document cites, in its text or in a suggestion. Two papers of one author and year are told
+    apart by a letter (Smith2020, Smith2020a) given in the order of their keys: the ones before a cited paper come too, so it keeps its letter."""
+    items = _doc_items(st)
+    lab = docexport.labels(items)
+    text = "\n".join([sharing.doc_text(d)] + [str(c.get("rep") or "") for c in sharing._cm_view(d)["comments"]])
+    cited = {k for k in items if re.search("@" + re.escape(lab[k]) + r"(?![A-Za-z0-9])", text)}
+    base = lambda k: docexport.labels({k: items[k]})[k]
+    return {k: items[k].get("meta") or {} for k in items if any(k <= c and base(k) == base(c) for c in cited)}
+
+
 @app.post("/api/shares/<sid>/docs/<did>/own")
 def doc_own_share(sid, did):
-    """Share one document with some people, without a group: the document gets a sharing of its own (kind "doc": no papers,
-    not shown with the groups). A private document (in a group of one) moves there with its comments, versions and pictures;
+    """Share one document with some people, without a group: the document gets a sharing of its own (kind "doc": only the papers
+    it cites, not shown with the groups). A private document (in a group of one) moves there with its comments, versions and pictures;
     a document of a group is copied (its text, tabs and pictures), so that the group keeps its own."""
     import copy as _copy
     db = get_db()
@@ -5019,6 +5037,8 @@ def doc_own_share(sid, did):
     if st.get("aliases"):
         ns["aliases"] = _copy.deepcopy(st["aliases"])
     solo = len(sharing.people(st)) <= 1
+    for meta in _cited_items(st, d).values():      # its citations go with it, or the references would be lost
+        sharing.add_item(ns, me, meta)
     try:
         if solo:                                   # only mine: it moves, with everything
             ns["docs"] = {did: _copy.deepcopy(d)}
@@ -5040,6 +5060,8 @@ def doc_own_share(sid, did):
         return error(str(exc))
     db.execute("INSERT INTO shares (id, state, origin, added_at) VALUES (?, ?, '', ?)", (ns["id"], "{}", now()))
     _save_share(db, ns["id"], ns)
+    for key in sharing.items(ns):       # so that a correction in your library reaches this document too
+        db.execute("INSERT OR IGNORE INTO paper_shares SELECT paper_id, ?, item_key FROM paper_shares WHERE share_id=? AND item_key=?", (ns["id"], sid, key))
     if solo:
         _save_share(db, sid, st)
     db.commit()
@@ -5470,7 +5492,7 @@ def doc_find(sid, did):
     def score(authors, title, year, doi, kw=""):
         """0 = does not match. Every typed word must be found; a word at the start of an author name counts most, then
         elsewhere in the authors, then in the title, then in year, DOI and keywords."""
-        au = [norm(x if isinstance(x, str) else (x.get("name") if isinstance(x, dict) else x)) for x in authors or []]
+        au = [norm(x.get("name") or f"{x.get('family') or ''} {x.get('given') or ''}") if isinstance(x, dict) else norm(x) for x in authors or []]
         au_t = [t for x in au for t in x.split()]
         ti, ex = norm(title), " ".join([norm(year), norm(doi), norm(kw)])
         ti_t = ti.split()
@@ -5717,7 +5739,7 @@ def record_activity(db, sid, before, after, me: set) -> int:
     names = sharing.profiles(after)
     cols = {c["id"]: c["name"] for c in sharing.table_cols(after)}
     rows = []
-    for key, e in (after.get("items") or {}).items():
+    for key, e in ({} if after.get("kind") == "doc" else after.get("items") or {}).items():      # the citations of a document are not news
         b = (before.get("items") or {}).get(key) or {}
         title = ((e.get("meta") or {}).get("title") or "Untitled")[:300]
         if sharing.present(e) and not sharing.present(b) and (e.get("add") or ["", ""])[1] not in me:
@@ -6148,7 +6170,7 @@ def _paper_public(db, pid, ident) -> list:
         if not st:
             continue
         e = st["items"].get(r["item_key"])
-        if not e:
+        if not e or (st.get("kind") == "doc" and not sharing.notes_of(e)):       # cited in a document: not a group to write notes in
             continue
         author = _my_author(st, ident)
         hidden = _hidden_notes(db, r["share_id"])
@@ -6500,6 +6522,7 @@ def share_papers(sid):
     author = _my_author(st, ident)
     ids = [int(i) for i in b.get("paper_ids") or []]
     remove = b.get("action") == "remove"
+    keys = {}
     if not remove and not author:
         return error("You are a reader of this group, so you can't add papers. Ask an editor to add "
                      "your GitHub name, then join again with the code.")
@@ -6516,7 +6539,7 @@ def share_papers(sid):
                            (sid, r["item_key"], (e.get("add") or [0])[0]))
             db.execute("DELETE FROM paper_shares WHERE paper_id=? AND share_id=?", (p["id"], sid))
         else:
-            key = sharing.add_item(st, author, _share_meta(p))
+            key = keys[p["id"]] = sharing.add_item(st, author, _share_meta(p))
             db.execute("DELETE FROM share_dismissed WHERE share_id=? AND item_key=?", (sid, key))
             db.execute("INSERT OR REPLACE INTO paper_shares VALUES (?, ?, ?)", (p["id"], sid, key))
     _save_share(db, sid, st)
@@ -6524,7 +6547,7 @@ def share_papers(sid):
     if author:
         publish_soon(sid)
     row, st = _load_share(db, sid)
-    return jsonify(papers=load_papers(db, ids), share=share_summary_one(db, row, st, ident))
+    return jsonify(papers=load_papers(db, ids), share=share_summary_one(db, row, st, ident), keys=keys)
 
 
 @app.post("/api/shares/<sid>/members")

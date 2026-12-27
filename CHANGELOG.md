@@ -2,6 +2,13 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.14 – 2026-12-27
+- **Cite a paper of your library in one click** in a private document or in one shared with single people: the button now says **Cite** and puts the citation in the text and the paper in the reference list. There is no group there, so PaperShelf no longer speaks of one or asks to add the paper to it. In the documents of a real group it still asks, because the paper joins the papers of the group.
+- The people you share the document with see the reference (title, authors, year, journal, DOI), never the PDF or your notes. A paper cited in such a document is no longer added to their library, and deleting it from yours leaves its reference in the document. The others need this version too for their library to stay as it is.
+- Fix: **sharing a document keeps its references**. The papers cited in a private document, or in one of a group, were lost when you shared it on its own. In a document you have already shared, cite the missing papers again.
+- Fix: the search box of **Cite** finds the papers of your library by author too.
+- Fix: in the list that opens with `[@`, a click on a paper now works; before, only the keyboard did.
+
 ## 4.13 – 2026-12-27
 - **Abstracts by themselves**: when you add a paper, in any way (DOI, link, PDF, from a profile or from a group), PaperShelf looks for its abstract in the background and shows it in the paper as soon as it is found. Until now many papers, for example from Elsevier or Springer, stayed without.
 - **Check for abstracts**: the new **✓ Abstracts** button above the list, next to *Check refs*, looks for all the abstracts missing in your library. You see how it goes, you can close the window while it works, and at the end it lists the papers for which nothing was found.

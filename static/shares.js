@@ -69,7 +69,7 @@ const Shares = (() => {
   }
 
   function detailField(p) {
-    const mine = (p.share_ids || []).map(byId).filter(Boolean);
+    const mine = (p.share_ids || []).map(byId).filter(x => x && x.kind !== 'doc');      // a document that cites it is not a group
     const can = editable().filter(x => !mine.includes(x));
     if (!mine.length && !(state.shares || []).length) return '';
     return `<div class="fld"><span>Groups <button class="help-q" data-help="sharing" title="Explain this">?</button></span><div class="share-chips">

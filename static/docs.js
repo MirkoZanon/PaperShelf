@@ -276,7 +276,7 @@ const Docs = (() => {
       const out = r.comments.filter(c => !dels.has(c.id)).map(c => keep.get(c.id) || c);
       keep.forEach((c, id) => { if (!r.comments.some(x => x.id === id)) out.push(c); });
       R.comments = out; }
-    R.pres = r.pres || []; R.left = r.left || []; R.v = r.v; R.snaps = r.snaps; R.images = r.images || []; R.papers = r.papers; R.people = r.people; D.can = r.can_write;
+    R.pres = r.pres || []; R.left = r.left || []; R.v = r.v; R.snaps = r.snaps; R.images = r.images || []; R.papers = r.papers; R.kind = r.kind; R.people = r.people; D.can = r.can_write;
     if (!sameCites) { const ta = $('#dx-text', D.host); if (ta?.rich) setTimeout(() => { if (ta.isConnected && !D.composing) ta.repaint(); }, 0); }
     if (JSON.stringify(R.refstyle || null) !== JSON.stringify(r.refstyle || null)) { R.refstyle = r.refstyle; changed = true; D.subKey = null; }
     if (r.sub && JSON.stringify(R.sub || null) !== JSON.stringify(r.sub)) { R.sub = r.sub; if (!D.sdDirty) D.sd = null; }
@@ -565,7 +565,7 @@ const Docs = (() => {
         <button data-fmt="ul" title="Bulleted list">• List</button><button data-fmt="ol" title="Numbered list">1. List</button><button data-fmt="quote" title="Quote">❝</button><button data-fmt="link" title="Link">${ic('link')}</button><span class="dx-sep"></span>
         ${ALIGNS.map(([k, l]) => `<button data-al="${k}" title="${l}" aria-label="${l}">${alIcon(k)}</button>`).join('')}<button data-dx="page-break" title="Page break: what follows starts on a new page (Word, PDF and page view)">${PB_ICON}</button><button data-dx="layout" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper">${LAY_ICON}Layout</button><span class="dx-sep"></span>
         <button data-fmt="table" title="Insert a table">${ic('table')}Table</button><span class="dx-tt" id="dx-tt" hidden><button data-tbl="addrow" title="Add a row below the cursor">+ Row</button><button data-tbl="addcol" title="Add a column after the cursor">+ Column</button><button data-tbl="delrow" title="Delete the row with the cursor">− Row</button><button data-tbl="delcol" title="Delete the column with the cursor">− Column</button><button data-tbl="fmt" title="Line up the columns">Tidy</button><button data-tbl="deltable" title="Delete the whole table">− Table</button></span><button data-fmt="image" title="Insert a picture (or paste / drop one into the text)">${ic('image')}Picture</button><span class="dx-tt" id="dx-it" hidden>${[25, 50, 75, 100].map(w => `<button data-imw="${w}" title="This picture as wide as ${w}% of the text">${w}%</button>`).join('')}<button data-imw="0" title="The picture's own size">Own size</button></span><span class="dx-sep"></span>
-        <button data-fmt="cite" title="Cite a paper of the group">${ic('book')}Cite</button>
+        <button data-fmt="cite" title="Cite a paper of your library">${ic('book')}Cite</button>
         <button data-fmt="comment" title="Comment on the selected text (${MOD}+Alt+M)">${ic('chat')}Comment</button>
         ${D.mode === 'write' ? `<button data-fmt="suggest" title="Suggest a change to the selected text">${ic('pen')}Suggest</button>` : ''}
       ` : ''}<span class="grow"></span>${W && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="Add a tab: a separate page of this document, for a section, a part of a proposal or someone's contribution, as in Google Docs. Word and PDF put the tabs together, each on a new page.">${ic('plus')}<span>Tab</span></button>` : ''}<span class="dx-zoom" role="group" aria-label="Zoom"><button data-dx-zoom="-1" title="Zoom out" aria-label="Zoom out">−</button><button data-dx-zoom="0" id="dx-zoom-v" title="Zoom, only on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Zoom in" aria-label="Zoom in">+</button></span>${(D.mode === 'write' || (D.mode === 'suggest' && W)) && typeof Rich !== 'undefined' && Rich ? `<button class="dx-count dx-marksbtn ${plainBox() ? 'on' : ''}" data-dx="marks" aria-pressed="${plainBox()}" title="Show the formatting marks (**bold**, # title) in the text, as it is saved. Off: you see the formatting itself.">**<span>Marks</span></button>` : ''}<button class="dx-count dx-authbtn ${D.auth ? 'on' : ''}" id="dx-authbtn" data-dx="authors" title="Show who wrote what: each person's text in their own color">${ic('users')}<span>Authors</span></button><button class="dx-count" data-dx="count" title="Words and characters of the document, and of the text you have selected">${ic('note')}<span id="dx-count-t">– words</span></button></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
@@ -1412,7 +1412,7 @@ const Docs = (() => {
           <small>${p.issues.map(i => `<i class="${i.sev}">${esc(i.msg)}</i>`).join('')}</small></button>
         ${open ? `<div class="dx-rif">${fields.map(i => { const dv = D.rcDraft[p.key + '|' + i.f]; const v = dv != null ? dv : (sug[i.f] || p.meta?.[i.f] || '');
             return `<label><span>${RC_LABEL[i.f]}${sug[i.f] && dv == null ? ' <em>suggested by Crossref, check it</em>' : ''}</span><input class="input" data-dx-rf="${esc(p.key + '|' + i.f)}" value="${esc(v)}" ${D.can ? '' : 'disabled'}></label>`; }).join('')}
-          ${p.issues.some(i => i.f === 'initials' || i.f === 'authors') ? '<p class="muted small">Authors: correct them in your library (paper → Edit details → Authors); the group copy follows.</p>' : ''}
+          ${p.issues.some(i => i.f === 'initials' || i.f === 'authors') ? '<p class="muted small">Authors: correct them in your library (paper → Edit details → Authors); the reference here follows.</p>' : ''}
           ${D.can && fields.length ? `<button class="btn small primary" data-dx-rfill="${esc(p.key)}">Save</button>` : ''}</div>` : ''}</div>`;
     };
     return `<div class="dx-rcheck"><div class="dx-row"><b>Reference check</b><span class="grow"></span>${bad.length && D.can ? `<button class="btn small" data-dx="refcheck-online" title="Looks the DOI or title up on Crossref and suggests what is missing">${ic('refresh')}Check online</button>` : ''}</div>
@@ -2214,12 +2214,25 @@ const Docs = (() => {
   // what the suggestions are for: the text up to the cursor (the server takes the sentence that ends there), or the selected words
   const refsAt = ta => ({before: ta.value.slice(Math.max(0, ta.selectionStart - 6000), ta.selectionStart), after: ta.value.slice(ta.selectionEnd, ta.selectionEnd + 1000), selected: ta.value.slice(ta.selectionStart, ta.selectionEnd).slice(0, 3000)});
   async function askRefs(at, query) { return api(`${base()}/${q(D.id)}/refs`, {method: 'POST', body: {...at, query}}); }
+  // a real group has papers of its own, and one more in it is something to agree to; in a private document, or one shared on its own, a citation is just a citation
+  const inGroup = () => D.R?.kind !== 'doc' && (D.R?.people || []).length > 1;
+  const addTip = () => inGroup() ? 'Adds this paper to the group (title, authors, year and DOI, never the PDF) and cites it'
+    : 'Puts the citation in the text and the paper in the reference list' + ((D.R?.people || []).length > 1 ? '. The people in this document see only the reference, never the PDF or your notes' : '');
+  // a paper of my library goes among the references of this document (or in its group): its label for [@…]; null = cancelled
+  async function citeFromLibrary(pid) {
+    if (inGroup() && D.ackLib !== D.sid) {
+      if (!await confirmBox('Add this paper to the group?', 'The group will see its title, authors, year and DOI (never the PDF or your notes). Then it is cited like the others.', {ok: 'Add and cite'})) return null;
+      D.ackLib = D.sid;
+    }
+    const r = await api(`/api/shares/${q(D.sid)}/papers`, {method: 'POST', body: {paper_ids: [pid]}}); await pull();
+    return (D.R.papers || []).find(p => p.key === r.keys?.[pid])?.label || '';
+  }
   function refsHtml(r) {
     const g = r.group.map(x => `<button class="dx-paper" data-dx-cite="${esc(x.label)}"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 100))}</span>${x.why.length ? `<small>matches: ${esc(x.why.join(', '))}</small>` : ''}<code>[@${esc(x.label)}]</code></button>`).join('');
-    const l = r.library.map(x => `<div class="dx-paper lib"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 100))}</span>${x.why.length ? `<small>matches: ${esc(x.why.join(', '))}</small>` : ''}<button class="btn small" data-dx-addlib="${x.id}" data-title="${esc(x.title)}" title="Adds this paper to the group (title, authors and DOI, no PDF) and cites it">Add to group and cite</button></div>`).join('');
+    const l = r.library.map(x => `<div class="dx-paper lib"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 100))}</span>${x.why.length ? `<small>matches: ${esc(x.why.join(', '))}</small>` : ''}<button class="btn small" data-dx-addlib="${x.id}" title="${addTip()}">${inGroup() ? 'Add to group and cite' : 'Cite'}</button></div>`).join('');
     const say = r.about ? `<p class="dx-about" title="${esc(r.about)}">${r.scope === 'paragraph' ? 'No paper fits this sentence, these fit its paragraph:' : 'For:'} <q>${r.about.length > 110 ? '… ' + esc(r.about.slice(-110).replace(/^\S*\s/, '')) : esc(r.about)}</q></p>` : '';
     if (!r.about) return '<p class="muted small">Write a sentence, or put the cursor after one: the papers that fit it are shown here.</p>';
-    return (g || l) ? `${say}${g}${l ? `<h4 class="dx-h">From your library, not in the group yet</h4>${l}` : ''}` : `${say}<p class="muted small">None of your papers fits this text. Search above, or pick a paper from the list below.</p>`;
+    return (g || l) ? `${say}${g}${l ? `<h4 class="dx-h">${inGroup() ? 'From your library, not in the group yet' : 'From your library'}</h4>${l}` : ''}` : `${say}<p class="muted small">None of your papers fits this text. Search above, or pick a paper from the list below.</p>`;
   }
   async function findPapers() {
     const v = (D.cq || '').trim(), box = $('#dx-qres', D.host); if (!box) return;
@@ -2228,8 +2241,8 @@ const Docs = (() => {
       const r = await api(`${base()}/${q(D.id)}/find`, {method: 'POST', body: {query: v}});
       if ((D.cq || '').trim() !== v) return;      // typed on meanwhile
       const g = r.group.map(x => `<button class="dx-paper" data-dx-cite="${esc(x.label)}"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 110))}</span><code>[@${esc(x.label)}]</code></button>`).join('');
-      const l = r.library.map(x => `<div class="dx-paper lib"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 110))}</span><button class="btn small" data-dx-addlib="${x.id}" data-title="${esc(x.title)}" title="Adds this paper to the group (title, authors and DOI only, never the PDF) and cites it">Add and cite</button></div>`).join('');
-      D.cqHtml = g || l ? `${g}${l ? `<h4 class="dx-h">From your library, not in the group yet</h4>${l}` : ''}` : '<p class="muted small dx-none">No paper matches. Check the spelling, or add the paper to your library first.</p>';
+      const l = r.library.map(x => `<div class="dx-paper lib"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 110))}</span><button class="btn small" data-dx-addlib="${x.id}" title="${addTip()}">${inGroup() ? 'Add to group and cite' : 'Cite'}</button></div>`).join('');
+      D.cqHtml = g || l ? `${g}${l ? `<h4 class="dx-h">${inGroup() ? 'From your library, not in the group yet' : 'From your library'}</h4>${l}` : ''}` : '<p class="muted small dx-none">No paper matches. Check the spelling, or add the paper to your library first.</p>';
       box.innerHTML = D.cqHtml;
     } catch (err) { box.innerHTML = `<p class="muted small">${esc(err.message)}</p>`; }
   }
@@ -2253,11 +2266,10 @@ const Docs = (() => {
     if (JSON.stringify([D.id, D.tab, refsAt(ta)]) !== D.refsKey) $('#dx-sugrefs', D.host)?.classList.add('old');
     clearTimeout(refsT); refsT = setTimeout(() => { if (D.side === 'cite') refsNow(true); }, ms);
   }
-  async function addLibrary(pid, title) {
-    if (!D.ackLib) { if (!await confirmBox('Add this paper to the group?', 'The group will see its title, authors, year and DOI (never the PDF or your notes). Then it is cited like the others.', {ok: 'Add and cite'})) return; D.ackLib = true; }
-    try { await api(`/api/shares/${q(D.sid)}/papers`, {method: 'POST', body: {paper_ids: [pid]}}); await pull(); } catch (err) { toast(err.message, 'error'); return; }
-    const hit = (D.R.papers || []).find(p => p.title === title);
-    if (hit) insertCite(hit.label); else toast('The paper was added to the group; cite it from the list below.');
+  async function addLibrary(pid) {
+    let label; try { label = await citeFromLibrary(pid); } catch (err) { toast(err.message, 'error'); return; }
+    if (label === null) return;
+    if (label) insertCite(label); else toast('The paper was added; cite it from the list below.');
     if ((D.cq || "").trim()) findPapers(); refsNow();
   }
   function caretXY(ta, pos) {
@@ -2272,8 +2284,9 @@ const Docs = (() => {
   function closePop() { D.pop = null; $('.dx-cpop')?.remove(); }
   function drawPop() {
     const P = D.pop; if (!P) return; let el = $('.dx-cpop');
-    if (!el) { el = document.createElement('div'); el.className = 'dx-cpop'; el.setAttribute('role', 'listbox'); document.body.appendChild(el); }
-    el.innerHTML = P.items.map((x, i) => `<button class="${i === P.sel ? 'on' : ''}" role="option" data-dx-pop="${i}" onmousedown="event.preventDefault()"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 70))}</span>${x.lib ? '<em>add to group</em>' : ''}</button>`).join('');
+    if (!el) { el = document.createElement('div'); el.className = 'dx-cpop'; el.setAttribute('role', 'listbox'); document.body.appendChild(el);      // outside the editor, so it listens to its own clicks
+      el.onclick = e => { const b = e.target.closest('[data-dx-pop]'); if (b) pickPop(+b.dataset.dxPop); }; }
+    el.innerHTML = P.items.map((x, i) => `<button class="${i === P.sel ? 'on' : ''}" role="option" data-dx-pop="${i}" onmousedown="event.preventDefault()"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 70))}</span>${x.lib ? `<em>${inGroup() ? 'add to group' : 'your library'}</em>` : ''}</button>`).join('');
     const w = 360; el.style.left = Math.max(8, Math.min(innerWidth - w - 8, P.x)) + 'px'; el.style.top = Math.min(innerHeight - el.offsetHeight - 8, P.y) + 'px';
   }
   let popSeq = 0;
@@ -2294,8 +2307,8 @@ const Docs = (() => {
     const ta = $('#dx-text', D.host); if (!ta) return;
     let label = x.label;
     if (x.lib) {
-      if (!D.ackLib) { if (!await confirmBox('Add this paper to the group?', 'The group will see its title, authors, year and DOI (never the PDF or your notes). Then it is cited like the others.', {ok: 'Add and cite'})) return; D.ackLib = true; }
-      try { await api(`/api/shares/${q(D.sid)}/papers`, {method: 'POST', body: {paper_ids: [x.id]}}); await pull(); label = (D.R.papers.find(p => p.title === x.title) || {}).label; } catch (err) { toast(err.message, 'error'); return; }
+      try { label = await citeFromLibrary(x.id); } catch (err) { toast(err.message, 'error'); return; }
+      if (label === null) return;
       if (!label) { toast('The paper was added; cite it from the list on the right.'); return; }
     }
     const ins = `[@${label}]`; put(ta, [{at: P.start, del: P.end - P.start, ins}], P.start + ins.length); paintSide();
@@ -3063,9 +3076,8 @@ const Docs = (() => {
       const rtg = t.closest('[data-dx-rtoggle]')?.dataset.dxRtoggle; if (rtg) { D.rcOpen = D.rcOpen || new Set(); D.rcOpen.has(rtg) ? D.rcOpen.delete(rtg) : D.rcOpen.add(rtg); paintSide(); return; }
       const rfl = t.closest('[data-dx-rfill]')?.dataset.dxRfill; if (rfl) return fillRef(rfl);
       const imd = t.closest('[data-dx-imgdel]')?.dataset.dxImgdel; if (imd) { await deletePicture(imd); return; }
-      const al = t.closest('[data-dx-addlib]'); if (al) return addLibrary(+al.dataset.dxAddlib, al.dataset.title);
+      const al = t.closest('[data-dx-addlib]'); if (al) return addLibrary(+al.dataset.dxAddlib);
       if (t.closest('[data-dx="refs"]')) return refsNow(false);
-      const pk = t.closest('[data-dx-pop]')?.dataset.dxPop; if (pk != null && t.closest('.dx-cpop')) { e.preventDefault(); return pickPop(+pk); }
       const cite = t.closest('[data-dx-cite]')?.dataset.dxCite; if (cite) { if (!edMode()) { toast('Switch to Write mode to insert a citation.'); return; } return insertCite(cite); }
       const res = t.closest('[data-dx-res]')?.dataset.dxRes; if (res) { const [id, st] = res.split('|'); return cmCall('POST', `/${q(id)}/resolve`, {state: st}); }
       const acc = t.closest('[data-dx-accept]')?.dataset.dxAccept; if (acc) return acceptSuggestion(acc);

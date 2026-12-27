@@ -161,7 +161,7 @@ def new_state(name: str, author: str, repo: str = "", list_id: str | None = None
     st = {"papershelf_shared": FORMAT, "id": list_id or new_id(), "clock": 0,
           "name": {"v": "", "s": None}, "description": {"v": "", "s": None},
           "members": {}, "items": {}, "updated_at": _now(), "publisher": author}
-    if kind == "doc":       # one document shared with some people, not a group (no papers, not in the sidebar); set once, never changes
+    if kind == "doc":       # one document shared with some people, not a group (its only papers are the ones it cites; not in the sidebar); set once, never changes
         st["kind"] = "doc"
     set_name(st, author, name or "Shared list")
     set_member(st, author, author, repo)
