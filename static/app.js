@@ -445,7 +445,7 @@ function rowHtml(p) {
     <input type="checkbox" class="sel" ${sel ? 'checked' : ''} aria-label="Select">
     <button class="star ${p.starred ? 'on' : ''}" title="${p.starred ? 'Unstar' : 'Star'}">${p.starred ? '★' : '☆'}</button>
     <div><div class="row-title">${esc(p.title || 'Untitled')}${Smart.badges(p)}</div>${meta ? `<div class="row-meta">${meta}</div>` : ''}${Smart.progress(p)}${ftSnippet(p)}${chips || groups ? `<div class="row-chips">${groups}${chips}</div>` : ''}</div>
-    <div class="row-side">${state.area === 'reading' ? '' : `<span class="pill s-${p.status}">${STATUS_LABEL[p.status] || ''}</span>`}<div class="row-acts">${state.area === 'reading' ? `<button class="done-btn" data-done title="Mark as read – it leaves the reading list (it stays in the Library)">✓ Read</button>` : ''}${p.annotation_count ? `<span class="hl-badge" title="${p.annotation_count} highlight(s)">🖍 ${p.annotation_count}</span>` : ''}${Notes.badge(p)}${pdfButton(p)}</div></div>
+    <div class="row-side">${state.area === 'reading' ? '' : `<span class="pill s-${p.status}">${STATUS_LABEL[p.status] || ''}</span>`}<div class="row-acts">${citeBtn(p.id)}${state.area === 'reading' ? `<button class="done-btn" data-done title="Mark as read – it leaves the reading list (it stays in the Library)">✓ Read</button>` : ''}${p.annotation_count ? `<span class="hl-badge" title="${p.annotation_count} highlight(s)">🖍 ${p.annotation_count}</span>` : ''}${Notes.badge(p)}${pdfButton(p)}</div></div>
   </div>`;
 }
 function emptyHtml() {
@@ -696,7 +696,7 @@ const readAuthors = () => $$('#au-rows .au-row').map(r => ({given: r.querySelect
 function detailRest(p, link, authorsText) {
   return `${Smart.detailBanners(p)}
     <div class="d-actions">
-      ${p.pdf_exists
+      ${citeBtn(p.id, 'btn')}${p.pdf_exists
         ? `<button class="btn primary" data-act="read">📖 Read &amp; highlight</button><button class="btn" data-act="openapp" title="Open in Preview / your default PDF app">Open in app</button><button class="btn" data-act="reveal">${finderLabel()}</button>`
         : `<button class="btn primary" data-act="findpdf">⬇ Find &amp; download PDF</button>`}
       <button class="btn" data-act="attach">📎 ${p.pdf_exists ? 'Replace' : 'Attach'} PDF…</button>
@@ -1612,6 +1612,9 @@ async function handleEvent(e) {
     });
   }
 }
+// in the panel next to a document: put the citation of a paper in the text (docs.js, citeFromPanel)
+function citeInText(id) { const p = paperById(id); if (p) window.parent.postMessage({papershelf: 'cite', id, groups: p.share_ids || []}, location.origin); }
+const citeBtn = (id, cls = 'btn small') => PANEL ? `<button class="${cls} cite-in" data-citein="${id}" title="Cite this paper in the text, where the cursor is">❝ Cite</button>` : '';
 function setTab(tab, {keepView = false} = {}) {
   if (PANEL && tab === 'home') tab = 'library';
   if (state.tab === 'write' && tab !== 'write' && typeof Write !== 'undefined') Write.leave();
@@ -1842,8 +1845,8 @@ function bind() {
     const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     if (lines.length > 1) { e.preventDefault(); openBulkAdd(lines.join('\n')); }
   });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-citein]'); if (b) { e.preventDefault(); e.stopPropagation(); citeInText(+b.dataset.citein); } }, true);
   $('#panel-back').addEventListener('click', () => setTab(state.libScope === 'reading' ? 'reading' : 'library'));
-  $('#panel-close').addEventListener('click', () => window.parent.postMessage({papershelf: 'panel-close'}, location.origin));
   $('#brand-btn').addEventListener('click', () => { $('#more-menu').classList.remove('open'); setTab('home'); });
   document.addEventListener('click', e => { if (!e.target.closest('#brand-menu')) $('#brand-menu').classList.remove('open'); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') $$('.menu.open').forEach(m => m.classList.remove('open')); });

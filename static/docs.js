@@ -593,7 +593,7 @@ const Docs = (() => {
      other names and the word count. Only on a very small one the groups go on a second line, each in one piece. */
   let toolsRO = null, toolsW = 0;
   function fitTools() {
-    const el = $('#dx-tools', D.host); if (!el || !el.offsetWidth) return; const G = el.querySelectorAll(':scope > .dx-g'), a = G[0], z = G[G.length - 1];
+    const el = D.host && $('#dx-tools', D.host); if (!el || !el.offsetWidth) return; const G = el.querySelectorAll(':scope > .dx-g'), a = G[0], z = G[G.length - 1];
     for (let n = 0; n <= 4; n++) { el.className = 'dx-tools' + [1, 2, 3, 4].filter(x => x <= n).map(x => ' fit' + x).join(''); if (z.offsetTop - a.offsetTop < 8) break; }
   }
   function watchTools() {
@@ -614,7 +614,7 @@ const Docs = (() => {
           ${W ? `<button data-dx-mode="suggest" class="${D.mode === 'suggest' ? 'on' : ''}" title="Keep writing in the document: every change you make is recorded as a suggestion that the others can accept or reject">Suggest</button>` : ''}
           ${W ? '' : `<button data-dx-mode="marks" class="${D.mode === 'marks' ? 'on' : ''}" title="Read with comments and suggestions in the text">Review</button>`}
           <button data-dx-mode="preview" class="${D.mode === 'preview' ? 'on' : ''}" title="The formatted document with citations and references. ${MOD}+Alt+P, and Esc goes back to ${W ? 'editing' : 'the text'}.">Preview</button></div>
-        ${D.standalone ? '' : `<button class="btn small dx-ibtn ${D.split ? 'on' : ''}" data-dx="split" title="Show your library next to the document">${ic('books')}<span>Library</span></button><button class="btn small dx-ibtn" data-dx="window" title="Open this document in its own window, to keep the library in the main one">${ic('export')}<span>New window</span></button>`}
+        ${D.standalone ? '' : `<button class="btn small dx-ibtn ${D.split && D.side === 'library' ? 'on' : ''}" id="dx-libbtn" data-dx="split" title="Your library next to the text, in the same panel as Comments and Cite">${ic('books')}<span>Library</span></button><button class="btn small dx-ibtn" data-dx="window" title="Open this document in its own window, to keep the library in the main one">${ic('export')}<span>New window</span></button>`}
         ${D.standalone || typeof Shares === 'undefined' ? '' : `<button class="btn small" data-dx="share" title="Who can see this document, and how to share it with someone">${ic((R.people || []).length > 1 ? 'users' : 'user')}<span>${(R.people || []).length > 1 ? (ownShare() ? `Shared with ${(R.people || []).length - 1}` : `Group · ${(R.people || []).length}`) : 'Private · Share'}</span></button>`}
         <span class="dx-menu"><button class="btn small" data-dx="export-menu">${ic('download')}Export</button></span>
         ${W || R.canDelete ? `<span class="dx-menu"><button class="btn small" data-dx="more-menu" title="More">⋯</button></span>` : ''}
@@ -627,7 +627,7 @@ const Docs = (() => {
         <span class="dx-g">${tmBtn('insert', `${ic('plus')}<span class="lb3">Insert</span>`, 'Insert a table, a picture, a link, a page break, the bibliography or a tab')}${tmBtn('table', `${ic('table')}<span class="lb3">Table</span>`, 'Rows and columns of the table with the cursor', 'dx-ctx', true)}${tmBtn('pic', `${ic('image')}<span class="lb3">Size</span>`, 'Width of the picture with the cursor', 'dx-ctx', true)}</span><span class="dx-sep"></span>
         <span class="dx-g"><button data-fmt="cite" title="Cite a paper of your library" aria-label="Cite">${ic('book')}<span class="lb3">Cite</span></button><button data-fmt="comment" title="Comment on the selected text, or suggest another wording for it (${MOD}+Alt+M)" aria-label="Comment">${ic('chat')}<span class="lb3">Comment</span></button></span>` : '</span>'}
         <span class="dx-g dx-gend">${W && !edMode() && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="${TAB_TIP}">${ic('plus')}<span>Tab</span></button>` : ''}<button class="dx-count dx-words" data-dx="count" title="Words and characters of the document, and of the text you have selected"><span id="dx-count-t">– words</span></button><span class="dx-zoom" role="group" aria-label="Zoom"><button data-dx-zoom="-1" title="Zoom out" aria-label="Zoom out">−</button><button data-dx-zoom="0" class="dx-zoom-v" title="Zoom, only on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Zoom in" aria-label="Zoom in">+</button></span>${tmBtn('view', `${ic('eye')}<span class="lb1">View</span>`, 'What you see on this screen: who wrote what, formatting marks, zoom', 'dx-vwbtn')}</span></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
-      <div class="dx-main"><nav class="dx-ol" id="dx-ol" aria-label="Outline of the document" hidden></nav><div class="dx-page" id="dx-page"></div><aside class="dx-side" id="dx-side"></aside></div>
+      <div class="dx-main"><nav class="dx-ol" id="dx-ol" aria-label="Outline of the document" hidden></nav><div class="dx-page" id="dx-page"></div>${D.split ? '' : '<aside class="dx-side" id="dx-side"></aside>'}</div>
       <div class="dx-float" id="dx-float"></div></div>`;
     applyZoom(); watchTools(); paintPage(); paintSide(); paintNow(); fitStick(); countSoon();
   }
@@ -1415,8 +1415,17 @@ const Docs = (() => {
 
   /* ------------------------------------------------------------- side panel */
   const sideTab = (id, label, n) => `<button data-dx-side="${id}" class="${D.side === id ? 'on' : ''}">${label}${n ? `<span class="lab-n">${n}</span>` : ''}</button>`;
+  const libTab = () => D.standalone ? '' : `<button data-dx-side="library" class="dx-libtab ${D.split && D.side === 'library' ? 'on' : ''}" title="Your library: read a paper, take notes, cite it in the text" aria-label="Library">${ic('books')}${D.split ? 'Library' : ''}</button>`;
+  const closeTab = () => D.split ? '<button class="dx-sclose" data-dx="split-off" title="Make the panel small again and give the space to the text" aria-label="Close the wide panel">×</button>' : '';
+  // the wide panel (D.split) holds the library and the tools of the document, one tab each. The library page stays loaded behind the tools: it keeps its place
+  function paintPanel() {
+    const lib = $('#dx-lib', D.host), tools = !!D.R && D.side !== 'library'; if (!D.split || !lib) return;
+    lib.classList.toggle('tools', tools); $('#dx-libbtn', D.host)?.classList.toggle('on', !tools);
+    if (!D.R) $('#dx-side', lib).innerHTML = `<div class="dx-stabs"><button class="dx-libtab on">${ic('books')}Library</button>${closeTab()}</div>`;
+    try { $('iframe', lib)?.contentDocument?.body?.classList.toggle('can-cite', !!D.R && D.can && !D.R.gone); } catch (e) { /* still loading */ }
+  }
   function paintSide() {
-    const el = $('#dx-side', D.host); if (!el || !D.R) return;
+    const el = $('#dx-side', D.host); if (!el) return; paintPanel(); if (!D.R) return;
     // while someone types in a field of the side panel (journal, affiliations, limits…) or has a menu open, do not rebuild it under their hands
     const ae = document.activeElement;
     if (ae && el.contains(ae) && ae.matches('select, #dx-rsj, #dx-saff, [data-sa], [data-lim], [data-glim], #dx-mj, #dx-asg-due, [data-dx-rf]')) { D.sideLate = true; return; }
@@ -1426,8 +1435,8 @@ const Docs = (() => {
     const keep = $('.dx-sbody', el)?.scrollTop || 0, draft = $('#dx-cnew', el)?.value, foc = document.activeElement?.id === 'dx-cnew';
     const fa = document.activeElement, fk = fa && el.contains(fa) && fa.matches?.('input,textarea') && !fa.matches('#dx-cnew,[data-rbox]') ? (fa.id ? '#' + fa.id : ['data-sa', 'data-sf', 'data-sr', 'data-lim'].map(k => fa.hasAttribute(k) ? `[${k}="${fa.getAttribute(k)}"][data-i="${fa.dataset.i ?? ''}"]`.replace('[data-i=""]', '') : '').find(Boolean)) : '', fsel = fk ? [fa.selectionStart, fa.selectionEnd] : null;
     const rb = document.activeElement?.matches?.('[data-rbox]') ? document.activeElement : null, rbSel = rb ? [rb.selectionStart, rb.selectionEnd] : null;
-    el.innerHTML = `<div class="dx-stabs">${sideTab('comments', 'Comments', openN)}${sideTab('cite', 'Cite', '')}${sideTab('media', 'Pictures', (R.images || []).length)}${isGrant() ? sideTab('grant', 'Grant', '') : sideTab('submit', 'Submit', '')}${sideTab('history', 'History', '')}</div>
-      <div class="dx-sbody">${D.side === 'grant' ? grantHtml() : D.side === 'submit' ? submitHtml() : D.side === 'cite' ? citeHtml() : D.side === 'history' ? historyHtml() : D.side === 'media' ? mediaHtml() : commentsHtml()}</div>`;
+    el.innerHTML = `<div class="dx-stabs">${libTab()}${sideTab('comments', 'Comments', openN)}${sideTab('cite', 'Cite', '')}${sideTab('media', 'Pictures', (R.images || []).length)}${isGrant() ? sideTab('grant', 'Grant', '') : sideTab('submit', 'Submit', '')}${sideTab('history', 'History', '')}${closeTab()}</div>
+      ${D.side === 'library' ? '' : `<div class="dx-sbody">${D.side === 'grant' ? grantHtml() : D.side === 'submit' ? submitHtml() : D.side === 'cite' ? citeHtml() : D.side === 'history' ? historyHtml() : D.side === 'media' ? mediaHtml() : commentsHtml()}</div>`}`;
     const sb = $('.dx-sbody', el); if (sb) sb.scrollTop = keep;
     if (draft != null && $('#dx-cnew', el)) { $('#dx-cnew', el).value = draft; if (foc) $('#dx-cnew', el).focus(); }
     if (fk) { const nf = $(fk, el); if (nf) { nf.focus({preventScroll: true}); try { nf.setSelectionRange(fsel[0], fsel[1]); } catch { /* checkbox */ } } }
@@ -1491,7 +1500,7 @@ const Docs = (() => {
       <p class="muted small">Citations like [@key] and formatting marks are not counted as words. Characters include spaces.</p><div class="modal-actions"><button class="btn primary" data-close>Close</button></div>`);
   }
   function fitStick() {   // the side panel sticks right under the two bars
-    const st = $('#dx-stick', D.host), dx = $('.dx', D.host); if (st && dx) dx.style.setProperty('--dx-sh', st.offsetHeight + 'px');
+    if (!D.host) return; const st = $('#dx-stick', D.host), dx = $('.dx', D.host); if (st && dx) dx.style.setProperty('--dx-sh', st.offsetHeight + 'px');
     placeOutline();
   }
   window.addEventListener('resize', () => { if (D.host && document.contains(D.host)) fitStick(); });
@@ -2382,8 +2391,8 @@ const Docs = (() => {
   const addTip = () => inGroup() ? 'Adds this paper to the group (title, authors, year and DOI, never the PDF) and cites it'
     : 'Puts the citation in the text and the paper in the reference list' + ((D.R?.people || []).length > 1 ? '. The people in this document see only the reference, never the PDF or your notes' : '');
   // a paper of my library goes among the references of this document (or in its group): its label for [@…]; null = cancelled
-  async function citeFromLibrary(pid) {
-    if (inGroup() && D.ackLib !== D.sid) {
+  async function citeFromLibrary(pid, there = false) {      // there: the group has this paper already
+    if (!there && inGroup() && D.ackLib !== D.sid) {
       if (!await confirmBox('Add this paper to the group?', 'The group will see its title, authors, year and DOI (never the PDF or your notes). Then it is cited like the others.', {ok: 'Add and cite'})) return null;
       D.ackLib = D.sid;
     }
@@ -2481,7 +2490,7 @@ const Docs = (() => {
   }
   // a citation from s to e. Next to another one it goes inside it: [@a; @b], shown as (A, 2020; B, 2019) or [1, 2].
   // Not while suggesting (each citation is accepted or rejected by itself) and not in a very long one: side by side they look the same.
-  function putCite(ta, label, s, e) {
+  function putCite(ta, label, s, e, sp = false) {      // sp: with a space before it, right after a word
     const v = ta.value, has = g => citeSegs(g).some(x => x.key === label);
     if (D.mode === 'write') {
       const cut = e > s ? [{at: s, del: e - s, ins: ''}] : [];
@@ -2497,7 +2506,7 @@ const Docs = (() => {
         put(ta, [...cut, ...(ins ? [{at, del: 0, ins}] : [])], e + a[0].length + ins.length - (e - s)); paintSide(); return;
       }
     }
-    const ins = `[@${label}]`; put(ta, [{at: s, del: e - s, ins}], s + ins.length); paintSide();
+    const ins = `${sp && /[\p{L}\p{N}.,;:!?)\]*_”’"]$/u.test(v.slice(Math.max(0, s - 2), s)) ? ' ' : ''}[@${label}]`; put(ta, [{at: s, del: e - s, ins}], s + ins.length); paintSide();
   }
   // a citation in place of the selected text; when that is a whole highlighted placeholder (==REF==) its highlight marks go too
   function insertCite(label) {
@@ -2506,7 +2515,7 @@ const Docs = (() => {
       const s = ta.selectionStart, e = ta.selectionEnd; HL_RE.lastIndex = 0; let m;
       while ((m = HL_RE.exec(ta.value))) { const i = m.index + m[0].length - 2 - m[2].length; if (s === i && e === i + m[2].length) { ta.setSelectionRange(m.index, m.index + m[0].length); break; } }
     }
-    if (ta && D.can) putCite(ta, label, ta.selectionStart, ta.selectionEnd); else insertAtCursor(`[@${label}]`);
+    if (ta && D.can) putCite(ta, label, ta.selectionStart, ta.selectionEnd, true); else insertAtCursor(`[@${label}]`);
   }
   function insertAtCursor(text) {
     const ta = $('#dx-text', D.host); if (!ta || !D.can) { toast('Switch to Write mode to insert text.'); return; }
@@ -2915,29 +2924,62 @@ const Docs = (() => {
     await loadList(); paintList(); toast('The document is open in its own window. Write there; this window is free for your library.');
   }
   function setSplit(on) {
+    if (on && D.side !== 'library') { D.sideWas = D.side; D.side = 'library'; } else if (!on && D.side === 'library') D.side = D.sideWas || 'comments';
+    const keep = splitKeep(), main = D.R && $('.dx-main', D.host); wide(on);      // the text box stays the same: its cursor too
+    if (main) { const a = $('#dx-side', main); if (on) a?.remove(); else if (!a) main.insertAdjacentHTML('beforeend', '<aside class="dx-side" id="dx-side"></aside>'); }
+    $('#dx-libbtn', D.host)?.classList.toggle('on', on); paintSide(); if (!main) return;
+    const ta = $('#dx-text', D.host); if (ta) autosize(ta); fitTools(); fitStick(); if (keep) scroller().scrollTop += keep.now() - keep.y; placeFloat(); remoteSoon(); if (!on) refsSoon(0);
+  }
+  function wide(on) {
     D.split = on; if (on) placeSplit(); D.host.classList.toggle('split', on); document.body.classList.toggle('dx-split-on', on);
     const lib = $('#dx-lib', D.host);
-    if (on && lib && !$('iframe', lib)) {
-      lib.innerHTML = '<iframe title="Your library" src="/?embed=1"></iframe>';      // opens on the library, without the header of the app (PANEL in app.js)
+    if (!on) $('#dx-side', lib)?.remove();
+    else if (!$('#dx-side', lib)) lib.insertAdjacentHTML('afterbegin', '<aside class="dx-side" id="dx-side"></aside>');
+    if (on && !$('iframe', lib)) {
+      lib.insertAdjacentHTML('beforeend', '<iframe title="Your library" src="/?embed=1"></iframe>');      // opens on the library, without the header of the app (PANEL in app.js)
+      $('iframe', lib).addEventListener('load', paintPanel);
     }
-    if (D.R) paint();
   }
+  /* a paper cited from the library in the panel: it goes where the cursor was in the text */
+  async function citeFromPanel(pid, inGroups) {
+    if (!D.R || !D.can || D.citing) return;
+    const ta = $('#dx-text', D.host); if (!ta || !edMode()) { toast('Switch to Edit to cite a paper in the text.'); return; }
+    if (!ta.selectionEnd && ta.value.trim()) { toast('First click in the text, where the citation goes.'); return; }
+    D.citing = true;
+    try {
+      const label = await citeFromLibrary(pid, inGroups.includes(D.sid)); if (label === null) return;
+      if (!label) { toast('The paper was added; cite it from the Cite tab.'); return; }
+      insertCite(label); showCaret();
+    } catch (err) { toast(err.message, 'error'); } finally { D.citing = false; }
+  }
+  function showCaret() {      // the place of the citation, when it is not on screen
+    const ta = $('#dx-text', D.host); if (!ta) return; const y = caretXY(ta, ta.selectionEnd).y, top = $('#dx-stick', D.host).getBoundingClientRect().bottom + 30;
+    if (y < top || y > innerHeight - 20) scroller().scrollTop += y - (top + innerHeight) / 2;
+  }
+  // while you are in the library the cursor of the text does not blink: a mark shows where a citation would go
+  function markCaret() {
+    $('.dx-here', D.host || document)?.remove(); const ta = D.host && $('#dx-text', D.host), pg = ta && $('#dx-page', D.host);
+    if (!pg || !D.split || !edMode() || document.activeElement !== $('#dx-lib iframe', D.host) || !ta.selectionEnd) return;
+    const o = pg.getBoundingClientRect(), r = ta.rich ? ta.spot(ta.selectionEnd) : null; if (!r) return;
+    const i = document.createElement('i'); i.className = 'dx-here'; i.style.cssText = `left:${r.left - o.left - pg.clientLeft}px;top:${r.top - o.top - pg.clientTop}px;height:${r.bottom - r.top}px`; pg.appendChild(i);
+  }
+  window.addEventListener('blur', () => setTimeout(markCaret, 0)); window.addEventListener('focus', () => setTimeout(markCaret, 0));
 
-  window.addEventListener('message', e => { if (e.origin === location.origin && e.data?.papershelf === 'panel-close' && D.host && D.split && e.source === $('#dx-lib iframe', D.host)?.contentWindow) setSplit(false); });
+  window.addEventListener('message', e => { if (e.origin === location.origin && e.data?.papershelf === 'cite' && D.host && D.split && e.source === $('#dx-lib iframe', D.host)?.contentWindow) citeFromPanel(+e.data.id, e.data.groups || []); });
   /* the divider between the document and the library: how much of the width the text takes, in % (kept on this computer) */
   const SPLIT0 = 52, SPLIT_MIN = [400, 360];      // the least width, in px, of the text and of the library (also in style.css)
   const splitNow = () => { let v = D.splitAt; if (!v) { try { v = +localStorage.getItem('papershelf-split'); } catch (e) { /* ignore */ } } return v > 0 && v < 100 ? v : SPLIT0; };
   const splitRoom = () => D.host.clientWidth - $('#dx-grip', D.host).offsetWidth;
   function placeSplit() {
     const v = splitNow(), g = $('#dx-grip', D.host); D.host.style.setProperty('--dx-sp-a', v + 'fr'); D.host.style.setProperty('--dx-sp-b', 100 - v + 'fr');
-    g?.setAttribute('aria-valuenow', Math.round(v)); g?.setAttribute('aria-valuetext', `Document ${Math.round(v)}%, library ${100 - Math.round(v)}%`);
+    g?.setAttribute('aria-valuenow', Math.round(v)); g?.setAttribute('aria-valuetext', `Document ${Math.round(v)}%, panel ${100 - Math.round(v)}%`);
   }
   function splitTo(v, keep) {      // v: % for the text; keep: the line being read, which stays where it is while the text wraps again
     const w = splitRoom(); if (!(w > 0)) return;
     D.splitAt = Math.min(100 - SPLIT_MIN[1] / w * 100, Math.max(SPLIT_MIN[0] / w * 100, v)); placeSplit();
     if (!D.R) return; const ta = $('#dx-text', D.host); if (ta) autosize(ta); fitStick();
     if (keep) scroller().scrollTop += keep.now() - keep.y;
-    placeFloat(); remoteSoon();
+    placeFloat(); remoteSoon(); markCaret();
   }
   const saveSplit = () => { try { localStorage.setItem('papershelf-split', +D.splitAt.toFixed(2)); } catch (e) { /* ignore */ } };
   const splitKeep = () => D.R && $('#dx-page', D.host) ? readingPoint() : null;
@@ -3279,7 +3321,8 @@ const Docs = (() => {
       if (dx === 'delete') return deleteDoc();
       if (dx === 'purge') return purgeDoc(D.id);
       if (dx === 'window') return openWindow();
-      if (dx === 'split') return setSplit(!D.split);
+      if (dx === 'split') { if (D.split && D.side !== 'library') { D.side = 'library'; return paintSide(); } return setSplit(!D.split); }
+      if (dx === 'split-off') return setSplit(false);
       const pg = t.closest('[data-dx-purge]')?.dataset.dxPurge; if (pg) return purgeDoc(pg);
       if (dx === 'export-menu') { e.stopPropagation(); return exportMenu(t.closest('button')); }
       if (t.closest('[data-dx=count]')) return countDialog();
@@ -3295,7 +3338,7 @@ const Docs = (() => {
       if (mode) return gotoMode(mode);
       if (grantClick(t)) return;
       if (subClick(t)) return;
-      const side = t.closest('[data-dx-side]')?.dataset.dxSide; if (side) { D.side = side; paintSide(); return refsSoon(0); }
+      const side = t.closest('[data-dx-side]')?.dataset.dxSide; if (side) { if (side === 'library' && !D.split) return setSplit(true); D.side = side; paintSide(); return refsSoon(0); }
       const tb = t.closest('[data-tbl]')?.dataset.tbl; if (tb) return tblOp(tb);
       const lt = t.closest('[data-lt]')?.dataset.lt; if (lt) return listType(lt);
       const fmt = t.closest('[data-fmt]')?.dataset.fmt;
@@ -3328,9 +3371,9 @@ const Docs = (() => {
   window.addEventListener('beforeunload', () => { if (D.R && (D.R.ops[D.R.ok] || []).length > D.R.sent) { try { navigator.sendBeacon?.(`${base()}/${q(D.id)}/ops`, new Blob([JSON.stringify({from: D.R.sent, ops: D.R.ops[D.R.ok].slice(D.R.sent)})], {type: 'application/json'})); } catch (e) { /* ignore */ } } });
 
   /* ------------------------------------------------------------- mounting inside the Lab (or in a window of its own) */
-  function paintList() { if (D.host) root().innerHTML = listHtml(); }
+  function paintList() { if (D.host) { root().innerHTML = listHtml(); if (D.split) paintPanel(); } }
   const skeleton = host => { if (!$('#dx-root', host)) {
-    host.innerHTML = '<div id="dx-root"></div><div id="dx-grip" role="separator" aria-orientation="vertical" aria-label="Width of the document and of the library" aria-valuemin="0" aria-valuemax="100" tabindex="0" title="Drag to give more space to the document or to the library. Double-click: back to the usual widths."><i></i></div><div id="dx-lib"></div>';
+    host.innerHTML = '<div id="dx-root"></div><div id="dx-grip" role="separator" aria-orientation="vertical" aria-label="Width of the document and of the panel" aria-valuemin="0" aria-valuemax="100" tabindex="0" title="Drag to give more space to the document or to the panel. Double-click: back to the usual widths."><i></i></div><div id="dx-lib"></div>';
     bindGrip(host);
   } };
   let bound = null;
@@ -3339,10 +3382,8 @@ const Docs = (() => {
     if (D.sid !== sid) { stopPoll(); D.id = null; D.R = null; D.list = null; D.view = null; D.showArch = false; }
     D.sid = sid; D.host = host; D.can = canWrite; skeleton(host);
     if (!D.styles) api('/api/ref-styles').then(r => { D.styles = r.styles || []; if (D.R && D.side === 'cite') paintSide(); }).catch(() => {});
-    if (D.split) placeSplit(); host.classList.toggle('split', D.split);
-    document.body.classList.toggle('dx-split-on', D.split);
     if (bound !== host) { bind(host); bound = host; }
-    if (D.split && !$('iframe', $('#dx-lib', host))) setSplit(true);
+    if (D.split && !D.R) D.side = 'library'; wide(D.split); if (D.split) paintPanel();
     if (D.id && D.R && (!opt.open || opt.open === D.id)) { paint(); startPoll(); return; }
     root().innerHTML = '<p class="muted" style="padding:24px">Loading…</p>';
     if (opt.open) { await loadList(); await openDoc(opt.open); if (opt.cm && D.R) { D.selCm = opt.cm; D.side = 'comments'; D.filter = 'all'; paintSide(); setTimeout(() => $(`.dx-c[data-cm="${CSS.escape(opt.cm)}"]`, D.host)?.scrollIntoView({block: 'center'}), 80); } return; }

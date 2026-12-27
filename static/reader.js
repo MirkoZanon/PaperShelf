@@ -31,6 +31,7 @@ const Reader = (() => {
     r.innerHTML = `
       <div class="r-bar">
         <button class="btn small" id="r-close" title="Close (Esc)">✕ Close</button>${win ? '' : `<button class="btn small" id="r-own" title="Open this PDF in a window of its own, with its notes and highlights, so you can read several PDFs at once">⧉ Own window</button>`}
+        ${citeBtn(paper.id)}
         <div class="r-title" title="${esc(paper.title)}">${esc(paper.title)}</div>
         <div class="r-tools">
           <span class="r-resume" id="r-resume"></span><span class="muted small" id="r-pageinfo"></span>

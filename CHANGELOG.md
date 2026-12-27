@@ -2,6 +2,13 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.25 – 2026-12-27
+- **One panel on the right for the library and the tools**: **Library** is now a tab next to *Comments*, *Cite*, *Pictures*, *Submit* and *History*. With the library open the other tools are always one click away, no longer at the end of the document.
+- **Cite from the library**: every paper in the panel has a **❝ Cite** button, in the list, in its details and while you read its PDF. The citation goes where the cursor is in the text, and a small mark shows that place while you look for papers. Papers cited one after the other share one parenthesis.
+- The panel keeps its width when you change tab: drag the divider to choose it. **×** makes it small again.
+- The library stays beside the text in smaller windows too (from about 860 px).
+- A citation added right after a word gets a space before it.
+
 ## 4.24 – 2026-12-27
 - **The library next to a document is now only the library**: it opens on your papers, without a second PaperShelf inside PaperShelf. The logo, the tabs, the account and the settings are only at the top of the window.
 - In the panel you can search, add a paper, open its details, read the PDF and write notes. A paper takes the whole panel, and **Close ✕** goes back to the list.
