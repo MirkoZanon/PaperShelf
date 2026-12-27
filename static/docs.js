@@ -554,7 +554,7 @@ const Docs = (() => {
     insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-fmt="link"', ic('link'), 'Link'], ['data-dx="page-break"', PB_ICON, 'Page break'], ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
     table: () => [['data-tbl="addrow"', '+', 'Row below'], ['data-tbl="addcol"', '+', 'Column after'], ['data-tbl="delrow"', '−', 'Delete this row'], ['data-tbl="delcol"', '−', 'Delete this column'], ['data-tbl="fmt"', '', 'Line up the columns'], ['data-tbl="deltable"', ic('trash'), 'Delete the table']],
     pic: () => [...[25, 50, 75, 100].map(w => [`data-imw="${w}"`, '', `${w}% of the text`]), ['data-imw="0"', '', 'Its own size']],
-    view: () => [['data-dx="authors"', ic('users'), 'Who wrote what', D.auth ? '✓' : ''], ...((D.mode === 'write' || (D.mode === 'suggest' && D.can)) && typeof Rich !== 'undefined' && Rich ? [['data-dx="marks"', '<b>**</b>', 'Formatting marks', plainBox() ? '✓' : '', 'Show the formatting marks (**bold**, # title) in the text, as it is saved. Off: you see the formatting itself.']] : []), ...($('.dx-words', D.host)?.offsetParent ? [] : [['data-dx="count"', ic('note'), 'Word count']])],
+    view: () => [['data-dx="authors"', ic('users'), 'Who wrote what', D.auth ? '✓' : ''], ['data-dx="pasted"', ic('clipboard'), 'Pasted text', D.pasted ? '✓' : '', 'Text that came in by pasting or dropping, as reported by each writer&#39;s own PaperShelf'], ...((D.mode === 'write' || (D.mode === 'suggest' && D.can)) && typeof Rich !== 'undefined' && Rich ? [['data-dx="marks"', '<b>**</b>', 'Formatting marks', plainBox() ? '✓' : '', 'Show the formatting marks (**bold**, # title) in the text, as it is saved. Off: you see the formatting itself.']] : []), ...($('.dx-words', D.host)?.offsetParent ? [] : [['data-dx="count"', ic('note'), 'Word count']])],
   };
   const TM_KEEP = /^(table|pic)$/;      // these stay open: more than one row or column at a time
   function tmOff(focus) {
@@ -802,6 +802,7 @@ const Docs = (() => {
     if (D.fresh) D.fresh = D.fresh.filter(f => Date.now() - f.t < FRESH_MS);
     const out = [], now = Date.now();
     if (D.auth) { let i = 0; const n = B.vis.length; while (i < n) { let j = i + 1; while (j < n && B.vis[j].a === B.vis[i].a) j++; out.push({s: at(i), e: till(j), cls: 'dx-aut', style: `--c:${auHue(B.vis[i].a)}`}); i = j; } }
+    if (D.pasted) { const P = pastedFlags(B), n = P.length; for (let i = 0; i < n; i++) if (P[i]) { let j = i + 1; while (j < n && P[j]) j++; out.push({s: at(i), e: till(j), cls: 'dx-paste'}); i = j; } }
     for (const f of D.fresh || []) {
       const op = f.op, age = (now - f.t) / 1000;
       if (op.k === 'i') { const n = Array.from(op.t).length, s0 = visBefore(B, [op.c, f.a]), e0 = visAfter(B, [op.c + n - 1, f.a]); if (!D.auth && s0 != null && e0 != null && e0 > s0) out.push({s: at(s0), e: till(e0), cls: 'dx-newt', style: `--c:${auHue(f.a)};animation-delay:-${Math.floor(age / 5) * 5}s`}); }
@@ -1287,7 +1288,7 @@ const Docs = (() => {
     if (!ta || !m) return;
     const v = ta.value, B = D.R?.B, same = !!B && B.text === v, n = v.length, big = n > 150000;
     const rec = same ? (D.recent || []) : [], hasTC = v.includes('{/}') || v.includes('{/pt}') || v.includes('{/font}') || MARK_RE.test(v);
-    const on = !big && ((D.auth && same) || hasTC || rec.length);
+    const on = !big && (((D.auth || D.pasted) && same) || hasTC || rec.length);
     m.parentNode.classList.toggle('rich', !!on);
     if (!on) { m.innerHTML = ''; return; }
     const col = new Array(n).fill(''), tok = new Uint8Array(n), who = new Array(n).fill(null), fresh = new Array(n).fill(-1);
@@ -1296,6 +1297,7 @@ const Docs = (() => {
     for (const x of v.matchAll(/\{(?:(?:[\d.]+|\/)pt|font:[\w ]+|\/font)\}/g)) for (let k = x.index; k < x.index + x[0].length; k++) tok[k] = 1;
     for (const x of v.matchAll(MARKS_G)) for (let k = x.index + (x[1] || '').length; k < x.index + x[0].length; k++) tok[k] = 1;
     if (D.auth && same) for (let i = 0; i < B.vis.length; i++) { const x = B.vis[i], o = B.off[i]; for (let k = o; k < o + x.ch.length && k < n; k++) who[k] = x.a; }
+    const pas = D.pasted && same ? new Uint8Array(n) : null; if (pas) pastedFlags(B).forEach((x, i) => { if (x) pas.fill(1, B.off[i], B.off[i] + B.vis[i].ch.length); });
     rec.forEach((r, i) => { for (let k = r.s; k < r.e && k < n; k++) fresh[k] = i; });
     let h = '', key = null, buf = '', st = '';
     const flush = () => { if (buf) h += `<span${st}>${esc(buf)}</span>`; buf = ''; };
@@ -1306,6 +1308,7 @@ const Docs = (() => {
       else if (who[k] != null) { kk = 'a' + who[k]; ss = ` class="dx-aut" style="--c:${auHue(who[k])}"`; }
       else if (fresh[k] >= 0) { const r = rec[fresh[k]]; kk = 'f' + fresh[k]; ss = ` class="dx-newt" style="--c:${auHue(r.a)};animation-delay:-${r.age.toFixed(1)}s"`; }
       else { kk = ''; ss = ''; }
+      if (pas && pas[k]) { kk += '+p'; ss = ss.includes('class="') ? ss.replace('class="', 'class="dx-paste ') : ' class="dx-paste"' + ss; }
       if (kk !== key) { flush(); key = kk; st = ss; }
       buf += v[k];
     }
@@ -1313,14 +1316,14 @@ const Docs = (() => {
   }
   function paintLegend() {
     const el = $('#dx-leg', D.host); if (!el) return;
-    const on = D.auth && D.mode !== 'marks' && D.mode !== 'preview' && D.R;
+    const on = (D.auth || D.pasted) && D.mode !== 'marks' && D.mode !== 'preview' && D.R;
     el.hidden = !on; el.innerHTML = on ? legendHtml().replace('dx-legend', 'dx-legend dx-legend-bar') : '';
-    $('[data-tm="view"]', D.host)?.classList.toggle('on', !!D.auth || ((D.mode === 'write' || D.mode === 'suggest') && plainBox())); fitStick();
+    $('[data-tm="view"]', D.host)?.classList.toggle('on', !!D.auth || !!D.pasted || ((D.mode === 'write' || D.mode === 'suggest') && plainBox())); fitStick();
   }
   function legendHtml() {
     const R = D.R, counts = {}; R.B.vis.forEach(n => { counts[n.a] = (counts[n.a] || 0) + 1; });
     const tot = R.B.vis.length || 1, pn = D.pasted ? pastedFlags(R.B).filter(Boolean).length : 0;
-    return `<div class="dx-legend">${D.pasted ? `<span class="dx-pnote"><i class="dx-paste-sw"></i>Pasted: ${Math.round(100 * pn / tot)}% of the text</span>` : ''}${Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([a, n]) => `<span><i style="background:hsl(${auHue(a)} 62% 52%)"></i>${esc(peopleName(a))} ${Math.round(100 * n / tot)}%</span>`).join('')}</div>`;
+    return `<div class="dx-legend">${D.pasted ? `<span class="dx-pnote"><i class="dx-paste-sw"></i>Pasted: ${Math.round(100 * pn / tot)}% of the text</span>` : ''}${!D.auth ? '' : Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([a, n]) => `<span><i style="background:hsl(${auHue(a)} 62% 52%)"></i>${esc(peopleName(a))} ${Math.round(100 * n / tot)}%</span>`).join('')}</div>`;
   }
   function paintPage() {
     const pg = $('#dx-page', D.host); if (!pg) return;
@@ -1346,7 +1349,7 @@ const Docs = (() => {
       pg.innerHTML = bar + `<div class="dx-src dx-suggest" id="dx-src" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Document text (suggesting)">${marksHtml(R.B, true)}</div>`;
       if (D.focusSrc) { D.focusSrc = false; placeCaret(D.caret || {base: R.B.vis.length}); }
     } else if (D.mode === 'marks') {
-      pg.innerHTML = `<div class="dx-revbar">${W ? '<span class="muted small">Select some text to comment on it or suggest a change.</span>' : ''}<span class="grow"></span><label class="dx-chk" title="Text that came in by pasting or dropping, as reported by each writer's own PaperShelf"><input type="checkbox" data-dx-paste ${D.pasted ? 'checked' : ''}> Show pasted text</label></div>${D.auth || D.pasted ? legendHtml() : ''}<div class="dx-src" id="dx-src">${marksHtml(R.B)}</div>`;
+      pg.innerHTML = `${D.auth || D.pasted ? legendHtml() : ''}<div class="dx-src" id="dx-src">${marksHtml(R.B)}</div>`;
     } else {
       const pv = pageView(), LF = layFormat(), SF = sheetFormat(), spc = ownSpacing(), paper = D.R.lay?.paper === 'letter' ? 'US Letter' : 'A4';
       if (isGrant() && !D.gRes) grantCheck('pv');
@@ -1671,7 +1674,9 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     const styleBox = `<div class="dx-rstyle"><div class="dx-row"><b>Reference style</b><span class="grow"></span><small class="muted" id="dx-rshint">${rs.id ? (rs.numbered ? 'Numbered citations' : 'Author, year') : 'Author, year (default)'}</small></div>
       ${D.can ? `<select class="input" id="dx-rs" aria-label="Reference style"><option value="">Default – author, year</option>${ST.map(x => `<option value="${esc(x.id)}" ${rs.id === x.id ? 'selected' : ''}>${esc(x.name)}${x.numbered ? ' (numbered)' : ''}</option>`).join('')}</select>
         <input class="input" id="dx-rsj" list="dx-rsjl" placeholder="…or type the journal you write for" autocomplete="off" aria-label="Journal" value="${esc((D.rsjFor === D.id && D.rsjText != null) ? D.rsjText : (SD.journal || ''))}"><datalist id="dx-rsjl"></datalist>` : `<div class="small">${esc(ST.find(x => x.id === rs.id)?.name || 'Default')}</div>`}</div>`;
-    return `${styleBox}${checkHtml()}<p class="muted small">It applies to the whole document and to everyone in it. The list of references is written for you at the end, or where you put it with <b>Insert ▸ Bibliography here</b>.</p>`;
+    const placed = hasRefs(D.R.F.text), bib = `<div class="dx-rbib"><div class="dx-row"><b>Bibliography</b><span class="grow"></span><small class="muted">${placed ? 'Where you put it' : 'At the end of the document'}</small></div>
+      ${D.mode === 'write' && D.can ? `<div class="dx-row"><button class="btn small" data-dx="refs-here" title="The list of the papers cited in the whole document goes where the cursor is in the text">${placed ? 'Move it to the cursor' : 'Add bibliography here'}</button>${placed ? '<button class="btn small" data-dx="refs-end">Back to the end</button>' : ''}</div>` : D.can ? '<p class="muted small">Go to Edit to put it somewhere else.</p>' : ''}</div>`;
+    return `${styleBox}${bib}${checkHtml()}`;
   }
   function paintRefs() {
     const b = $('#dx-refbtn', D.host); if (!b || !D.R) return; const n = badRefs(), l = $('.lab-n', b), t = n ? String(n) : '';
@@ -2386,9 +2391,9 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
   function useLast(k) { const ta = $('#dx-text', D.host); if (!ta) return; if (ta.selectionStart === ta.selectionEnd) return toast('Select the text to color first.', 'info'); k === 'hl' ? highlight(lastCol('hl')) : textColor(lastCol('tc')); }
   const COL = {yellow: '#ffe14d', green: '#7fdc85', blue: '#7ec0ff', pink: '#ff8cc5', orange: '#ffae5c'};
   /* the style and the colors for a selection: they appear only when the mouse comes back over the selected text and go away when it leaves,
-     so they don't cover what is being read. The same buttons are always in the toolbar. */
+     so they don't cover what is being read. The colors, the sizes and the other styles are in small menus, as in the toolbar. */
   const chip = {armed: false, show: 0, hide: 0, key: '', rects: [], x: 0, y: 0, raf: 0};
-  function chipsOff(armed = false) { clearTimeout(chip.show); clearTimeout(chip.hide); chip.show = chip.hide = 0; chip.armed = armed; chip.key = ''; document.getElementById('dx-selhl')?.remove(); }
+  function chipsOff(armed = false) { if (chip.own) return; clearTimeout(chip.show); clearTimeout(chip.hide); chip.show = chip.hide = 0; chip.armed = armed; chip.key = ''; document.getElementById('dx-selhl')?.remove(); }
   function chipLine() {      // the line of the selection under the mouse, or null
     const ta = $('#dx-text', D.host); if (!ta || !D.can || !edMode() || ta.selectionStart === ta.selectionEnd || document.activeElement !== ta) return null;
     const key = [ta.selectionStart, ta.selectionEnd, ta.value.length, ta.clientWidth, zoomNow()].join('|');
@@ -2414,16 +2419,40 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     const ta = $('#dx-text', D.host); if (!ta) return;
     const b = ta.getBoundingClientRect(), top = b.top + f.y - 40 < 70 ? b.top + f.y + f.h + 6 : b.top + f.y - 40;
     const el = document.createElement('div'); el.id = 'dx-selhl'; el.className = 'dx-selhl'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', 'Style of the selected text');
-    el.innerHTML = [['bold', '<b>B</b>', 'Bold'], ['italic', '<i>I</i>', 'Italic'], ['under', '<u>U</u>', 'Underline'], ['strike', '<s>S</s>', 'Strikethrough']].map(([k, h, l]) => `<button data-st="${k}" class="st" title="${l}" aria-label="${l}">${h}</button>`).join('') + `<button data-st="link" class="st" title="Link" aria-label="Link">${ic('link')}</button><button data-sz="-" class="st" title="Smaller" aria-label="Smaller size">A−</button><button data-sz="+" class="st" title="Larger" aria-label="Larger size">A+</button><span class="dx-selsep"></span>` + Object.keys(COL).map(c => `<button data-hl="${c}" title="Highlight ${c}" style="background:${COL[c]}"></button>`).join('') + '<span class="dx-selsep"></span>' + ['red', 'orange', 'green', 'blue', 'purple', 'grey'].map(c => `<button data-tc="${c}" title="Write in ${c}" class="dx-tcb" style="color:${TEXT_COLORS[c]}">A</button>`).join('') + '<span class="dx-selsep"></span><button data-st="clear" class="none" title="Remove bold, italic, underline, strikethrough, colors, size and font">Clear</button>';
-    const mark = () => { const on = inlineState(ta); el.querySelectorAll('[data-st]').forEach(b => b.classList.toggle('on', !!INL[b.dataset.st] && on(b.dataset.st))); }; mark();
-    document.body.appendChild(el);
-    el.style.cssText = `top:${Math.round(top)}px;left:${Math.round(Math.max(8, Math.min(Math.max(b.left + f.x, chip.x - 60), innerWidth - el.offsetWidth - 8)))}px`;
+    const st = (k, h, l) => `<button data-st="${k}" class="st" title="${l}" aria-label="${l}">${h}</button>`, car = (k, l) => `<button data-sub="${k}" class="st car" title="${l}" aria-label="${l}" aria-haspopup="true" aria-expanded="false">▾</button>`;
+    el.innerHTML = st('bold', '<b>B</b>', 'Bold') + st('italic', '<i>I</i>', 'Italic') + st('under', '<u>U</u>', 'Underline')
+      + `<span class="dx-selsep"></span><span class="sp"><button data-last="hl" class="st bar" title="Highlight in this color">${HL_ICON}<i></i></button>${car('hl', 'Highlight colors')}</span><span class="sp"><button data-last="tc" class="st bar" title="Write in this color"><b>A</b><i></i></button>${car('tc', 'Text colors')}</span>`
+      + `<button data-sub="sz" class="st wide" title="Size of the text" aria-haspopup="true" aria-expanded="false"><span class="v"></span><i class="ar">▾</i></button><button data-sub="more" class="st" title="Strikethrough, code, link, remove the style" aria-label="More styles" aria-haspopup="true" aria-expanded="false">⋯</button>`
+      + `<span class="dx-selsep"></span><button data-st="comment" class="st wide cm" title="Comment on the selected text (${MOD}+Alt+M)">${ic('chat')}Comment</button>`;
+    const SUB = {
+      hl: () => Object.keys(COL).map(c => `<button data-hl="${c}" title="Highlight ${c}" aria-label="Highlight ${c}" style="background:${COL[c]}"></button>`).join('') + '<button data-hl="none" class="none">None</button>',
+      tc: () => ['red', 'orange', 'green', 'blue', 'purple', 'grey'].map(c => `<button data-tc="${c}" title="Write in ${c}" aria-label="Write in ${c}" class="dx-tcb" style="color:${TEXT_COLORS[c]}">A</button>`).join('') + '<button data-tc="none" class="none">None</button>',
+      sz: () => `<button data-sz="-" class="row">A−<span>Smaller</span></button><button data-sz="+" class="row">A+<span>Larger</span></button><button data-sz="0" class="row">12<span>Normal</span></button><div class="dx-szl">${SIZES.map(n => `<button data-sz="${n}">${n}</button>`).join('')}</div>`.replace('>12<', `>${basePt()}<`),
+      more: () => `<button data-st="strike" class="row"><s>S</s><span>Strikethrough</span></button><button data-st="code" class="row"><code>&lt;/&gt;</code><span>Code</span></button><button data-st="link" class="row">${ic('link')}<span>Link</span></button><button data-st="clear" class="row" title="Remove bold, italic, underline, strikethrough, colors, size and font">${ic('trash')}<span>Remove the style</span></button>`,
+    };
+    const mark = () => {
+      const on = inlineState(ta), now = sizeNow(ta); el.querySelectorAll('[data-st]').forEach(b => b.classList.toggle('on', !!INL[b.dataset.st] && on(b.dataset.st)));
+      $('.v', el).textContent = now; el.querySelectorAll('.dx-szl button').forEach(b => b.classList.toggle('on', b.dataset.sz === now));
+      $('[data-last="hl"] i', el).style.background = COL[lastCol('hl')]; $('[data-last="tc"] i', el).style.background = TEXT_COLORS[lastCol('tc')];
+    };
+    document.body.appendChild(el); mark();
+    const x0 = Math.round(Math.max(8, Math.min(Math.max(b.left + f.x, chip.x - 60), innerWidth - el.offsetWidth - 8))); el.style.cssText = `top:${Math.round(top)}px;left:${x0}px`;
+    const subOff = () => { $('.dx-selsub', el)?.remove(); el.querySelectorAll('[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false')); };
+    const subOn = btn => {      // the menu opens away from the selected text, when there is room
+      const was = btn.getAttribute('aria-expanded') === 'true'; subOff(); if (was) return;
+      const m = document.createElement('div'); m.className = 'dx-selsub ' + btn.dataset.sub; m.innerHTML = SUB[btn.dataset.sub](); el.appendChild(m); btn.setAttribute('aria-expanded', 'true');
+      const o = el.getBoundingClientRect(), up = top < b.top + f.y && o.top - m.offsetHeight - 6 > 8; m.classList.toggle('up', up);
+      m.style.left = Math.min(btn.getBoundingClientRect().left - o.left - 4, innerWidth - 8 - o.left - m.offsetWidth) + 'px'; mark();
+    };
     el.addEventListener('mousedown', e => e.preventDefault());
     el.addEventListener('click', e => {      // it stays open under the mouse, to set more than one thing
-      const c = e.target.closest('[data-hl]')?.dataset.hl, tc = e.target.closest('[data-tc]')?.dataset.tc, st = e.target.closest('[data-st]')?.dataset.st, sz = e.target.closest('[data-sz]')?.dataset.sz;
-      if (st === 'link') { chipsOff(); return wrap('link'); }
-      if (sz) textSize(sz); else if (tc) { setLast('tc', tc); textColor(tc); } else if (c) { setLast('hl', c); highlight(c); } else if (st === 'clear') inlineMark('clear'); else if (st) inlineMark(st); else return;
-      mark();
+      const t = e.target.closest('button'); if (!t) return; const {hl: c, tc, st: k, sz, sub, last} = t.dataset;
+      if (sub) return subOn(t);
+      if (k === 'comment') { chipsOff(); return newBox('comment'); }
+      if (k === 'link') { chipsOff(); return wrap('link'); }
+      chip.own = true;      // what is changed from here does not close the menu
+      try { if (last) useLast(last); else if (sz) textSize(/^[+-]$/.test(sz) ? sz : +sz); else if (tc) { setLast('tc', tc); textColor(tc); } else if (c) { setLast('hl', c); highlight(c); } else if (k === 'clear') inlineMark('clear'); else if (k) inlineMark(k); } finally { chip.own = false; }
+      if (ta.isConnected && el.isConnected) mark();
     });
   }
   function highlight(color) {      // ==text== (yellow) or =={green}text==; again on a highlighted piece changes its color, "none" removes it
@@ -3065,7 +3094,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
   function moreMenu(btn) {
     $('.dx-pop')?.remove(); const R = D.R;
     const pop = document.createElement('div'); pop.className = 'dx-pop';
-    pop.innerHTML = `${D.can ? '<button data-dx-mode="marks">Show who wrote what…</button>' : ''}${D.can ? `<button data-dx="archive">${R.arch ? 'Move back to documents' : 'Archive'}</button>` : ''}${R.canDelete ? '<button class="danger" data-dx="delete">Delete document…</button>' : ''}`;
+    pop.innerHTML = `${D.can ? `<button data-dx="archive">${R.arch ? 'Move back to documents' : 'Archive'}</button>` : ''}${R.canDelete ? '<button class="danger" data-dx="delete">Delete document…</button>' : ''}`;
     btn.parentElement.appendChild(pop); setTimeout(() => document.addEventListener('click', () => pop.remove(), {once: true}), 0);
   }
   async function deleteDocId(id) {
@@ -3410,7 +3439,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       if (e.target.id === 'dx-alltabs') { D.allTabs = e.target.checked; paintPage(); return; }
       if (e.target.id === 'dx-pv') { setPageView(e.target.checked); paintPage(); return; }
       if (e.target.id === 'dx-spc') { D.spacing = e.target.value; try { localStorage.setItem('papershelf-spacing', e.target.value); } catch (err) { /* ignore */ } paintPage(); return; }
-      if (e.target.matches('[data-dx-paste]')) { D.pasted = e.target.checked; paintPage(); } });
+    });
     host.addEventListener('select', e => { if (inTx(e.target)) D.sel = selection(); });
     host.addEventListener('keyup', e => { if (inTx(e.target)) D.sel = selection(); });
     host.addEventListener('mouseup', e => { if (inTx(e.target)) D.sel = selection(); });
@@ -3469,7 +3498,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       if (dx === 'refset') return D.refsOpen ? refsOff() : refsOpen(e.detail === 0);
       if (dx === 'layout') return layoutDialog();
       if (dx === 'page-break') return pageBreak();
-      if (dx === 'refs-here' || dx === 'refs-end') return placeRefs(dx === 'refs-end');
+      if (dx === 'refs-here' || dx === 'refs-end') { refsOff(); return placeRefs(dx === 'refs-end'); }
       const alk = t.closest('[data-al]')?.dataset.al; if (alk) return align(alk);
       const imw = t.closest('[data-imw]')?.dataset.imw; if (imw != null) return imgWidth(+imw);
       if (dx === 'undo') return undo(false);
@@ -3489,7 +3518,10 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       const pg = t.closest('[data-dx-purge]')?.dataset.dxPurge; if (pg) return purgeDoc(pg);
       if (dx === 'export-menu') { e.stopPropagation(); return exportMenu(t.closest('button')); }
       if (t.closest('[data-dx=count]')) return countDialog();
-      if (t.closest('[data-dx=authors]')) { D.auth = !D.auth; paintPage(); paintMirror(); return; }
+      if (dx === 'authors' || dx === 'pasted') {      // they show in the text, not in Preview: there they take you back to it
+        const k = dx === 'authors' ? 'auth' : 'pasted', pv = D.mode === 'preview'; D[k] = pv || !D[k]; if (pv) return gotoMode(D.can ? 'write' : 'marks');
+        paintPage(); paintMirror(); return;
+      }
       const ag = t.closest('[data-dx-asg]')?.dataset.dxAsg; if (ag) return asgDialog(ag);
       if (dx === 'comment-add') return newBox('comment');
       if (dx === 'suggest-add') return newBox('replace');

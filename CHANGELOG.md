@@ -2,6 +2,13 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.34 – 2026-12-27
+- **The menu over a selected text is short**: bold, italic and underline, then highlight, text color and size, each with its own drop-down menu as in the toolbar. Strikethrough, code, link and *Remove the style* are under **⋯**. A click on the pen or on **A** uses the last color.
+- **Comment from there**: the menu has a **Comment** button, which opens the comment box next to the text.
+- The menu stays open after a choice, so you can set more than one thing.
+- **References** has the **Bibliography** too: *Add bibliography here* puts it at the cursor, and you can move it or send it back to the end. It is still in *Insert*.
+- **Who wrote what is only in View**, no longer in the ⋯ menu. **Pasted text** is there too, and can be shown while you write.
+
 ## 4.33 – 2026-12-27
 - **Comments are written next to the text, as in Word**: select some text, or just click on a word, and press **Comment** (or ⌘/Ctrl+Alt+M). A small box opens right there, and the text it is about stays marked while you write. ⌘/Ctrl+Enter sends it, Esc closes an empty one.
 - The box follows its text when others are typing. For another passage, select it and press **Comment** again: what you wrote moves there. A comment not sent comes back when you open the document again on the same computer.

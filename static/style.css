@@ -3146,7 +3146,20 @@ body.panel #refcheck-btn, body.panel #abstracts-btn { display: none; }      /* t
 /* References, on the bar */
 .dx-refic { font-size: 11.5px; letter-spacing: -.3px; } #dx-refbtn[aria-expanded="true"] { background: var(--hover); } #dx-refbtn .lab-n { margin: 0; padding: 0 5px; font-size: 11px; background: color-mix(in srgb, #d9822b 22%, transparent); color: var(--text); } #dx-refbtn .lab-n[hidden] { display: none; }
 .dx-refpop { position: absolute; z-index: 32; width: min(360px, calc(100vw - 24px)); overflow: auto; padding: 8px 16px 6px; background: var(--bg, #fff); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.18); font-size: 14px; }
-.dx-refpop > :nth-last-child(2) { border-bottom: 0; margin-bottom: 0; }
 .dx-main .dx-stabs { gap: 0; } .dx-main .dx-stabs button { padding: 10px 0; font-size: 11.8px; position: relative; } .dx-main .dx-stabs .dx-libtab { flex-basis: 30px; height: 28px; margin: 0 9px 0 0; } .dx-main .dx-stabs .lab-n { position: absolute; top: -3px; right: 0; margin: 0; padding: 0 4px; font-size: 10px; line-height: 14px; }
 .dx-side .dx-paper { display: flex; flex-direction: column; align-items: flex-start; } .dx-side .dx-paper code { margin: 3px 0 0; align-self: flex-start; }      /* the names of a paper take the whole width */
 body .dx-float .dx-modebar .dx-modes { background: linear-gradient(var(--panel), var(--panel)), var(--bg, #fff); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* ===== the menu over a selected text: one short row, with small menus ===== */
+.dx-selhl { gap: 2px; padding: 4px 6px; } .dx-selhl .sp { display: inline-flex; } .dx-selhl button.st { height: 28px; } .dx-selhl .dx-selsep { margin: 0 4px; }
+.dx-selhl button.st.car { width: 15px; font-size: 10px; color: var(--muted); } .dx-selhl button.st.wide { width: auto; padding: 0 7px; gap: 5px; font-size: 13px; } .dx-selhl .ar { font-style: normal; font-size: 10px; color: var(--muted); } .dx-selhl button.st.cm { font-weight: 600; color: var(--accent); }
+.dx-selhl button.st.bar { position: relative; padding-bottom: 6px; } .dx-selhl button.st.bar > i { position: absolute; left: 5px; right: 5px; bottom: 3px; height: 4px; border-radius: 2px; } .dx-selhl button.st[aria-expanded="true"] { background: var(--hover); }
+.dx-selsub { position: absolute; width: max-content; top: calc(100% + 5px); display: flex; gap: 6px; align-items: center; padding: 7px 8px; background: var(--bg, #fff); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.2); } .dx-selsub.up { top: auto; bottom: calc(100% + 5px); }
+.dx-selsub button.none[data-hl], .dx-selsub button.none[data-tc] { width: auto; }
+.dx-selsub::before { content: ''; position: absolute; left: 0; right: 0; top: -7px; height: 8px; } .dx-selsub.up::before { top: auto; bottom: -7px; }      /* the way to it, for the mouse */
+.dx-selsub.sz, .dx-selsub.more { flex-direction: column; align-items: stretch; gap: 0; padding: 5px; width: 190px; }
+.dx-selsub button.row { display: flex; align-items: center; gap: 10px; width: 100%; height: 30px; padding: 0 9px; border: 0; border-radius: 7px; background: none; color: var(--text); font-size: 13px; text-align: left; } .dx-selsub button.row code { padding: 0; background: none; font-size: 11px; } .dx-selsub button.row > :not(span) { width: 20px; text-align: center; flex: none; } .dx-selsub.sz button.row > span { color: var(--muted); }
+.dx-selsub .dx-szl { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border-soft); } .dx-selsub .dx-szl button { width: 100%; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--text); font-size: 13px; }
+.dx-selsub button.row:hover, .dx-selsub .dx-szl button:hover { background: var(--hover); } .dx-selsub button.row.on, .dx-selsub .dx-szl button.on { background: var(--accent-soft); color: var(--accent); }
+.dx-rbib { padding: 8px 0 10px; border-bottom: 1px solid var(--border-soft); margin-bottom: 8px; } .dx-rbib .dx-row + .dx-row { margin-top: 7px; } .dx-rbib p { margin: 4px 0 0; }
+.dx-refpop > :last-child { border-bottom: 0; margin-bottom: 0; }
