@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.27 – 2026-12-27
+- **The Preview button is back** at the bottom right of the text, always within reach. In *Preview* the same button says **Back to editing** and returns to *Edit* or *Suggest*, whichever you were in; ⌘/Ctrl+Alt+P and Esc work too.
+- The switch at the top now has only **Edit** and **Suggest**, so *Preview* is in one place.
+
 ## 4.26 – 2026-12-27
 - **The version of PaperShelf** shows at the top, next to its name.
 - If an update has a problem, the reason now shows in the free space beside the name, instead of a line above the header. In a small window it may take a row of its own under the name. Click it to read it in full, × closes it.

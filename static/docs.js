@@ -612,8 +612,7 @@ const Docs = (() => {
         <span class="grow"></span>
         <div class="seg dx-modes"><button data-dx-mode="write" class="${D.mode === 'write' ? 'on' : ''}" title="${W ? 'Write directly in the document' : 'Read the document'}">${W ? 'Edit' : 'Read'}</button>
           ${W ? `<button data-dx-mode="suggest" class="${D.mode === 'suggest' ? 'on' : ''}" title="Keep writing in the document: every change you make is recorded as a suggestion that the others can accept or reject">Suggest</button>` : ''}
-          ${W ? '' : `<button data-dx-mode="marks" class="${D.mode === 'marks' ? 'on' : ''}" title="Read with comments and suggestions in the text">Review</button>`}
-          <button data-dx-mode="preview" class="${D.mode === 'preview' ? 'on' : ''}" title="The formatted document with citations and references. ${MOD}+Alt+P, and Esc goes back to ${W ? 'editing' : 'the text'}.">Preview</button></div>
+          ${W ? '' : `<button data-dx-mode="marks" class="${D.mode === 'marks' ? 'on' : ''}" title="Read with comments and suggestions in the text">Review</button>`}</div>
         ${D.standalone ? '' : `<button class="btn small dx-ibtn ${D.split && D.side === 'library' ? 'on' : ''}" id="dx-libbtn" data-dx="split" title="Your library next to the text, in the same panel as Comments and Cite">${ic('books')}<span>Library</span></button><button class="btn small dx-ibtn" data-dx="window" title="Open this document in its own window, to keep the library in the main one">${ic('export')}<span>New window</span></button>`}
         ${D.standalone || typeof Shares === 'undefined' ? '' : `<button class="btn small" data-dx="share" title="Who can see this document, and how to share it with someone">${ic((R.people || []).length > 1 ? 'users' : 'user')}<span>${(R.people || []).length > 1 ? (ownShare() ? `Shared with ${(R.people || []).length - 1}` : `Group · ${(R.people || []).length}`) : 'Private · Share'}</span></button>`}
         <span class="dx-menu"><button class="btn small" data-dx="export-menu">${ic('download')}Export</button></span>
@@ -739,7 +738,9 @@ const Docs = (() => {
       return `<button class="dx-pr ${near ? 'warn' : typingNow(a) ? 'typing' : ''}" data-dx-pres="${off}" title="Go to where ${esc(peopleName(a))} is">${av(au(a), peopleName(a), 20)}<span><b>${esc(who)}</b> ${near ? 'is writing in your paragraph' : typingNow(a) ? 'is writing' : 'is here'}${sec ? ` · ${esc(sec)}` : ''}</span></button>`;
     }).join('');
     const key = warn ? warn + (mine ? mine[0] : '') : ''; if (key && key !== D.warned) toast(`${warn} is writing in this paragraph. Your edits will merge, but you may want to wait or move on.`); D.warned = key;
-    el.innerHTML = rows ? `<div class="dx-pres">${rows}</div>` : '';
+    const prev = D.mode === 'preview' || (D.mode === 'marks' && D.can);
+    el.innerHTML = (rows ? `<div class="dx-pres">${rows}</div>` : '') +
+      `<button class="dx-fab ${prev ? 'on' : ''}" data-dx="fab" title="${prev ? 'Back to the text you were editing' : 'See the formatted document (tables, pictures, citations)'} (${MOD}+Alt+P${D.mode === 'preview' ? ' or Esc' : ''})">${prev ? (D.can ? 'Back to editing' : 'Back to the text') : 'Preview'}</button>`;
     placeFloat(); remoteLayer();
   }
   function scroller() { for (let e = D.host; e && e !== document.body; e = e.parentElement) { const o = getComputedStyle(e).overflowY; if (o === 'auto' || o === 'scroll') return e; } return document.scrollingElement; }
@@ -3315,6 +3316,7 @@ const Docs = (() => {
       const pres = t.closest('[data-dx-pres]')?.dataset.dxPres; if (pres != null) return jumpToOffset(+pres);
       if (dx === 'new') return newDialog();
       if (dx === 'toggle-arch') { D.showArch = !D.showArch; return paintList(); }
+      if (dx === 'fab') return togglePreview();
       if (dx === 'back') return closeDoc();
       if (dx === 'more-menu') { e.stopPropagation(); return moreMenu(t.closest('button')); }
       if (dx === 'archive') return archiveDoc();
