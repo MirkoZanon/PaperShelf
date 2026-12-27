@@ -3,7 +3,7 @@
    rebuilt from all the logs in one fixed order (same rules as sharing.py), so simultaneous typing never overwrites
    anybody. This file: the replay, the editor, comments and suggestions, versions, citations, export. */
 const Docs = (() => {
-  const D = {asg: {on: false, to: '', due: ''}, sid: null, can: false, list: null, id: null, host: null, R: null, mode: 'write', side: 'comments', sel: null, view: null,
+  const D = {sid: null, can: false, list: null, id: null, host: null, R: null, mode: 'write', side: 'comments', sel: null, view: null,
              pending: null, poll: null, flushT: null, flushing: false, status: 'saved', showArch: false, composing: false, selCm: null, filter: 'open', auth: false, sq: new Map(), items: [], caret: null, split: false, standalone: false, ext: new Set(), rsel: null};
   const root = () => $('#dx-root', D.host) || D.host;
   const MOD = navigator.platform.includes('Mac') ? '⌘' : 'Ctrl';
@@ -483,7 +483,7 @@ const Docs = (() => {
   /* ------------------------------------------------------------- the editor */
   async function openDoc(id, {keep = false} = {}) {
     if (D.ext.has(D.sid + '/' + id) && !D.standalone) { toast('This document is open in another window. Write there, or close that window first.'); return; }
-    stopPoll(); clearTimeout(D.flushT);
+    stopPoll(); clearTimeout(D.flushT); if (box && box.did !== id) closeBox(true);
     try {
       const r = await api(`${base()}/${q(id)}`);
       if (!keep || id !== D.id) { D.tab = null; D.tabAt = null; D.tabState = {}; D.allTabs = false; }
@@ -495,11 +495,12 @@ const Docs = (() => {
       D.R.sent = (D.R.ops[D.R.ok] || []).length; absorb({...r, ops: {}}); rebuild();
       if (D.standalone) document.title = r.title + ' – PaperShelf';
       paint(); if (!r.gone) { startPoll(); setTimeout(pull, 600); }
+      if (!box) draftBack();
     } catch (err) { toast(err.message, 'error'); D.id = null; await loadList(); paintList(); }
   }
   function closeDoc() {
     chipsOff();
-    flushAll().finally(() => { stopPoll(); D.id = null; D.R = null; D.view = null; hideBubble(); if (D.onBack) { const f = D.onBack; D.onBack = null; D.host = null; f(); return; } loadList().then(paintList); });
+    flushAll().finally(() => { stopPoll(); D.id = null; D.R = null; D.view = null; hideBubble(); closeBox(true); if (D.onBack) { const f = D.onBack; D.onBack = null; D.host = null; f(); return; } loadList().then(paintList); });
   }
   async function flushNow() { clearTimeout(D.flushT); for (let i = 0; i < 3 && D.R && ((D.R.ops[D.R.ok] || []).length > D.R.sent || D.flushing); i++) { if (!D.flushing) await flush(); else await new Promise(r => setTimeout(r, 300)); } }
 
@@ -812,6 +813,7 @@ const Docs = (() => {
       const a = visBefore(B, c.anchor[0]), b = visAfter(B, c.anchor[1]); if (a == null || b == null || b <= a) continue;
       out.push({s: at(a), e: till(b), cls: 'dx-rm ' + (D.selCm === c.id ? 'sel' : c.rep != null ? 'sg' : 'cm')});
     }
+    const wr = boxSpan(); if (wr) out.push({s: at(wr[0]), e: till(wr[1]), cls: 'dx-rm sel'});      // the text a comment is being written about
     if (C) for (const [n, it] of C.items.entries()) {
       const id = it.kind === 'ins' ? it.id : it.ids[0]; if (!id || it.t <= it.f) continue; const sel = it.kind === 'ins' ? id === D.selCm : it.ids.includes(D.selCm);
       if (ta.unseen(it.f, it.t)) out.push({line: it.f, cls: 'dx-chg' + (it.kind === 'ins' || C.items[n + 1]?.kind === 'ins' ? '' : ' del') + (sel ? ' sel' : ''), ref: id});      // a new title, list…: no words of its own to show
@@ -852,6 +854,7 @@ const Docs = (() => {
       const a = visBefore(B, c.anchor[0]), b = visAfter(B, c.anchor[1]); if (a == null || b == null || b <= a) continue;
       (D.selCm === c.id ? cmr.sel : c.rep != null ? cmr.sg : cmr.cm).push({s: B.off[a], e: B.off[b]});
     }
+    const wr = boxSpan(); if (wr) cmr.sel.push({s: B.off[wr[0]], e: B.off[wr[1]]});
     const hls = []; { HL_RE.lastIndex = 0; let m; while ((m = HL_RE.exec(B.text))) hls.push({s: m.index, e: m.index + m[0].length, c: m[1] || 'yellow'}); }
     if (!marks.length && !cmr.cm.length && !cmr.sg.length && !cmr.sel.length && !hls.length) { lay && lay.remove(); return; }
     const hlHtml = hls.length ? measure(ta, hls).map((rs, i) => rs.map(r => `<i class="hl hl-${hls[i].c}" style="left:${r.x}px;top:${r.y}px;height:${r.h}px;width:${r.w}px"></i>`).join('')).join('') : '';
@@ -884,7 +887,7 @@ const Docs = (() => {
     if (!hit && D.selCm) { D.selCm = null; paintSide(); return; }
     D.selCm = hit; D.side = 'comments'; paintSide(); $(`.dx-c[data-cm="${CSS.escape(hit)}"]`, D.host)?.scrollIntoView({block: 'nearest', behavior: 'smooth'});
   }
-  const remoteSoon = () => { if (D.remT) return; D.remT = requestAnimationFrame(() => { D.remT = 0; if (D.R) remoteLayer(); }); };
+  const remoteSoon = () => { if (D.remT) return; D.remT = requestAnimationFrame(() => { D.remT = 0; if (D.R) { remoteLayer(); placeBox(); } }); };
   const scTop = sc => sc === document.scrollingElement ? 0 : sc.getBoundingClientRect().top;      // where the scrolling area begins on the screen (the page itself: 0)
   function scrollRatio() { const sc = scroller(), m = sc.scrollHeight - sc.clientHeight; return m > 0 ? sc.scrollTop / m : 0; }
   async function gotoMode(mode) {
@@ -1519,17 +1522,16 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     const el = $('#dx-side', D.host); if (!el) return; paintPanel(); if (!D.R) return;
     // while someone types in a field of the side panel (journal, affiliations, limits…) or has a menu open, do not rebuild it under their hands
     const ae = document.activeElement;
-    if (ae && el.contains(ae) && ae.matches('select, #dx-rsj, #dx-saff, [data-sa], [data-lim], [data-glim], #dx-mj, #dx-asg-due, [data-dx-rf]')) { D.sideLate = true; return; }
+    if (ae && el.contains(ae) && ae.matches('select, #dx-rsj, #dx-saff, [data-sa], [data-lim], [data-glim], #dx-mj, [data-dx-rf]')) { D.sideLate = true; return; }
     if (D.side === 'submit' && isGrant()) D.side = 'grant'; else if (D.side === 'grant' && !isGrant()) D.side = 'submit';
     D.sideLate = false;
     const R = D.R, openN = R.comments.filter(c => !c.parent && c.state === 'open').length;
-    const keep = $('.dx-sbody', el)?.scrollTop || 0, draft = $('#dx-cnew', el)?.value, foc = document.activeElement?.id === 'dx-cnew';
-    const fa = document.activeElement, fk = fa && el.contains(fa) && fa.matches?.('input,textarea') && !fa.matches('#dx-cnew,[data-rbox]') ? (fa.id ? '#' + fa.id : ['data-sa', 'data-sf', 'data-sr', 'data-lim'].map(k => fa.hasAttribute(k) ? `[${k}="${fa.getAttribute(k)}"][data-i="${fa.dataset.i ?? ''}"]`.replace('[data-i=""]', '') : '').find(Boolean)) : '', fsel = fk ? [fa.selectionStart, fa.selectionEnd] : null;
+    const keep = $('.dx-sbody', el)?.scrollTop || 0;
+    const fa = document.activeElement, fk = fa && el.contains(fa) && fa.matches?.('input,textarea') && !fa.matches('[data-rbox]') ? (fa.id ? '#' + fa.id : ['data-sa', 'data-sf', 'data-sr', 'data-lim'].map(k => fa.hasAttribute(k) ? `[${k}="${fa.getAttribute(k)}"][data-i="${fa.dataset.i ?? ''}"]`.replace('[data-i=""]', '') : '').find(Boolean)) : '', fsel = fk ? [fa.selectionStart, fa.selectionEnd] : null;
     const rb = document.activeElement?.matches?.('[data-rbox]') ? document.activeElement : null, rbSel = rb ? [rb.selectionStart, rb.selectionEnd] : null;
     el.innerHTML = `<div class="dx-stabs">${libTab()}${sideTab('comments', 'Comments', openN)}${sideTab('cite', 'Cite', '')}${sideTab('media', 'Pictures', (R.images || []).length)}${isGrant() ? sideTab('grant', 'Grant', '') : sideTab('submit', 'Submit', '')}${sideTab('history', 'History', '')}${closeTab()}</div>
       ${D.side === 'library' ? '' : `<div class="dx-sbody">${D.side === 'grant' ? grantHtml() : D.side === 'submit' ? submitHtml() : D.side === 'cite' ? citeHtml() : D.side === 'history' ? historyHtml() : D.side === 'media' ? mediaHtml() : commentsHtml()}</div>`}`;
     const sb = $('.dx-sbody', el); if (sb) sb.scrollTop = keep;
-    if (draft != null && $('#dx-cnew', el)) { $('#dx-cnew', el).value = draft; if (foc) $('#dx-cnew', el).focus(); }
     if (fk) { const nf = $(fk, el); if (nf) { nf.focus({preventScroll: true}); try { nf.setSelectionRange(fsel[0], fsel[1]); } catch { /* checkbox */ } } }
     if (rbSel) { const nb = $('[data-rbox]', el); if (nb) { nb.focus({preventScroll: true}); nb.setSelectionRange(rbSel[0], rbSel[1]); } }
     remoteSoon();
@@ -1620,12 +1622,9 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
           <button class="btn small" data-dx-reply="${esc(c.id)}">Reply</button>${!sug ? `<button class="btn small" data-dx-asg="${esc(c.id)}" title="Give this to someone, with a deadline. It shows in the calendar.">${ic('calendar')}${c.assign ? 'Edit task' : 'Make a task'}</button>` : ''}${c.mine ? `<button class="dx-x" data-dx-cdel="${esc(c.id)}" title="Delete">✕</button>` : ''}</div>` : ''}
       </div>`;
     };
-    return `${W ? `<div class="dx-cnewbox"><textarea id="dx-cnew" class="input" rows="2" placeholder="${D.sel ? 'Comment on the selected text…' : 'Select some text in the document, then write your comment here'}"></textarea>
-        <div class="dx-row"><button class="btn small primary" data-dx="comment-add">${ic('chat')}Comment</button><button class="btn small" data-dx="suggest-add" title="Propose new wording for the selected text">${ic('pen')}Suggest change</button></div>
-        <div class="dx-asg"><label class="opt small"><input type="checkbox" data-dx-asgon ${D.asg.on ? 'checked' : ''}> Make it a task <span class="muted">(for someone, with a deadline, in the calendar)</span></label>
-          ${D.asg.on ? `<div class="dx-row dx-asg-f"><select class="input" id="dx-asg-to" aria-label="Who is it for">${asgOptions(D.asg.to)}</select><input type="date" class="input" id="dx-asg-due" aria-label="Deadline" value="${esc(D.asg.due)}"></div>` : ''}</div></div>` : ''}
+    return `${W ? `<div class="dx-cnewbox"><div class="dx-row"><button class="btn small primary" data-dx="comment-add" title="Comment on the selected text, or on the word where the cursor is (${MOD}+Alt+M)">${ic('chat')}Comment</button><button class="btn small" data-dx="suggest-add" title="Propose new wording for the selected text">${ic('pen')}Suggest change</button></div></div>` : ''}
       <div class="dx-cfilter"><span class="muted small">${shown.length} shown</span><span class="grow"></span>${nDone ? `<button class="dx-link" data-dx="toggle-filter">${D.filter === 'all' ? 'Hide' : 'Show'} ${nDone} done</button>` : ''}</div>
-      ${shown.length ? (multi ? [...shown.filter(c => cmTab(c) === here), ...shown.filter(c => cmTab(c) !== here)] : shown).map(card).join('') : `<p class="muted small dx-none">${top.length ? 'Nothing open. Everything is resolved.' : 'No comments yet. Select a piece of text and write what you think.'}</p>`}`;
+      ${shown.length ? (multi ? [...shown.filter(c => cmTab(c) === here), ...shown.filter(c => cmTab(c) !== here)] : shown).map(card).join('') : `<p class="muted small dx-none">${top.length ? 'Nothing open. Everything is resolved.' : 'No comments yet. Select a piece of text, or click on a word, and press Comment.'}</p>`}`;
   }
   /* ------------------------------------------------------------- reference check: what a copy-editor would query */
   const RC_FILL = new Set(['year', 'title', 'journal', 'volume', 'issue', 'pages', 'publisher', 'doi']);
@@ -2634,39 +2633,16 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     const ta = $('#dx-text', D.host); if (!ta || !D.can) { toast('Switch to Write mode to insert text.'); return; }
     const s = ta.selectionStart, e = ta.selectionEnd; put(ta, [{at: s, del: e - s, ins: text}], s + text.length); paintSide();
   }
-  async function createComment({a, b, body = '', rep = null, ins = false, to = [], due = ''}) {
-    const R = D.R, B = R.B; let anchor = null, quote = '';
-    if (ins) { if (a > 0) { anchor = [[B.vis[a - 1].c, B.vis[a - 1].a], [B.vis[a - 1].c, B.vis[a - 1].a]]; quote = B.vis[a - 1].ch; } else if (B.head) anchor = [B.head, B.head]; }
-    else if (b > a) { anchor = anchorFor(B, a, b); quote = selText({a, b}).slice(0, 300); }
+  async function createComment({anchor = null, quote = '', body = '', rep = null, ins = false, to = [], due = ''}) {
     try {
-      const r = await api(`${base()}/${q(D.id)}/comments`, {method: 'POST', body: {body, anchor, quote, rep, ins, to, due}});
-      absorb(r); D.side = 'comments'; applyRemote(); paintSide(); return true;
+      const id = hex16(), r = await api(`${base()}/${q(D.id)}/comments`, {method: 'POST', body: {id, body, anchor, quote, rep, ins, to, due}});
+      absorb(r); D.side = 'comments'; D.selCm = id; applyRemote(); paintSide();
+      const sb = $('.dx-sbody', D.host), c = sb && $(`.dx-c[data-cm="${CSS.escape(id)}"]`, sb);      // its card comes into view, inside the panel only: the text does not move
+      if (c) { const p = sb.getBoundingClientRect(), k = c.getBoundingClientRect(); if (k.top < p.top || k.bottom > p.bottom) sb.scrollTop += k.top - p.top - 12; }
+      return true;
     } catch (err) { toast(err.message, 'error'); return false; }
   }
-  async function addComment(suggest) {
-    if (!D.can) return;
-    const R = D.R, S = D.rsel || selection(), box = $('#dx-cnew', D.host), body = (box?.value || '').trim();
-    const sel = S && S.b > S.a && S.b <= R.B.vis.length ? S : null;
-    if (suggest && !sel) { toast('Select the text you want to change first.'); return; }
-    let rep = null;
-    if (suggest) { rep = await askText('Suggest a change', 'New wording for the selected text (leave empty to suggest deleting it).', selText(sel)); if (rep === null) return; }
-    else if (!body && !(D.asg.on && sel)) { toast('Write your comment first.'); box?.focus(); return; }
-    const asg = !suggest && D.asg.on ? {to: D.asg.to ? [D.asg.to] : [], due: D.asg.due} : {to: [], due: ''};
-    if (!suggest && D.asg.on && !asg.to.length && !asg.due) { toast('Choose who the task is for, or a deadline.'); return; }
-    if (!suggest && !sel) { toast('Select the text this comment is about first.'); return; }
-    if (box) box.value = '';     // emptied before the panel is redrawn (it keeps the draft otherwise), put back only if it fails
-    if (await createComment({a: sel.a, b: sel.b, body, rep, ...asg})) { if (asg.to.length || asg.due) { D.asg = {on: false, to: '', due: ''}; paintSide(); } toast(suggest ? 'Suggestion added' : asg.to.length || asg.due ? 'Task added' : 'Comment added'); $('#dx-cnew', D.host)?.focus(); }
-    else { const nb = $('#dx-cnew', D.host); if (nb && !nb.value) nb.value = body; }
-  }
   const selText = S => D.R.B.text.slice(D.R.B.off[S.a], D.R.B.off[S.b]);
-  function askText(title, hint, value) {
-    return new Promise(resolve => {
-      const m = modal(`<h3>${esc(title)}</h3><p class="muted small">${esc(hint)}</p><textarea class="input" id="dx-ask" rows="5" style="width:100%">${esc(value || '')}</textarea>
-        <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="dx-ask-ok">Suggest</button></div>`);
-      let res = null; m.onclose = () => resolve(res); $('#dx-ask-ok', m.el).onclick = () => { res = $('#dx-ask', m.el).value; m.close(); };
-      setTimeout(() => $('#dx-ask', m.el).focus(), 40);
-    });
-  }
   async function cmCall(method, path, body) {
     try { const r = await api(`${base()}/${q(D.id)}/comments${path}`, {method, body}); absorb(r); applyRemote(); paintSide(); return r; }
     catch (err) { toast(err.message, 'error'); return null; }
@@ -2966,7 +2942,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     if (a == null || b == null) return null;
     return {a: Math.min(a, b), b: Math.max(a, b), rect: r.getBoundingClientRect()};
   }
-  function hideBubble() { $('.dx-bubble')?.remove(); $('.dx-comp')?.remove(); }
+  function hideBubble() { $('.dx-bubble')?.remove(); }
   function placeAt(el, rect) {
     document.body.appendChild(el); const w = el.offsetWidth, h = el.offsetHeight;
     let x = rect.left + rect.width / 2 - w / 2, y = rect.top - h - 8; if (y < 8) y = rect.bottom + 8;
@@ -2980,31 +2956,111 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     el.innerHTML = D.mode === 'suggest' ? `<button data-bub="comment">${ic('chat')}Comment</button>` : S.b > S.a ? `<button data-bub="comment">${ic('chat')}Comment</button><button data-bub="replace">${ic('pen')}Suggest edit</button><button data-bub="delete">${ic('trash')}Suggest deleting</button>`
       : `<button data-bub="insert">${ic('plus')}Suggest inserting text here</button>`;
     el.addEventListener('mousedown', e => e.preventDefault());       // keep the selection while clicking
-    el.addEventListener('click', e => { const k = e.target.closest('[data-bub]')?.dataset.bub; if (k) composer(k, S); });
+    el.addEventListener('click', e => { const k = e.target.closest('[data-bub]')?.dataset.bub; if (k) { hideBubble(); newBox(k, S); } });
     placeAt(el, S.rect);
   }
-  function composer(kind, S) {
-    hideBubble(); const B = D.R.B, old = S.b > S.a ? selText(S) : '';
-    const el = document.createElement('div'); el.className = 'dx-comp';
-    const title = {comment: 'Comment', replace: 'Suggest an edit', insert: 'Suggest inserting text', delete: 'Suggest deleting this text'}[kind];
-    el.innerHTML = `<div class="dx-comp-t">${esc(title)}</div>${old ? `<div class="dx-comp-q">${esc(truncate(old, 160))}</div>` : ''}
-      ${kind === 'delete' ? '' : `<textarea class="input" rows="${kind === 'comment' ? 3 : 4}" placeholder="${kind === 'comment' ? 'Write a comment…' : kind === 'insert' ? 'Text to insert' : 'New wording'}">${kind === 'replace' ? esc(old) : ''}</textarea>`}
-      ${kind === 'comment' || kind === 'delete' ? '' : '<input class="input dx-why" maxlength="300" placeholder="Why? (optional)">'}
-      <div class="dx-row"><button class="btn small primary" data-ok>${kind === 'comment' ? 'Comment' : 'Suggest'}</button><button class="btn small" data-no>Cancel</button></div>`;
-    placeAt(el, S.rect);
-    const ta = $('textarea', el); if (ta) { ta.focus(); if (kind === 'replace') ta.select(); }
-    $('[data-no]', el).onclick = () => el.remove();
-    const go = async () => {
-      const txt = ta ? ta.value : '', why = $('.dx-why', el)?.value.trim() || '';
-      if (kind === 'comment' && !txt.trim()) { ta.focus(); return; }
-      if (kind === 'insert' && !txt) { ta.focus(); return; }
-      if (kind === 'replace' && txt === old) { toast('Change the text first.'); return; }
-      const ok = await createComment(kind === 'comment' ? {a: S.a, b: S.b, body: txt} : kind === 'delete' ? {a: S.a, b: S.b, rep: ''} : kind === 'insert' ? {a: S.a, b: S.a, rep: txt, body: why, ins: true} : {a: S.a, b: S.b, rep: txt, body: why});
-      if (ok) { el.remove(); window.getSelection()?.removeAllRanges(); }
-    };
-    $('[data-ok]', el).onclick = go;
-    el.addEventListener('keydown', e => { if (e.key === 'Escape') el.remove(); if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) go(); });
-    if (kind === 'delete') go();
+  /* ---- writing a comment, as in Word: a small box next to the text it is about. Another wording for a passage is written in the same box.
+     The text stays marked meanwhile, and its place is kept by its characters (anchor): it follows what the others type. */
+  let box = null;      // {el, kind, did, sid, anchor, quote, old, rect}
+  const BOX_T = {comment: 'Comment', replace: 'Suggest another wording', insert: 'Suggest inserting text'};
+  function placeOf(S, ins) {
+    const B = D.R.B, id = i => [B.vis[i].c, B.vis[i].a];
+    if (ins) return S.a > 0 ? {anchor: [id(S.a - 1), id(S.a - 1)], quote: B.vis[S.a - 1].ch} : {anchor: B.head ? [B.head, B.head] : null, quote: ''};
+    return {anchor: anchorFor(B, S.a, S.b), quote: selText(S).slice(0, 300)};
+  }
+  function wordAt(i) {      // no text selected: the word where the cursor is, or the nearest one (a whole citation, link or picture; never a mark such as {red})
+    const B = D.R.B, p = B.off[i]; let best = null, d0 = Infinity;
+    for (const m of B.text.matchAll(/<!--.*?-->|\[@[^\]\n]*\]|!?\[[^\]\n]*\]\([^)\n]*\)|<\/?\w+>|\{[^}\n]*\}|[\p{L}\p{N}]+(?:['’\-.][\p{L}\p{N}]+)*/gu)) {
+      if (/^[<{]/.test(m[0])) continue;
+      const e = m.index + m[0].length, d = p < m.index ? m.index - p : p > e ? p - e : 0;
+      if (d < d0) { d0 = d; best = [m.index, e]; } else if (m.index > p) break;
+    }
+    return best && {a: offToIdx(B, best[0]), b: offToIdx(B, best[1])};
+  }
+  function boxSpan() {      // where the text of the box is now: [from, to], or null (deleted, or in another tab)
+    const B = D.R?.B; if (!box?.anchor || box.kind === 'insert' || box.did !== D.id || !B) return null;
+    const a = visBefore(B, box.anchor[0]), b = visAfter(B, box.anchor[1]); return a == null || b == null || b <= a ? null : [a, b];
+  }
+  function boxRect() {      // the same on the screen
+    const X = boxSpan(), B = D.R?.B, ta = $('#dx-text', D.host), src = $('#dx-src', D.host); if (!X) return null; let rs = [];
+    if (ta) {
+      if (!boxOk(ta)) return null; const s = ta.comp ? ta.comp.at(X[0]) : B.off[X[0]], e = ta.comp ? ta.comp.at(X[1], true) : B.off[X[1]];
+      if (ta.rich) rs = [...ta.rects(s, e)]; else { const o = ta.getBoundingClientRect(); rs = measure(ta, [{s, e}])[0].map(r => ({left: o.left + r.x, top: o.top + r.y, width: r.w, height: r.h})); }
+    } else if (src) {
+      const ts = $$('.dx-t[data-a]', src), at = i => { const t = ts.filter(x => +x.dataset.a <= i).pop(); return t?.firstChild ? [t.firstChild, Math.min(B.off[i] - B.off[+t.dataset.a], t.firstChild.length)] : null; }, f = at(X[0]), t = at(X[1] - 1);
+      if (f && t) { const r = document.createRange(); r.setStart(...f); r.setEnd(t[0], Math.min(t[1] + 1, t[0].length)); rs = [...r.getClientRects()]; }
+    }
+    if (!rs.length) return null; const top = Math.min(...rs.map(r => r.top)), bottom = Math.max(...rs.map(r => r.top + r.height));
+    return {left: rs[0].left, top, bottom};
+  }
+  function placeBox() {      // under its text, or over it when there is no room; it stays on the screen when the text is scrolled away
+    if (!box || !D.R) return; const r = box.rect = boxRect() || box.rect, el = box.el, w = el.offsetWidth, h = el.offsetHeight, pg = $('#dx-page', D.host)?.getBoundingClientRect();
+    const lo = Math.max(8, ($('#dx-stick', D.host)?.getBoundingClientRect().bottom || 0) + 6), hi = innerHeight - h - 8, right = Math.min(innerWidth, pg && pg.width > w + 16 ? pg.right : innerWidth);
+    let y = r ? r.bottom + 8 : lo; if (r && y > hi && r.top - h - 8 >= lo) y = r.top - h - 8;
+    el.style.left = Math.max(8, Math.min(r ? r.left : (pg?.left || 0) + 24, right - w - 8)) + 'px'; el.style.top = Math.max(8, Math.min(Math.max(y, lo), hi)) + 'px';
+  }
+  const boxData = () => { const v = s => $(s, box.el), on = !!v('[data-bx-task]')?.checked; return {text: v('textarea').value, why: v('.dx-why')?.value || '', task: on, to: on ? v('[data-bx-to]').value : '', due: on ? v('[data-bx-due]').value : ''}; };
+  const boxEmpty = () => { const d = boxData(); return !d.task && !d.why.trim() && (box.kind === 'replace' ? d.text === box.old : !d.text.trim()); };
+  // what is written and not sent when the document is closed comes back when it is opened again, on this computer
+  const draftKey = (sid, did) => `papershelf-comment:${sid}/${did}`;
+  function closeBox(keep = false) {
+    if (!box) return; const {el, kind, sid, did, anchor, quote, old} = box;
+    if (keep && !boxEmpty()) try { localStorage.setItem(draftKey(sid, did), JSON.stringify({kind, anchor, quote, old, ...boxData()})); } catch (e) { /* ignore */ }
+    box = null; el.remove(); if (D.R) remoteSoon();
+  }
+  function draftBack() {
+    let d = null; try { const k = draftKey(D.sid, D.id); d = JSON.parse(localStorage.getItem(k) || 'null'); localStorage.removeItem(k); } catch (e) { /* ignore */ }
+    if (d && D.can && !D.R.gone) openBox(d.kind, d, d);
+  }
+  const backToText = () => $('#dx-text', D.host)?.focus({preventScroll: true});
+  function newBox(kind, S = null) {
+    if (!D.can || !D.R || D.R.gone) return;
+    const ta = $('#dx-text', D.host), src = $('#dx-src', D.host);
+    if (D.view || (!ta && !src)) { toast(D.view ? 'This is an earlier version. Go back to the current one to comment.' : 'Go back to editing to comment on the text.'); return; }
+    S = S || (ta ? selection() : readSelection() || D.rsel); if (S && S.b > D.R.B.vis.length) S = null;
+    const some = !!S && S.b > S.a;
+    if (kind === 'delete') { if (some) createComment({...placeOf(S), rep: ''}); return; }
+    if (box) {      // one is being written: it moves to the text selected now, with its words
+      if (some && kind === 'comment' && box.kind === 'comment' && box.did === D.id) { Object.assign(box, placeOf(S)); quoteBox(); placeBox(); remoteSoon(); }
+      $('textarea', box.el).focus({preventScroll: true}); return;
+    }
+    if (!some && kind === 'replace') { toast('Select the text you want to change first.'); return; }
+    if (!some && kind === 'comment') { S = wordAt(S ? S.a : 0); if (!S) { toast('Write some text first, then comment on it.'); return; } }
+    openBox(kind, {...placeOf(S, kind === 'insert'), old: kind === 'replace' ? selText(S) : '', rect: S.rect || null});
+  }
+  function quoteBox() { const e = $('.dx-comp-q', box.el), t = box.kind === 'replace' ? box.old : box.quote; e.hidden = box.kind === 'insert' || !t; e.textContent = truncate(headText(t || ''), 120); }
+  function openBox(kind, at, was = {}) {
+    closeBox(); hideBubble(); closePop(); chipsOff(true);
+    const el = document.createElement('div'); el.className = 'dx-comp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', BOX_T[kind]);
+    el.innerHTML = `<div class="dx-comp-t">${kind === 'comment' ? `${av(au(D.R.me), peopleName(D.R.me), 22)}<span>${esc(peopleName(D.R.me))}</span>` : `<span>${BOX_T[kind]}</span>`}<button class="dx-x" data-no title="Close without ${kind === 'comment' ? 'commenting' : 'suggesting'}" aria-label="Close">✕</button></div>
+      <div class="dx-comp-q"></div>
+      <textarea class="input" rows="2" placeholder="${kind === 'comment' ? 'Write a comment…' : kind === 'insert' ? 'Text to insert' : 'New wording (empty: suggest deleting it)'}"></textarea>
+      ${kind === 'comment' ? `<label class="dx-bxt small"><input type="checkbox" data-bx-task> Make it a task <span class="muted">(for someone, with a deadline)</span></label>
+        <div class="dx-row dx-asg-f" hidden><select class="input" data-bx-to aria-label="Who is it for">${asgOptions(was.task ? was.to : D.R.me)}</select><input type="date" class="input" data-bx-due aria-label="Deadline"></div>`
+        : '<input class="input dx-why" maxlength="300" placeholder="Why? (optional)">'}
+      <div class="dx-row"><span class="muted small">${MOD}+Enter</span><span class="grow"></span><button class="btn small" data-no>Cancel</button><button class="btn small primary" data-ok>${kind === 'comment' ? 'Comment' : 'Suggest'}</button></div>`;
+    document.body.appendChild(el);
+    box = {el, kind, sid: D.sid, did: D.id, anchor: at.anchor, quote: at.quote, old: at.old || '', rect: at.rect || null}; quoteBox();
+    const ta = $('textarea', el), task = $('[data-bx-task]', el), grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(220, ta.scrollHeight + 2) + 'px'; placeBox(); };
+    ta.value = was.text ?? box.old; if ($('.dx-why', el)) $('.dx-why', el).value = was.why || '';
+    if (task) { const show = () => { $('.dx-asg-f', el).hidden = !task.checked; placeBox(); }; task.checked = !!was.task; $('[data-bx-due]', el).value = was.due || ''; task.onchange = show; show(); }
+    grow(); ta.focus({preventScroll: true}); if (kind === 'replace' && was.text == null) ta.select(); remoteSoon();
+    ta.oninput = grow; $$('[data-no]', el).forEach(b => { b.onclick = () => { closeBox(); backToText(); }; }); $('[data-ok]', el).onclick = sendBox;
+    el.addEventListener('keydown', e => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (boxEmpty()) closeBox(); backToText(); }      // with something written the box stays, and Esc only goes back to the text
+      else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendBox(); }
+    });
+  }
+  async function sendBox() {
+    const b = box; if (!b || b.sending) return; const d = boxData(), body = d.text.trim(), ta = $('textarea', b.el);
+    if (b.kind === 'replace' && d.text === b.old) { toast('Change the text first.'); ta.focus(); return; }
+    if (b.kind === 'comment' && d.task && !d.to && !d.due) { toast('Choose who the task is for, or a deadline.'); return; }
+    if (b.kind === 'insert' ? !d.text : b.kind === 'comment' && !body && !d.task) { ta.focus(); return; }
+    b.sending = true; const ok = $('[data-ok]', b.el); ok.disabled = true;
+    const at = {anchor: b.anchor, quote: b.quote}, done = await createComment(b.kind === 'comment' ? {...at, body, to: d.to ? [d.to] : [], due: d.due} : {...at, rep: d.text, body: d.why.trim(), ins: b.kind === 'insert'});
+    b.sending = false; ok.disabled = false; if (!done || box !== b) return;
+    closeBox(); window.getSelection()?.removeAllRanges(); backToText();
   }
   function moreMenu(btn) {
     $('.dx-pop')?.remove(); const R = D.R;
@@ -3033,7 +3089,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     await flushAll();
     const url = `/?doc=${q(D.sid)}/${q(D.id)}`, w = window.open(url, 'ps-doc-' + D.id, 'popup=yes,width=1040,height=920');
     if (!w) { toast('Your browser blocked the new window. Allow pop-ups for PaperShelf and try again.', 'error'); return; }
-    D.ext.add(D.sid + '/' + D.id); stopPoll(); D.id = null; D.R = null; D.view = null; hideBubble();
+    D.ext.add(D.sid + '/' + D.id); stopPoll(); D.id = null; D.R = null; D.view = null; hideBubble(); closeBox(true);
     await loadList(); paintList(); toast('The document is open in its own window. Write there; this window is free for your library.');
   }
   function setSplit(on) {
@@ -3274,7 +3330,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       }
       if (inTx(e.target) && (e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyZ' || (e.code === 'KeyY' && e.ctrlKey && !e.metaKey))) { e.preventDefault(); undo(e.code === 'KeyY' || e.shiftKey); return; }
       if (D.R && !D.view && (e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyP') { e.preventDefault(); togglePreview(); return; }
-      if (inTx(e.target) && (e.metaKey || e.ctrlKey) && e.altKey && (e.key.toLowerCase() === 'm' || e.code === 'KeyM')) { e.preventDefault(); D.sel = selection(); D.side = 'comments'; paintSide(); $('#dx-cnew', host)?.focus(); }
+      if (inTx(e.target) && (e.metaKey || e.ctrlKey) && e.altKey && (e.key.toLowerCase() === 'm' || e.code === 'KeyM')) { e.preventDefault(); newBox('comment'); return; }
       if (inTx(e.target) && e.key === 'Enter' && D.can && !e.shiftKey && !e.metaKey && !e.ctrlKey) {   // continue a list
         const t = theTx(e.target), s = t.selectionStart, ls = t.value.lastIndexOf('\n', s - 1) + 1, line = t.value.slice(ls, s), m = line.match(/^(\s*)(- \[[ x]\] |[-*] (?:\{list:\w+\} ?)?|(\d+)([.)] (?:\{list:\w+\} ?)?)|> )(.*)$/);
         if (m && s === t.selectionEnd) {
@@ -3293,16 +3349,11 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     host.addEventListener('mousedown', e => { if (inTx(e.target)) chipsOff(); });
     host.addEventListener('input', e => { if (inTx(e.target)) { chipsOff(true); remoteSoon(); } if (e.target.matches?.('[data-rbox]')) D.repDraft = e.target.value; });
     host.addEventListener('keydown', e => { if (e.target.matches?.('[data-rbox]') && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('[data-dx-rsend]', host)?.click(); } });
-    host.addEventListener('mousedown', e => { if (e.target.closest('.dx-words, .dx-zoom')) e.preventDefault(); });   // keep the selection
+    host.addEventListener('mousedown', e => { if (e.target.closest('.dx-words, .dx-zoom, [data-dx=comment-add], [data-dx=suggest-add]')) e.preventDefault(); });   // keep the selection
     host.addEventListener('dblclick', e => { const b = e.target.closest('.dx-tab.on [data-dx-tab]'); if (b && D.can && D.R && !D.R.gone) { e.preventDefault(); renameTab(D.R.tabs.findIndex(t => t.key === b.dataset.dxTab)); } });
     document.addEventListener('selectionchange', () => { if (D.host && document.contains(D.host)) countSoon(); });
     host.addEventListener('input', subInput); host.addEventListener('change', subInput);
     host.addEventListener('input', e => { countSoon(); if (inTx(e.target) && !theTx(e.target).rich) { const w = e.target.parentNode; if (w.classList.contains('rich') || e.target.value.includes('{/}') || e.target.value.includes('{/pt}') || e.target.value.includes('{/font}') || MARK_RE.test(e.target.value)) paintMirror(); } });
-    host.addEventListener('change', e => {
-      const t = e.target;
-      if (t.matches('[data-dx-asgon]')) { D.asg.on = t.checked; if (t.checked && !D.asg.to) D.asg.to = D.R.me || ''; paintSide(); }
-      else if (t.id === 'dx-asg-to') D.asg.to = t.value; else if (t.id === 'dx-asg-due') D.asg.due = t.value;
-    });
     host.addEventListener('mouseup', e => { if (inTx(e.target)) { chipsOff(); tblTools(); presSoon(); paintFloat(); caretComment(theTx(e.target)); } });
     let wh = 0, whT = 0; host.addEventListener('wheel', e => {      // Ctrl + wheel, or two fingers on a trackpad (the browser sends the same event)
       if (!e.ctrlKey || !D.R || !e.target.closest('#dx-page')) return; e.preventDefault();
@@ -3317,7 +3368,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     });
     host.addEventListener('mousedown', e => { if (D.olPop && !e.target.closest('#dx-ol, #dx-olbtn')) closeOutlinePop(); });
     host.addEventListener('keydown', e => { if (e.key === 'Escape' && D.olPop) { closeOutlinePop(); $('#dx-olbtn', host)?.focus(); } });
-    window.addEventListener('scroll', () => { if (document.getElementById('dx-selhl')) chipsOff(true); if (D.R && D.host && document.body.contains(D.host)) placeFloat(); }, {passive: true, capture: true});
+    window.addEventListener('scroll', () => { if (document.getElementById('dx-selhl')) chipsOff(true); if (D.R && D.host && document.body.contains(D.host)) { placeFloat(); placeBox(); } }, {passive: true, capture: true});
     window.addEventListener('resize', () => { if (D.R && D.host && document.body.contains(D.host)) { const ta = $('#dx-text', D.host); if (ta) autosize(ta); placeFloat(); remoteSoon(); } });      // the lines wrap at another width: the box needs another height
     host.addEventListener('dragover', e => { if (inTx(e.target) && [...(e.dataTransfer?.items || [])].some(x => x.type.startsWith('image/'))) e.preventDefault(); });
     host.addEventListener('drop', onDrop);
@@ -3346,7 +3397,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     });
     host.addEventListener('mouseup', e => { if ((D.mode === 'marks' || D.mode === 'suggest') && e.target.closest('#dx-src') && !e.target.closest('[data-cmref]')) setTimeout(showBubble, 10); });
     host.addEventListener('keyup', e => { if ((D.mode === 'marks' || D.mode === 'suggest') && e.shiftKey && e.target.closest?.('#dx-src, body')) setTimeout(showBubble, 10); });
-    document.addEventListener('mousedown', e => { if (!e.target.closest('.dx-bubble, .dx-comp') && !e.target.closest('#dx-src')) hideBubble(); });
+    document.addEventListener('mousedown', e => { if (!e.target.closest('.dx-bubble') && !e.target.closest('#dx-src')) hideBubble(); if (box && !e.target.closest('.dx-comp') && boxEmpty()) closeBox(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') hideBubble(); });
     document.addEventListener('keydown', e => {      // Esc in Preview: back to the text. First it closes what is open over the page, and leaves the box one is writing in
       if (e.key !== 'Escape' || e.isComposing || !D.R || D.mode !== 'preview' || D.view || !D.host?.getClientRects().length) return;
@@ -3440,8 +3491,8 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       if (t.closest('[data-dx=count]')) return countDialog();
       if (t.closest('[data-dx=authors]')) { D.auth = !D.auth; paintPage(); paintMirror(); return; }
       const ag = t.closest('[data-dx-asg]')?.dataset.dxAsg; if (ag) return asgDialog(ag);
-      if (dx === 'comment-add') return addComment(false);
-      if (dx === 'suggest-add') return addComment(true);
+      if (dx === 'comment-add') return newBox('comment');
+      if (dx === 'suggest-add') return newBox('replace');
       if (dx === 'toggle-filter') { D.filter = D.filter === 'all' ? 'open' : 'all'; paintPage(); return paintSide(); }
       if (dx === 'snap') { const l = $('#dx-vl', host).value; try { const r = await api(`${base()}/${q(D.id)}/snaps`, {method: 'POST', body: {label: l}}); absorb(r); paintSide(); toast('Version saved.'); } catch (err) { toast(err.message, 'error'); } return; }
       if (dx === 'restore') return restore();
@@ -3451,12 +3502,12 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       if (grantClick(t)) return;
       if (subClick(t)) return;
       const side = t.closest('[data-dx-side]')?.dataset.dxSide; if (side) { if (side === 'library' && !D.split) return setSplit(true); D.side = side; const ed = edMode() && $('#dx-text', host); if (ed) D.sel = selection(); paintSide(); refsSoon(0);
-        if (ed && side === 'cite') $('#dx-cq', host)?.focus({preventScroll: true}); else if (ed && side === 'comments' && D.sel) $('#dx-cnew', host)?.focus({preventScroll: true});      // ready to search, or to write about the selected text
+        if (ed && side === 'cite') $('#dx-cq', host)?.focus({preventScroll: true}); else if (ed && side === 'comments' && D.sel?.b > D.sel?.a && !D.R.comments.some(c => c.id === D.selCm && c.anchor && visBefore(D.R.B, c.anchor[0]) === D.sel.a && visAfter(D.R.B, c.anchor[1]) === D.sel.b)) newBox('comment');      // ready to search, or to write about the selected text (not the one of a comment just opened)
         return; }
       const tb = t.closest('[data-tbl]')?.dataset.tbl; if (tb) return tblOp(tb);
       const lt = t.closest('[data-lt]')?.dataset.lt; if (lt) return listType(lt);
       const fmt = t.closest('[data-fmt]')?.dataset.fmt;
-      if (fmt) { if (fmt === 'comment') { D.sel = selection(); D.side = 'comments'; paintSide(); $('#dx-cnew', host)?.focus(); return; } if (fmt === 'cite') { D.side = 'cite'; paintSide(); refsSoon(0); $('#dx-cq', host)?.focus(); return; } if (fmt === 'image') return pickImage(); return wrap(fmt); }
+      if (fmt) { if (fmt === 'comment') return newBox('comment'); if (fmt === 'cite') { D.side = 'cite'; paintSide(); refsSoon(0); $('#dx-cq', host)?.focus(); return; } if (fmt === 'image') return pickImage(); return wrap(fmt); }
       const imi = t.closest('[data-dx-imgins]')?.dataset.dxImgins; if (imi) { const [id, nm] = imi.split('|'); const ta = $('#dx-text', host); if (ta) { const v = ta.value, s2 = ta.selectionStart; insertAtCursor(`${s2 && v[s2 - 1] !== '\n' ? '\n\n' : ''}![${nm}](img:${id})\n\n`); } return; }
       if (t.closest('[data-dx="refcheck-online"]')) return checkOnline();
       const rtg = t.closest('[data-dx-rtoggle]')?.dataset.dxRtoggle; if (rtg) { D.rcOpen = D.rcOpen || new Set(); D.rcOpen.has(rtg) ? D.rcOpen.delete(rtg) : D.rcOpen.add(rtg); paintSide(); return; }
@@ -3482,6 +3533,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
   }
   let sideT = null; const paintSideSoon = () => { clearTimeout(sideT); sideT = setTimeout(paintSide, 400); };
 
+  window.addEventListener('pagehide', () => closeBox(true));      // the window is closed or loaded again: the comment not sent waits for the document
   window.addEventListener('beforeunload', () => { if (D.R && (D.R.ops[D.R.ok] || []).length > D.R.sent) { try { navigator.sendBeacon?.(`${base()}/${q(D.id)}/ops`, new Blob([JSON.stringify({from: D.R.sent, ops: D.R.ops[D.R.ok].slice(D.R.sent)})], {type: 'application/json'})); } catch (e) { /* ignore */ } } });
 
   /* ------------------------------------------------------------- mounting inside the Lab (or in a window of its own) */
@@ -3507,7 +3559,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
   // true while someone is writing: the lab must not redraw the page under their fingers
   const busy = sid => !!(D.R && D.id && D.sid === sid && D.host && document.body.contains(D.host));
   function leave() { if (D.standalone) return;      // the app behind a document window must not tear the document down
-    stopPoll(); flushAll(); D.id = null; D.R = null; D.view = null; D.host = null; hideBubble(); document.body.classList.remove('dx-split-on'); }
+    stopPoll(); flushAll(); D.id = null; D.R = null; D.view = null; D.host = null; hideBubble(); closeBox(true); document.body.classList.remove('dx-split-on'); }
 
   // a document in a window of its own: ?doc=<group>/<document>
   const chan = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('papershelf-docs') : null;

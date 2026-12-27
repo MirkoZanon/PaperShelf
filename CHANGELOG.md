@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.33 – 2026-12-27
+- **Comments are written next to the text, as in Word**: select some text, or just click on a word, and press **Comment** (or ⌘/Ctrl+Alt+M). A small box opens right there, and the text it is about stays marked while you write. ⌘/Ctrl+Enter sends it, Esc closes an empty one.
+- The box follows its text when others are typing. For another passage, select it and press **Comment** again: what you wrote moves there. A comment not sent comes back when you open the document again on the same computer.
+- **Suggest change** uses the same box, with room for the reason. *Make it a task* is in the box of the comment.
+- The Comments panel now has only the two buttons and the list. Existing comments, replies and suggestions stay as they are.
+
 ## 4.32 – 2026-12-27
 - **References**, a new button in the toolbar of a document: the reference style, the journal you write for and the check of what is missing in the references. They were at the top of *Cite*. A number on the button says how many cited references need a look.
 - **Cite is only for citing**: the search comes first, then the papers that fit what you are writing. The names of the papers take the whole width.
