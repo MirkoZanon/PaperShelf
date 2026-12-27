@@ -16,6 +16,11 @@ const SORTS = {
   title: ['Title A–Z', (a, b) => a.title.localeCompare(b.title)],
 };
 
+// the library next to a document (docs.js): this page inside the main one, with the library only. Header, notices and checks are those of the main page
+const PANEL = window.parent !== window && new URLSearchParams(location.search).has('embed');
+if (PANEL) document.body.classList.add('panel');
+const PREFS = PANEL ? 'papershelf-prefs-panel' : 'papershelf-prefs';      // the panel has its own views: it never changes those of the main window
+
 const state = {
   papers: [], groups: [], settings: {}, dataDir: '',
   view: {type: 'reading'}, area: 'reading', search: '', keyword: null, sort: 'added_desc', includeSub: true,
@@ -27,7 +32,7 @@ const styleName = id => state.styles.find(s => s.id === id)?.name || 'APA 7th ed
 
 function loadPrefs() {
   try {
-    const p = JSON.parse(localStorage.getItem('papershelf-prefs') || '{}');
+    const p = JSON.parse(localStorage.getItem(PREFS) || '{}');
     if (SORTS[p.sort]) state.sort = p.sort;
     if (typeof p.includeSub === 'boolean') state.includeSub = p.includeSub;
     state.collapsed = new Set(p.collapsed || []);
@@ -37,7 +42,7 @@ function loadPrefs() {
   } catch (e) { /* storage unavailable */ }
 }
 function savePrefs() {
-  try { localStorage.setItem('papershelf-prefs', JSON.stringify({sort: state.sort, includeSub: state.includeSub, collapsed: [...state.collapsed], mode: state.mode, tab: state.tab, libScope: state.libScope, navMore: !!state.navMore, kwOpen: state.kwOpen !== false, details: !!state.details, arrange: state.arrange || {}, grpMode: state.grpMode || 'each', grpClosed: [...(state.grpClosed || [])], grpRank: state.grpRank || {}, closed: [...(state.closed || [])], sidePin: state.sidePin || {}, v: 2})); }
+  try { localStorage.setItem(PREFS, JSON.stringify({sort: state.sort, includeSub: state.includeSub, collapsed: [...state.collapsed], mode: state.mode, tab: state.tab, libScope: state.libScope, navMore: !!state.navMore, kwOpen: state.kwOpen !== false, details: !!state.details, arrange: state.arrange || {}, grpMode: state.grpMode || 'each', grpClosed: [...(state.grpClosed || [])], grpRank: state.grpRank || {}, closed: [...(state.closed || [])], sidePin: state.sidePin || {}, v: 2})); }
   catch (e) { /* ignore */ }
 }
 
@@ -1593,6 +1598,7 @@ async function pollEvents() {
   schedulePoll(next);
 }
 async function handleEvent(e) {
+  if (PANEL) { if (e.type === 'attached') await loadLibrary().catch(() => {}); return; }      // the main window tells
   if (e.type === 'attached') {
     await loadLibrary().catch(() => {});
     toast(`📎 PDF attached to “${truncate(e.title, 70)}” (${e.file}).`, 'ok', 8000);
@@ -1607,6 +1613,7 @@ async function handleEvent(e) {
   }
 }
 function setTab(tab, {keepView = false} = {}) {
+  if (PANEL && tab === 'home') tab = 'library';
   if (state.tab === 'write' && tab !== 'write' && typeof Write !== 'undefined') Write.leave();
   if (tab === 'reading' || tab === 'library' || tab === 'discover') {
     // each button shows its whole page (no label or keyword selected) – Discover can keep the label you were looking at
@@ -1835,6 +1842,8 @@ function bind() {
     const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     if (lines.length > 1) { e.preventDefault(); openBulkAdd(lines.join('\n')); }
   });
+  $('#panel-back').addEventListener('click', () => setTab(state.libScope === 'reading' ? 'reading' : 'library'));
+  $('#panel-close').addEventListener('click', () => window.parent.postMessage({papershelf: 'panel-close'}, location.origin));
   $('#brand-btn').addEventListener('click', () => { $('#more-menu').classList.remove('open'); setTab('home'); });
   document.addEventListener('click', e => { if (!e.target.closest('#brand-menu')) $('#brand-menu').classList.remove('open'); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') $$('.menu.open').forEach(m => m.classList.remove('open')); });
@@ -2212,11 +2221,13 @@ function handleHash() {
 async function init() {
   loadPrefs(); bind();
   try { await loadLibrary(); } catch (err) { toast(err.message, 'error', 0); }
-  const start = state.settings.start_page || 'home';  // Settings → General → Open PaperShelf on
-  setTab(['home', 'library', 'write', 'people', 'lab'].includes(start) ? start : 'reading');
+  if (PANEL) { state.mode = 'list'; setTab(state.libScope === 'reading' ? 'reading' : 'library'); }
+  const start = PANEL ? '' : state.settings.start_page || 'home';  // Settings → General → Open PaperShelf on
+  if (!PANEL) setTab(['home', 'library', 'write', 'people', 'lab'].includes(start) ? start : 'reading');
   handleHash();
   try { lastEvent = (await api('/api/events?after=999999999')).last_id || 0; } catch (e) { /* ignore */ }
   schedulePoll(3000);
+  if (PANEL) return;
   Help.welcome();
   storageCheck();
 }

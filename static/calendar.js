@@ -188,6 +188,6 @@ const Cal = (() => {
     render(); load().then(() => { if (C.host === host && host.isConnected) render(); });
   }
   const invalidate = () => { C.loadedFor = undefined; };
-  document.addEventListener('DOMContentLoaded', () => { setTimeout(poll, 4000); setInterval(poll, 60000); });
+  document.addEventListener('DOMContentLoaded', () => { if (PANEL) return; setTimeout(poll, 4000); setInterval(poll, 60000); });
   return {mount, invalidate, eventDialog, upcoming: () => C.items};
 })();

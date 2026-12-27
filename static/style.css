@@ -2133,7 +2133,6 @@ body.doc-window .app { display: none; } body.doc-window { background: var(--bg);
 .docs-host.split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 .docs-host:not(.split) #dx-lib { display: none; }
 #dx-lib { position: sticky; top: 8px; height: calc(100vh - 20px); display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--panel); }
-.dx-libbar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border-soft); } .dx-libbar .i { width: 16px; height: 16px; vertical-align: -3px; }
 #dx-lib iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
 .docs-host.split .dx-main { grid-template-columns: 1fr; } .docs-host.split .dx-side { position: static; max-height: none; }
 body.dx-split-on .lab { grid-template-columns: 1fr; } body.dx-split-on .lab-rail { display: none; } body.dx-split-on .lab-body { padding: 14px 16px 40px; }
@@ -3101,4 +3100,15 @@ body.doc-window #detail { top: 0; } body.ref-open #detail { z-index: 45; }      
 .docs-host:not(.split) #dx-grip { display: none; }
 body.dx-gripping { cursor: col-resize; user-select: none; -webkit-user-select: none; } body.dx-gripping iframe { pointer-events: none; }
 @media (max-width: 1100px) { .docs-host.split { grid-template-columns: minmax(0, 1fr); gap: 14px; } #dx-grip { display: none; } }
-.dx-libbar > b { white-space: nowrap; } .dx-libbar > .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dx-libbar > .btn { flex: none; }
+
+/* ===== the library next to a document: only the library, in one bar the box to add a paper and Close ===== */
+.panel-only { display: none; }
+body.panel header { flex-wrap: nowrap; padding: 8px 10px; gap: 8px; }
+body.panel header > :not(#tabs):not(.panel-only), body.panel .nt-tools, body.panel #tabs > .grow { display: none; }
+body.panel .nt-read-group { order: 0; flex: 1 1 0; max-width: none; } body.panel #panel-close { display: inline-flex; flex: none; margin-left: auto; }
+body.panel.tab-people #panel-back, body.panel.tab-lab #panel-back, body.panel.tab-write #panel-back { display: inline-flex; flex: none; }
+body.panel main .view-head.view-head { display: flex; flex-flow: row wrap; align-items: center; gap: 8px; } body.panel main .view-head > .vh-left { flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; } body.panel main .view-head > .vh-center { flex: none; margin-left: auto; }
+body.panel main .view-head > .head-right { flex: 1 1 100%; order: 5; } body.panel main .view-head .search-box.search-box { flex: 1 1 100%; width: 100%; max-width: none; }
+body.panel main .view-head > .filters { order: 6; flex: 1 1 100%; }
+body.panel #refcheck-btn, body.panel #abstracts-btn { display: none; }      /* the care of the library is for the Library page */
+@media (max-width: 900px) { body.panel #detail { width: auto; left: 0; } }      /* a paper takes the whole panel, Close goes back to the list */

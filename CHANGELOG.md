@@ -2,6 +2,11 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.24 – 2026-12-27
+- **The library next to a document is now only the library**: it opens on your papers, without a second PaperShelf inside PaperShelf. The logo, the tabs, the account and the settings are only at the top of the window.
+- In the panel you can search, add a paper, open its details, read the PDF and write notes. A paper takes the whole panel, and **Close ✕** goes back to the list.
+- The panel remembers its own view (all papers or reading list, sorting) and does not change the one of the Library page.
+
 ## 4.23 – 2026-12-27
 - **Text and library side by side, with the widths you want**: when a document is open next to the library, drag the divider between them to give more space to one or the other. The line you are reading stays in place while the text moves.
 - Double-click the divider to go back to the usual widths. PaperShelf remembers your choice on this computer.

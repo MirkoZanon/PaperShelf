@@ -2918,12 +2918,12 @@ const Docs = (() => {
     D.split = on; if (on) placeSplit(); D.host.classList.toggle('split', on); document.body.classList.toggle('dx-split-on', on);
     const lib = $('#dx-lib', D.host);
     if (on && lib && !$('iframe', lib)) {
-      lib.innerHTML = `<div class="dx-libbar"><b>${ic('books')} Your library</b><span class="muted small">Read papers and take notes while you write</span><span class="grow"></span><button class="btn small" data-dx="split">Close</button></div><iframe title="Your library" src="/?embed=1"></iframe>`;
-      $('iframe', lib).addEventListener('load', e => { try { e.target.contentWindow.setTab?.('library'); } catch (err) { /* ignore */ } });
+      lib.innerHTML = '<iframe title="Your library" src="/?embed=1"></iframe>';      // opens on the library, without the header of the app (PANEL in app.js)
     }
     if (D.R) paint();
   }
 
+  window.addEventListener('message', e => { if (e.origin === location.origin && e.data?.papershelf === 'panel-close' && D.host && D.split && e.source === $('#dx-lib iframe', D.host)?.contentWindow) setSplit(false); });
   /* the divider between the document and the library: how much of the width the text takes, in % (kept on this computer) */
   const SPLIT0 = 52, SPLIT_MIN = [400, 360];      // the least width, in px, of the text and of the library (also in style.css)
   const splitNow = () => { let v = D.splitAt; if (!v) { try { v = +localStorage.getItem('papershelf-split'); } catch (e) { /* ignore */ } } return v > 0 && v < 100 ? v : SPLIT0; };

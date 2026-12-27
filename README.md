@@ -168,8 +168,8 @@ what, comments), comments with replies, suggestions to accept or reject, citatio
 (`[@Smith2020]`, with an automatic list of references), named versions and a full editing history with restore,
 export to Word / Markdown / text / PDF. Documents also hold tables and pictures, suggest citations that fit the paragraph (`[@`), and can show which text was pasted. Suggestions work like Google Docs: switch to *Suggest* and type in the text (deletions stay struck out, new text in green), or in *Review*, select text to comment, suggest
 an edit, a deletion or an insertion; they show inline and as cards to accept or reject. Who is writing, and where, is
-shown live; the document can be opened in its own window or side by side with the library (an embedded second view of
-the app). The creator can delete a document: only a marker is published, the others keep a read-only copy until they
+shown live; the document can be opened in its own window or side by side with the library (the library alone, in a
+panel with an adjustable width). The creator can delete a document: only a marker is published, the others keep a read-only copy until they
 remove it from their computer. It is near real time: what someone writes reaches the others in about 2–3 seconds, through the
 members' gists (slower while somebody types for many minutes without a break, because GitHub limits how often an account can
 write). Nothing leaves the members' own gists.

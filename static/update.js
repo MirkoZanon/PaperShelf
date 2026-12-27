@@ -178,7 +178,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#update-btn')?.addEventListener('click', () => Updates.open());
 });
 (function waitForSettings(n) {
+  if (PANEL) return;
   if (state.settings && state.settings.update_check !== undefined) { Updates.announce(); return; }
   if (n < 40) setTimeout(() => waitForSettings(n + 1), 250);
 })(0);
-setTimeout(() => Updates.autoCheck(), 5000);
+if (!PANEL) setTimeout(() => Updates.autoCheck(), 5000);
