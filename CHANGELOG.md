@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.21 – 2026-12-27
+- **Edit, Suggest and Preview in one place**: they are only in the switch at the top of the document, which stays visible while you scroll. The second *Suggest* in the toolbar and the floating *Preview* button over the text are gone.
+- To suggest another wording for one passage without leaving *Edit*, select it and use **Suggest change** in the Comments panel. ⌘/Ctrl+Alt+P still opens and closes *Preview*, and Esc closes it.
+
 ## 4.20 – 2026-12-27
 - **More types of lists in documents**: the list menu of the toolbar now has Roman numerals (i. ii. iii., I. II. III., i) ii) iii)), letters (a. b. c., A. B. C., a) b) c)), numbers with a parenthesis (1) 2) 3)), and circles, squares, dashes, arrows and check marks next to the usual dots.
 - **Checklist** is in the same menu: click a box to tick it. Word and *Preview* show the boxes too.

@@ -2395,9 +2395,6 @@ body .view-head.vh-mid > .filters { grid-row: 3; }
 /* 2.29.2 – floating Preview switch + who-is-where, always at the bottom of the document */
 .dx-float { position: fixed; bottom: 16px; right: 16px; z-index: 40; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; max-width: min(420px, calc(100vw - 24px)); }
 .dx-float > * { pointer-events: auto; }
-.dx-fab { border: 1px solid var(--border-soft); background: var(--accent); color: var(--accent-ink, #fff); font: 600 13px/1 inherit; padding: 11px 18px; border-radius: 999px; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.22); }
-.dx-fab:hover { filter: brightness(1.08); }
-.dx-fab.on { background: var(--panel); color: var(--text); border-color: var(--accent); }
 .dx-pres { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .dx-pr { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; border: 1px solid var(--border-soft); background: var(--panel); color: var(--text); border-radius: 999px; padding: 5px 12px 5px 6px; font-size: 12.5px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.16); }
 .dx-pr span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3058,7 +3055,6 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 /* ===== 4.16 The reference list under the text while writing (only to look at) ===== */
 .dx-edrefs { margin-top: 28px; padding-top: 14px; border-top: 1px dashed var(--border); cursor: default; }
 .dx-erh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; } .dx-erh h2 { margin: 0; } .dx-erh .ic { width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px; }
-body.ref-open .dx-fab { display: none; }
 .dx-refs.by-name { list-style: none; padding-left: 2em; } .dx-refs.by-name li { text-indent: -2em; }
 body.doc-window #detail { top: 0; } body.ref-open #detail { z-index: 45; }      /* the paper of a reference opens over the document */
 .dx-erh span, .dx-r-refs > span, :is(.dx-edrefs, .dx-r-refs) li .linklike { font-family: var(--dx-ui, Inter, system-ui, -apple-system, 'Segoe UI', sans-serif); font-size: 12.5px; } :is(.dx-edrefs, .dx-r-refs) li .linklike { margin-left: 6px; opacity: .55; } :is(.dx-edrefs, .dx-r-refs) li:hover .linklike, :is(.dx-edrefs, .dx-r-refs) li .linklike:focus-visible { opacity: 1; }
