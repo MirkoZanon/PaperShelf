@@ -105,6 +105,11 @@ class _Out:
         return self
 
 
+def _cut(p, names, limit) -> bool:
+    """Whether this list of authors is shortened, as the style does over `limit` authors; never with p["all_authors"] (the bibliography of a document)."""
+    return len(names) > limit and not p.get("all_authors")
+
+
 # --------------------------------------------------------------------------- #
 # Styles
 # --------------------------------------------------------------------------- #
@@ -113,7 +118,7 @@ def style_apa(p):
     names = [fam_ini(a) for a in _authors(p)]
     if len(names) == 1:
         auth = names[0]
-    elif 1 < len(names) <= 20:
+    elif len(names) > 1 and not _cut(p, names, 20):
         auth = ", ".join(names[:-1]) + ", & " + names[-1]
     elif names:
         auth = ", ".join(names[:19]) + ", . . . " + names[-1]
@@ -165,7 +170,7 @@ def style_apa(p):
 def style_nature(p):
     c, o = _Ctx(p), _Out()
     names = [fam_ini(a) for a in _authors(p)]
-    if len(names) > 5:
+    if _cut(p, names, 5):
         auth = names[0] + " et al."
     elif len(names) > 1:
         auth = ", ".join(names[:-1]) + " & " + names[-1]
@@ -198,7 +203,7 @@ def style_nature(p):
 def _science_like(p, max_authors):
     c, o = _Ctx(p), _Out()
     names = [ini_fam(a) for a in _authors(p)]
-    auth = (names[0] + " et al.") if len(names) > max_authors else ", ".join(names)
+    auth = (names[0] + " et al.") if _cut(p, names, max_authors) else ", ".join(names)
     if auth:
         o(auth + ", ")
     if c.article:
@@ -233,7 +238,7 @@ def style_pnas(p):
 def style_cell(p):
     c, o = _Ctx(p), _Out()
     names = [fam_ini_compact(a) for a in _authors(p)]
-    if len(names) > 10:
+    if _cut(p, names, 10):
         auth = ", ".join(names[:10]) + ", et al."
     elif len(names) > 1:
         auth = ", ".join(names[:-1]) + ", and " + names[-1]
@@ -266,7 +271,7 @@ def style_cell(p):
 def style_royalsociety(p):
     c, o = _Ctx(p), _Out()
     names = [fam_nlm(a) for a in _authors(p)]
-    auth = (names[0] + " et al") if len(names) > 10 else ", ".join(names)
+    auth = (names[0] + " et al") if _cut(p, names, 10) else ", ".join(names)
     if auth:
         o(auth + ". ")
     o(f"{c.year} " if c.year else "")
@@ -354,7 +359,7 @@ def style_elife(p):
 def style_vancouver(p):
     c, o = _Ctx(p), _Out()
     names = [fam_nlm(a) for a in _authors(p)]
-    auth = ", ".join(names[:6]) + ", et al" if len(names) > 6 else ", ".join(names)
+    auth = ", ".join(names[:6]) + ", et al" if _cut(p, names, 6) else ", ".join(names)
     if auth:
         o(auth + ". ")
     if c.article:

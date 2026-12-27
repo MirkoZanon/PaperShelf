@@ -40,16 +40,17 @@ def short_cite(meta: dict) -> str:
 
 
 def reference(meta: dict, style: str = "") -> str:
+    """A full reference, with all its authors in every style: only the citations in the text say "et al."."""
     if style and style in citations.STYLES:
-        return citations.cite_text(citations.paper_of_meta(meta), style)
+        return citations.cite_text({**citations.paper_of_meta(meta), "all_authors": True}, style)
     au = meta.get("authors") or []
     names = []
-    for a in au[:8]:
+    for a in au:
         fam = _family(a)
         giv = (a.get("given") or "").strip() if isinstance(a, dict) else ""
         ini = "".join(p[0] + "." for p in re.split(r"[\s.-]+", giv) if p)
         names.append(f"{fam} {ini}".strip())
-    who = ", ".join(names) + (" et al." if len(au) > 8 else "")
+    who = ", ".join(names)
     bits = [who or "Anon.", f"({meta.get('year') or 'n.d.'})", (meta.get("title") or "").rstrip(".") + "."]
     if meta.get("journal"):
         bits.append(meta["journal"].rstrip(".") + ".")

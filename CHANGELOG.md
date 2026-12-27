@@ -2,6 +2,11 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.18 – 2026-12-27
+- **All the authors in the bibliography of a document**: the full references no longer stop at the first ones with “et al.”, in any style, in *Edit*, *Preview*, PDF, Word and the other exports. The citations in the text keep “et al.”.
+- Some journals (Nature, Science, Cell, PLOS…) ask to shorten long lists of authors: PaperShelf now writes them all, so check their instructions before you submit.
+- A document or a group keeps up to 1000 authors for each paper, instead of 40.
+
 ## 4.17 – 2026-12-27
 - **Choose where the bibliography goes**: **+ Bibliography** in the toolbar puts it where the cursor is, in any tab. There is one for the whole document, it lists the papers cited in all the tabs and follows your citations, in *Edit*, *Preview*, PDF, Word and the other exports.
 - The same button moves it to another place; **Move to the end** takes it back to the end of the document. Under a title of yours, such as “Bibliography”, it has no title of its own.

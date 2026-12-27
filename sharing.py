@@ -112,7 +112,7 @@ def clean_meta(meta: dict) -> dict:
         v = meta.get(k)
         if k == "authors":
             authors = []
-            for a in (v or [])[:40]:
+            for a in (v or [])[:1000]:
                 if isinstance(a, dict):
                     authors.append({"family": str(a.get("family") or "")[:120], "given": str(a.get("given") or "")[:120]})
                 elif isinstance(a, str):
@@ -1514,7 +1514,8 @@ def merge(a: dict, b: dict) -> dict:
         if not x or not y:
             out["items"][key] = dict(x or y)
             continue
-        src = y if newer(y.get("add"), x.get("add")) else x
+        n_au = lambda e: len((e.get("meta") or {}).get("authors") or [])
+        src = y if newer(y.get("add"), x.get("add")) or (x.get("add") == y.get("add") and n_au(y) > n_au(x)) else x          # versions before 4.18 keep only 40 authors
         out["items"][key] = {"meta": src.get("meta") or x.get("meta") or y.get("meta"),
                              "add": latest(x.get("add"), y.get("add")), "rem": latest(x.get("rem"), y.get("rem"))}
         notes = _merge_notes(x.get("notes") or {}, y.get("notes") or {})
