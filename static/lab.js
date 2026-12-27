@@ -914,5 +914,5 @@ const Lab = (() => {
 
   document.addEventListener('DOMContentLoaded', () => { if (main()) bind(); });
   function openCalendar() { S.sid = null; S.allcal = true; S.keepCal = true; S.data = null; save(); setTab('lab'); if (state.tab === 'lab') render(); }
-  return {show, openGroup, openCalendar, refresh, news, isOpen: () => state.tab === 'lab'};
+  return {show, where: () => S.allcal ? {cal: true} : {sid: S.sid, sub: S.sub}, openGroup, openCalendar, refresh, news, isOpen: () => state.tab === 'lab'};
 })();

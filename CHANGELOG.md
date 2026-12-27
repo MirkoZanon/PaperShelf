@@ -2,6 +2,13 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.31 – 2026-12-27
+- **Updating takes one click and no window**: *Check for updates*, **⬆ Update** and ⟳ show a progress bar next to the name of PaperShelf, install the new version and restart by themselves.
+- **You come back to where you were**: the same document, tab, mode and place in the text, or the same page of the app.
+- Nothing you are writing is lost: documents are saved before the restart. If a window is open, or a comment is not sent yet, PaperShelf waits for you and says so in the same place.
+- After an update there is no window either: a line next to the name says the new version for a few seconds; click it to see what's new.
+- With *Install them automatically* off in Settings, ⟳ only shows the **⬆ Update** button. The zip file and the backups are in Settings → *Updates* → *What's new, zip file, backups…*.
+
 ## 4.30 – 2026-12-27
 - **Cite and Comment are only in the panel on the right**, no longer in the toolbar too. In a small window, where the panel is under the text, they stay in the toolbar.
 - **Quicker from the panel**: select some text and open **Comments**, and the box is ready to write in; open **Cite**, and you can search at once. ⌘/Ctrl+Alt+M still comments on the selected text.

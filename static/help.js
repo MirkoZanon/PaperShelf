@@ -192,7 +192,8 @@ const Help = (() => {
         <li><b>Your library</b>: <code>${esc(state.dataDir || '~/PaperShelf')}</code> (database, PDFs, settings). Back this folder up (Time Machine, File History).</li></ul>
       ${warn('Never put one folder inside the other. Updating the app never touches your library.')}
       <h4>Updates</h4>
-      <p>By default PaperShelf checks GitHub at start-up (an anonymous request) and installs a new version before it opens, keeping a backup. Switch this off in <b>Settings → General → Updates</b>; then a <b>⬆ Update</b> button appears and you choose when. <b>⟳</b> checks too.</p>
+      <p>By default PaperShelf checks GitHub at start-up (an anonymous request) and installs a new version before it opens, keeping a backup. Switch this off in <b>Settings → General → Updates</b>; then a <b>⬆ Update</b> button appears and you choose when.</p>
+      <p><b>Check for updates</b> (at the bottom of Home, or in Settings), <b>⬆ Update</b> and <b>⟳</b> need one click: a bar next to the name of PaperShelf shows the progress, then PaperShelf restarts by itself and comes back to where you were. What you write in documents is saved first; if a window is open or a comment is not sent yet, it waits for you.</p>
       <details class="help"><summary>If something goes wrong</summary>
         <ul><li><b>No internet</b>: download the zip from the project's Releases page and use <b>Install from a zip file…</b> in the update window.</li>
           <li><b>Going back</b>: every update leaves a zip of the previous version in <code>${esc(state.dataDir || '~/PaperShelf')}/backups</code>. Close PaperShelf, unzip, start that copy.</li>

@@ -975,14 +975,6 @@ body.tab-people:not(.side-auto) #people-main { padding-left: 64px; }
 .grp-head[draggable="true"] { cursor: grab; }
 .grp-rd { font-size: 11.5px; font-weight: 600; color: color-mix(in srgb, var(--rc) 75%, var(--text)); background: color-mix(in srgb, var(--rc) 14%, transparent); border-radius: 10px; padding: 0 8px; }
 
-/* update progress bar */
-.up-bar { height: 10px; border-radius: 6px; background: var(--chip); overflow: hidden; margin: 10px 0 6px; border: 1px solid var(--border-soft); }
-.up-bar i { display: block; height: 100%; background: var(--accent); border-radius: 6px; transition: width .25s ease; }
-.up-bar.indet i { background: repeating-linear-gradient(-45deg, var(--accent) 0 12px, var(--accent-soft) 12px 24px);
-  background-size: 34px 34px; animation: upstripe .8s linear infinite; }
-@keyframes upstripe { to { background-position: 34px 0; } }
-.up-bar-text { font-size: 12.5px; color: var(--muted); }
-.up-bar-text b { color: var(--text); font-weight: 600; }
 
 /* ---------------------------------------------------------------- 2.5 smart tools */
 /* badges on papers */
@@ -1090,7 +1082,6 @@ table.rv { border-collapse: separate; border-spacing: 0; font-size: 13px; min-wi
 .fd-person { border: 1px solid var(--border-soft); background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
 .fd-person.muted { background: none; color: var(--faint); text-decoration: line-through; }
 .fd-person:hover { border-color: var(--accent); }
-.up-bar-text { margin-bottom: 10px; }
 .fd-topics:empty { display: none; }
 /* × next to a selected label: back to the whole list */
 .view-clear { border: 1px solid var(--border); background: var(--panel); color: var(--muted); width: 24px; height: 24px; border-radius: 50%;
@@ -3089,6 +3080,11 @@ body.ref-open .dx-modebar { display: none; }
 #notice button { background: none; border: 0; cursor: pointer; font: inherit; color: inherit; padding: 0; }
 #notice .nc-t { flex: 1; min-width: 0; text-align: left; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 #notice .nc-x { flex: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 4px 6px; } #notice .nc-x:hover { color: var(--text); }
+#notice.ok { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+#notice.prog { flex-direction: column; align-items: stretch; gap: 5px; min-width: 230px; padding: 6px 11px 7px; } #notice.prog .nc-t { flex: none; }
+#notice .nc-bar { height: 5px; border-radius: 3px; background: var(--chip); overflow: hidden; } #notice .nc-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width .25s ease; }
+#notice .nc-bar.indet i { background: repeating-linear-gradient(-45deg, var(--accent) 0 12px, var(--accent-soft) 12px 24px); background-size: 34px 34px; animation: upstripe .8s linear infinite; }
+@keyframes upstripe { to { background-position: 34px 0; } }
 body:is(.tab-home, .tab-write, .tab-lab, .tab-people) #notice.show ~ #tabs .nt-read-group { display: none; }      /* only the library has the Add box: elsewhere that space is free */
 @media (min-width: 1061px) { body:not(.panel) #notice.show ~ #tabs .nt-read-group { min-width: 230px; } }
 @media (min-width: 801px) and (max-width: 1060px) {      /* the library, no room beside the Add box: a row of its own in the header */

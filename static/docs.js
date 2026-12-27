@@ -3503,5 +3503,22 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     const qs = new URLSearchParams(location.search), d = qs.get('doc');
     if (d && d.includes('/')) { const [sid, did] = d.split('/'); standalone(sid, did); }
   });
-  return {mount, busy, leave, pull, news, here, count: () => (D.list || []).filter(d => !d.arch && !d.gone).length};
+  // before PaperShelf restarts for a new version: everything written here is stored (false: not yet)
+  async function save() { if (!D.R || !D.id) return true; await flushAll(); return !D.R || !((D.R.ops[D.R.ok] || []).length > D.R.sent || D.flushing || [...D.sq.values()].some(x => x.dirty)); }
+  // the place in the open document, to come back to it after the restart
+  function spot() {
+    if (!D.R || !D.id || D.standalone) return null;
+    const ta = $('#dx-text', D.host);
+    return {sid: D.sid, did: D.id, tab: D.tab, mode: D.mode, split: !!D.split, side: D.side, top: scroller().scrollTop, sel: ta ? [ta.selectionStart, ta.selectionEnd] : null};
+  }
+  async function toSpot(p) {
+    if (!D.R || D.id !== p.did) return;
+    if (p.split) setSplit(true); else if (p.side && p.side !== 'library') { D.side = p.side; paintSide(); }
+    if (p.tab != null && D.R.tabs?.some(t => t.key === p.tab) && p.tab !== curTab()?.key) selectTab(p.tab);
+    if (p.mode && p.mode !== D.mode) await gotoMode(p.mode);
+    const ta = $('#dx-text', D.host);
+    if (ta && p.sel) { const n = ta.value.length; try { ta.setSelectionRange(Math.min(p.sel[0], n), Math.min(p.sel[1], n)); if (D.can) ta.focus({preventScroll: true}); } catch (e) { /* ignore */ } }
+    const go = () => { if (D.R && D.id === p.did) scroller().scrollTop = p.top || 0; }; go(); setTimeout(go, 250);
+  }
+  return {mount, busy, leave, pull, news, here, save, spot, toSpot, unsaved: () => !!(D.R && D.sdDirty), count: () => (D.list || []).filter(d => !d.arch && !d.gone).length};
 })();

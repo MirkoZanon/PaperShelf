@@ -166,7 +166,7 @@ const Home = (() => {
       case 'storage': return openStorage();
       case 'guide': return Help.open('start');
       case 'settings': return openSettings();
-      case 'update': return Updates.open();
+      case 'update': return Updates.quick();
       case 'app': return openSettings('general');
       case 'quit': return quitApp();
       case 'paper': { const id = +x, p = paperById(id); if (p?.pdf_exists) { Reader.open(id); } else { setTab('reading'); setTimeout(() => openDetail(id), 80); } return; }

@@ -328,14 +328,15 @@ test, is in the app: **? → Sync between computers**.)
 
 **Automatic (default).** Every time PaperShelf starts it checks the
 [project page](https://github.com/MirkoZanon/PaperShelf) for a newer release. If there is one, it is
-installed before the app opens (a few seconds) and a message shows what's new. You can turn this off
+installed before the app opens (a few seconds) and a line next to the name of PaperShelf links to what's new. You can turn this off
 in ⚙︎ Settings → *Updates*.
 
 **With the button.** If automatic installation is off, or a version comes out while PaperShelf is
-open, a **⬆ Update** button appears at the top right (or ⚙︎ Settings → *Updates* → *Check for updates…*). Read what's new → **Install
-update and restart**. PaperShelf downloads the new version from this GitHub repository, keeps a backup
-of the current app in `~/PaperShelf/backups`, replaces only the app files, installs new libraries if
-needed and restarts; the page reloads by itself. A progress bar shows the download and installation.
+open, a **⬆ Update** button appears at the top right (or *Check for updates* at the bottom of Home and in
+⚙︎ Settings → *Updates*). One click does it all: PaperShelf downloads the new version from this GitHub
+repository, keeps a backup of the current app in `~/PaperShelf/backups`, replaces only the app files, installs
+new libraries if needed, restarts and comes back to where you were. A bar next to its name shows the progress.
+Documents are saved first; if a window is open or a comment is not sent yet, the restart waits for you.
 Your library is never touched.
 
 - The check is an anonymous request to GitHub at start-up and twice a day (nothing about you or your

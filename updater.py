@@ -54,7 +54,7 @@ class UpdateError(Exception):
     """Shown to the user as is."""
 
 
-# What the install running in the background is doing, for the progress bar in the Updates window.
+# What the install running in the background is doing, for the progress bar next to the name of PaperShelf.
 PROGRESS: dict = {}
 
 

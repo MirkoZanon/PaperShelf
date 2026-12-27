@@ -960,5 +960,5 @@ const People = (() => {
     side(); draw();
   }
   async function openById(id) { if (!bound) await show(); await loadList(); await openPerson(id); }
-  return {show, openById, scholarBookmarklet};
+  return {show, openById, where: () => S.person?.id || null, scholarBookmarklet};
 })();

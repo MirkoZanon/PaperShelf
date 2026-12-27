@@ -52,13 +52,17 @@ async function api(path, opts = {}) {
   if (opts.form) o.body = opts.form;
   if (opts.raw !== undefined) { o.body = opts.raw; o.headers['Content-Type'] = opts.raw.type || 'application/octet-stream'; }
   let r;
+  const work = o.method !== 'GET' && !/^\/api\/(live|update)\b|\/docs\/[^/]+\/sync$/.test(path);      // a restart for a new version waits for these (Updates)
+  if (work) api.running++;
   try { r = await fetch(path, o); }
   catch (e) { throw new Error('PaperShelf is not running. Start it again (start.command) and reload this page.'); }
+  finally { if (work) { api.running--; api.last = Date.now(); } }
   let data = null;
   try { data = await r.json(); } catch (e) { /* not JSON */ }
   if (!r.ok) { const err = new Error((data && data.error) || `Request failed (${r.status})`); err.data = data; throw err; }
   return data;
 }
+api.running = 0; api.last = 0;
 
 function toast(msg, kind = 'info', ms = 4500) {
   const el = document.createElement('div');
@@ -1142,7 +1146,7 @@ function openSettings(startTab) {
       <a class="bookmarklet" href="${esc(bm(false))}" onclick="return false">＋ Save to PaperShelf</a>
       <a class="bookmarklet" href="${esc(bm(true))}" onclick="return false">⬇ Save + PDF</a></details>
     <div class="section-label">Updates – PaperShelf ${esc(state.version || '')} <button class="help-q" data-help="updates" title="Explain this">?</button></div>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="muted small">${Updates.info && Updates.info.available ? `<b>${esc(Updates.info.latest)} is available.</b>` : 'Up to date, or not checked yet.'}</span><button class="btn small" id="set-updates">Check for updates…</button></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="muted small">${Updates.info && Updates.info.available ? `<b>${esc(Updates.info.latest)} is available.</b>` : 'Up to date, or not checked yet.'}</span><button class="btn small" id="set-updates" title="A new version is installed at once, and PaperShelf restarts by itself">Check for updates</button><button class="linklike small" id="set-updmore">What's new, zip file, backups…</button></div>
     <label class="opt" style="margin-top:10px"><input type="checkbox" id="set-upd-check" ${s.update_check !== '' ? 'checked' : ''}><span>Check for updates automatically<small>Anonymous request to GitHub.</small></span></label>
     <label class="opt"><input type="checkbox" id="set-upd-auto" ${s.update_auto !== '' ? 'checked' : ''}><span>Install them automatically<small>At start-up; a backup is kept. Off: you choose when.</small></span></label>
     <p class="muted small set-privacy">Your library, notes and settings stay on this computer (<code>${esc(state.dataDir)}</code>) – and in your own private GitHub repository if you sync. <button class="linklike" data-help="privacy">Privacy details</button></p>
@@ -1256,7 +1260,8 @@ function openSettings(startTab) {
   };
   $('#set-quit', m.el).onclick = () => { m.close(); quitApp(); };
   if (typeof Shares !== 'undefined') Shares.settingsBind(m);
-  $('#set-updates', m.el).onclick = () => { m.close(); Updates.open(); };
+  $('#set-updates', m.el).onclick = () => { m.close(); Updates.quick(); };
+  $('#set-updmore', m.el).onclick = () => { m.close(); Updates.open(); };
   $('#open-storage', m.el).onclick = () => openStorage();
   $('#open-dir', m.el).onclick = () => api('/api/open-folder', {method: 'POST'}).catch(e => toast(e.message, 'error'));
   $('#sync-test', m.el).onclick = async () => {
@@ -1501,7 +1506,7 @@ async function brandMenu() {
     menu.classList.remove('open');
     const a = b.dataset.bm;
     if (a === 'update') syncNow();
-    if (a === 'install-update' || a === 'check') Updates.open();
+    if (a === 'install-update' || a === 'check') Updates.quick();
     if (a === 'topic') { setTab('discover'); setTimeout(() => (document.querySelector('#t-q') || document.querySelector('[data-topic]'))?.focus?.(), 300); }
     if (a === 'bulk') { if (state.tab !== 'library') setTab(state.libScope === 'library' ? 'library' : 'reading'); openBulkAdd(); }
     if (a === 'export') openExport();
@@ -1673,16 +1678,21 @@ function syncEnd(done) {
   if (!syncRuns) { $('#sync-btn').classList.remove('spinning'); syncStep = ''; }
   updateSyncButton();
 }
-// A problem of an update: in the free space of the header, next to the name, so it covers nothing. It stays until closed or until the next update.
-function notice(msg) {
-  const el = $('#notice'); el.innerHTML = '';
-  if (msg) {
-    el.innerHTML = '<button type="button" class="nc-t"></button><button type="button" class="nc-x" aria-label="Close" title="Close">×</button>';
-    const t = el.querySelector('.nc-t'); t.textContent = msg; t.title = msg;
-    t.onclick = () => modal(`<h3>Update</h3><p style="overflow-wrap:anywhere">${esc(msg)}</p><div class="modal-actions"><button class="btn primary" data-close>OK</button></div>`);
-    el.querySelector('.nc-x').onclick = () => notice('');
-  }
-  el.classList.toggle('show', !!msg);
+// What an update has to say: in the free space of the header, next to the name, so it covers nothing. A problem stays until closed or until
+// the next update. opt: ok (not a problem), pct (a progress bar: 0–100, or null while the length is not known), click, ms (goes away by itself)
+let noticeT = null;
+function notice(msg, opt = {}) {
+  if (!opt.up && typeof Updates !== 'undefined' && Updates.busy) return;      // a new version is being installed: its progress stays
+  const el = $('#notice'), bar = opt.pct !== undefined; clearTimeout(noticeT);
+  if (!(msg && bar && el.classList.contains('prog'))) el.innerHTML = !msg ? '' : bar ? '<span class="nc-t"></span><span class="nc-bar" role="progressbar" aria-label="Update"><i></i></span>'
+    : '<button type="button" class="nc-t"></button><button type="button" class="nc-x" aria-label="Close" title="Close">×</button>';
+  el.classList.toggle('show', !!msg); el.classList.toggle('ok', !!opt.ok || bar); el.classList.toggle('prog', !!msg && bar);
+  if (!msg) return;
+  const t = el.querySelector('.nc-t'); t.textContent = msg; t.title = msg;
+  if (bar) { const b = el.querySelector('.nc-bar'); b.classList.toggle('indet', opt.pct == null); b.firstChild.style.width = (opt.pct == null ? 100 : opt.pct) + '%'; return; }
+  t.onclick = opt.click || (() => modal(`<h3>Update</h3><p style="overflow-wrap:anywhere">${esc(msg)}</p><div class="modal-actions"><button class="btn primary" data-close>OK</button></div>`));
+  el.querySelector('.nc-x').onclick = () => notice('');
+  if (opt.ms) noticeT = setTimeout(() => notice(''), opt.ms);
 }
 document.addEventListener('visibilitychange', async () => {   // coming back to the app: fetch what the other computers did (quietly)
   const s = state.settings || {};
@@ -1742,7 +1752,7 @@ async function syncNow() {
   try { await loadLibrary(); } catch (e) { /* ignore */ }
   syncing = false; syncEnd(done.length ? done.join(' · ') + '.' : '');
   if (problems.length) notice('⚠ ' + problems.join(' · '));
-  if (newVersion) Updates.open();
+  if (newVersion && state.settings.update_auto !== '') Updates.quick();      // otherwise the ⬆ Update button is there
 }
 
 function citationSection(p) {
@@ -2226,6 +2236,7 @@ async function init() {
   const start = PANEL ? '' : state.settings.start_page || 'home';  // Settings → General → Open PaperShelf on
   if (!PANEL) setTab(['home', 'library', 'write', 'people', 'lab'].includes(start) ? start : 'reading');
   handleHash();
+  if (!PANEL) Updates.comeBack();
   try { lastEvent = (await api('/api/events?after=999999999')).last_id || 0; } catch (e) { /* ignore */ }
   schedulePoll(3000);
   if (PANEL) return;
