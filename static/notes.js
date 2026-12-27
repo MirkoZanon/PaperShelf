@@ -51,7 +51,7 @@ const Notes = (() => {
       const ln = lines[i];
       if (spaces && !inCode) {
         if (!ln.trim()) empty++;
-        else { if (empty > 1 && !/^&lt;!-- page break --&gt;\s*$/.test(ln)) out.push(`<div class="dx-empty">${'<br>'.repeat(empty - 1)}</div>`); empty = 0; }
+        else { if (empty > 1 && !/^&lt;!-- (?:page break|references) --&gt;\s*$/.test(ln)) out.push(`<div class="dx-empty">${'<br>'.repeat(empty - 1)}</div>`); empty = 0; }
       }
       if (!inCode && ln.includes('|') && i + 1 < lines.length && lines[i + 1].includes('|') && SEP.test(lines[i + 1])) {   // a table
         fPara(); fList(); fQuote();
@@ -82,6 +82,7 @@ const Notes = (() => {
       if (!ln.trim()) { fPara(); fList(); continue; }
       const h = ln.match(/^(#{1,6})\s+(.*)$/);
       if (h) { fPara(); fList(); const k = Math.min(6, h[1].length + 2), [al, t] = alOf(h[2]); out.push(`<h${k}${al}>${inline(t)}</h${k}>`); continue; }
+      if (/^&lt;!-- references --&gt;\s*$/.test(ln)) { fPara(); fList(); out.push('<div class="dx-refhere"></div>'); continue; }      // where the bibliography goes: docs.js puts it there
       if (/^&lt;!-- page break --&gt;\s*$/.test(ln)) { fPara(); fList(); out.push('<div class="dx-pb"></div>'); continue; }
       if (/^\s*(-{3,}|\*{3,})\s*$/.test(ln)) { fPara(); fList(); out.push('<hr>'); continue; }
       const l = ln.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);

@@ -65,7 +65,7 @@ const Docs = (() => {
      line is the first tab. The editor shows one tab at a time: R.F is the whole text, R.B the tab on screen (the same
      fields as build(), with the offsets of the tab). */
   const AL_MARK = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
-  const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*\{(?:left|center|right|justify)\}|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%\}|^()<!-- page break -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
+  const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*\{(?:left|center|right|justify)\}|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%\}|^()<!-- (?:page break|references) -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
   const noMarks = t => String(t || '').replace(MARKS_G, '$1');
   const ALIGNS = [['left', 'Align left'], ['center', 'Centre'], ['right', 'Align right'], ['justify', 'Justify: both margins straight']];
   const svgI = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -277,7 +277,7 @@ const Docs = (() => {
       keep.forEach((c, id) => { if (!r.comments.some(x => x.id === id)) out.push(c); });
       R.comments = out; }
     R.pres = r.pres || []; R.left = r.left || []; R.v = r.v; R.snaps = r.snaps; R.images = r.images || []; R.papers = r.papers; R.kind = r.kind; R.people = r.people; D.can = r.can_write;
-    if (!sameCites) refListSoon();
+    refListSoon();      // a detail corrected in the library changes only the list
     if (!sameCites) { const ta = $('#dx-text', D.host); if (ta?.rich) setTimeout(() => { if (ta.isConnected && !D.composing) ta.repaint(); }, 0); }
     if (JSON.stringify(R.refstyle || null) !== JSON.stringify(r.refstyle || null)) { R.refstyle = r.refstyle; changed = true; D.subKey = null; }
     if (r.sub && JSON.stringify(R.sub || null) !== JSON.stringify(r.sub)) { R.sub = r.sub; if (!D.sdDirty) D.sd = null; }
@@ -322,7 +322,7 @@ const Docs = (() => {
       if (!D.pollOn) return;
       if (document.visibilityState === 'visible' && D.host && D.host.offsetParent !== null && D.R && !D.R.gone) { presSend(); await pull(); }
       if (!D.pollOn) return;
-      D.poll = setTimeout(tick, document.visibilityState !== 'visible' ? 30000 : D.R && activeAuthors().length ? 2500 : 7000);
+      D.poll = setTimeout(tick, document.visibilityState !== 'visible' ? 30000 : D.R && (activeAuthors().length || document.body.classList.contains('ref-open')) ? 2500 : 7000);
     };
     D.poll = setTimeout(tick, 3500);
     D.onvis = () => { if (document.visibilityState === 'visible' && D.R && !D.R.gone) pull(); };
@@ -567,6 +567,7 @@ const Docs = (() => {
         ${ALIGNS.map(([k, l]) => `<button data-al="${k}" title="${l}" aria-label="${l}">${alIcon(k)}</button>`).join('')}<button data-dx="page-break" title="Page break: what follows starts on a new page (Word, PDF and page view)">${PB_ICON}</button><button data-dx="layout" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper">${LAY_ICON}Layout</button><span class="dx-sep"></span>
         <button data-fmt="table" title="Insert a table">${ic('table')}Table</button><span class="dx-tt" id="dx-tt" hidden><button data-tbl="addrow" title="Add a row below the cursor">+ Row</button><button data-tbl="addcol" title="Add a column after the cursor">+ Column</button><button data-tbl="delrow" title="Delete the row with the cursor">− Row</button><button data-tbl="delcol" title="Delete the column with the cursor">− Column</button><button data-tbl="fmt" title="Line up the columns">Tidy</button><button data-tbl="deltable" title="Delete the whole table">− Table</button></span><button data-fmt="image" title="Insert a picture (or paste / drop one into the text)">${ic('image')}Picture</button><span class="dx-tt" id="dx-it" hidden>${[25, 50, 75, 100].map(w => `<button data-imw="${w}" title="This picture as wide as ${w}% of the text">${w}%</button>`).join('')}<button data-imw="0" title="The picture's own size">Own size</button></span><span class="dx-sep"></span>
         <button data-fmt="cite" title="Cite a paper of your library">${ic('book')}Cite</button>
+        ${D.mode === 'write' ? `<button data-dx="refs-here" title="Put the bibliography here: the list of the papers cited in the whole document, always up to date">${ic('plus')}Bibliography</button>` : ''}
         <button data-fmt="comment" title="Comment on the selected text (${MOD}+Alt+M)">${ic('chat')}Comment</button>
         ${D.mode === 'write' ? `<button data-fmt="suggest" title="Suggest a change to the selected text">${ic('pen')}Suggest</button>` : ''}
       ` : ''}<span class="grow"></span>${W && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="Add a tab: a separate page of this document, for a section, a part of a proposal or someone's contribution, as in Google Docs. Word and PDF put the tabs together, each on a new page.">${ic('plus')}<span>Tab</span></button>` : ''}<span class="dx-zoom" role="group" aria-label="Zoom"><button data-dx-zoom="-1" title="Zoom out" aria-label="Zoom out">−</button><button data-dx-zoom="0" id="dx-zoom-v" title="Zoom, only on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Zoom in" aria-label="Zoom in">+</button></span>${(D.mode === 'write' || (D.mode === 'suggest' && W)) && typeof Rich !== 'undefined' && Rich ? `<button class="dx-count dx-marksbtn ${plainBox() ? 'on' : ''}" data-dx="marks" aria-pressed="${plainBox()}" title="Show the formatting marks (**bold**, # title) in the text, as it is saved. Off: you see the formatting itself.">**<span>Marks</span></button>` : ''}<button class="dx-count dx-authbtn ${D.auth ? 'on' : ''}" id="dx-authbtn" data-dx="authors" title="Show who wrote what: each person's text in their own color">${ic('users')}<span>Authors</span></button><button class="dx-count" data-dx="count" title="Words and characters of the document, and of the text you have selected">${ic('note')}<span id="dx-count-t">– words</span></button></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
@@ -695,7 +696,7 @@ const Docs = (() => {
   function richBox(parent, C) {
     const W = D.can;
     return Rich.create(parent, {text: C ? C.text : D.R.B.text, struck: C?.struck, readOnly: !W, placeholder: W ? 'Start writing…  Use the toolbar for titles, bold and lists, and [@ to cite a paper.' : '', img: id => `${base()}/${q(D.id)}/images/${id}`,
-      cites: citeLabels, html: md => mdHtml(md).replace(/calc\(([\d.]+) \* var\(--dx-pt, 1pt\)\)/g, '$1pt'), onKey, onPaste, onDrop, onSelect: () => { if (D.R) D.sel = selection(); }, top: () => $('#dx-stick', D.host)?.getBoundingClientRect().height || 0});
+      cites: citeLabels, refs: () => refListSoon(0), html: md => mdHtml(md).replace(/calc\(([\d.]+) \* var\(--dx-pt, 1pt\)\)/g, '$1pt'), onKey, onPaste, onDrop, onSelect: () => { if (D.R) D.sel = selection(); }, top: () => $('#dx-stick', D.host)?.getBoundingClientRect().height || 0});
   }
   // what a citation looks like in the text: numbered over the whole document, as in Preview. Map: where it is -> {t, title, bad}
   // Citations side by side share one parenthesis, as in Preview: [@a] [@b] is (A, 2020; B, 2019). from, to: only the ones in that piece.
@@ -1096,19 +1097,26 @@ const Docs = (() => {
   function previewHtml(B, title, {all = false, heads = true} = {}) {
     const R = D.R, multi = hasTabs(R) && B !== D.view?.B;
     if (multi) {
-      const res = resolveCites(R.F.text), parts = splitTabsText(res.text), i = Math.max(0, R.tabs.findIndex(t => t.key === curTab().key));
+      const res = resolveCites(oneRefs(R.F.text)), parts = splitTabsText(res.text), i = Math.max(0, R.tabs.findIndex(t => t.key === curTab().key));
       const tabH = (p, k) => heads && (p.name || k) ? `<div class="dx-tabh">${esc(p.name || 'Main')}</div>` : '';
       const body = all ? parts.map((p, k) => `<section class="dx-tabpart">${tabH(p, k)}${mdHtml(p.body)}</section>`).join('') : mdHtml((parts[i] || parts[0]).body);
-      return prevWrap(title, body, res.used);
+      return prevWrap(title, body, res.used, all || lastTab());
     }
-    const {text, used} = resolveCites(B.text);
-    return prevWrap(title, mdHtml(text), used);
+    const {text, used} = resolveCites(oneRefs(B.text));
+    return prevWrap(title, mdHtml(text), used, true, B.text);
   }
-  function prevWrap(title, bodyHtml, used) {
-    const refs = refOrder(used);
+  /* the bibliography goes at the end of the document, or where a line with only <!-- references --> is (one place: the first).
+     Under a title of the writer's own ("Bibliography") it has no title. */
+  const REFS_G = /^<!-- references -->[ \t]*$/gm, hasRefs = t => t.search(REFS_G) >= 0;
+  const oneRefs = t => { let n = 0; return t.replace(REFS_G, m => n++ ? '' : m); };
+  const ownHead = t => /(?:^|\n)#{1,6}[ \t]+[^\n]*\n\s*<!-- references -->[ \t]*(?:\n|$)/.test(t);
+  const lastTab = () => { const T = D.R.tabs || []; return !hasTabs(D.R) || curTab().key === T[T.length - 1].key; };
+  function prevWrap(title, bodyHtml, used, atEnd = true, whole = D.R.F.text) {
+    const refs = refOrder(used), list = refs.length ? refList(refs.map(p => `<li>${refHtml(p)}</li>`)) : '', HERE = '<div class="dx-refhere"></div>';
+    if (hasRefs(whole)) { bodyHtml = bodyHtml.split(HERE).join(list && (ownHead(whole) ? '' : '<h2>References</h2>') + list); atEnd = false; }
     const withImgs = h => h.replace(/<img class="dx-img" data-img="([0-9a-f]{16})"/g, (_m, id) => `<img class="dx-img" src="${location.origin}${base()}/${q(D.id)}/images/${id}" data-img="${id}"`);
     const L = D.R.lay || {}, SF = sheetFormat(), own = SF && pageView() ? '' : `${L.font ? `font-family:${FONTS[L.font]};` : ''}${L.spacing && !pageView() ? `line-height:${1.2 * L.spacing};` : ''}`;
-    return `<article class="dx-prev${L.align ? ' lay-just' : ''}${L.indent ? ' lay-ind' : ''}"${own ? ` style="${own}"` : ''}><h1>${esc(title)}</h1>${withImgs(bodyHtml)}${refs.length ? `<h2>References</h2>${refList(refs.map(p => `<li>${refHtml(p)}</li>`))}` : ''}</article>`;
+    return `<article class="dx-prev${L.align ? ' lay-just' : ''}${L.indent ? ' lay-ind' : ''}"${own ? ` style="${own}"` : ''}><h1>${esc(title)}</h1>${withImgs(bodyHtml)}${atEnd && list ? `<h2>References</h2>${list}` : ''}</article>`;
   }
   const refOrder = used => D.R.refstyle?.numbered ? used.slice() : used.slice().sort((a, b) => a.ref.toLowerCase().localeCompare(b.ref.toLowerCase()));
   // numbers only when the citations are numbers; a list ordered by name has a hanging indent, as in APA
@@ -1116,15 +1124,44 @@ const Docs = (() => {
   const refHtml = p => esc(p.ref) + ((p.issues || []).length ? ` <span class="dx-rwarn small" title="${esc(p.issues.map(i => i.msg).join('; '))}">check: ${esc(p.issues.filter(i => i.sev === 'miss').map(i => (RC_LABEL[i.f] || i.f).toLowerCase()).join(', ') || 'details')}</span>` : '');
   // the reference list under the text while writing: the same as in Preview, only to look at. It is made from the citations, so it is corrected in the library
   let refListT = null;
-  function refListSoon() { clearTimeout(refListT); refListT = setTimeout(paintRefList, 350); }
+  function refListSoon(ms = 350) { clearTimeout(refListT); refListT = setTimeout(paintRefList, ms); }
   function paintRefList() {
     const pg = $('#dx-page', D.host); if (!pg || !D.R) return;
-    let el = $('#dx-edrefs', pg); const refs = !D.view && (D.mode === 'write' || D.mode === 'suggest') ? refOrder(resolveCites(D.R.F.text).used) : [];
-    if (!refs.length) { el?.remove(); return; }
+    const edit = !D.view && (D.mode === 'write' || D.mode === 'suggest'), F = D.R.F.text, refs = edit ? refOrder(resolveCites(F).used) : [], W = D.can && D.mode === 'write';
+    const t = hasTabs(D.R) ? curTab() : null, placed = hasRefs(F), here = placed && hasRefs(D.R.B.text) && !(t && t.s > 0 && hasRefs(F.slice(0, t.s)));
+    const html = (head, btn) => `<div class="dx-erh">${head ? '<h2>References</h2>' : ''}<span class="muted small">${ic('lock')}Written from your citations${D.can ? '. To correct one, edit the paper in your library' : ''}</span>${W ? btn : ''}</div>`
+      + refList(refs.map(p => `<li>${refHtml(p)}${D.can ? ` <button class="linklike small" data-dx-reflib="${esc(p.key)}" title="Open this paper in your library and correct its details: the reference follows">Edit in library</button>` : ''}</li>`));
+    const fill = (el, h) => { if (el._h !== h) { el.innerHTML = h; el._h = h; } };
+    const boxes = [...pg.querySelectorAll('.dx-r-refs')];      // in its place in the text (rich.js draws an empty box there)
+    boxes.forEach((e, i) => { e.classList.add('dx-prev'); fill(e, i || !here ? '<span class="muted small">The bibliography is shown only in its first place.</span>' : refs.length ? html(!ownHead(F), '<button class="btn small" data-dx="refs-end" title="Take it away from here: it goes back to the end of the document">Move to the end</button>')
+      : '<span class="muted small">The bibliography will be here: cite a paper and it appears.</span>'); });
+    // or under the text: at the end of the document, so with several tabs only under the last one
+    let el = $('#dx-edrefs', pg); if (!refs.length || boxes.length || (placed ? !here : !lastTab())) { el?.remove(); return; }
     if (!el) { el = document.createElement('section'); el.id = 'dx-edrefs'; el.className = 'dx-prev dx-edrefs'; el.setAttribute('aria-label', 'References'); pg.appendChild(el); }
-    const h = `<div class="dx-erh"><h2>References</h2><span class="muted small">${ic('lock')}Written from your citations${D.can ? '. To correct one, edit the paper in your library' : ''}</span></div>
-      ${refList(refs.map(p => `<li>${refHtml(p)}${D.can ? ` <button class="linklike small" data-dx-reflib="${esc(p.key)}" title="Open this paper in your library and correct its details: the reference follows">Edit in library</button>` : ''}</li>`))}`;
-    if (el._h !== h) { el.innerHTML = h; el._h = h; }
+    fill(el, html(true, placed ? '' : '<button class="btn small" data-dx="refs-here" title="Show it where the cursor is, in this tab, instead of at the end">Put it at the cursor</button>'));
+  }
+  // the lines that place the bibliography, with the empty lines after (or before) them: what to delete to take them away
+  const refsCuts = v => [...v.matchAll(REFS_G)].map(m => { let a = m.index, b = a + m[0].length; const n = /^\n{0,2}/.exec(v.slice(b))[0].length; if (n) b += n; else a -= /\n{0,2}$/.exec(v.slice(0, a))[0].length; return {at: a, del: b - a, ins: ''}; });
+  // "Bibliography": here, and nowhere else in the document; end: back to the end of the document
+  function placeRefs(end = false) {
+    const ta = $('#dx-text', D.host); if (!ta || !D.can || D.mode !== 'write') { toast('Switch to Edit to place the bibliography.'); return; }
+    const v = ta.value, was = hasRefs(D.R.F.text), cuts = refsCuts(v);
+    if (end) put(ta, cuts, null);
+    else {
+      let p = ta.selectionStart || v.length; const T = Clip.tableAt(v, p); if (T) p = T.end;      // never inside a table or a line
+      const nl = v.indexOf('\n', p); p = nl < 0 ? v.length : nl;
+      if (cuts.some(c => p >= c.at && p <= c.at + c.del && !v.slice(c.at, p).replace(REFS_G, '').trim())) { toast('The bibliography is already here.'); return; }
+      const bare = v.slice(0, p), pre = !bare.trim() ? '' : bare.endsWith('\n\n') ? '' : bare.endsWith('\n') ? '\n' : '\n\n', rest = v.slice(p), post = rest.startsWith('\n\n') ? '' : rest.startsWith('\n') ? '\n' : '\n\n';
+      const ins = `${pre}<!-- references -->${post}`, before = cuts.filter(c => c.at < p).reduce((n, c) => n + c.del, 0);
+      put(ta, [...cuts, {at: p, del: 0, ins}].sort((x, y) => x.at - y.at), p - before + ins.length);
+    }
+    if (hasTabs(D.R)) {      // the ones in the other tabs
+      const F = D.R.F.text, me = curTab().key; let out = F;
+      for (const t of [...D.R.tabs].reverse()) if (t.key !== me) for (const c of refsCuts(F.slice(t.s, t.e)).reverse()) out = out.slice(0, t.s + c.at) + out.slice(t.s + c.at + c.del);
+      if (out !== F) { editFull(out); if (ta.value !== D.R.B.text) ta.value = D.R.B.text; }
+    }
+    paintSide(); refListSoon(0);
+    toast(end ? 'The bibliography is at the end of the document again.' : was ? 'Bibliography moved here.' : 'The bibliography is here now, and follows your citations.');
   }
   async function editRef(key) {
     const ask = add => api(`${base()}/${q(D.id)}/refs/paper`, {method: 'POST', body: {key, add}});
@@ -1134,7 +1171,7 @@ const Docs = (() => {
         if (!await confirmBox('Add this paper to your library?', 'Someone else cited it, and it is not in your library yet. Add it there to correct its details: the reference in this document follows.', {ok: 'Add and edit'})) return;
         r = await ask(true);
       }
-      await loadLibrary(); state.editOpen = true; document.body.classList.add('ref-open'); openDetail(r.id); $('#d-edit')?.scrollIntoView({block: 'start'});
+      await loadLibrary(); state.editOpen = true; document.body.classList.add('ref-open'); openDetail(r.id); $('#d-edit')?.scrollIntoView({block: 'start'}); startPoll();      // what is corrected there shows soon
     } catch (err) { toast(err.message, 'error'); }
   }
   // comment highlights, suggestions (old text struck out, new text inserted), flags where others wrote
@@ -1476,7 +1513,7 @@ const Docs = (() => {
     const styleBox = `<div class="dx-rstyle"><div class="dx-row"><b>Reference style</b><span class="grow"></span><small class="muted" id="dx-rshint">${rs.id ? (rs.numbered ? 'Numbered citations' : 'Author, year') : 'Author, year (default)'}</small></div>
       ${D.can ? `<select class="input" id="dx-rs" aria-label="Reference style"><option value="">Default – author, year</option>${ST.map(x => `<option value="${esc(x.id)}" ${rs.id === x.id ? 'selected' : ''}>${esc(x.name)}${x.numbered ? ' (numbered)' : ''}</option>`).join('')}</select>
         <input class="input" id="dx-rsj" list="dx-rsjl" placeholder="…or type the journal you write for" autocomplete="off" aria-label="Journal" value="${esc((D.rsjFor === D.id && D.rsjText != null) ? D.rsjText : (SD.journal || ''))}"><datalist id="dx-rsjl"></datalist>` : `<div class="small">${esc(ST.find(x => x.id === rs.id)?.name || 'Default')}</div>`}</div>`;
-    return `${styleBox}${checkHtml()}${D.can ? `<div class="dx-sugrefs"><div class="dx-row"><b>Fits what you are writing</b><span class="grow"></span><button class="btn small" data-dx="refs" title="Find papers that fit the sentence before the cursor">Suggest</button></div><div id="dx-sugrefs">${D.refsHtml || REFS_HINT}</div></div>` : ''}<p class="muted small">Click a paper to put its citation in the text. The reference list is written for you at the end of the document.</p>
+    return `${styleBox}${checkHtml()}${D.can ? `<div class="dx-sugrefs"><div class="dx-row"><b>Fits what you are writing</b><span class="grow"></span><button class="btn small" data-dx="refs" title="Find papers that fit the sentence before the cursor">Suggest</button></div><div id="dx-sugrefs">${D.refsHtml || REFS_HINT}</div></div>` : ''}<p class="muted small">Click a paper to put its citation in the text. The reference list is written for you at the end of the document, or where you put it with <b>+ Bibliography</b> in the toolbar.</p>
       <input class="input" id="dx-cq" type="search" placeholder="Search by title, author, year or DOI" aria-label="Search papers" style="margin:8px 0" value="${esc(D.cq || '')}">
       <div id="dx-qres">${D.cqHtml || ''}</div>
       <div id="dx-plist" ${D.cq ? 'hidden' : ''}>${P.map(p => `<button class="dx-paper" data-dx-cite="${esc(p.label)}" data-s="${esc((p.label + ' ' + p.title).toLowerCase())}"><b>${esc(p.cite)}</b><span>${esc(truncate(p.title, 110))}</span><code>[@${esc(p.label)}]</code></button>`).join('') || '<p class="muted small dx-none">No papers cited or shared here yet. Type in the box above to search your library.</p>'}</div>`;
@@ -3097,6 +3134,7 @@ const Docs = (() => {
       const hlc = t.closest('[data-hl]')?.dataset.hl; if (hlc) { $('.dx-pop')?.remove(); return highlight(hlc); }
       if (dx === 'layout') return layoutDialog();
       if (dx === 'page-break') return pageBreak();
+      if (dx === 'refs-here' || dx === 'refs-end') return placeRefs(dx === 'refs-end');
       const alk = t.closest('[data-al]')?.dataset.al; if (alk) return align(alk);
       const imw = t.closest('[data-imw]')?.dataset.imw; if (imw != null) return imgWidth(+imw);
       if (dx === 'undo') return undo(false);

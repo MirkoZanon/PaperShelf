@@ -2,6 +2,13 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.17 – 2026-12-27
+- **Choose where the bibliography goes**: **+ Bibliography** in the toolbar puts it where the cursor is, in any tab. There is one for the whole document, it lists the papers cited in all the tabs and follows your citations, in *Edit*, *Preview*, PDF, Word and the other exports.
+- The same button moves it to another place; **Move to the end** takes it back to the end of the document. Under a title of yours, such as “Bibliography”, it has no title of its own.
+- With several tabs, a bibliography without a chosen place shows only under the last tab, no longer under each one.
+- A paper corrected with **Edit in library** shows in the list sooner.
+- People in the document with an older version see the mark `<!-- references -->` in that place, and the list at the end, until they update.
+
 ## 4.16 – 2026-12-27
 - **The reference list shows while you write**, under the text, in *Edit* and *Suggest*; until now only *Preview* and the exported files had it. It is written from the citations of all the tabs and changes as you cite.
 - It can't be changed by hand, so it always matches the citations. **Edit in library** next to a reference opens the details of that paper over the document: what you correct there shows in the list. If someone else cited a paper you don't have, PaperShelf offers to add it to your library first.

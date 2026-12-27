@@ -3064,5 +3064,9 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 body.ref-open .dx-fab { display: none; }
 .dx-refs.by-name { list-style: none; padding-left: 2em; } .dx-refs.by-name li { text-indent: -2em; }
 body.doc-window #detail { top: 0; } body.ref-open #detail { z-index: 45; }      /* the paper of a reference opens over the document */
-.dx-erh span, .dx-edrefs li .linklike { font-family: var(--dx-ui, Inter, system-ui, -apple-system, 'Segoe UI', sans-serif); font-size: 12.5px; } .dx-edrefs li .linklike { margin-left: 6px; opacity: .55; } .dx-edrefs li:hover .linklike, .dx-edrefs li .linklike:focus-visible { opacity: 1; }
+.dx-erh span, .dx-r-refs > span, :is(.dx-edrefs, .dx-r-refs) li .linklike { font-family: var(--dx-ui, Inter, system-ui, -apple-system, 'Segoe UI', sans-serif); font-size: 12.5px; } :is(.dx-edrefs, .dx-r-refs) li .linklike { margin-left: 6px; opacity: .55; } :is(.dx-edrefs, .dx-r-refs) li:hover .linklike, :is(.dx-edrefs, .dx-r-refs) li .linklike:focus-visible { opacity: 1; }
 @media print { .dx-edrefs .linklike, .dx-erh span { display: none; } }
+.dx-erh .btn { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; margin-left: auto; }
+/* ===== 4.17 The bibliography in its place in the text ===== */
+.dx-r-refs { display: block; white-space: normal; text-align: left; text-indent: 0; line-height: 1.5; cursor: default; user-select: none; -webkit-user-select: none; padding: 10px 14px; border: 1px dashed var(--border); border-radius: 10px; }
+.dx-r-refs h2 { font-size: calc(21px * var(--dx-z, 1)); } .dx-r-refs .dx-refs { margin: 8px 0 0; }

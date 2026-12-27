@@ -181,6 +181,7 @@ SEP_RE = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 ALIGN_RE = re.compile(r"^((?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+|>\s?)?)\s*\{(left|center|right|justify)\}(?: (?![ \t]))?")
 WIDTH_RE = re.compile(r"(!\[[^\]\n]*\]\(img:[0-9a-f]{16}\))\{(\d{1,3})%\}")
 BREAK_RE = re.compile(r"^<!-- page break -->[ \t]*$")
+REFS_RE = re.compile(r"^<!-- references -->[ \t]*$", re.M)          # where the bibliography goes (the first one counts); without it, at the end
 LAY_FONTS = ("Arial", "Calibri", "Cambria", "Courier New", "Georgia", "Helvetica", "Times New Roman", "Verdana")          # the same as Notes.FONTS (notes.js)
 _BLOCK = re.compile(r"^(#{1,6}\s|\s*([-*+]|\d+[.)])\s|>)")          # a line that is a block of its own (heading, list item, quote)
 
@@ -311,6 +312,10 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
     L = [f"# {title}", ""]
     if by or date:
         L += [f"_{' · '.join(x for x in (by, date) if x)}_", ""]
+    place = REFS_RE.search(body)
+    if place:
+        before, after = body[:place.start()], REFS_RE.sub("", body[place.end():])
+        body = before
     L += [body.rstrip(), ""]
     if cited:
         tok = (lambda k: f"\u2064{cited.index(k)}\u2064") if word is not None else (lambda k: "")
@@ -322,7 +327,10 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
         if word is not None and lines:
             lines[0] = re.sub(r"^(\d+\. |- )", lambda m: m.group(1) + "\u2065B\u2065", lines[0], count=1)
             lines[-1] += "\u2065E\u2065"
-        L += ["## References", ""] + lines + [""]
+        last = next((x for x in reversed(body.split("\n")) if x.strip()), "") if place else ""
+        L += ([] if re.match(r"#{1,6}\s", last) else ["## References", ""]) + lines + [""]          # under a title of the writer's own, no other title
+    if place and after.strip():
+        L += [after.strip("\n"), ""]
     return "\n".join(L).replace(JOIN, "") if inline_images else "\n".join(L)
 
 

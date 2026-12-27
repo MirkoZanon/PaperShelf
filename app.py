@@ -5642,9 +5642,10 @@ def _doc_package(d, st, title, fname, items, upto):
               "document.md   the text; citations are [@Key] (Pandoc style: pandoc document.md --citeproc --bibliography=references.bib -o document.docx)\n"
               "references.bib / references.ris / references.json   the cited references (import them into Zotero, Mendeley or EndNote);\n"
               "                the keys in the .bib and .json are the same as in the text.\n")
+    refs_here = lambda t: docexport.REFS_RE.sub("", docexport.REFS_RE.sub("::: {#refs}\n:::", t, count=1))          # Pandoc writes the bibliography there
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("document.md", f"# {title}\n\n{docexport.WIDTH_RE.sub(lambda m: m.group(1) + '{width=' + m.group(2) + '%}', docexport.layout_md(text)).strip()}\n")
+        z.writestr("document.md", f"# {title}\n\n{refs_here(docexport.WIDTH_RE.sub(lambda m: m.group(1) + '{width=' + m.group(2) + '%}', docexport.layout_md(text))).strip()}\n")
         z.writestr("references.bib", "\n\n".join(bib) + "\n")
         z.writestr("references.ris", citations.ris(papers))
         z.writestr("references.json", citations.csl_json(papers))
