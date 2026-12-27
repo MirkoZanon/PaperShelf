@@ -620,8 +620,8 @@ const Docs = (() => {
         <span class="dx-g">${tmBtn('style', '<span id="dx-st-v">Normal text</span>', 'Style of the line: normal text, headings, quote', 'dx-stbtn')}<button data-dx="fn-menu" class="dx-fnbtn" title="Font: of the selected text or of the whole document, also in Word and PDF" aria-label="Font" aria-haspopup="true"><span id="dx-fn-v">${docFont() || 'Default'}</span><i class="ar">▾</i></button><span class="dx-size" role="group" aria-label="Size of the text"><button data-dx="sz-down" title="Smaller: the selected text, or the word with the cursor (${MOD}+Shift+,)" aria-label="Smaller size">A−</button><button data-dx="sz-menu" title="Size of the text in points, also in Word and PDF" aria-haspopup="true"><span id="dx-sz-v">12</span><i class="ar">▾</i></button><button data-dx="sz-up" title="Larger: the selected text, or the word with the cursor (${MOD}+Shift+.)" aria-label="Larger size">A+</button></span></span><span class="dx-sep"></span>
         <span class="dx-g"><button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="under" title="Underline (${MOD}+U)"><u>U</u></button>${tmBtn('more', '', 'Strikethrough and code', 'dx-car')}<span class="dx-split"><button data-dx="hl-last" title="Highlight the selected text in this color">${HL_ICON}<i id="dx-hlbar" style="background:${COL[lastCol('hl')]}"></i></button><button data-dx="hl-menu" class="dx-car" title="Highlight colors" aria-label="Highlight colors">▾</button></span><span class="dx-split"><button data-dx="tc-last" title="Write the selected text in this color"><b>A</b><i id="dx-tcbar" style="background:${TEXT_COLORS[lastCol('tc')]}"></i></button><button data-dx="tc-menu" class="dx-car" title="Text colors" aria-label="Text colors">▾</button></span></span><span class="dx-sep"></span>
         <span class="dx-g">${tmBtn('align', `<span id="dx-al-v">${alIcon('left')}</span>`, 'Alignment')}${tmBtn('list', LIST_ICON, 'Lists: bullets, numbers, letters, Roman numerals, checklist')}<button data-dx="layout" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper">${LAY_ICON}<span class="lb1">Layout</span></button></span><span class="dx-sep"></span>
-        <span class="dx-g">${tmBtn('insert', `${ic('plus')}<span class="lb3">Insert</span>`, 'Insert a table, a picture, a link, a page break, the bibliography or a tab')}${tmBtn('table', `${ic('table')}<span class="lb3">Table</span>`, 'Rows and columns of the table with the cursor', 'dx-ctx', true)}${tmBtn('pic', `${ic('image')}<span class="lb3">Size</span>`, 'Width of the picture with the cursor', 'dx-ctx', true)}</span><span class="dx-sep"></span>
-        <span class="dx-g"><button data-fmt="cite" title="Cite a paper of your library" aria-label="Cite">${ic('book')}<span class="lb3">Cite</span></button><button data-fmt="comment" title="Comment on the selected text, or suggest another wording for it (${MOD}+Alt+M)" aria-label="Comment">${ic('chat')}<span class="lb3">Comment</span></button></span>` : '</span>'}
+        <span class="dx-g">${tmBtn('insert', `${ic('plus')}<span class="lb3">Insert</span>`, 'Insert a table, a picture, a link, a page break, the bibliography or a tab')}${tmBtn('table', `${ic('table')}<span class="lb3">Table</span>`, 'Rows and columns of the table with the cursor', 'dx-ctx', true)}${tmBtn('pic', `${ic('image')}<span class="lb3">Size</span>`, 'Width of the picture with the cursor', 'dx-ctx', true)}</span><span class="dx-sep dx-incap"></span>
+        <span class="dx-g dx-incap"><button data-fmt="cite" title="Cite a paper of your library" aria-label="Cite">${ic('book')}<span class="lb3">Cite</span></button><button data-fmt="comment" title="Comment on the selected text, or suggest another wording for it (${MOD}+Alt+M)" aria-label="Comment">${ic('chat')}<span class="lb3">Comment</span></button></span>` : '</span>'}
         <span class="dx-g dx-gend">${W && !edMode() && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="${TAB_TIP}">${ic('plus')}<span>Tab</span></button>` : ''}<button class="dx-count dx-words" data-dx="count" title="Words and characters of the document, and of the text you have selected"><span id="dx-count-t">– words</span></button><span class="dx-zoom" role="group" aria-label="Zoom"><button data-dx-zoom="-1" title="Zoom out" aria-label="Zoom out">−</button><button data-dx-zoom="0" class="dx-zoom-v" title="Zoom, only on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Zoom in" aria-label="Zoom in">+</button></span>${tmBtn('view', `${ic('eye')}<span class="lb1">View</span>`, 'What you see on this screen: who wrote what, formatting marks, zoom', 'dx-vwbtn')}</span></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
       <div class="dx-main"><nav class="dx-ol" id="dx-ol" aria-label="Outline of the document" hidden></nav><div class="dx-page" id="dx-page"></div>${D.split ? '' : '<aside class="dx-side" id="dx-side"></aside>'}</div>
       <div class="dx-float" id="dx-float"></div></div>`;
@@ -1343,7 +1343,7 @@ const Docs = (() => {
       pg.innerHTML = bar + `<div class="dx-src dx-suggest" id="dx-src" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Document text (suggesting)">${marksHtml(R.B, true)}</div>`;
       if (D.focusSrc) { D.focusSrc = false; placeCaret(D.caret || {base: R.B.vis.length}); }
     } else if (D.mode === 'marks') {
-      pg.innerHTML = `<div class="dx-revbar">${W ? '<span class="muted small">Select some text to comment on it or suggest a change.</span>' : ''}<span class="grow"></span><label class="dx-chk" title="Text that came in by pasting or dropping, as reported by each writer's own PaperShelf"><input type="checkbox" data-dx-paste ${D.pasted ? 'checked' : ''}> Show pasted text</label><label class="dx-chk"><input type="checkbox" data-dx-auth ${D.auth ? 'checked' : ''}> Colour by writer</label></div>${D.auth || D.pasted ? legendHtml() : ''}<div class="dx-src" id="dx-src">${marksHtml(R.B)}</div>`;
+      pg.innerHTML = `<div class="dx-revbar">${W ? '<span class="muted small">Select some text to comment on it or suggest a change.</span>' : ''}<span class="grow"></span><label class="dx-chk" title="Text that came in by pasting or dropping, as reported by each writer's own PaperShelf"><input type="checkbox" data-dx-paste ${D.pasted ? 'checked' : ''}> Show pasted text</label></div>${D.auth || D.pasted ? legendHtml() : ''}<div class="dx-src" id="dx-src">${marksHtml(R.B)}</div>`;
     } else {
       const pv = pageView(), LF = layFormat(), SF = sheetFormat(), spc = ownSpacing(), paper = D.R.lay?.paper === 'letter' ? 'US Letter' : 'A4';
       if (isGrant() && !D.gRes) grantCheck('pv');
@@ -1504,7 +1504,8 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
 
   /* ------------------------------------------------------------- side panel */
   const TAB_IC = {comments: 'chat', cite: 'book', media: 'image', submit: 'export', grant: 'export', history: 'clock'};      // shown in the small panel, over the names
-  const sideTab = (id, label, n) => `<button data-dx-side="${id}" class="${D.side === id ? 'on' : ''}">${ic(TAB_IC[id])}<span>${label}</span>${n ? `<span class="lab-n">${n}</span>` : ''}</button>`;
+  const TAB_TT = {comments: `Comment on the selected text, or suggest another wording for it (${MOD}+Alt+M)`, cite: 'Cite a paper of your library, or type [@ in the text'};
+  const sideTab = (id, label, n) => `<button data-dx-side="${id}" class="${D.side === id ? 'on' : ''}" ${TAB_TT[id] ? `title="${TAB_TT[id]}"` : ''}>${ic(TAB_IC[id])}<span>${label}</span>${n ? `<span class="lab-n">${n}</span>` : ''}</button>`;
   const libTab = () => D.standalone ? '' : `<button data-dx-side="library" class="dx-libtab ${D.split && D.side === 'library' ? 'on' : ''}" title="Your library: read a paper, take notes, cite it in the text" aria-label="Library">${ic('books')}<span>Library</span></button>`;
   const closeTab = () => D.split ? '<button class="dx-sclose" data-dx="split-off" title="Make the panel small again and give the space to the text" aria-label="Close the wide panel">×</button>' : '';
   // the wide panel (D.split) holds the library and the tools of the document, one tab each. The library page stays loaded behind the tools: it keeps its place
@@ -2453,7 +2454,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
   }
   function mediaHtml() {
     const R = D.R, used = id => R.F.text.includes(`img:${id}`);
-    return `<p class="muted small">Pictures are stored inside the document, so everybody in the group sees them (12 pictures, 2 MB at most). Use <b>Picture</b> in the toolbar, or paste or drop an image into the text.</p>
+    return `<p class="muted small">Pictures are stored inside the document, so everybody in the group sees them (12 pictures, 2 MB at most). Use <b>Insert ▸ Picture</b> in the toolbar, or paste or drop an image into the text.</p>
       ${(R.images || []).map(i => `<div class="dx-media"><img src="${base()}/${q(D.id)}/images/${i.id}" alt=""><div><b>${esc(i.name || 'picture')}</b><small>${Math.round(i.n / 1024)} KB${used(i.id) ? ' · used in the text' : ' · not used in the text'}</small>
         <div class="dx-row">${D.can && D.mode === 'write' ? `<button class="btn small" data-dx-imgins="${i.id}|${esc(i.name || 'picture')}">Insert again</button>` : ''}${D.can ? `<button class="btn small" data-dx-imgdel="${i.id}" title="Delete this picture${used(i.id) ? ' (it is also removed from the text)' : ''}">${ic('trash')}Delete</button>` : ''}</div></div></div>`).join('') || '<p class="muted small dx-none">No pictures yet.</p>'}`;
   }
@@ -3251,7 +3252,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       }
       if (inTx(e.target) && (e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyZ' || (e.code === 'KeyY' && e.ctrlKey && !e.metaKey))) { e.preventDefault(); undo(e.code === 'KeyY' || e.shiftKey); return; }
       if (D.R && !D.view && (e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyP') { e.preventDefault(); togglePreview(); return; }
-      if (inTx(e.target) && (e.metaKey || e.ctrlKey) && e.altKey && e.key.toLowerCase() === 'm') { e.preventDefault(); D.side = 'comments'; paintSide(); $('#dx-cnew', host)?.focus(); }
+      if (inTx(e.target) && (e.metaKey || e.ctrlKey) && e.altKey && (e.key.toLowerCase() === 'm' || e.code === 'KeyM')) { e.preventDefault(); D.sel = selection(); D.side = 'comments'; paintSide(); $('#dx-cnew', host)?.focus(); }
       if (inTx(e.target) && e.key === 'Enter' && D.can && !e.shiftKey && !e.metaKey && !e.ctrlKey) {   // continue a list
         const t = theTx(e.target), s = t.selectionStart, ls = t.value.lastIndexOf('\n', s - 1) + 1, line = t.value.slice(ls, s), m = line.match(/^(\s*)(- \[[ x]\] |[-*] (?:\{list:\w+\} ?)?|(\d+)([.)] (?:\{list:\w+\} ?)?)|> )(.*)$/);
         if (m && s === t.selectionEnd) {
@@ -3336,7 +3337,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       if (e.target.id === 'dx-alltabs') { D.allTabs = e.target.checked; paintPage(); return; }
       if (e.target.id === 'dx-pv') { setPageView(e.target.checked); paintPage(); return; }
       if (e.target.id === 'dx-spc') { D.spacing = e.target.value; try { localStorage.setItem('papershelf-spacing', e.target.value); } catch (err) { /* ignore */ } paintPage(); return; }
-      if (e.target.matches('[data-dx-auth]')) { D.auth = e.target.checked; paintPage(); paintLegend(); } if (e.target.matches('[data-dx-paste]')) { D.pasted = e.target.checked; paintPage(); } });
+      if (e.target.matches('[data-dx-paste]')) { D.pasted = e.target.checked; paintPage(); } });
     host.addEventListener('select', e => { if (inTx(e.target)) D.sel = selection(); });
     host.addEventListener('keyup', e => { if (inTx(e.target)) D.sel = selection(); });
     host.addEventListener('mouseup', e => { if (inTx(e.target)) D.sel = selection(); });
@@ -3426,7 +3427,9 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       if (mode) return gotoMode(mode);
       if (grantClick(t)) return;
       if (subClick(t)) return;
-      const side = t.closest('[data-dx-side]')?.dataset.dxSide; if (side) { if (side === 'library' && !D.split) return setSplit(true); D.side = side; paintSide(); return refsSoon(0); }
+      const side = t.closest('[data-dx-side]')?.dataset.dxSide; if (side) { if (side === 'library' && !D.split) return setSplit(true); D.side = side; const ed = edMode() && $('#dx-text', host); if (ed) D.sel = selection(); paintSide(); refsSoon(0);
+        if (ed && side === 'cite') $('#dx-cq', host)?.focus({preventScroll: true}); else if (ed && side === 'comments' && D.sel) $('#dx-cnew', host)?.focus({preventScroll: true});      // ready to search, or to write about the selected text
+        return; }
       const tb = t.closest('[data-tbl]')?.dataset.tbl; if (tb) return tblOp(tb);
       const lt = t.closest('[data-lt]')?.dataset.lt; if (lt) return listType(lt);
       const fmt = t.closest('[data-fmt]')?.dataset.fmt;

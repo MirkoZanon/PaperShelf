@@ -3143,3 +3143,5 @@ body.panel #refcheck-btn, body.panel #abstracts-btn { display: none; }      /* t
 .docs-host.split #dx-libbtn { display: none; } @media (min-width: 1001px) { #dx-libbtn { display: none; } }      /* only where the panel is under the text, not beside it */
 @media print { .dx-page { padding-bottom: 0; } }
 .docs-host.split .dx-ibtn span, .docs-host.split .dx-now:empty { display: none; } .docs-host.split .dx-bar .dx-title { flex: 1 1 120px; min-width: 0; width: 0; text-overflow: ellipsis; } .docs-host.split .dx-bar > .grow { flex: 0; }
+/* Cite and Comment are in the panel: on the bar only where the panel is under the text (.dx-incap), as the Library button */
+@media (min-width: 1001px) { .dx-tools .dx-incap { display: none; } } @media (min-width: 861px) { .docs-host.split .dx-tools .dx-incap { display: none; } }

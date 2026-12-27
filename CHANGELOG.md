@@ -2,6 +2,11 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.30 – 2026-12-27
+- **Cite and Comment are only in the panel on the right**, no longer in the toolbar too. In a small window, where the panel is under the text, they stay in the toolbar.
+- **Quicker from the panel**: select some text and open **Comments**, and the box is ready to write in; open **Cite**, and you can search at once. ⌘/Ctrl+Alt+M still comments on the selected text.
+- In *Show who wrote what*, the second switch for the colours is gone: use **View ▸ Who wrote what**.
+
 ## 4.29 – 2026-12-27
 - **Preview shows separate pages**: white sheets with their margins and page numbers, instead of one long page with dotted lines. A page ends where it ends in the PDF: same lines, tables that go on with their header row, page breaks, a new page for each tab (turn on *All tabs* to see them all). Word may still break a line earlier or later.
 - The pages are now on by default; *Page view* at the top of *Preview* turns them off. In a narrow window the sheet is made smaller, so that its whole width is seen.
