@@ -2921,8 +2921,14 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .dx-tabadd:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .dx-tabs.solo .dx-tabadd { margin: 0; padding: 2px 9px; font-size: 12px; border-color: transparent; }
 .dx-tabs.solo .dx-tabadd:hover { border-color: var(--accent); }
-.dx-tabtag { border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; margin-left: auto; }
-.dx-tabtag .i { width: 11px; height: 11px; } .dx-tabtag:hover { color: var(--accent); background: var(--accent-soft); }
+.dx-ctab { display: flex; align-items: center; gap: 7px; width: 100%; margin: 0 0 9px; font: inherit; font-size: 13px; font-weight: 600; color: var(--text); text-align: left; }
+.dx-ctab-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dx-c + h4.dx-ctab { margin-top: 18px; }
+.dx-cother { margin: 18px 0 6px; padding-top: 12px; border-top: 1px solid var(--border-soft); font-size: 12px; color: var(--muted); }
+.dx-ctab.other { margin: 0 0 4px; padding: 6px 8px 6px 4px; border: 0; border-radius: 8px; background: none; cursor: pointer; font-weight: 500; }
+.dx-ctab.other:hover { background: var(--hover); } .dx-ctab.other .lab-n { margin-left: auto; flex: none; }
+.dx-ctab.other .i { width: 14px; height: 14px; flex: none; color: var(--muted); } .dx-ctab.other[aria-expanded="true"] .i { transform: rotate(90deg); }
+.dx-cfold { margin: 2px 0 12px 10px; padding-left: 10px; border-left: 2px solid var(--border-soft); } .dx-cgo { display: block; margin: 0 0 8px; }
 .dx-tabsep { display: block; margin: 14px 0 8px; padding: 3px 10px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font: 600 12px/1.6 system-ui, sans-serif; }
 .dx-tabsep::before { content: 'Tab · '; opacity: .7; }
 .dx-tabpart + .dx-tabpart { margin-top: 28px; padding-top: 18px; border-top: 2px dashed var(--border-soft); }

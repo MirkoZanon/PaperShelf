@@ -118,6 +118,7 @@ const Docs = (() => {
     return tabAtOff(R.tabs, F.off[Math.min(p, F.vis.length)]).key;
   }
   const inTab = c => !hasTabs(D.R) || cmTab(c) === curTab().key;
+  const seeAll = () => D.mode === 'preview' && D.allTabs && !D.view;      // Preview with every tab, one after the other: there is no "this tab"
   // the whole text without the tab lines (to count words)
   const stripTabs = t => String(t || '').split('\n').filter(l => !TAB_RE.test(l)).join('\n');
 
@@ -488,7 +489,7 @@ const Docs = (() => {
     stopPoll(); clearTimeout(D.flushT); if (box && box.did !== id) closeBox(true);
     try {
       const r = await api(`${base()}/${q(id)}`);
-      if (!keep || id !== D.id) { D.tab = null; D.tabAt = null; D.tabIn = null; D.tabState = {}; D.allTabs = false; }
+      if (!keep || id !== D.id) { D.tab = null; D.tabAt = null; D.tabIn = null; D.tabState = {}; D.allTabs = false; D.cmOpen = new Set(); }
       if (id !== D.id) { D.refsHtml = ''; D.refsKey = null; refsSeq++; }
       D.id = id; D.gRes = null; D.gKey = null; D.gOpen = null; D.can = r.can_write; D.sq = new Map(); D.mode = keep ? D.mode : 'write'; D.view = null; D.selCm = null;
       D.hist = {undo: [], redo: []};
@@ -691,6 +692,7 @@ const Docs = (() => {
     const ta = $('#dx-text', D.host);
     (D.tabState || (D.tabState = {}))[D.tab] = {sel: ta ? [ta.selectionStart, ta.selectionEnd] : null, top: scroller().scrollTop, hist: D.hist};
     D.tab = key; D.tabAt = null; R.B = viewOf(R.F); D.selCm = null; D.sel = null; D.view = null; D.refsHtml = ''; D.refsKey = null; refsSeq++; hideBubble(); closePop();
+    if (D.side === 'comments') { const sb = $('.dx-sbody', D.host); if (sb) sb.scrollTop = 0; }      // the comments of the new tab, from the first
     const st = D.tabState[R.B.tab || D.tab] || {}; D.hist = st.hist || {undo: [], redo: []};
     if (R.B.bad && D.can && !R.gone) repairTab();
     paint();
@@ -1607,7 +1609,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     if (ae && el.contains(ae) && ae.matches('select, #dx-rsj, #dx-saff, [data-sa], [data-lim], [data-glim], #dx-mj, [data-dx-rf]')) { D.sideLate = true; return; }
     if (D.side === 'submit' && isGrant()) D.side = 'grant'; else if (D.side === 'grant' && !isGrant()) D.side = 'submit';
     D.sideLate = false;
-    const R = D.R, openN = R.comments.filter(c => !c.parent && c.state === 'open').length;
+    const R = D.R, openN = R.comments.filter(c => !c.parent && c.state === 'open' && (seeAll() || inTab(c))).length;      // the ones of the tab on screen: the bar of the tabs has the others
     const keep = $('.dx-sbody', el)?.scrollTop || 0;
     const fa = document.activeElement, fk = fa && el.contains(fa) && fa.matches?.('input,textarea') && !fa.matches('[data-rbox]') ? (fa.id ? '#' + fa.id : ['data-sa', 'data-sf', 'data-sr', 'data-lim'].map(k => fa.hasAttribute(k) ? `[${k}="${fa.getAttribute(k)}"][data-i="${fa.dataset.i ?? ''}"]`.replace('[data-i=""]', '') : '').find(Boolean)) : '', fsel = fk ? [fa.selectionStart, fa.selectionEnd] : null;
     const rb = document.activeElement?.matches?.('[data-rbox]') ? document.activeElement : null, rbSel = rb ? [rb.selectionStart, rb.selectionEnd] : null;
@@ -1684,11 +1686,11 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     const nDone = top.length - top.filter(c => c.state === 'open').length;
     const multi = hasTabs(R), here = multi ? curTab().key : null;
     const card = c => {
-      const tk = multi ? cmTab(c) : null, other = multi && tk && tk !== here, BB = multi ? R.F : B, tb = other ? R.tabs.find(t => t.key === tk) : null;
+      const BB = multi ? R.F : B;
       const a = c.anchor ? visBefore(BB, c.anchor[0]) : null, b = c.anchor ? visAfter(BB, c.anchor[1]) : null, gone = c.ins ? (c.anchor && b == null) : c.anchor && (a == null || b == null || b <= a);
       const now = !gone && c.anchor ? textOf(BB, a, b) : '', sug = c.rep != null, sw = sug && !gone && !plainBox() ? sugWords(c, c.ins ? '' : now, BB) : null;
       return `<div class="dx-c ${c.state} ${D.selCm === c.id ? 'sel' : ''}" data-cm="${esc(c.id)}">
-        <div class="dx-c-h">${av(c.by, c.name, 22)}<b>${esc(c.name)}</b><span class="muted small">${esc(ago(c.created))}</span>${sug ? '<span class="dx-tag">suggestion</span>' : ''}${c.state !== 'open' ? `<span class="dx-tag ${c.state}">${c.state}</span>` : ''}${tb ? `<button class="dx-tag dx-tabtag" data-dx-tab="${esc(tb.key)}" data-dx-tabcm="${esc(c.id)}" title="Open the tab with this comment">${ic('note')}${esc(truncate(tabLabel(tb), 24))}</button>` : ''}</div>
+        <div class="dx-c-h">${av(c.by, c.name, 22)}<b>${esc(c.name)}</b><span class="muted small">${esc(ago(c.created))}</span>${sug ? '<span class="dx-tag">suggestion</span>' : ''}${c.state !== 'open' ? `<span class="dx-tag ${c.state}">${c.state}</span>` : ''}</div>
         ${sug ? `<button class="dx-sugline ${gone ? 'gone' : ''}" data-dx-goto="${esc(c.id)}" title="Show in the text">${sw?.fmt ? `<span class="muted small">Format</span> <ins>${esc(sw.fmt)}</ins>${!c.ins && words(now).trim() ? ` <span class="muted small">on</span> ${esc(truncate(words(now), 160))}` : ''}` : c.ins ? `<span class="muted small">Insert</span> <ins>${esc(truncate(sw ? sw.ins : c.rep, 300))}</ins>`
             : `<span class="muted small">${c.rep ? 'Replace' : 'Delete'}</span> <del>${esc(truncate(gone ? c.quote : sw ? sw.del : now, 160))}</del>${c.rep ? ` <span class="muted small">with</span> <ins>${esc(truncate(sw ? sw.ins : c.rep, 300))}</ins>` : ''}`}</button>`
           : c.anchor ? `<button class="dx-quote ${gone ? 'gone' : ''}" data-dx-goto="${esc(c.id)}" title="${gone ? 'The text was deleted' : 'Show in the text'}">${gone ? `<i>${esc(c.quote || 'Text deleted')}</i>` : esc(truncate(headText(now), 140))}</button>` : ''}
@@ -1702,9 +1704,20 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
           <button class="btn small" data-dx-reply="${esc(c.id)}">Reply</button>${!sug ? `<button class="btn small" data-dx-asg="${esc(c.id)}" title="Give this to someone, with a deadline. It shows in the calendar.">${ic('calendar')}${c.assign ? 'Edit task' : 'Make a task'}</button>` : ''}${c.mine ? `<button class="dx-x" data-dx-cdel="${esc(c.id)}" title="Delete">✕</button>` : ''}</div>` : ''}
       </div>`;
     };
+    // a document with tabs: the comments of the tab on screen, then the other tabs, closed, each with its number
+    const parts = () => {
+      const by = new Map(), all = seeAll(); for (const c of shown) { const k = cmTab(c) ?? ''; (by.get(k) || by.set(k, []).get(k)).push(c); }
+      const head = (t, n) => `<h4 class="dx-ctab"><span class="dx-ctab-n" title="${esc(tabLabel(t))}">${esc(tabLabel(t))}</span><span class="lab-n">${n}</span></h4>`;
+      if (all) return R.tabs.filter(t => by.has(t.key)).map(t => head(t, by.get(t.key).length) + by.get(t.key).map(card).join('')).join('') + (by.has('') ? lost(by.get('')) : '');
+      const mine = by.get(here) || [], rest = R.tabs.filter(t => t.key !== here && by.has(t.key));
+      return head(curTab(), mine.length) + (mine.map(card).join('') || `<p class="muted small dx-none">${top.some(c => cmTab(c) === here) ? 'Nothing open in this tab.' : 'No comments in this tab.'}</p>`)
+        + (rest.length || by.has('') ? `<div class="dx-cother">Other tabs</div>${rest.map(t => fold(t.key, tabLabel(t), by.get(t.key), `<button class="dx-link dx-cgo" data-dx-tab="${esc(t.key)}">Go to this tab</button>`)).join('')}${by.has('') ? lost(by.get('')) : ''}` : '');
+    };
+    const fold = (key, name, cs, go) => { const on = D.cmOpen.has(key); return `<button class="dx-ctab other" data-dx-cmtab="${esc(key)}" aria-expanded="${on}" title="${on ? 'Hide' : 'Show'} the comments of ${esc(name)}">${svgI('M9 6l6 6-6 6')}<span class="dx-ctab-n">${esc(name)}</span><span class="lab-n">${cs.length}</span></button>${on ? `<div class="dx-cfold">${go}${cs.map(card).join('')}</div>` : ''}`; };
+    const lost = cs => fold('', 'Text no longer in the document', cs, '');
     return `${W ? `<div class="dx-cnewbox"><div class="dx-row"><button class="btn small primary" data-dx="comment-add" title="Comment on the selected text, or on the word where the cursor is (${MOD}+Alt+M)">${ic('chat')}Comment</button><button class="btn small" data-dx="suggest-add" title="Propose new wording for the selected text">${ic('pen')}Suggest change</button></div></div>` : ''}
-      <div class="dx-cfilter"><span class="muted small">${shown.length} shown</span><span class="grow"></span>${nDone ? `<button class="dx-link" data-dx="toggle-filter">${D.filter === 'all' ? 'Hide' : 'Show'} ${nDone} done</button>` : ''}</div>
-      ${shown.length ? (multi ? [...shown.filter(c => cmTab(c) === here), ...shown.filter(c => cmTab(c) !== here)] : shown).map(card).join('') : `<p class="muted small dx-none">${top.length ? 'Nothing open. Everything is resolved.' : 'No comments yet. Select a piece of text, or click on a word, and press Comment.'}</p>`}`;
+      <div class="dx-cfilter"><span class="muted small">${multi ? '' : `${shown.length} shown`}</span><span class="grow"></span>${nDone ? `<button class="dx-link" data-dx="toggle-filter">${D.filter === 'all' ? 'Hide' : 'Show'} ${nDone} done</button>` : ''}</div>
+      ${shown.length ? (multi ? parts() : shown.map(card).join('')) : `<p class="muted small dx-none">${top.length ? 'Nothing open. Everything is resolved.' : 'No comments yet. Select a piece of text, or click on a word, and press Comment.'}</p>`}`;
   }
   /* ------------------------------------------------------------- reference check: what a copy-editor would query */
   const RC_FILL = new Set(['year', 'title', 'journal', 'volume', 'issue', 'pages', 'publisher', 'doi']);
@@ -2713,13 +2726,15 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     const ta = $('#dx-text', D.host); if (!ta || !D.can) { toast('Switch to Write mode to insert text.'); return; }
     const s = ta.selectionStart, e = ta.selectionEnd; put(ta, [{at: s, del: e - s, ins: text}], s + text.length); paintSide();
   }
+  function showCard(id) {      // its card comes into view, inside the panel only: the text does not move
+    const sb = $('.dx-sbody', D.host), c = sb && $(`.dx-c[data-cm="${CSS.escape(id)}"]`, sb); if (!c) return;
+    const p = sb.getBoundingClientRect(), k = c.getBoundingClientRect(); if (k.top < p.top || k.bottom > p.bottom) sb.scrollTop += k.top - p.top - 12;
+  }
   async function createComment({anchor = null, quote = '', body = '', rep = null, ins = false, to = [], due = ''}) {
     try {
       const id = hex16(), r = await api(`${base()}/${q(D.id)}/comments`, {method: 'POST', body: {id, body, anchor, quote, rep, ins, to, due}});
       absorb(r); D.side = 'comments'; D.selCm = id; applyRemote(); paintSide();
-      const sb = $('.dx-sbody', D.host), c = sb && $(`.dx-c[data-cm="${CSS.escape(id)}"]`, sb);      // its card comes into view, inside the panel only: the text does not move
-      if (c) { const p = sb.getBoundingClientRect(), k = c.getBoundingClientRect(); if (k.top < p.top || k.bottom > p.bottom) sb.scrollTop += k.top - p.top - 12; }
-      return true;
+      showCard(id); return true;
     } catch (err) { toast(err.message, 'error'); return false; }
   }
   const selText = S => D.R.B.text.slice(D.R.B.off[S.a], D.R.B.off[S.b]);
@@ -2759,7 +2774,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       if (ta && !c.ins) { ta.focus({preventScroll: true}); ta.setSelectionRange(B.off[a], B.off[b]); if (ta.rich) jumpToOffset(B.off[a]); else { const mid = B.off[a] / Math.max(1, ta.value.length), sc = scroller(), r = ta.getBoundingClientRect(); sc.scrollTo({top: Math.max(0, sc.scrollTop + r.top - scTop(sc) + mid * r.height - sc.clientHeight / 3), behavior: 'smooth'}); } }
       remoteSoon();
     } else { paintPage(); ($('.dx-ins.sel', D.host) || $('.dx-t.sel', D.host))?.scrollIntoView({block: 'center', behavior: 'smooth'}); }
-    paintSide();
+    paintSide(); showCard(id);
   }
 
   /* ------------------------------------------------------------- versions */
@@ -3513,7 +3528,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       e.preventDefault(); e.stopPropagation(); togglePreview();
     }, true);
     host.addEventListener('change', e => {
-      if (e.target.id === 'dx-alltabs') { D.allTabs = e.target.checked; paintPage(); return; }
+      if (e.target.id === 'dx-alltabs') { D.allTabs = e.target.checked; paintPage(); paintSide(); return; }
       if (e.target.id === 'dx-pv') { setPageView(e.target.checked); paintPage(); return; }
       if (e.target.id === 'dx-spc') { D.spacing = e.target.value; try { localStorage.setItem('papershelf-spacing', e.target.value); } catch (err) { /* ignore */ } paintPage(); return; }
     });
@@ -3554,7 +3569,9 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       const open = t.closest('[data-dx-open]'); if (open) { await openDoc(open.dataset.dxOpen); return; }
       const dx = t.closest('[data-dx]')?.dataset.dx;
       const tabk = t.closest('[data-dx-tab]')?.dataset.dxTab;
-      if (tabk != null) { e.preventDefault(); if (tabk !== curTab()?.key || D.view) { if (D.mode === 'suggest') await flushAll(); selectTab(tabk); } const cm = t.closest('[data-dx-tabcm]')?.dataset.dxTabcm; if (cm) gotoComment(cm); return; }
+      if (tabk != null) { e.preventDefault(); if (tabk !== curTab()?.key || D.view) { if (D.mode === 'suggest') await flushAll(); selectTab(tabk); } return; }
+      const cmt = t.closest('[data-dx-cmtab]')?.dataset.dxCmtab;
+      if (cmt != null) { if (!D.cmOpen.delete(cmt)) D.cmOpen.add(cmt); paintSide(); $(`[data-dx-cmtab="${CSS.escape(cmt)}"]`, host)?.focus({preventScroll: true}); return; }
       if (dx === 'tab-add') return addTab();
       if (dx === 'share') return shareDialog();
       if (dx === 'tab-menu') { e.stopPropagation(); return tabMenu(t.closest('button')); }
@@ -3662,7 +3679,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     if (D.split && !D.R) D.side = 'library'; wide(D.split); if (D.split) paintPanel();
     if (D.id && D.R && (!opt.open || opt.open === D.id)) { paint(); startPoll(); return; }
     root().innerHTML = '<p class="muted" style="padding:24px">Loading…</p>';
-    if (opt.open) { await loadList(); await openDoc(opt.open); if (opt.cm && D.R) { D.selCm = opt.cm; D.side = 'comments'; D.filter = 'all'; paintSide(); setTimeout(() => $(`.dx-c[data-cm="${CSS.escape(opt.cm)}"]`, D.host)?.scrollIntoView({block: 'center'}), 80); } return; }
+    if (opt.open) { await loadList(); await openDoc(opt.open); if (opt.cm && D.R) { const c = D.R.comments.find(x => x.id === opt.cm), k = c && cmTab(c); if (k && !inTab(c)) selectTab(k, {focus: false}); else if (c && !k) D.cmOpen.add(''); D.selCm = opt.cm; D.side = 'comments'; D.filter = 'all'; paintSide(); setTimeout(() => $(`.dx-c[data-cm="${CSS.escape(opt.cm)}"]`, D.host)?.scrollIntoView({block: 'center'}), 80); } return; }
     await loadList(); if (D.host === host && !D.id) paintList();
     if (opt.newDoc && D.can) newDialog();
   }
