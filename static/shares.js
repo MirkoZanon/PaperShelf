@@ -17,6 +17,8 @@ const Shares = (() => {
   };
   const connected = () => !!(state.settings.share_gist && state.settings.share_user);
   const me = () => state.settings.share_user || '';
+  /* your own GitHub username, to give to who wants to invite you */
+  const meRow = () => connected() ? `<div class="me-row"><span><small>Your GitHub username</small><b>${esc(me())}</b></span><button class="btn small" type="button" data-copy-me title="Copy your GitHub username">📋 Copy</button><span class="muted small">${state.settings.share_inbox !== '' ? 'Give it to anyone who wants to invite you: the invitation appears in your PaperShelf.' : 'Invitations by username are off: people send you a code.'}</span></div>` : '';
   const hue = n => { let h = 0; for (const ch of String(n)) h = (h * 31 + ch.codePointAt(0)) % 360; return h; };
   const initials = n => (String(n || '?').match(/[\p{L}\p{N}]+/gu) || ['?']).slice(0, 2).map(w => w[0].toUpperCase()).join('');
   const pname = p => p.id.startsWith('local-') ? (p.you ? (state.settings.display_name || 'You') : 'someone (not online)') : (p.name || p.id);
@@ -161,6 +163,7 @@ const Shares = (() => {
         <button class="gp-opt" data-gp="file"><span class="mi">${ic('file')}</span><span><b>Open a group file</b><small>A .papershelf file received by e-mail</small></span></button>
       </div>
       ${connected() ? '' : `<p class="warn-box small">Creating groups, and adding papers or notes in them, needs GitHub connected once – ⚙︎ Settings → <button class="linklike" data-open-groups-settings>Groups</button> (3 minutes). Joining as a reader needs nothing.</p>`}
+      ${meRow()}
       <div data-invites></div>
       <div class="section-label">Your groups</div>
       ${L.length ? `<div class="gp-list">${L.map(card).join('')}</div>` : '<div class="muted gp-empty">No groups yet. Create one, or join one with the code you received.</div>'}
@@ -514,7 +517,7 @@ const Shares = (() => {
   /* ------------------------------------------------------------ settings tab */
   function statusHtml(s) {
     return s.share_gist
-      ? `<div class="set-status ok">✓ Connected as <b>${esc(s.share_user)}</b> – you can create groups, invite people and edit. <button class="linklike" id="share-off">Sign out</button></div>${accountsHtml(s)}`
+      ? `<div class="set-status ok">✓ Connected as <b>${esc(s.share_user)}</b> – you can create groups, invite people and edit. <button class="linklike" id="share-off">Sign out</button></div>${meRow()}${accountsHtml(s)}`
       : `<div class="set-status">Not connected. <b>Joining as a reader needs nothing</b> (sidebar → Groups ＋ → Join). To <b>create</b> groups or <b>edit and write notes</b> in them, connect GitHub once:</div>`;
   }
   function accountsHtml(s) {      // accounts saved on this computer only: switch with one click
@@ -614,6 +617,7 @@ const Shares = (() => {
     // pick up changes made by the background updates
     setInterval(() => { if (!document.hidden && (state.shares || []).length) check(); }, 60000);
     document.addEventListener('click', e => {
+      if (e.target.closest('[data-copy-me]')) { copy(me(), 'Your GitHub username'); return; }
       const b = e.target.closest('[data-inv]'); if (!b) return;
       const [what, cid] = b.dataset.inv.split('|'); answerInvite(what, +cid);
     });
@@ -631,6 +635,6 @@ const Shares = (() => {
   }
   init();
 
-  return {page, check, invitesHtml, invites: () => INV.list, loadInvites, renderSidebar, viewSub, bulkOptions, bulk, detailField, addPapers, removePapers, syncNow, newDialog, joinDialog,
+  return {meRow, page, check, invitesHtml, invites: () => INV.list, loadInvites, renderSidebar, viewSub, bulkOptions, bulk, detailField, addPapers, removePapers, syncNow, newDialog, joinDialog,
     manageDialog, inviteDialog, peopleDialog, startMenu, settingsHtml, settingsBind, settingsValues, invitation};
 })();

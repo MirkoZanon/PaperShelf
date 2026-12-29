@@ -2,6 +2,9 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.41 – 2026-12-29
+- **Your GitHub username, ready to give**: *Settings → Groups* shows it with a *Copy* button, so whoever wants to invite you only needs that. It is also in the Groups page and in your account window (the picture at the top right).
+
 ## 4.40 – 2026-12-29
 - **Share with just a GitHub username**: type it when you share a document or invite someone to a group, and the invitation appears in their PaperShelf, with *Accept* and *Ignore*. No code to send.
 - **Where you find invitations**: in the bell, in Home, Write and Groups. Nothing is added until you accept.

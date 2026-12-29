@@ -58,6 +58,7 @@ const Account = (() => {
     const repo = (s.sync_repo || '').replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '');
     const others = (s.accounts || []).filter(a => !a.active);
     body.innerHTML = `<div class="acc-who">${pic(s.share_user, true)}<div><b>${esc(s.share_user)}</b><div class="muted small">signed in on this computer</div></div></div>
+      ${Shares.meRow()}
       <ul class="acc-list">
         <li><b>Groups:</b> connected ✓ – <b>${(state.shares || []).length}</b> on this computer <button class="btn small" id="acc-groups">Find my groups</button> <button class="linklike small" id="acc-repair" title="Publish this computer's copy of every group again">Repair</button> <span class="muted small" id="acc-gres"></span></li>
         <li><b>Library sync:</b> ${s.sync_repo && s.has_sync_token ? `on ✓ – private repository <b>${esc(repo)}</b>${s.last_sync ? `, last sync ${esc(new Date(s.last_sync).toLocaleString())}` : ''}${s.last_sync_error ? ` <span style="color:var(--danger)">⚠ ${esc(s.last_sync_error)}</span>` : ''}` : 'not set up – sign out and sign in again'}</li>
