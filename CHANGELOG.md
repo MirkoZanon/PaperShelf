@@ -2,6 +2,9 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.44 – 2026-12-29
+- **Edit your comments**: the pencil on a comment or a reply you wrote in a document lets you change it (⌘/Ctrl + Enter saves, Esc cancels). Everybody sees the new text, with *edited* next to the date. Only the person who wrote a comment can change it.
+
 ## 4.43 – 2026-12-29
 - **Shared with**: a person who has already joined a document no longer shows as *invited, not opened yet*. The label now appears only while the invitation is really waiting.
 - *People and access* of a document updates by itself when someone joins, like that of a group.

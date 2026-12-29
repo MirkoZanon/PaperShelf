@@ -489,7 +489,7 @@ const Docs = (() => {
     stopPoll(); clearTimeout(D.flushT); if (box && box.did !== id) closeBox(true);
     try {
       const r = await api(`${base()}/${q(id)}`);
-      if (!keep || id !== D.id) { D.tab = null; D.tabAt = null; D.tabIn = null; D.tabState = {}; D.allTabs = false; D.cmOpen = new Set(); }
+      if (!keep || id !== D.id) { D.tab = null; D.tabAt = null; D.tabIn = null; D.tabState = {}; D.allTabs = false; D.cmOpen = new Set(); D.ed = null; D.edDraft = ''; }
       if (id !== D.id) { D.refsHtml = ''; D.refsKey = null; refsSeq++; }
       D.id = id; D.gRes = null; D.gKey = null; D.gOpen = null; D.can = r.can_write; D.sq = new Map(); D.mode = keep ? D.mode : 'write'; D.view = null; D.selCm = null;
       D.hist = {undo: [], redo: []};
@@ -1611,13 +1611,13 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     D.sideLate = false;
     const R = D.R, openN = R.comments.filter(c => !c.parent && c.state === 'open' && (seeAll() || inTab(c))).length;      // the ones of the tab on screen: the bar of the tabs has the others
     const keep = $('.dx-sbody', el)?.scrollTop || 0;
-    const fa = document.activeElement, fk = fa && el.contains(fa) && fa.matches?.('input,textarea') && !fa.matches('[data-rbox]') ? (fa.id ? '#' + fa.id : ['data-sa', 'data-sf', 'data-sr', 'data-lim'].map(k => fa.hasAttribute(k) ? `[${k}="${fa.getAttribute(k)}"][data-i="${fa.dataset.i ?? ''}"]`.replace('[data-i=""]', '') : '').find(Boolean)) : '', fsel = fk ? [fa.selectionStart, fa.selectionEnd] : null;
-    const rb = document.activeElement?.matches?.('[data-rbox]') ? document.activeElement : null, rbSel = rb ? [rb.selectionStart, rb.selectionEnd] : null;
+    const fa = document.activeElement, fk = fa && el.contains(fa) && fa.matches?.('input,textarea') && !fa.matches('[data-rbox], [data-ebox]') ? (fa.id ? '#' + fa.id : ['data-sa', 'data-sf', 'data-sr', 'data-lim'].map(k => fa.hasAttribute(k) ? `[${k}="${fa.getAttribute(k)}"][data-i="${fa.dataset.i ?? ''}"]`.replace('[data-i=""]', '') : '').find(Boolean)) : '', fsel = fk ? [fa.selectionStart, fa.selectionEnd] : null;
+    const rb = document.activeElement?.matches?.('[data-rbox], [data-ebox]') ? document.activeElement : null, rbk = rb && (rb.dataset.ebox ? '[data-ebox]' : '[data-rbox]'), rbSel = rb ? [rb.selectionStart, rb.selectionEnd] : null;
     el.innerHTML = `<div class="dx-stabs">${libTab()}${sideTab('comments', 'Comments', openN)}${sideTab('cite', 'Cite', '')}${sideTab('media', 'Pictures', (R.images || []).length)}${isGrant() ? sideTab('grant', 'Grant', '') : sideTab('submit', 'Submit', '')}${sideTab('history', 'History', '')}${closeTab()}</div>
       ${D.side === 'library' ? '' : `<div class="dx-sbody">${D.side === 'grant' ? grantHtml() : D.side === 'submit' ? submitHtml() : D.side === 'cite' ? citeHtml() : D.side === 'history' ? historyHtml() : D.side === 'media' ? mediaHtml() : commentsHtml()}</div>`}`;
     const sb = $('.dx-sbody', el); if (sb) sb.scrollTop = keep;
     if (fk) { const nf = $(fk, el); if (nf) { nf.focus({preventScroll: true}); try { nf.setSelectionRange(fsel[0], fsel[1]); } catch { /* checkbox */ } } }
-    if (rbSel) { const nb = $('[data-rbox]', el); if (nb) { nb.focus({preventScroll: true}); nb.setSelectionRange(rbSel[0], rbSel[1]); } }
+    if (rbSel) { const nb = $(rbk, el); if (nb) { nb.focus({preventScroll: true}); nb.setSelectionRange(rbSel[0], rbSel[1]); } }
     remoteSoon();
   }
   const dueTxt = d => d ? new Date(d + 'T12:00:00').toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'}) : '';
@@ -1685,23 +1685,28 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     const shown = top.filter(c => D.filter === 'all' || c.state === 'open');
     const nDone = top.length - top.filter(c => c.state === 'open').length;
     const multi = hasTabs(R), here = multi ? curTab().key : null;
+    // my own words can be changed: the text of the card becomes a box
+    const wasEdited = c => c.rep == null && Date.parse(c.at) - Date.parse(c.created) > 1500 ? `<span class="muted small" title="Changed ${esc(ago(c.at))}">edited</span>` : '';
+    const words1 = c => W && c.mine && D.ed === c.id ? `<div class="dx-rbox"><textarea class="input" rows="3" aria-label="Edit your comment" data-ebox="${esc(c.id)}">${esc(D.edDraft || '')}</textarea><div class="dx-row"><button class="btn small primary" data-dx-edsave="${esc(c.id)}">Save</button><button class="btn small" data-dx-edcancel="1">Cancel</button></div></div>`
+      : c.body ? `<div class="dx-c-b">${esc(c.body).replace(/\n/g, '<br>')}</div>` : '';
+    const ownBtns = c => c.mine && W ? `${c.body && D.ed !== c.id ? `<button class="dx-x dx-ed" data-dx-ced="${esc(c.id)}" title="Edit" aria-label="Edit">${ic('pen')}</button>` : ''}<button class="dx-x" data-dx-cdel="${esc(c.id)}" title="Delete" aria-label="Delete">✕</button>` : '';
     const card = c => {
       const BB = multi ? R.F : B;
       const a = c.anchor ? visBefore(BB, c.anchor[0]) : null, b = c.anchor ? visAfter(BB, c.anchor[1]) : null, gone = c.ins ? (c.anchor && b == null) : c.anchor && (a == null || b == null || b <= a);
       const now = !gone && c.anchor ? textOf(BB, a, b) : '', sug = c.rep != null, sw = sug && !gone && !plainBox() ? sugWords(c, c.ins ? '' : now, BB) : null;
       return `<div class="dx-c ${c.state} ${D.selCm === c.id ? 'sel' : ''}" data-cm="${esc(c.id)}">
-        <div class="dx-c-h">${av(c.by, c.name, 22)}<b>${esc(c.name)}</b><span class="muted small">${esc(ago(c.created))}</span>${sug ? '<span class="dx-tag">suggestion</span>' : ''}${c.state !== 'open' ? `<span class="dx-tag ${c.state}">${c.state}</span>` : ''}</div>
+        <div class="dx-c-h">${av(c.by, c.name, 22)}<b>${esc(c.name)}</b><span class="muted small">${esc(ago(c.created))}</span>${wasEdited(c)}${sug ? '<span class="dx-tag">suggestion</span>' : ''}${c.state !== 'open' ? `<span class="dx-tag ${c.state}">${c.state}</span>` : ''}</div>
         ${sug ? `<button class="dx-sugline ${gone ? 'gone' : ''}" data-dx-goto="${esc(c.id)}" title="Show in the text">${sw?.fmt ? `<span class="muted small">Format</span> <ins>${esc(sw.fmt)}</ins>${!c.ins && words(now).trim() ? ` <span class="muted small">on</span> ${esc(truncate(words(now), 160))}` : ''}` : c.ins ? `<span class="muted small">Insert</span> <ins>${esc(truncate(sw ? sw.ins : c.rep, 300))}</ins>`
             : `<span class="muted small">${c.rep ? 'Replace' : 'Delete'}</span> <del>${esc(truncate(gone ? c.quote : sw ? sw.del : now, 160))}</del>${c.rep ? ` <span class="muted small">with</span> <ins>${esc(truncate(sw ? sw.ins : c.rep, 300))}</ins>` : ''}`}</button>`
           : c.anchor ? `<button class="dx-quote ${gone ? 'gone' : ''}" data-dx-goto="${esc(c.id)}" title="${gone ? 'The text was deleted' : 'Show in the text'}">${gone ? `<i>${esc(c.quote || 'Text deleted')}</i>` : esc(truncate(headText(now), 140))}</button>` : ''}
-        ${c.body ? `<div class="dx-c-b">${esc(c.body).replace(/\n/g, '<br>')}</div>` : ''}
+        ${words1(c)}
         ${c.assign ? asgChip(c) : ''}
-        ${kids(c.id).map(k => `<div class="dx-reply"><div class="dx-c-h">${av(k.by, k.name, 18)}<b>${esc(k.name)}</b><span class="muted small">${esc(ago(k.created))}</span>${k.mine && W ? `<button class="dx-x" data-dx-cdel="${esc(k.id)}" title="Delete">✕</button>` : ''}</div><div class="dx-c-b">${esc(k.body).replace(/\n/g, '<br>')}</div></div>`).join('')}
+        ${kids(c.id).map(k => `<div class="dx-reply"><div class="dx-c-h">${av(k.by, k.name, 18)}<b>${esc(k.name)}</b><span class="muted small">${esc(ago(k.created))}</span>${wasEdited(k)}${ownBtns(k)}</div>${words1(k)}</div>`).join('')}
         ${W && D.rep === c.id ? `<div class="dx-rbox"><textarea class="input" rows="2" placeholder="Write a reply…" data-rbox="${esc(c.id)}">${esc(D.repDraft || '')}</textarea><div class="dx-row"><button class="btn small primary" data-dx-rsend="${esc(c.id)}">Reply</button><button class="btn small" data-dx-rcancel="1">Cancel</button></div></div>` : ''}
         ${W ? `<div class="dx-c-a">
           ${c.state === 'open' && sug && !gone ? `<button class="btn small primary" data-dx-accept="${esc(c.id)}">${ic('check')}Accept</button><button class="btn small" data-dx-res="${esc(c.id)}|rejected">Reject</button>`
             : c.state === 'open' ? `<button class="btn small" data-dx-res="${esc(c.id)}|resolved">${ic('check')}Resolve</button>` : `<button class="btn small" data-dx-res="${esc(c.id)}|open">Reopen</button>`}
-          <button class="btn small" data-dx-reply="${esc(c.id)}">Reply</button>${!sug ? `<button class="btn small" data-dx-asg="${esc(c.id)}" title="Give this to someone, with a deadline. It shows in the calendar.">${ic('calendar')}${c.assign ? 'Edit task' : 'Make a task'}</button>` : ''}${c.mine ? `<button class="dx-x" data-dx-cdel="${esc(c.id)}" title="Delete">✕</button>` : ''}</div>` : ''}
+          <button class="btn small" data-dx-reply="${esc(c.id)}">Reply</button>${!sug ? `<button class="btn small" data-dx-asg="${esc(c.id)}" title="Give this to someone, with a deadline. It shows in the calendar.">${ic('calendar')}${c.assign ? 'Edit task' : 'Make a task'}</button>` : ''}${ownBtns(c)}</div>` : ''}
       </div>`;
     };
     // a document with tabs: the comments of the tab on screen, then the other tabs, closed, each with its number
@@ -3458,8 +3463,9 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     host.addEventListener('keyup', e => { if (inTx(e.target)) { chipsOff(true); tblTools(); presSoon(); paintFloat(); caretComment(theTx(e.target)); } });
     host.addEventListener('beforeinput', e => { if (inTx(e.target) && (e.inputType === 'historyUndo' || e.inputType === 'historyRedo')) { e.preventDefault(); undo(e.inputType === 'historyRedo'); } });
     host.addEventListener('mousedown', e => { if (inTx(e.target)) chipsOff(); });
-    host.addEventListener('input', e => { if (inTx(e.target)) { chipsOff(true); remoteSoon(); } if (e.target.matches?.('[data-rbox]')) D.repDraft = e.target.value; });
-    host.addEventListener('keydown', e => { if (e.target.matches?.('[data-rbox]') && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('[data-dx-rsend]', host)?.click(); } });
+    host.addEventListener('input', e => { if (inTx(e.target)) { chipsOff(true); remoteSoon(); } if (e.target.matches?.('[data-rbox]')) D.repDraft = e.target.value; if (e.target.matches?.('[data-ebox]')) D.edDraft = e.target.value; });
+    host.addEventListener('keydown', e => { if (e.target.matches?.('[data-rbox]') && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('[data-dx-rsend]', host)?.click(); }
+      if (e.target.matches?.('[data-ebox]') && !e.isComposing && (e.key === 'Escape' || e.key === 'Enter' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); e.stopPropagation(); $(e.key === 'Escape' ? '[data-dx-edcancel]' : '[data-dx-edsave]', host)?.click(); } });
     host.addEventListener('mousedown', e => { if (e.target.closest('.dx-words, .dx-zoom, [data-dx=comment-add], [data-dx=suggest-add]')) e.preventDefault(); });   // keep the selection
     host.addEventListener('dblclick', e => { const b = e.target.closest('.dx-tab.on [data-dx-tab]'); if (b && D.can && D.R && !D.R.gone) { e.preventDefault(); renameTab(D.R.tabs.findIndex(t => t.key === b.dataset.dxTab)); } });
     document.addEventListener('selectionchange', () => { if (D.host && document.contains(D.host)) countSoon(); });
@@ -3652,6 +3658,14 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       const rsend = t.closest('[data-dx-rsend]')?.dataset.dxRsend;
       if (rsend) { const body = (D.repDraft || '').trim(); if (!body) return; const r = await cmCall('POST', '', {body, parent: rsend}); if (r) { D.rep = null; D.repDraft = ''; paintSide(); } return; }
       if (t.closest('[data-dx-rcancel]')) { D.rep = null; D.repDraft = ''; paintSide(); return; }
+      const ced = t.closest('[data-dx-ced]')?.dataset.dxCed;
+      if (ced) { const c = D.R.comments.find(x => x.id === ced); if (!c) return; D.ed = ced; D.edDraft = c.body || ''; paintSide(); const b = $('[data-ebox]', host); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } return; }
+      const eds = t.closest('[data-dx-edsave]')?.dataset.dxEdsave;
+      if (eds) {
+        const c = D.R.comments.find(x => x.id === eds), body = (D.edDraft || '').trim(); if (!body && c && c.rep == null) { toast('Write something, or delete the comment with ✕.'); $('[data-ebox]', host)?.focus(); return; }
+        if (!c || body === c.body || await cmCall('PUT', `/${q(eds)}`, {body})) { if (D.ed === eds) { D.ed = null; D.edDraft = ''; } paintSide(); } return;
+      }
+      if (t.closest('[data-dx-edcancel]')) { D.ed = null; D.edDraft = ''; paintSide(); return; }
       const del = t.closest('[data-dx-cdel]')?.dataset.dxCdel; if (del) { if (await confirmBox('Delete this comment?', 'It disappears for everybody in the group.', {ok: 'Delete', danger: true})) await cmCall('DELETE', `/${q(del)}`); return; }
       const ver = t.closest('[data-dx-ver]')?.dataset.dxVer; if (ver) { const i = ver.indexOf('|'); return viewAt(+ver.slice(0, i), ver.slice(i + 1)); }
       const exp = t.closest('[data-dx-exp]')?.dataset.dxExp; if (exp) { popOff(); return doExport(exp); }

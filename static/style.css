@@ -2101,6 +2101,7 @@ button:empty > .ei { margin-right: 0; }
 .dx-c-b { margin-top: 6px; font-size: 13.5px; overflow-wrap: anywhere; } .dx-reply { margin: 8px 0 0 10px; padding-left: 9px; border-left: 2px solid var(--border-soft); }
 .dx-c-a { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; align-items: center; } .dx-c-a .i { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
 .dx-x { margin-left: auto; border: 0; background: none; color: var(--faint); cursor: pointer; padding: 2px 5px; border-radius: 6px; } .dx-x:hover { color: var(--danger); background: var(--hover); }
+.dx-x + .dx-x { margin-left: 0; } .dx-ed:hover { color: var(--accent); } .dx-ed .i { width: 13px; height: 13px; margin: 0; vertical-align: -2px; }
 .dx-rbox { margin-top: 8px; } .dx-rbox textarea { width: 100%; margin-bottom: 6px; }
 .dx-none { padding: 10px 2px; }
 .dx-paper { display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; width: 100%; text-align: left; border: 1px solid var(--border-soft); background: var(--bg); border-radius: 10px; padding: 8px 10px; margin-bottom: 7px; cursor: pointer; }
