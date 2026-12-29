@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.43 – 2026-12-29
+- **Shared with**: a person who has already joined a document no longer shows as *invited, not opened yet*. The label now appears only while the invitation is really waiting.
+- *People and access* of a document updates by itself when someone joins, like that of a group.
+
 ## 4.42 – 2026-12-29
 - **Comments, tab by tab**: in a document with tabs, the *Comments* panel now shows the comments of the tab you are in, under its name. The other tabs are listed below, closed, each with its number of comments: click one to read them there, or *Go to this tab*.
 - The number next to *Comments* counts the open ones of the tab you are in. In *Preview* with *All tabs*, the panel shows every comment, divided by tab.

@@ -615,7 +615,7 @@ const Shares = (() => {
       if (e.target.matches('[data-share-add]') && e.target.value && state.openId) { const v = e.target.value; e.target.value = ''; addPapers(v, [state.openId]); }
     });
     // pick up changes made by the background updates
-    setInterval(() => { if (!document.hidden && (state.shares || []).length) check(); }, 60000);
+    setInterval(() => { if (!document.hidden && (state.shares || []).length + (state.docShares || []).length) check(); }, 60000);
     document.addEventListener('click', e => {
       if (e.target.closest('[data-copy-me]')) { copy(me(), 'Your GitHub username'); return; }
       const b = e.target.closest('[data-inv]'); if (!b) return;
@@ -628,8 +628,8 @@ const Shares = (() => {
   }
   function check() {
     api('/api/shares').then(d => {
-      const key = L => JSON.stringify(L.map(x => [x.id, x.name, x.papers, x.notes, x.last_error, (x.people || []).map(p => [p.id, p.name, p.joined])])), L = byRank(d.shares.filter(x => x.kind !== 'doc'));
-      if (key(L) !== key(state.shares || [])) loadLibrary().catch(() => {});
+      const key = L => JSON.stringify(L.map(x => [x.id, x.name, x.papers, x.notes, x.last_error, (x.people || []).map(p => [p.id, p.name, p.joined])])), L = byRank(d.shares.filter(x => x.kind !== 'doc')), S = d.shares.filter(x => x.kind === 'doc');
+      if (key(L) !== key(state.shares || []) || key(S) !== key(state.docShares || [])) loadLibrary().catch(() => {});
       else for (const x of state.shares) x.last_pull = L.find(y => y.id === x.id)?.last_pull || x.last_pull;      // nothing new: only when it was last looked at
     }).catch(() => {});
   }

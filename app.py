@@ -4955,6 +4955,8 @@ def _doc_payload(db, sid, did, have=None, st=None, **extra):
                       "issues": citations.check_meta(e.get("meta") or {}, rs) if rs else [],
                       "meta": {f: (e.get("meta") or {}).get(f) for f in citations.FILLABLE}} for k, e in items.items()), key=lambda p: p["label"].lower())
     gone = sharing.is_gone(d)
+    # invited, and nothing of theirs has arrived yet (not even a word or a comment in this document)
+    waiting = {a for a, src in sharing.members(st).items() if not src} - {sharing.au_base(a) for a in d.get("ops") or {}} - {c.get("by") for c in (d.get("cm") or {}).values()}
     mine = _opkey(author, ident)
     online = LIVE.online(sid)
     now_in = {p["k"]: {"k": p["k"], "at": p["t"], "a": p["a"], "on": True, "n": p["name"], "reader": p["reader"]} for p in online if p["did"] == did}
@@ -4963,7 +4965,7 @@ def _doc_payload(db, sid, did, have=None, st=None, **extra):
     return jsonify(id=did, kind=st.get("kind") or "", title=d["title"]["v"], arch=bool(d["arch"]["v"]), gone=gone, by=d["by"], by_name=who(d["by"]),
                    can_write=bool(author) and not gone, can_delete=bool(author) and (d["by"] in ({ident["user"], ident["local"]} - {""}) or len(sharing.people(st)) <= 1) and not gone,
                    me=author or ident["user"], ok=_opkey(author, ident) or ident["user"],
-                   people=[{"id": a, "name": n} for a, n in names.items()], ops=ops,
+                   people=[{"id": a, "name": n, "joined": a not in waiting} for a, n in names.items()], ops=ops,
                    pres=list({**pres, **now_in}.values()), v=LIVE.v.get(sid, 0),
                    left=[p["id"] for p in online if p["did"] != did],       # online, but no longer in this document
                    comments=[{**{k: c.get(k) for k in ("id", "body", "created", "at", "by", "anchor", "quote", "rep", "parent", "state", "ins")},
