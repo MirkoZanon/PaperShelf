@@ -88,6 +88,7 @@ const Home = (() => {
     for (const d of D.filter(d => d.open > 0).slice(0, 3)) att.push({k: 2, icon: 'chat', text: `${d.open} open comment${d.open > 1 ? 's' : ''} in “${d.title}”`, sub: esc(d.group), tone: 'warn', go: `doc|${d.sid}|${d.id}`});
     for (const f of (over?.for_me || []).slice(0, 3)) att.push({k: 4, icon: 'chat', text: `${f.name} → you: ${f.title}`, sub: `${esc(f.group_name)} · ${ago(f.created)}`, tone: '', go: `post|${f.group}`});
     att.sort((a, b) => a.k - b.k);
+    const inv = typeof Shares !== 'undefined' ? Shares.invitesHtml() : '';
     const row = (icon, title, sub, go, extra = '') => `<button class="hm-row" data-hm="${esc(go)}"><span class="hm-ri">${ic(icon)}</span><span class="hm-rt"><b>${esc(title)}</b><small>${sub}</small></span>${extra}</button>`;
     return `<div class="hm">
       <section class="hm-hero">
@@ -111,7 +112,8 @@ const Home = (() => {
             : '<p class="hm-empty">No documents yet. Write a manuscript, a proposal or minutes together with your group – with comments, suggestions and citations of your papers.</p>'}
           <div class="hm-f"><span>${loading ? '' : `${D.length} document${D.length === 1 ? '' : 's'}`}</span><button class="linklike" data-hm="newdoc">+ New document</button></div></section>
         <section class="hm-card hm-att"><div class="hm-h"><h2>${ic('bell')}Needs you</h2></div>
-          ${loading ? '<p class="hm-empty">Loading…</p>' : att.length ? att.slice(0, 6).map(a => row(a.icon, a.text, a.sub, a.go)).join('') : '<p class="hm-empty">Nothing is waiting for you. Tasks, comments and mentions from your groups show up here.</p>'}</section>
+          <div data-invites>${inv}</div>
+          ${loading ? '<p class="hm-empty">Loading…</p>' : att.length ? att.slice(0, 6).map(a => row(a.icon, a.text, a.sub, a.go)).join('') : inv ? '' : '<p class="hm-empty">Nothing is waiting for you. Tasks, comments and mentions from your groups show up here.</p>'}</section>
         <section class="hm-card hm-grp"><div class="hm-h"><h2>${ic('group')}Groups</h2><button class="linklike" data-hm="lab">Open Lab →</button></div>
           ${loading ? '<p class="hm-empty">Loading…</p>' : G.length ? G.slice(0, 5).map(g => row('group', g.name, `${g.members} member${g.members === 1 ? '' : 's'} · ${g.papers} papers${g.open_tasks ? ` · ${g.open_tasks} open task${g.open_tasks > 1 ? 's' : ''}` : ''}`, 'group|' + g.id)).join('')
             : '<p class="hm-empty">Groups share a reading list, ideas, plans and documents. Create one, or join with a code.</p>'}
@@ -276,6 +278,7 @@ const Write = (() => {
     el.innerHTML = `<div class="wr">
       <div class="wr-head"><div><h1>Write</h1><p class="muted">All your documents in one place: private, shared with someone, or with a group. Write together, comment, suggest changes and cite the papers of your library.</p></div>
         <span class="wr-hbtns"><button class="btn" data-wr="join" title="Paste the code of a document someone shared with you">${ic('link')}Open a shared document</button><button class="btn primary" data-wr="new">${ic('plus')}New document</button></span></div>
+      <div data-invites>${Shares.invitesHtml()}</div>
       ${wr.length || data.groups.length ? `<div class="wr-bar"><label class="search-box wr-search">${ic('search')}<input id="wr-q" type="search" placeholder="Search documents" value="${esc(q)}"></label>
         <select class="input" id="wr-g" aria-label="Group"><option value="">All documents</option>${data.groups.some(g => g.kind === 'doc') ? `<option value="__doc" ${grp === '__doc' ? 'selected' : ''}>Shared one by one</option>` : ''}${data.groups.filter(g => g.kind !== 'doc').map(g => `<option value="${esc(g.id)}" ${grp === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>
         ${nArch || arch ? `<button class="btn small ${arch ? 'on' : ''}" data-wr="arch">${arch ? 'Show current' : `Archived (${nArch})`}</button>` : ''}</div>` : ''}

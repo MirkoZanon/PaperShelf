@@ -161,11 +161,14 @@ const Shares = (() => {
         <button class="gp-opt" data-gp="file"><span class="mi">${ic('file')}</span><span><b>Open a group file</b><small>A .papershelf file received by e-mail</small></span></button>
       </div>
       ${connected() ? '' : `<p class="warn-box small">Creating groups, and adding papers or notes in them, needs GitHub connected once – ⚙︎ Settings → <button class="linklike" data-open-groups-settings>Groups</button> (3 minutes). Joining as a reader needs nothing.</p>`}
+      <div data-invites></div>
       <div class="section-label">Your groups</div>
       ${L.length ? `<div class="gp-list">${L.map(card).join('')}</div>` : '<div class="muted gp-empty">No groups yet. Create one, or join one with the code you received.</div>'}
       <div class="modal-actions"><button class="btn" data-close>Close</button></div>`, {wide: true});
+    loadInvites(true);
     m.el.addEventListener('click', e => {
       if (e.target.closest('[data-open-groups-settings]')) { m.close(); openSettings('sharing'); return; }
+      if (e.target.closest('[data-inv]')) { m.close(); return; }
       const b = e.target.closest('[data-gp]'); if (!b) return;
       const id = b.closest('[data-gid]')?.dataset.gid, k = b.dataset.gp;
       m.close();
@@ -180,9 +183,45 @@ const Shares = (() => {
     });
   }
 
+  /* ------------------------------------------------------------ invitations that arrived (sent with your GitHub username) */
+  const INV = {list: [], told: new Set(), busy: 0};
+  const invWho = i => i.name && i.name.toLowerCase() !== i.from.toLowerCase() ? `${i.name} (@${i.from})` : '@' + i.from;
+  const invWhat = i => i.kind === 'doc' ? `shared a document with you` : `invited you to a group`;
+  function invitesHtml() {
+    return INV.list.map(i => `<div class="inv-card" role="group" aria-label="Invitation"><span class="inv-ic">${ic(i.kind === 'doc' ? 'file' : 'group')}</span>
+      <span class="inv-t"><span><b>${esc(invWho(i))}</b> ${invWhat(i)}</span><b class="inv-n">${esc(i.title)}</b><small class="muted">${i.role === 'editor' ? (i.kind === 'doc' ? 'You can write in it' : 'You can add papers and write notes') : 'You can read it'}${i.at ? ' · ' + ago(i.at) : ''}</small></span>
+      <span class="inv-b"><button class="btn small primary" data-inv="accept|${i.id}" ${INV.busy ? 'disabled' : ''}>${INV.busy === i.id ? 'Opening…' : 'Accept'}</button><button class="btn small" data-inv="ignore|${i.id}" ${INV.busy ? 'disabled' : ''}>Ignore</button></span></div>`).join('');
+  }
+  function paintInvites() {
+    const h = invitesHtml();
+    $$('[data-invites]').forEach(e => { if (e._h !== h) { e._h = h; e.innerHTML = h; } });
+    if (typeof Bell !== 'undefined') Bell.badge();
+  }
+  async function loadInvites(now = false) {
+    if (!connected()) { INV.list = []; paintInvites(); return; }
+    try {
+      INV.list = (await api('/api/invitations' + (now ? '?now=1' : ''))).invitations;
+    } catch (e) { return; }
+    const fresh = INV.list.filter(i => !INV.told.has(i.id)); fresh.forEach(i => INV.told.add(i.id));
+    paintInvites();
+    if (fresh.length && !now) toast(fresh.length === 1 ? `📨 ${invWho(fresh[0])} ${invWhat(fresh[0])}: “${truncate(fresh[0].title, 60)}”. Click the bell to answer.` : `📨 ${fresh.length} new invitations. Click the bell to answer.`, 'ok', 12000);
+  }
+  async function answerInvite(what, id) {
+    const i = INV.list.find(x => x.id === id); if (!i || INV.busy) return;
+    INV.busy = id; paintInvites();
+    try {
+      const d = await api(`/api/invitations/${id}/${what}`, {method: 'POST'});
+      INV.list = INV.list.filter(x => x.id !== id);
+      if (what === 'accept') { if (typeof Bell !== 'undefined') Bell.close(); await joined(d); }
+      else toast('Invitation ignored. They are not told.', 'info');
+    } catch (err) { toast(err.message, 'error', 9000); }
+    INV.busy = 0; paintInvites();
+  }
+
   function startMenu() {
     const m = modal(`<h3>👥 Groups <span class="grow"></span><button class="btn small" data-help="sharing">📘 How groups work</button></h3>
       <p class="muted small">Share papers and notes with other people – a lab, a journal club, a co-author. Only titles, authors, journal and DOI travel, plus the notes you make public; never PDFs, private notes or the rest of your library.</p>
+      <div data-invites></div>
       <div class="share-start">
         <button class="share-opt" data-o="join"><b>⤵ Join a group</b><small>You received an invitation with a code</small></button>
         <button class="share-opt" data-o="new"><b>＋ Create a group</b><small>From one of your labels, from selected papers, or empty</small></button>
@@ -190,8 +229,10 @@ const Shares = (() => {
       </div>
       ${connected() ? '' : `<p class="warn-box small">Creating groups, and adding papers or notes in them, needs GitHub connected once – ⚙︎ Settings → <button class="linklike" data-open-groups-settings>👥 Groups</button> (3 minutes). Joining as a reader needs nothing.</p>`}
       <div class="modal-actions"><button class="btn" data-close>Close</button></div>`, {wide: true});
+    loadInvites(true);
     m.el.addEventListener('click', e => {
       if (e.target.closest('[data-open-groups-settings]')) { m.close(); openSettings('sharing'); return; }
+      if (e.target.closest('[data-inv]')) { m.close(); return; }
       const o = e.target.closest('[data-o]')?.dataset.o; if (!o) return;
       m.close();
       if (o === 'new') newDialog({paperIds: [...state.selected]});
@@ -229,9 +270,22 @@ const Shares = (() => {
     };
   }
 
+  /* you are in: show the group, or open the document */
+  async function joined(d) {
+    await refresh();
+    if (d.share.kind === 'doc') {      // a document shared on its own: open it in Write
+      try { const dl = await api(`/api/shares/${encodeURIComponent(d.share.id)}/docs`); const doc = (dl.docs || [])[0]; if (doc) Write.open(d.share.id, doc.id); } catch (e) { /* it is in Write */ }
+      toast(`“${d.share.name}” is now in Write${d.share.role !== 'member' ? ' (to read: to write in it, connect GitHub in ⚙︎ Settings → Groups and ask for your username to be added)' : ''}.`, 'ok', 9000); return;
+    }
+    setView({type: 'share', id: d.share.id});
+    const reader = d.share.role !== 'member';
+    toast(`Joined “${d.share.name}”${reader ? ' as a reader' : ' as an editor'}: ${d.stats.added} new paper${d.stats.added === 1 ? '' : 's'}, ${d.stats.tagged} you already had.`
+      + (reader ? (connected() ? ` If you were invited as editor, ask them to add your GitHub username “${me()}”.` : ' Invited as editor? Connect GitHub in ⚙︎ Settings → 👥 Groups.') : ''), 'ok', 11000);
+  }
   function joinDialog(prefill = '', {doc = false} = {}) {
     const m = modal(`<h3>⤵ ${doc ? 'Open a shared document' : 'Join a group'}</h3>
       <p class="muted small">Paste the <b>code</b> from your invitation – it looks like <code>MarioRossi/1a2b…/9f8e…</code>. ${doc ? 'The document appears in Write.' : 'The group\'s papers are added to your library.'}</p>
+      <div data-invites></div>
       <div style="display:flex;gap:6px"><input class="input" id="sh-code" style="flex:1" placeholder="MarioRossi/1a2b3c…/9f8e7d…" value="${esc(prefill)}"><button class="btn primary" id="sh-look">Join</button></div>
       <div id="sh-found" style="margin-top:10px"></div>
       <p class="muted small">Invited as <b>editor</b>? ${connected() ? `You are connected to GitHub as <b>${esc(me())}</b>: this must be the username the person who invited you typed.` : 'Also connect GitHub once (⚙︎ Settings → 👥 Groups): until then you join as a reader, and you become editor by yourself afterwards.'}</p>
@@ -250,21 +304,15 @@ const Shares = (() => {
             : `<p class="muted">${esc(d.owner)} has no groups yet.</p>`;
           return;
         }
-        m.close(); await refresh();
-        if (d.share.kind === 'doc') {      // a document shared on its own: open it in Write
-          try { const dl = await api(`/api/shares/${encodeURIComponent(d.share.id)}/docs`); const doc = (dl.docs || [])[0]; if (doc) Write.open(d.share.id, doc.id); } catch (e) { /* it is in Write */ }
-          toast(`“${d.share.name}” is now in Write${d.share.role !== 'member' ? ' (to read: to write in it, connect GitHub in ⚙︎ Settings → Groups and ask for your username to be added)' : ''}.`, 'ok', 9000); return;
-        }
-        setView({type: 'share', id: d.share.id});
-        const reader = d.share.role !== 'member';
-        toast(`Joined “${d.share.name}”${reader ? ' as a reader' : ' as an editor'}: ${d.stats.added} new paper${d.stats.added === 1 ? '' : 's'}, ${d.stats.tagged} you already had.`
-          + (reader ? (connected() ? ` If you were invited as editor, ask them to add your GitHub username “${me()}”.` : ' Invited as editor? Connect GitHub in ⚙︎ Settings → 👥 Groups.') : ''), 'ok', 11000);
+        m.close(); await joined(d);
       } catch (err) { res.innerHTML = `<p class="up-err">✗ ${esc(err.message)}</p>`; }
     };
     $('#sh-look', m.el).onclick = () => { const c = $('#sh-code', m.el).value.trim(); if (c) join(c); };
     $('#sh-code', m.el).addEventListener('keydown', e => { if (e.key === 'Enter') $('#sh-look', m.el).click(); });
     $('#sh-found', m.el).addEventListener('click', e => { const b = e.target.closest('[data-join]'); if (b) join($('#sh-code', m.el).value.trim(), b.dataset.join); });
     if (prefill) join(prefill);
+    m.el.addEventListener('click', e => { if (e.target.closest('[data-inv]')) m.close(); });
+    loadInvites(true);
   }
 
   function pickFile() {
@@ -330,16 +378,13 @@ const Shares = (() => {
     const isDoc = x.kind === 'doc';
     const m = modal(`<h3>＋ ${isDoc ? 'Share' : 'Invite someone to'} “${esc(x.name)}”${isDoc ? ' with someone' : ''} <span class="grow"></span><button class="btn small" data-help="sharing">📘 Guide</button></h3>
       ${ready ? `<div id="iv-form">
-        <div class="iv-grid">
-          <label class="fld"><span>Name <em>(for the message)</em></span><input class="input" id="iv-who" placeholder="e.g. Anna"></label>
-          <label class="fld"><span>E-mail <em>(optional)</em></span><input class="input" id="iv-mail" type="email" placeholder="anna@uni.edu"></label>
-        </div>
+        <label class="fld"><span>Their GitHub username</span><input class="input wide" id="iv-gh" placeholder="e.g. AnnaBianchi" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+        <p class="muted small" id="iv-hint">If they use PaperShelf connected to GitHub, the invitation appears in their app: no code to send. Otherwise you get a message with the code.</p>
         <div class="fld"><span>They can</span>
-          <label class="iv-role"><input type="radio" name="iv-role" value="editor" checked><span><b>Edit</b> – ${isDoc ? 'write, comment and suggest changes' : 'add papers and write notes'}<small>They need a free GitHub account: type their GitHub username.</small>
-            <input class="input" id="iv-gh" placeholder="Their GitHub username, e.g. AnnaBianchi"></span></label>
-          <label class="iv-role"><input type="radio" name="iv-role" value="reader"><span><b>Only read</b> – ${isDoc ? 'read the document' : 'see the papers and the public notes'}<small>They need nothing else. Anyone with the code can read ${isDoc ? 'the document' : 'the group'}: send it only to the people you invite.</small></span></label>
+          <label class="iv-role"><input type="radio" name="iv-role" value="editor" checked><span><b>Edit</b> – ${isDoc ? 'write, comment and suggest changes' : 'add papers and write notes'}<small>They need a free GitHub account.</small></span></label>
+          <label class="iv-role"><input type="radio" name="iv-role" value="reader"><span><b>Only read</b> – ${isDoc ? 'read the document' : 'see the papers and the public notes'}<small>No GitHub? Leave the username empty and send them the code. Anyone with the code can read ${isDoc ? 'the document' : 'the group'}.</small></span></label>
         </div>
-        <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="iv-go">Prepare the invitation</button></div>
+        <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="iv-go">Invite</button></div>
       </div>
       <div id="iv-done" hidden></div>`
       : `<div class="warn-box"><b>${isDoc ? 'Sharing needs GitHub.' : 'This group isn\'t online yet.'}</b> To invite people, connect GitHub once: ⚙︎ Settings → <b>👥 Groups</b> (3 minutes).
@@ -350,28 +395,48 @@ const Shares = (() => {
     $('#iv-file', m.el)?.addEventListener('click', () => { location.href = `/api/shares/${id}/export`; });
     if (!ready) return;
     const ghBox = $('#iv-gh', m.el);
-    m.el.addEventListener('change', e => { if (e.target.name === 'iv-role') ghBox.disabled = e.target.value !== 'editor'; });
+    ghBox.addEventListener('keydown', e => { if (e.key === 'Enter') $('#iv-go', m.el).click(); });
     $('#iv-go', m.el).onclick = async () => {
-      const role = $('input[name=iv-role]:checked', m.el).value, who = $('#iv-who', m.el).value.trim(), mail = $('#iv-mail', m.el).value.trim();
-      const gh = ghBox.value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/^@/, '').replace(/\/$/, '');
-      if (role === 'editor') {
-        if (!gh) { ghBox.focus(); toast('Type their GitHub username – or choose “Only read”.', 'info'); return; }
-        try { await api(`/api/shares/${id}/members`, {method: 'POST', body: {name: gh}}); await refresh(); x = byId(id) || x; }
-        catch (err) { toast(err.message, 'error'); return; }
+      const role = $('input[name=iv-role]:checked', m.el).value, go = $('#iv-go', m.el);
+      const typed = ghBox.value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/^@/, '').replace(/\/$/, '');
+      if (!typed && role === 'editor') { ghBox.focus(); toast('Type their GitHub username – or choose “Only read”.', 'info'); return; }
+      let r = {sent: false, why: 'reader', name: ''};
+      if (typed) {
+        setBusy(go, true, 'Inviting…');
+        try { r = await api(`/api/shares/${id}/invite`, {method: 'POST', body: {name: typed, role}}); await refresh(); x = byId(id) || x; }
+        catch (err) { setBusy(go, false); toast(err.message, 'error', 9000); ghBox.focus(); return; }
       }
-      const inv = invitation(x, {who, role, gh});
-      const mailto = `mailto:${encodeURIComponent(mail)}?subject=${encodeURIComponent(inv.subject)}&body=${encodeURIComponent(inv.body)}`;
-      $('#iv-form', m.el).hidden = true;
-      const done = $('#iv-done', m.el); done.hidden = false;
-      done.innerHTML = `<p class="up-ok">✓ ${esc(who || gh || 'They')} ${role === 'editor' ? `${gh ? `(<b>${esc(gh)}</b>) ` : ''}can edit` : 'can read'} “${esc(x.name)}”. Now send the invitation:</p>
-        <div class="iv-send"><a class="btn primary" id="iv-mailto" href="${esc(mailto)}">✉ Write the e-mail</a><button class="btn" id="iv-copy">📋 Copy the message</button><button class="btn" id="iv-code">📋 Copy only the code</button></div>
-        <pre class="iv-preview">${esc(inv.body)}</pre>
-        <p class="muted small">PaperShelf doesn't send e-mails and doesn't keep the address: the message opens in your own e-mail app, ready to send.</p>
-        <div class="modal-actions"><button class="btn" id="iv-more">Invite someone else</button><span class="grow"></span><button class="btn primary" data-close>Done</button></div>`;
-      $('#iv-copy', m.el).onclick = () => copy(`${inv.subject}\n\n${inv.body}`, 'Invitation');
-      $('#iv-code', m.el).onclick = () => copy(x.code, 'Code');
-      $('#iv-more', m.el).onclick = () => { m.close(); inviteDialog(id); };
+      if (m.el.isConnected) inviteDone(m, x, role, r);
     };
+  }
+  /* sent to their PaperShelf, or (when they can't receive it) the message with the code */
+  function inviteDone(m, x, role, r) {
+    const id = x.id, gh = r.name, isDoc = x.kind === 'doc', inv = invitation(x, {role, gh});
+    const mailto = `mailto:?subject=${encodeURIComponent(inv.subject)}&body=${encodeURIComponent(inv.body)}`;
+    const why = r.why === 'no_mailbox' ? `<b>@${esc(gh)}</b> can't receive invitations in the app yet: they don't use PaperShelf, haven't connected it to GitHub, or need to update it. Send them this message with the code instead:`
+      : r.why === 'no_library' ? 'A library that PaperShelf needs to send invitations is missing on this computer: close PaperShelf and open it again with its start file. Meanwhile, send them this message with the code:'
+      : r.why === 'reader' ? 'Send them this message with the code:' : `The invitation could not be sent (${esc(r.why)}). You can send them this message with the code:`;
+    const message = `<div class="iv-send"><a class="btn ${r.sent ? '' : 'primary'}" href="${esc(mailto)}">✉ Write the e-mail</a><button class="btn" id="iv-copy">📋 Copy the message</button><button class="btn" id="iv-code">📋 Copy only the code</button></div>
+        <pre class="iv-preview">${esc(inv.body)}</pre>
+        <p class="muted small">PaperShelf doesn't send e-mails: the message opens in your own e-mail app, ready to send.</p>`;
+    $('#iv-form', m.el).hidden = true;
+    const done = $('#iv-done', m.el); done.hidden = false;
+    done.innerHTML = (r.sent ? `<p class="up-ok">✓ Invitation sent to <b>@${esc(gh)}</b>. They can ${role === 'editor' ? 'edit' : 'read'} “${esc(x.name)}” as soon as they accept it.</p>
+        <p class="muted small">It appears in their PaperShelf within a few minutes if it is open, otherwise the next time they open it. Wrong person? <button class="linklike" id="iv-back">Take it back</button></p>
+        <details class="help"><summary>They don't see it? Send the code instead</summary>${message}</details>`
+      : `${gh && role === 'editor' ? `<p class="up-ok">✓ <b>@${esc(gh)}</b> can edit “${esc(x.name)}”.</p>` : ''}<p>${why}</p>${message}`)
+      + '<div class="modal-actions"><button class="btn" id="iv-more">Invite someone else</button><span class="grow"></span><button class="btn primary" data-close>Done</button></div>';
+    $('#iv-copy', m.el).onclick = () => copy(`${inv.subject}\n\n${inv.body}`, 'Invitation');
+    $('#iv-code', m.el).onclick = () => copy(x.code, 'Code');
+    $('#iv-more', m.el).onclick = () => { m.close(); inviteDialog(id); };
+    $('#iv-back', m.el)?.addEventListener('click', async () => {
+      try {
+        const d = await api(`/api/shares/${id}/invite`, {method: 'DELETE', body: {name: gh}});
+        if (role === 'editor') await api(`/api/shares/${id}/members`, {method: 'POST', body: {name: gh, remove: true}});
+        await refresh(); m.close();
+        toast(d.taken ? `Invitation to @${gh} taken back.` : `@${gh} had already answered the invitation${role === 'editor' ? '. They can no longer edit, but may have a copy.' : `, and may have a copy of the ${isDoc ? 'document' : 'group'}.`}`, d.taken ? 'ok' : 'info', 9000);
+      } catch (err) { toast(err.message, 'error', 9000); }
+    });
   }
 
   function peopleDialog(id) {
@@ -483,7 +548,8 @@ const Shares = (() => {
       <input class="input wide" id="set-dispname" maxlength="60" value="${esc(s.display_name || '')}" placeholder="e.g. Mirko Z., MZ or a nickname">
       <p class="muted small">Shown to group members. Empty = your GitHub username.</p>
       <label class="opt"><input type="checkbox" id="set-share-auto" ${s.share_auto !== '' ? 'checked' : ''}><span>Update groups automatically<small>At start-up and every 15 minutes; while you work with others, within seconds.</small></span></label>
-      <label class="opt"><input type="checkbox" id="set-share-pres" ${s.share_presence !== '' ? 'checked' : ''}><span>Show the people of my groups when I am online<small>They see a green dot on your picture while PaperShelf is on your screen, and which shared document you have open. If you turn it off you don't see them either, and working together is slower.</small></span></label>`;
+      <label class="opt"><input type="checkbox" id="set-share-pres" ${s.share_presence !== '' ? 'checked' : ''}><span>Show the people of my groups when I am online<small>They see a green dot on your picture while PaperShelf is on your screen, and which shared document you have open. If you turn it off you don't see them either, and working together is slower.</small></span></label>
+      <label class="opt"><input type="checkbox" id="set-share-inbox" ${s.share_inbox !== '' ? 'checked' : ''}><span>Let people invite me with my GitHub username<small>Their invitations appear here, and nothing is added until you accept. For this your GitHub has a small public page, “PaperShelf mailbox”: everybody can see that you use PaperShelf and who invited you, never to what. If you turn it off the page is deleted, and people send you a code.</small></span></label>`;
   }
   function settingsBind(m) {
     const panel = $('[data-panel=sharing]', m.el);
@@ -518,7 +584,7 @@ const Shares = (() => {
     });
   }
   function settingsValues(m) {
-    return {share_auto: $('#set-share-auto', m.el)?.checked, share_presence: $('#set-share-pres', m.el)?.checked, share_token: $('#set-share-token', m.el)?.value || '',
+    return {share_auto: $('#set-share-auto', m.el)?.checked, share_presence: $('#set-share-pres', m.el)?.checked, share_inbox: $('#set-share-inbox', m.el)?.checked, share_token: $('#set-share-token', m.el)?.value || '',
       display_name: $('#set-dispname', m.el)?.value};
   }
 
@@ -547,6 +613,14 @@ const Shares = (() => {
     });
     // pick up changes made by the background updates
     setInterval(() => { if (!document.hidden && (state.shares || []).length) check(); }, 60000);
+    document.addEventListener('click', e => {
+      const b = e.target.closest('[data-inv]'); if (!b) return;
+      const [what, cid] = b.dataset.inv.split('|'); answerInvite(what, +cid);
+    });
+    if (typeof PANEL === 'undefined' || !PANEL) {
+      setTimeout(loadInvites, 2500);
+      setInterval(() => { if (!document.hidden) loadInvites(); }, 45000);
+    }
   }
   function check() {
     api('/api/shares').then(d => {
@@ -557,6 +631,6 @@ const Shares = (() => {
   }
   init();
 
-  return {page, check, renderSidebar, viewSub, bulkOptions, bulk, detailField, addPapers, removePapers, syncNow, newDialog, joinDialog,
+  return {page, check, invitesHtml, invites: () => INV.list, loadInvites, renderSidebar, viewSub, bulkOptions, bulk, detailField, addPapers, removePapers, syncNow, newDialog, joinDialog,
     manageDialog, inviteDialog, peopleDialog, startMenu, settingsHtml, settingsBind, settingsValues, invitation};
 })();

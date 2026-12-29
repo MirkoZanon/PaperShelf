@@ -14,6 +14,7 @@
 | [Flask](https://flask.palletsprojects.com/) (and Werkzeug, Jinja2, …) | BSD-3-Clause |
 | [Requests](https://requests.readthedocs.io/) | Apache-2.0 |
 | [pypdf](https://github.com/py-pdf/pypdf) | BSD-3-Clause |
+| [PyNaCl](https://github.com/pyca/pynacl) (with libsodium, ISC) | Apache-2.0 |
 | [Send2Trash](https://github.com/arsenetar/send2trash) | BSD-3-Clause |
 
 ## Online services used (only when you use the related feature)

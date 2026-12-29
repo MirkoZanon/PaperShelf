@@ -2,6 +2,14 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.40 – 2026-12-29
+- **Share with just a GitHub username**: type it when you share a document or invite someone to a group, and the invitation appears in their PaperShelf, with *Accept* and *Ignore*. No code to send.
+- **Where you find invitations**: in the bell, in Home, Write and Groups. Nothing is added until you accept.
+- **It needs** this version on both sides, and PaperShelf connected to GitHub on both sides, opened at least once. The invitation arrives within a few minutes if their PaperShelf is open, otherwise when they open it. For everybody else the code works as before, and PaperShelf tells you when it is needed.
+- **Take it back**: an invitation sent to the wrong person can be withdrawn until they accept it. A username that doesn't exist is now refused.
+- **Privacy**: for this, your GitHub gets a small public page, “PaperShelf mailbox”. Everybody can see there that you use PaperShelf and who invited you, but not to what: the title and the code are encrypted. To delete the page and receive codes only, turn off *Settings → Groups → Let people invite me with my GitHub username*.
+- This version installs one new library (PyNaCl, for the encryption). On Windows a setup window may open once.
+
 ## 4.39 – 2026-12-27
 - **Drag to move, in the whole app**: a green line shows where the thing will go, a dashed box what you are dropping it into. Where a click already does something else, drag by the handle (⠿).
 - **Reading list**: drag the papers into the order you want to read them, also between *To read* and *Reading now*. The list then uses the new sort *My order*.

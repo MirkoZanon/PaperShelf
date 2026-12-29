@@ -656,10 +656,10 @@ const Bell = (() => {
   function badge() {
     const forMe = act.items.filter(i => !i.seen && FORME.includes(i.kind)).length;
     const lb = $('#tab-lab-n'); if (lb) { lb.textContent = forMe || ''; lb.title = forMe ? `${plural(forMe, 'new thing')} for you in the Lab (tasks, messages, notes)` : ''; }
-    const n = act.unseen + feedN();
+    const inv = Shares.invites().length, n = act.unseen + feedN() + inv;
     const b = $('#feed-n'); if (b) b.textContent = n ? (n > 99 ? '99+' : n) : '';
     const btn = $('#feed-btn');
-    if (btn) btn.title = [act.unseen ? `${plural(act.unseen, 'new thing')} in your groups` : '', feedN() ? `${plural(feedN(), 'new paper')} in What's new` : ''].filter(Boolean).join(' · ') || 'Notifications – your groups and What\'s new';
+    if (btn) btn.title = [inv ? plural(inv, 'invitation') : '', act.unseen ? `${plural(act.unseen, 'new thing')} in your groups` : '', feedN() ? `${plural(feedN(), 'new paper')} in What's new` : ''].filter(Boolean).join(' · ') || 'Notifications – your groups and What\'s new';
   }
   const LABK = {idea: 'an idea', experiment: 'an experiment', question: 'a question', result: 'a result', decision: 'a decision', protocol: 'a protocol', note: 'a note'};
   const what = i => i.kind === 'post' ? `posted ${LABK[i.col] || 'an idea'} in the Lab${i.title ? `: <i>${esc(truncate(i.title, 90))}</i>` : ''}`
@@ -692,6 +692,7 @@ const Bell = (() => {
     if (!pop) return;
     const fn = feedN();
     pop.innerHTML = `<div class="bl-head"><b>Notifications</b><span class="grow"></span>${act.items.length ? '<button class="linklike small" data-blclear title="Remove all the notifications">Clear all</button>' : ''}</div>
+      <div data-invites>${Shares.invitesHtml()}</div>
       <button class="bl-feed" data-blfeed><span class="bl-fico">📰</span><span><b>What's new</b><br><span class="muted small">${fn ? `${plural(fn, 'new paper')} by the researchers and topics you follow` : 'New papers by the researchers and topics you follow'}</span></span>${fn ? `<span class="bl-n">${fn > 99 ? '99+' : fn}</span>` : ''}</button>
       <div class="bl-sec muted small">Your groups</div>
       <div class="bl-list">${act.items.length ? act.items.map(i => `<button class="bl-item ${i.seen ? '' : 'new'}" data-blid="${i.id}">

@@ -113,12 +113,13 @@ const Help = (() => {
       <p>A <b>group</b> shares papers with other people: a lab, a journal club, a co-author. Shared: titles, authors, year, journal, DOI, your <b>public</b> notes, tables and documents. <b>Never shared</b>: private notes, highlights, the rest of your library – and PDFs, unless you choose a shared folder.</p>
       <h4>Roles</h4>
       <ul><li><b>Editor</b>: adds papers, writes, invites. Needs a free GitHub account, connected once.</li>
-        <li><b>Reader</b>: sees everything, changes nothing. Needs only the code.</li></ul>
+        <li><b>Reader</b>: sees everything, changes nothing. Needs only the code, or an invitation by GitHub username.</li></ul>
       <h4>Create and join</h4>
       ${step(1, 'Connect GitHub once: <b>Settings → Groups</b> (token: <a href="#" data-help="sync">see Sync</a>).')}
       ${step(2, 'Sidebar → <b>Groups ＋ → Create a group</b> (from a label, the selected papers, or empty). Drag papers onto it later.')}
-      ${step(3, '<b>＋ Invite someone</b> → choose editor or reader → <b>✉ Write the e-mail</b>. It opens your own mail app; PaperShelf sends nothing and keeps no addresses.')}
-      ${step(4, 'To join: install PaperShelf, then <b>Groups ＋ → Join a group</b> and paste the code. Send the code only to people you invite.')}
+      ${step(3, '<b>＋ Invite someone</b> → type their <b>GitHub username</b> → choose editor or reader. If they use PaperShelf connected to GitHub, the invitation appears in their app: no code to send. If not, you get a message with the code, for your own mail app.')}
+      ${step(4, 'To join: click <b>Accept</b> on the invitation (in the bell, Home, Write or Groups). With a code: <b>Groups ＋ → Join a group</b> and paste it. Send the code only to people you invite.')}
+      <p>Invitations by username use a small public page on your GitHub, <b>PaperShelf mailbox</b>. Everybody can see there that you use PaperShelf and who invited you; what you were invited to is encrypted. Turn it off in <b>Settings → Groups</b>.</p>
       <p>No GitHub? <b>Save as a file</b> in the group's ⚙︎ and send the <code>.papershelf</code> file; open it with <i>Groups ＋ → Open a group file</i>.</p>
       <details class="help"><summary>PDFs in a group (optional)</summary>
         <p>Nothing travels online. In the group's ⚙︎ → <b>PDF files</b> pick a folder you already share (Dropbox, OneDrive, a network drive, a USB stick). You decide what goes in: one paper, all, or automatically. Missing PDFs found there are copied to your PDF folder. Share only what you may (your own papers, open access, preprints).</p></details>

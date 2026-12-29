@@ -240,7 +240,8 @@ private notes or highlights. PDFs can be passed on only if each member chooses i
 you all share** (Dropbox, OneDrive, a network drive…) set in the group's window: nothing goes online
 from PaperShelf, you pick which PDFs go in, files are named by a code and never overwritten. Groups are kept apart from your labels. Each person is an **editor**
 (adds papers, writes notes – needs a free GitHub account connected once) or a **reader** (sees
-everything, needs nothing); the person who invites chooses. *＋ Invite someone* prepares a short
+everything, needs nothing); the person who invites chooses. *＋ Invite someone* asks for their GitHub username: if they use PaperShelf connected to GitHub, the
+invitation appears in their app, to accept or ignore. For everybody else it prepares a short
 invitation with the code, how to join and where to get PaperShelf, and opens it in your own e-mail app
 (PaperShelf sends no e-mails and keeps no addresses). Papers you receive stay in your library even if
 the group later drops them. Everybody's copies stay in sync, along chains of people and in any order;
@@ -371,7 +372,10 @@ Your library is never touched.
   the code only to the people you invite. PaperShelf only reads the gists of the editors of the groups
   you joined, and of the readers who show that they are online: a second small gist (“PaperShelf online”) says
   whether PaperShelf is on your screen, which shared document you have open and what you wrote in the last moments. You can
-  turn it off in Settings → Groups. Invitations open in your own e-mail app; PaperShelf sends no e-mails and stores no addresses.
+  turn it off in Settings → Groups. Invitations by e-mail open in your own e-mail app; PaperShelf sends no e-mails and stores no addresses.
+- Invitations by GitHub username go through a small **public** gist per person (“PaperShelf mailbox”): everybody can see that
+  the person uses PaperShelf and who invited them, while the title and the code are encrypted for their computers. You can
+  turn it off in Settings → Groups, which deletes it.
 - Researcher profiles hold public professional data, kept locally; ask before publishing someone
   else's publication page.
 
@@ -420,6 +424,7 @@ fulltext.py       PDF text index (SQLite FTS5) for searching inside PDFs
 coauth.py         co-first / co-last from paper texts (Europe PMC JATS, open-access PDF, publisher page)
 insights.py       retraction / correction check, published versions of preprints, What's new,
                   label suggestions, reading statistics
+inbox.py          invitations by GitHub username (public mailbox gist, encrypted with PyNaCl)
 sharing.py        groups: order-independent merge (Lamport-stamped add/remove sets), secret gists
 VERSION           the app version (single source of truth)
 update.json       the GitHub repository the updater checks ("owner/name")

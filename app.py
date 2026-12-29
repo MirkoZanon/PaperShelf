@@ -49,6 +49,7 @@ import pdffinder
 import people
 import report
 import sharing
+import inbox
 import live as livemod
 import notes as notesmod
 import pdfshare
@@ -85,7 +86,7 @@ STATUSES = {"to_read", "reading", "read"}
 META_FIELDS = ["title", "authors", "year", "journal", "journal_abbr", "volume", "issue", "pages", "publisher",
                "type", "doi", "arxiv_id", "url", "abstract", "pdf_url"]
 CITATION_FIELDS = ["openalex_id", "refs", "related", "cited_by_count"]
-SECRET_SETTINGS = {"sync_token", "openalex_key", "core_key", "share_token", "share_accounts"}
+SECRET_SETTINGS = {"sync_token", "openalex_key", "core_key", "share_token", "share_accounts", "inbox", "inbox_pending"}
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 PROXY_TEST_DOI = "10.1126/science.1127647"  # a subscription-only Science article, to test library access
 
@@ -308,7 +309,7 @@ def get_settings(db=None, secrets=True) -> dict:
          "auto_import": "", "remove_downloads": "", "watch_dir": str(Path.home() / "Downloads"), "openalex_key": "",
          "core_key": "", "sjr_auto": "", "update_check": "1", "update_cache": "",
          "update_auto": "1", "just_updated": "", "own_window": "1",
-         "share_repo": "", "share_token": "", "share_accounts": "", "share_auto": "1", "share_presence": "1", "install_id": "", "share_user": "", "share_gist": "",
+         "share_repo": "", "share_token": "", "share_accounts": "", "share_auto": "1", "share_presence": "1", "share_inbox": "1", "inbox": "", "inbox_pending": "", "install_id": "", "share_user": "", "share_gist": "",
          "display_name": "", "list_checkboxes": "", "start_page": "home", "stale_days": "60",
          "cal_notify": "1", "cal_done": "{}", "feed_topics": "[]", "feed_last": "", "lib_check": "1", "feed_muted": "[]", "look": "glass", "accent": "green"}
     for row in db.execute("SELECT key, value FROM settings"):
@@ -316,7 +317,7 @@ def get_settings(db=None, secrets=True) -> dict:
                                                 "auto_import", "remove_downloads", "openalex_key", "core_key", "sjr_auto",
                                                 "update_check", "update_cache", "update_auto", "just_updated", "own_window",
                                                 "share_repo", "share_token", "share_auto", "share_user", "share_gist", "display_name",
-                                                "list_checkboxes", "stale_days", "lib_check", "share_presence"):
+                                                "list_checkboxes", "stale_days", "lib_check", "share_presence", "share_inbox"):
             s[row["key"]] = row["value"]
     try:
         s["proxies"] = json.loads(s["proxies"] or "[]")
@@ -2714,6 +2715,10 @@ def write_settings():
     if "share_presence" in body and not body["share_presence"] and get_settings(db).get("share_presence") == "1":
         LIVE.goodbye()          # disappear at once
         LIVE.h._id_t = -1e9
+    if "share_inbox" in body and bool(body["share_inbox"]) != (get_settings(db).get("share_inbox") == "1"):
+        set_setting(db, "share_inbox", "1" if body["share_inbox"] else "")
+        db.commit()
+        _inbox_later()          # open or close the mailbox on GitHub
     for key in ("share_presence", "sync_pdfs", "sync_auto", "auto_import", "remove_downloads", "sjr_auto", "update_check", "update_auto", "own_window", "share_auto",
                 "list_checkboxes", "lib_check"):
         if key in body:
@@ -6582,6 +6587,7 @@ def leave_share(sid):
             _publish(db, sharing.GitHub(ident["token"]), ident, sid, st, drop={sid})
         except sharing.ShareError as exc:
             app.logger.warning("could not publish leaving: %s", exc)
+    _take_back(db, ident, sid)
     db.execute("DELETE FROM shares WHERE id=?", (sid,))
     db.execute("DELETE FROM activity WHERE share_id=?", (sid,))
     db.execute("DELETE FROM share_dismissed WHERE share_id=?", (sid,))
@@ -6653,7 +6659,10 @@ def share_members(sid):
         sharing.set_member(st, author, name)  # their address arrives when they join
     _save_share(db, sid, st)
     db.commit()
+    _free_state()
     publish_soon(sid)
+    if b.get("remove"):
+        _take_back(db, ident, sid, name)      # an invitation that is still waiting for them
     row, st = _load_share(db, sid)
     return jsonify(share=share_summary_one(db, row, st, ident))
 
@@ -6692,8 +6701,10 @@ def _add_share_state(db, st, origin="") -> tuple[str, dict]:
 @app.post("/api/shares/join")
 def join_share():
     """Join with the code the other person gave you (owner/gist/label), or their gist link to choose a label."""
-    b = request.get_json(silent=True) or {}
-    db = get_db()
+    return _join(get_db(), request.get_json(silent=True) or {})
+
+
+def _join(db, b):
     ident = share_identity(db)
     gh = sharing.GitHub(ident["token"])
     try:
@@ -6724,6 +6735,255 @@ def join_share():
             pass
         row, st = _load_share(db, sid)
     return jsonify(share=share_summary_one(db, row, st, ident), stats=stats)
+
+
+# ---- invitations by GitHub username alone (see inbox.py)
+_INBOX_LOCK = threading.RLock()      # one look at the mailbox, or one change of what is remembered about it, at a time
+_INBOX_OPEN = {}                     # GitHub account -> its mailbox, checked since PaperShelf started
+_INBOX_WAKE = threading.Event()
+_INBOX_UI = [-1e9]                   # when a window last asked
+
+
+def _inbox_data(db) -> dict:
+    """{"acc": {account: {"key", "gist"}}, "done": [comments already answered], "sent": {group: {person: [mailbox, comment]}}} (this computer only)"""
+    d = insights.json_or(get_settings(db).get("inbox"), {})
+    d = d if isinstance(d, dict) else {}
+    return {"acc": d.get("acc") or {}, "done": d.get("done") or [], "sent": d.get("sent") or {}}
+
+
+def _inbox_save(db, d):
+    d["done"] = d["done"][-300:]
+    set_setting(db, "inbox", json.dumps(d))
+    db.commit()
+
+
+def _inbox_pending(db, user) -> list:
+    d = insights.json_or(get_settings(db).get("inbox_pending"), {})
+    return d.get(user) or [] if isinstance(d, dict) else []
+
+
+def _inbox_set_pending(db, user, rows):
+    d = insights.json_or(get_settings(db).get("inbox_pending"), {})
+    set_setting(db, "inbox_pending", json.dumps({**(d if isinstance(d, dict) else {}), user: rows}))
+    db.commit()
+
+
+def _inbox_later():
+    _INBOX_OPEN.clear()
+    _INBOX_WAKE.set()
+
+
+def check_inbox(db):
+    """Open your mailbox if it isn't yet, and look at what arrived."""
+    ident = share_identity(db)
+    if not (ident["can_publish"] and inbox.available()):
+        return
+    me, gh = ident["user"], sharing.GitHub(ident["token"])
+    with _INBOX_LOCK:
+        d = _inbox_data(db)
+        acc = d["acc"].get(me) or {}
+        if get_settings(db).get("share_inbox") != "1":
+            if acc.get("gist"):          # turned off: nothing of it stays on GitHub
+                inbox.close(gh, me, acc["gist"])
+                d["acc"].pop(me)
+                _inbox_save(db, d)
+                _inbox_set_pending(db, me, [])
+            return
+        if not acc.get("key"):
+            acc = d["acc"][me] = {"key": inbox.new_key(), "gist": ""}
+            _inbox_save(db, d)
+        if _INBOX_OPEN.get(me) != acc["gist"] or not acc["gist"]:
+            acc["gist"] = inbox.ensure(gh, me, acc["key"], acc["gist"])
+            _inbox_save(db, d)
+            _INBOX_OPEN[me] = acc["gist"]
+        try:
+            got = inbox.read(gh, acc["gist"], acc["key"], me)
+        except sharing.RateLimited:
+            raise
+        except sharing.ShareError:
+            _INBOX_OPEN.pop(me, None)    # deleted on GitHub? looked for again next time
+            raise
+        mine = set()
+        for row in db.execute("SELECT id, state FROM shares").fetchall():
+            if _my_author(json.loads(row["state"]), ident) or any(x["sid"] == row["id"] and x["role"] == "reader" for x in got):
+                mine.add(row["id"])
+        rows = []
+        for x in got:
+            if x["id"] in d["done"] or x["sid"] in mine:      # answered (here or on another computer), or joined with the code
+                try:
+                    inbox.remove(gh, acc["gist"], x["id"])
+                except sharing.ShareError:
+                    pass
+            else:
+                rows.append(x)
+        if rows != _inbox_pending(db, me):
+            _inbox_set_pending(db, me, rows)
+
+
+def _take_back(db, ident, sid, name=None):
+    """Delete the invitations you left that nobody has answered yet (of one person, or all those of a group).
+    True: at least one was still waiting. False: none was (already answered). None: GitHub could not be asked."""
+    taken = False
+    with _INBOX_LOCK:
+        d = _inbox_data(db)
+        left = d["sent"].get(sid) or {}
+        for who in [w for w in left if name is None or w.lower() == name.lower()]:
+            gid, cid = left[who]
+            try:
+                taken = inbox.remove(sharing.GitHub(ident["token"]), gid, cid) or taken
+            except sharing.ShareError as exc:
+                app.logger.warning("could not take back an invitation: %s", exc)
+                if name is not None:
+                    return None
+                continue
+            left.pop(who)
+        if not left:
+            d["sent"].pop(sid, None)
+        _inbox_save(db, d)
+    return taken
+
+
+@app.post("/api/shares/<sid>/invite")
+def share_invite(sid):
+    """Invite somebody by GitHub username: they become an editor (if you want) and find the invitation in their PaperShelf.
+    sent=False (with why) when they can't receive it: the code is still there for them."""
+    b = request.get_json(silent=True) or {}
+    db = get_db()
+    row, st, err = _share_or_404(db, sid)
+    if err:
+        return err
+    ident = share_identity(db)
+    author = _my_author(st, ident)
+    if not author:
+        return error("Only editors can invite people.")
+    if not ident["can_publish"]:
+        return error("To invite people, first connect GitHub in Settings → Groups.")
+    name = re.sub(r"^https?://github\.com/", "", (b.get("name") or "").strip()).strip("/@ ")
+    role = "reader" if b.get("role") == "reader" else "editor"
+    if not sharing.NAME_RE.match(name):
+        return error("Type the GitHub username of the person (e.g. MarioRossi).")
+    if name.lower() == ident["user"].lower():
+        return error("That is your own username.")
+    gh, why, gid, publics = sharing.GitHub(ident["token"]), "", "", []
+    try:
+        real = inbox.account(gh, name)
+        if not real:
+            return error(f"Nobody on GitHub has the username “{name}”. Check how it is written.", 404)
+        name = real                              # as GitHub writes it: that is how their PaperShelf recognises itself
+        if inbox.available():
+            gid = inbox.find(gh, name)
+            publics = inbox.keys(gh, gid, name) if gid else []
+            why = "" if publics else "no_mailbox"
+        else:
+            why = "no_library"
+    except sharing.ShareError as exc:
+        return error(str(exc), 502)
+    if role == "editor":
+        _hold_state()
+        _row, st = _load_share(db, sid)
+        if name not in sharing.members(st):
+            sharing.set_member(st, author, name)
+            _save_share(db, sid, st)
+            db.commit()
+            _DIRTY[sid] = True
+            LIVE.forget()
+    _free_state()
+    if publics:
+        try:
+            sync_all_shares(db, only=sid)        # what they will open must be online first, with their name in it
+            row, st = _load_share(db, sid)
+            if not row["published_hash"] or "publishing: " in row["last_error"]:
+                raise sharing.ShareError(row["last_error"] or "The group is not online yet.")
+            body = inbox.seal(publics, sender=ident["user"], to=name, code=sharing.make_code(ident["user"], ident["src"], sid),
+                              title=st["name"]["v"], kind=st.get("kind") or "", role=role, name=_display_name(db, ident))
+            _take_back(db, ident, sid, name)     # invited again: only the new one stays
+            cid = inbox.send(gh, gid, body)
+            with _INBOX_LOCK:
+                d = _inbox_data(db)
+                d["sent"].setdefault(sid, {})[name] = [gid, cid]
+                _inbox_save(db, d)
+        except sharing.ShareError as exc:
+            why = str(exc)
+    if role == "editor" and why:
+        publish_soon(sid)
+    row, st = _load_share(db, sid)
+    return jsonify(sent=not why, why=why, name=name, share=share_summary_one(db, row, st, ident))
+
+
+@app.delete("/api/shares/<sid>/invite")
+def share_uninvite(sid):
+    db = get_db()
+    taken = _take_back(db, share_identity(db), sid, str((request.get_json(silent=True) or {}).get("name") or ""))
+    if taken is None:
+        return error("GitHub could not be reached: the invitation is still there. Try again.", 502)
+    return jsonify(ok=True, taken=taken)
+
+
+@app.get("/api/invitations")
+def invitations():
+    """The invitations that wait for an answer (?now=1: look on GitHub first)."""
+    db = get_db()
+    _INBOX_UI[0] = time.monotonic()
+    problem = ""
+    if request.args.get("now"):
+        try:
+            check_inbox(db)
+        except sharing.ShareError as exc:
+            problem = str(exc)
+    ident = share_identity(db)
+    rows = _inbox_pending(db, ident["user"]) if ident["can_publish"] and get_settings(db).get("share_inbox") == "1" else []
+    return jsonify(invitations=[{k: v for k, v in x.items() if k != "code"} for x in rows], error=problem)
+
+
+@app.post("/api/invitations/<int:cid>/<any(accept,ignore):what>")
+def answer_invitation(cid, what):
+    db = get_db()
+    ident = share_identity(db)
+    x = next((x for x in _inbox_pending(db, ident["user"]) if x["id"] == cid), None)
+    if not x or not ident["can_publish"]:
+        return error("This invitation is no longer there.", 404)
+    res = None
+    if what == "accept":
+        res = _join(db, {"code": x["code"]})
+        if isinstance(res, tuple):               # not joined: the invitation stays
+            return res
+    with _INBOX_LOCK:
+        d = _inbox_data(db)
+        d["done"].append(cid)
+        _inbox_save(db, d)
+        _inbox_set_pending(db, ident["user"], [y for y in _inbox_pending(db, ident["user"]) if y["id"] != cid])
+        gid = (d["acc"].get(ident["user"]) or {}).get("gist")
+    try:
+        if gid:
+            inbox.remove(sharing.GitHub(ident["token"]), gid, cid)
+    except sharing.ShareError:
+        pass                                     # taken away at the next look
+    return res or jsonify(ok=True)
+
+
+def inbox_loop():
+    """Look at the mailbox shortly after start, every 2 minutes while PaperShelf is on the screen, otherwise every 15."""
+    last, wait = -1e9, 6
+    while not STOP.is_set():
+        _INBOX_WAKE.wait(wait)
+        wait = 5
+        if STOP.is_set():
+            return
+        asked = _INBOX_WAKE.is_set()
+        _INBOX_WAKE.clear()
+        if not asked and time.monotonic() - last < (120 if time.monotonic() - _INBOX_UI[0] < 100 else 900):
+            continue
+        last = time.monotonic()
+        db = connect()
+        try:
+            if asked or get_settings(db).get("share_auto") == "1":
+                check_inbox(db)
+        except sharing.ShareError as exc:
+            logging.getLogger("papershelf").info("invitations: %s", exc)
+        except Exception as exc:  # noqa: BLE001 - background task
+            logging.getLogger("papershelf").warning("invitations: %s", exc)
+        finally:
+            db.close()
 
 # --------------------------------------------------------------------------- #
 # API: PDFs passed to a group through a folder (nothing goes online, see pdfshare.py)
@@ -7030,6 +7290,7 @@ def main():
     threading.Thread(target=calendar_loop, daemon=True).start()
     threading.Thread(target=share_loop, daemon=True).start()
     threading.Thread(target=live_loop, daemon=True).start()
+    threading.Thread(target=inbox_loop, daemon=True).start()
     threading.Thread(target=sjr_watch_loop, daemon=True).start()
     threading.Thread(target=fulltext_loop, daemon=True).start()
     threading.Thread(target=abstracts_loop, daemon=True).start()

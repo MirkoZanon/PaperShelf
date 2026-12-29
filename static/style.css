@@ -1239,6 +1239,13 @@ details.more[open] { padding-bottom: 8px; }
 .iv-role small { display: block; color: var(--muted); font-size: 12px; margin: 2px 0 0; }
 .iv-role .input { margin-top: 8px; width: 100%; max-width: 340px; }
 .iv-role:not(:has(input[type=radio]:checked)) .input { display: none; }
+.inv-card { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--accent); border-radius: 12px; background: var(--accent-soft); font-size: 13.5px; text-align: left; }
+.inv-ic { flex: 0 0 auto; color: var(--accent); display: grid; }
+.inv-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; overflow-wrap: anywhere; }
+.inv-b { display: flex; gap: 6px; flex: 0 0 auto; }
+.bell-pop .inv-card, .hm-att .inv-card { flex-wrap: wrap; } .bell-pop .inv-card { margin: 0 8px 8px; }
+.bell-pop .inv-b, .hm-att .inv-b { flex-basis: 100%; padding-left: 32px; }
+@media (max-width: 560px) { .inv-card { flex-wrap: wrap; } }
 .iv-send { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .iv-preview { white-space: pre-wrap; font: 12.5px/1.5 -apple-system, "Segoe UI", sans-serif; background: var(--bg); border: 1px solid var(--border-soft);
   border-radius: 9px; padding: 10px 12px; max-height: 260px; overflow: auto; color: var(--text); }
