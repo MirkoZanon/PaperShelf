@@ -2,11 +2,11 @@
    figures and tables. Nothing is numbered or kept by hand: everything is read from the formatted text (the HTML of notes.js) each time.
    A caption is a paragraph that begins with "Figure 1.", "Table S2 –", "Supplementary Fig. 3:"… or that is next to its picture or table.
    The marks in the text: [words](#fig-2) is a link to a place of the document; a line with only <!-- contents -->, <!-- list of figures --> or
-   <!-- list of tables --> is that list (a number after "contents", from 1 to 4: how many levels). The same rules are in doclinks.py, for Word and Markdown. */
+   <!-- list of tables --> is that list (a number after "contents", from 1 to 4: how many levels; "without: Methods | Notes": the tabs that are left out). The same rules are in doclinks.py, for Word and Markdown. */
 'use strict';
 const Links = (() => {
   const ID = 'dxl-';      // in the page an id has this before it, so it is never one of the app
-  const IX_SRC = '<!-- (contents|list of figures|list of tables)(?: ([1-4]))? -->';
+  const IX_SRC = '<!-- (contents|list of figures|list of tables)(?: ([1-4]))?(?: without: ([^\\n>]+?))? -->';
   const IX_NAME = {contents: 'Contents', 'list of figures': 'List of figures', 'list of tables': 'List of tables'};
   const SUPP = '(?:Supplementary|Supplemental|Supplementare|Suppl\\.?|Supp\\.?|Extended[ \\u00a0]Data|Online|Appendix)';
   const KIND = {fig: 'Figures|Figure|Figura|Figs?\\.?|Figg\\.?', tab: 'Tables?|Tabelle|Tabella|Tabs?\\.', box: 'Box(?:es)?', scheme: 'Schemes?', video: 'Videos?|Movies?', audio: 'Audios?', data: 'Datasets?|Data(?:[ \\u00a0]Files?)?', note: 'Notes?', text: 'Texts?', eq: 'Equations?|Eqs?\\.', app: 'Appendix|Appendices'};
@@ -30,6 +30,14 @@ const Links = (() => {
     for (const m of t.matchAll(/[.?!](?=\s+[\p{Lu}(\d])/gu)) { const w = /(\S+)$/.exec(t.slice(0, m.index))?.[1] || ''; if (m[0] === '.' && (/^\(?(?:vs|e\.g|i\.e|cf|etc|figs?|tabs?|no|nr|dr|prof|ca|approx|spp?|al|eq|ref|vol)$/i.test(w) || /^\(?\p{Lu}$/u.test(w))) continue; return t.slice(0, m.index); }
     return t.replace(/\.$/, '');
   }
+  // the names of the tabs left out of a list, as they are in its mark ('': the first tab, when it has no name)
+  const offTabs = s => s ? s.split('|').map(x => { try { return decodeURIComponent(x.trim()).trim(); } catch (e) { return x.trim(); } }) : [];
+  const offText = names => names.length ? ' without: ' + names.map(n => n ? n.replace(/[^\p{L}\p{N} _.\-]/gu, c => /[!'()*]/.test(c) ? '%' + c.charCodeAt(0).toString(16) : encodeURIComponent(c)) : '%20').join(' | ') : '';
+  // the entries of a list: n: how many levels (contents), off: the tabs left out. The first level is that of the headings that are in it
+  function list(I, k, n, off) {
+    const out = new Set(offTabs(off)), L = (k === 'contents' ? I.toc : k === 'list of figures' ? I.fig : I.tab).filter(x => !out.size || !out.has(I.tabs[I.at.get(x.id)])); if (k !== 'contents') return L;
+    const lo = Math.min(...L.map(x => x.lvl)); return L.map(x => ({...x, lvl: x.lvl - lo})).filter(x => x.lvl < (+n || 3));
+  }
   const cut = (t, n = 180) => t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + '…' : t;
   const strip = s => s.replace(/\ue010\d+\ue011/g, '').replace(/[\ue010-\ue012]/g, ''), clean = strip;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -49,7 +57,7 @@ const Links = (() => {
   }
   /* art: the formatted document (an element). auto: link also what is only written in the text (citations, "Fig. 2"). -> {toc: [{id, lvl, text}], fig: [{id, label, text}], tab: [...], other: [...], ids: Set} */
   function apply(art, {auto = true} = {}) {
-    const ids = new Set(), I = {toc: [], fig: [], tab: [], other: [], ids, at: new Map()}, secNum = new Map(), secName = new Map(), parts = [...art.querySelectorAll('.dx-tabpart')];
+    const ids = new Set(), I = {toc: [], fig: [], tab: [], other: [], ids, at: new Map()}, secNum = new Map(), secName = new Map(), parts = [...art.querySelectorAll('.dx-tabpart')]; I.tabs = parts.map(p => p.dataset.tab || '');
     const give = (e, id) => { let k = id; for (let n = 2; ids.has(k); n++) k = `${id}-${n}`; ids.add(k); e.id = ID + k; const p = e.closest('.dx-tabpart'); I.at.set(k, p ? parts.indexOf(p) : -1); return k; };
     art.querySelectorAll('.dx-refs > li').forEach(li => { if (li.dataset.ref) give(li, 'ref-' + li.dataset.ref); });
     const title = art.firstElementChild?.matches('h1') ? art.firstElementChild : null;
@@ -100,7 +108,7 @@ const Links = (() => {
     }
     // the lists
     for (const x of ixs) {
-      const k = x.dataset.ix, own = ixHead.has(near(x, 'previousElementSibling')), L = k === 'contents' ? I.toc.filter(y => y.lvl < (+x.dataset.n || 3)) : k === 'list of figures' ? I.fig : I.tab;
+      const k = x.dataset.ix, own = ixHead.has(near(x, 'previousElementSibling')), L = list(I, k, x.dataset.n, x.dataset.off);
       x.replaceChildren(); if (!own) x.appendChild(el('div', 'dx-ixh', IX_NAME[k])); if (!L.length) { x.classList.add('none'); continue; }
       for (const y of L) { const a = link(y.id, `dx-ixe l${y.lvl || 0}`), t = el('span', 't'); if (y.label) t.append(el('b', '', y.label + '.'), y.text ? ' ' + y.text : ''); else t.textContent = y.text; const n = el('span', 'n'); n.dataset.p = y.id; a.append(t, el('i', 'd'), n); x.appendChild(a); }
     }
@@ -110,8 +118,8 @@ const Links = (() => {
   const fill = (html, pages) => html.replace(/(<span class="n" data-p="([^"]*)">)[^<]*/g, (all, a, id) => pages && pages[id.replace(/&amp;/g, '&')] ? a + pages[id.replace(/&amp;/g, '&')] : a);
   // web addresses and DOIs in a reference (already escaped)
   const urls = h => h.replace(/https?:\/\/[^\s<]+[^\s<.,;:)\]]|(?<![\w/])doi:\s?(10\.\d{4,9}\/[^\s<]+[^\s<.,;:)\]])/gi, (u, d) => `<a class="dx-xu" href="${d ? 'https://doi.org/' + d : u}" target="_blank" rel="noopener">${u}</a>`);
-  const CSS = `.dx-xr,.dx-xu,.dx-ixe{text-decoration:none} .dx-ix{margin:0 0 1.2em} .dx-ix.none,.dx-ix.nonum .d,.dx-ix.nonum .n{display:none} .dx-ixh{font-weight:bold;font-size:1.25em;margin:0 0 .5em;break-after:avoid}
+  const CSS = `.dx-xr,.dx-xu,.dx-ixe{text-decoration:none} .dx-ix{margin:0 0 1.2em} .dx-ix.none{display:none} .dx-ixh{font-weight:bold;font-size:1.25em;margin:0 0 .5em;break-after:avoid}
 .dx-prev a.dx-ixe{color:inherit} .dx-ixe{display:flex;align-items:baseline;margin:.28em 0;text-indent:0;text-align:left;break-inside:avoid} .dx-ixe .t{flex:0 1 auto;min-width:0} .dx-ixe .t b{font-weight:bold} .dx-ixe .d{flex:1 1 1.5em;min-width:1.5em;margin:0 .4em;border-bottom:1.5px dotted #999} .dx-ixe .n{flex:none;min-width:1.7em;text-align:right}
 .dx-ixe.l1{padding-left:1.4em} .dx-ixe.l2{padding-left:2.8em} .dx-ixe.l3{padding-left:4.2em} .dx-ixe.l4{padding-left:5.6em}`;
-  return {ID, IX_SRC, IX_NAME, apply, fill, urls, CSS, slug};
+  return {ID, IX_SRC, IX_NAME, offTabs, offText, list, apply, fill, urls, CSS, slug};
 })();

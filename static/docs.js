@@ -65,7 +65,7 @@ const Docs = (() => {
      line is the first tab. The editor shows one tab at a time: R.F is the whole text, R.B the tab on screen (the same
      fields as build(), with the offsets of the tab). */
   const AL_MARK = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
-  const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\})?|\{(?:left|center|right|justify)\})|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%\}|^()<!-- (?:page break|references|contents(?: [1-4])?|list of (?:figures|tables)|box: [\w ]+|\/box) -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
+  const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\})?|\{(?:left|center|right|justify)\})|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%\}|^()<!-- (?:page break|references|(?:contents(?: [1-4])?|list of (?:figures|tables))(?: without: [^\n>]+)?|box: [\w ]+|\/box) -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
   const noMarks = t => String(t || '').replace(MARKS_G, '$1');
   const ALIGNS = [['left', 'Align left'], ['center', 'Centre'], ['right', 'Align right'], ['justify', 'Justify: both margins straight']];
   const svgI = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -283,7 +283,7 @@ const Docs = (() => {
     if (!sameCites) { const ta = $('#dx-text', D.host); if (ta?.rich) setTimeout(() => { if (ta.isConnected && !D.composing) ta.repaint(); }, 0); if (D.side === 'cite' && D.host) setTimeout(() => { if (D.R !== R) return; D.refsKey = null; if ((D.cq || '').trim()) findPapers(); paintSideSoon(); refsSoon(); }, 0); }
     if (JSON.stringify(R.refstyle || null) !== JSON.stringify(r.refstyle || null)) { R.refstyle = r.refstyle; changed = true; D.subKey = null; }
     if (r.sub && JSON.stringify(R.sub || null) !== JSON.stringify(r.sub)) { R.sub = r.sub; if (!D.sdDirty) D.sd = null; }
-    if (r.lay && JSON.stringify(R.lay || {}) !== JSON.stringify(r.lay)) { R.lay = r.lay; changed = true; setTimeout(() => { if (D.R === R && D.host) tblTools(); }, 0); }
+    if (r.lay && !layWait && JSON.stringify(R.lay || {}) !== JSON.stringify(r.lay)) { R.lay = r.lay; changed = true; setTimeout(() => { if (D.R === R && D.host) tblTools(); }, 0); }
     if (r.credit) R.credit = r.credit;
     return changed;
   }
@@ -836,14 +836,17 @@ const Docs = (() => {
     const R = D.R, t = R.tabs[i]; if (!t || !D.can) return;
     const name = tabName(await window.askText('Rename tab', {value: tabLabel(t), ok: 'Rename'})); if (!name || name === t.name) return;
     const F = R.F, was = D.tab === t.key;
-    if (t.m < 0) { editFull(tabLine(name) + '\n' + F.text); if (was) { D.tab = R.tabs[0].key; R.B = viewOf(R.F); } }
-    else editFull(F.text.slice(0, t.m) + tabLine(name) + F.text.slice(t.le));
+    const ed = ixRenamed(t.name, name).concat(t.m < 0 ? {at: 0, del: 0, ins: tabLine(name) + '\n'} : {at: t.m + 10, del: t.le - t.m - 14, ins: name}).sort((x, y) => x.at - y.at);
+    R.B = F; if (!editMany(ed)) { R.B = viewOf(F); return; }
+    if (t.m < 0) { if (was) { D.tab = R.tabs[0].key; } }
+    R.B = viewOf(R.F);
     paint();
   }
   async function deleteTab(i) {
     const R = D.R, t = R.tabs[i]; if (!t || !D.can || R.tabs.length < 2) return;
     const words = countOf(R.F.text.slice(t.s, t.e)).words;
     if (words && !await confirmBox(`Delete the tab “${tabLabel(t)}”?`, `Its text (${words.toLocaleString()} word${words === 1 ? '' : 's'}) is removed for everybody. It stays in the History: a saved version can bring it back.`, {ok: 'Delete tab', danger: true})) return;
+    const cuts = ixRenamed(t.name, null).filter(x => x.at < (t.m < 0 ? 0 : t.m) || x.at > t.e); if (cuts.length) { R.B = R.F; editMany(cuts); R.B = viewOf(R.F); }
     const parts = tabParts(); parts.splice(i, 1);
     editFull(joinTabs(parts)); selectTab(R.tabs[Math.max(0, i - 1)].key); toast('Tab deleted.');
   }
@@ -1396,10 +1399,10 @@ const Docs = (() => {
   function previewHtml(B, title, {all = false, heads = true, sheet = false, only = null} = {}) {
     const R = D.R, multi = hasTabs(R) && B !== D.view?.B, one = multi && !all && !only, i = multi ? Math.max(0, R.tabs.findIndex(t => t.key === curTab().key)) : 0;
     const res = resolveWith(oneRefs(multi ? (only ? tabsOnly(R.F.text, only) : R.F.text) : B.text), citer(true)), tabH = (p, k) => (one ? tabHeads() : heads) && (p.name || (only ? only[k] : k)) ? `<div class="dx-tabh">${esc(p.name || 'Main')}</div>` : '';
-    const body = multi ? splitTabsText(res.text).map((p, k) => `<section class="dx-tabpart">${tabH(p, k)}${mdHtml(p.body)}</section>`).join('') : mdHtml(res.text);
+    const body = multi ? splitTabsText(res.text).map((p, k) => `<section class="dx-tabpart" data-tab="${esc(p.name)}">${tabH(p, k)}${mdHtml(p.body)}</section>`).join('') : mdHtml(res.text);
     const box = document.createElement('template'); box.innerHTML = prevWrap(title, body, res.used, true, multi ? (only ? tabsOnly(R.F.text, only) : undefined) : B.text, sheet);
     const art = box.content.firstElementChild, I = Links.apply(art, {auto: R.lay?.lnk !== 'off'}); if (!only) D.linkIx = I;
-    if (R.lay?.lnk === 'plain') art.classList.add('lnk-plain'); if (!sheet || !pageNum()) art.querySelectorAll('.dx-ix').forEach(x => x.classList.add('nonum'));
+    if (R.lay?.lnk === 'plain') art.classList.add('lnk-plain');
     if (one) {      // on pages, a later tab begins its page as in the PDF: without the title
       let k = 0; for (const c of [...art.children]) {
         if (c.matches('.dx-tabpart')) { if (k++ === i) { if (c.firstElementChild?.matches('.dx-tabh')) c.firstElementChild.remove(); c.replaceWith(...c.childNodes); } else c.remove(); }
@@ -1445,19 +1448,35 @@ const Docs = (() => {
     fill(el, html(true, placed ? '' : '<button class="btn small" data-dx="refs-here" title="Show it where the cursor is, in this tab, instead of at the end">Put it at the cursor</button>'));
   }
   // the contents and the lists of figures and tables while writing: as they will be, only to look at
+  let ixT = 0;
   function paintIx(pg) {
-    const L = [...pg.querySelectorAll('.dx-r-ix')]; if (!L.length || !D.R) return; previewHtml(D.R.B, '', {all: true, heads: tabHeads()}); const I = D.linkIx, W = D.can && D.mode === 'write';
+    const L = [...pg.querySelectorAll('.dx-r-ix')]; if (!L.length || !D.R) return; previewHtml(D.R.B, '', {all: true, heads: tabHeads()}); const I = D.linkIx, W = D.can && D.mode === 'write', N = D.ixN?.id === D.id ? D.ixN.N : {};
     const own = [...D.R.B.text.matchAll(IX_G)].map(m => /(?:^|\n)#{1,6}[ \t]+[^\n]*\n\s*$/.test(D.R.B.text.slice(0, m.index)));
     L.forEach((e, i) => {
-      const k = e.dataset.ix, n = +e.dataset.n || 3, X = k === 'contents' ? I.toc.filter(x => x.lvl < n) : k === 'list of figures' ? I.fig : I.tab, what = k === 'list of figures' ? ['figure', 'under it', 'Figure 1. Its title'] : ['table', 'above it', 'Table 1. Its title'];
-      const h = `<div class="dx-erh">${own[i] ? '' : `<h2>${Links.IX_NAME[k]}</h2>`}<span class="muted small">${ic('lock')}Written from the ${k === 'contents' ? 'headings' : 'captions'}. The page numbers are in Preview, PDF and Word</span>${W && k === 'contents' ? `<label class="small">Levels <select class="input" data-dx-ixn="${i}">${[1, 2, 3, 4].map(x => `<option ${x === n ? 'selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}</div>`
-        + (X.length ? X.map(x => `<div class="dx-ixr l${x.lvl || 0}">${x.label ? `<b>${esc(x.label)}.</b> ` : ''}${esc(x.text)}</div>`).join('') : `<span class="muted small">${k === 'contents' ? 'The headings of the document will be here (Heading 1, Heading 2… in the toolbar).' : `Nothing yet: write a caption for each ${what[0]}, in a line ${what[1]}, that begins like “${what[2]}”.`}</span>`);
-      e.classList.add('dx-prev'); if (e._h !== h) { e.innerHTML = h; e._h = h; }
+      const k = e.dataset.ix, n = +e.dataset.n || 3, off = Links.offTabs(e.dataset.off), X = Links.list(I, k, n, e.dataset.off), what = k === 'list of figures' ? ['figure', 'under it', 'Figure 1. Its title'] : ['table', 'above it', 'Table 1. Its title'], T = W && hasTabs(D.R) ? D.R.tabs : [];
+      const none = hasTabs(D.R) && D.R.tabs.every(t => off.includes(t.name)) ? 'No tab is selected.' : k === 'contents' ? 'The headings of the document will be here (Heading 1, Heading 2… in the toolbar).' : `Nothing yet: write a caption for each ${what[0]}, in a line ${what[1]}, that begins like “${what[2]}”.`;
+      const h = `<div class="dx-erh">${own[i] ? '' : `<h2>${Links.IX_NAME[k]}</h2>`}<span class="muted small">${ic('lock')}Written from the ${k === 'contents' ? 'headings' : 'captions'}</span>${W && k === 'contents' ? `<label class="small">Levels <select class="input" data-dx-ixn="${i}">${[1, 2, 3, 4].map(x => `<option ${x === n ? 'selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}</div>`
+        + (T.length ? `<div class="dx-ixtabs" role="group" aria-label="Tabs in this list"><span>Tabs</span>${T.map((t, j) => `<label><input type="checkbox" data-dx-ixt="${i}" data-i="${j}" ${off.includes(t.name) ? '' : 'checked'}> ${esc(tabLabel(t))}</label>`).join('')}</div>` : '')
+        + (X.length ? X.map(x => `<div class="dx-ixr l${x.lvl || 0}"><span class="t">${x.label ? `<b>${esc(x.label)}.</b> ` : ''}${esc(x.text)}</span><i class="d"></i><span class="n">${N[x.id] || ''}</span></div>`).join('') : `<span class="muted small">${none}</span>`);
+      e.classList.add('dx-prev'); if (e._h !== h) { const f = document.activeElement, at = e.contains(f) && f.dataset.dxIxt ? f.dataset.i : null; e.innerHTML = h; e._h = h; if (at != null) $(`[data-dx-ixt][data-i="${at}"]`, e)?.focus({preventScroll: true}); }
     });
+    // the page numbers: counted a moment after the last change
+    clearTimeout(ixT); const id = D.id; ixT = setTimeout(async () => {
+      if (D.id !== id || !D.R || D.composing || !pg.isConnected || !$('.dx-r-ix', pg)) return;
+      try { const m = await measurePages(); if (!m || D.id !== id || !pg.isConnected) return; const N2 = ixNums(m), was = D.ixN; if (was?.id === id && JSON.stringify(was.N) === JSON.stringify(N2)) return; D.ixN = {id, N: N2}; D.pgMs = Math.max(D.pgMs || 0, m.ms); paintIx(pg); } catch (e) { /* without numbers */ }
+    }, Math.min(8000, Math.max(300, (D.pgMs || 0) * 12)));
   }
-  function ixLevels(sel) {
-    const ta = $('#dx-text', D.host), m = ta && D.can && [...ta.value.matchAll(IX_G)][+sel.dataset.dxIxn]; if (!m) return;
-    put(ta, [{at: m.index, del: m[0].length, ins: `<!-- contents${sel.value === '3' ? '' : ' ' + sel.value} -->`}], null); refListSoon(0);
+  const ixLine = (k, n, off) => `<!-- ${k}${n && +n !== 3 ? ' ' + n : ''}${Links.offText(off)} -->`;
+  // the levels and the tabs of a list, from its box in the text
+  function ixChange(el) {
+    const ta = $('#dx-text', D.host), tabs = el.dataset.dxIxt, m = ta && D.can && [...ta.value.matchAll(IX_G)][+(tabs ?? el.dataset.dxIxn)]; if (!m) return;
+    let off = Links.offTabs(m[3]); if (tabs != null) { const T = D.R.tabs, name = T[+el.dataset.i]?.name; if (name == null) return; off = off.filter(x => x !== name && T.some(t => t.name === x)); if (!el.checked) off.push(name); }
+    put(ta, [{at: m.index, del: m[0].length, ins: ixLine(m[1], tabs != null ? m[2] : el.value, off)}], null); refListSoon(0);
+  }
+  // a tab has a new name, or is gone (name null): the lists that leave it out follow. -> the changes in the whole text
+  function ixRenamed(from, name) {
+    if (D.R.tabs.filter(t => t.name === from).length > 1) return [];
+    return [...D.R.F.text.matchAll(IX_G)].filter(m => Links.offTabs(m[3]).includes(from)).map(m => ({at: m.index, del: m[0].length, ins: ixLine(m[1], m[2], Links.offTabs(m[3]).filter(x => x !== from).concat(name == null ? [] : [name]))}));
   }
   // the lines that place the bibliography, with the empty lines after (or before) them: what to delete to take them away
   const refsCuts = v => [...v.matchAll(REFS_G)].map(m => { let a = m.index, b = a + m[0].length; const n = /^\n{0,2}/.exec(v.slice(b))[0].length; if (n) b += n; else a -= /\n{0,2}$/.exec(v.slice(0, a))[0].length; return {at: a, del: b - a, ins: ''}; });
@@ -1623,7 +1642,7 @@ const Docs = (() => {
         ${pv && W ? `<label class="dx-chk" title="Page numbers, also in Word and PDF. Where they go is in Layout"><input type="checkbox" id="dx-pnum" ${R.lay?.pnum === 'none' ? '' : 'checked'}> Page numbers</label><label class="dx-chk" title="A number next to each line, also in Word and PDF. More choices in Layout"><input type="checkbox" id="dx-lnum" ${R.lay?.lnum ? 'checked' : ''}> Line numbers</label>` : ''}
         ${pv ? `<span class="muted small">${SF ? esc(SF.text) : `${paper}, ${LF.t / 10} cm margins, ${LF.pt} pt`}. Pages as in the PDF; ${SF ? 'Word or LaTeX' : 'Word'} may break a line earlier or later.</span>` : ''}</div>
         ${pv ? `<style>${sheetCss()}</style><div class="dx-sheetwrap"><div class="dx-sheetbox" id="dx-sheetbox"><div class="dx-sheet" id="dx-sheet">${previewHtml(R.B, R.title, {all: D.allTabs, heads: tabHeads(), sheet: true})}</div></div></div>` : previewHtml(R.B, R.title, {all: D.allTabs})}<div class="dx-rail" id="dx-rail" aria-hidden="true"><div class="dx-railt"><i><b></b></i></div></div>`;
-      if (pv) markPages(); railSoon();
+      if (pv) markPages(); else indexPages(); railSoon();
     }
     paintLegend();
   }
@@ -1792,6 +1811,12 @@ ${Links.CSS}`;
     if (!tabRestart() || !parts.length) return {no: p + 1, tot: n};
     let i = 0; while (i + 1 < parts.length && parts[i + 1].page <= p) i++;
     const from = i ? parts[i].page : 0, to = parts.slice(i + 1).find(x => x.page > from)?.page ?? n; return {no: p - from + 1, tot: to - from};
+  }
+  const ixNums = m => Object.fromEntries(Object.entries(m?.ixp || {}).map(([k, p]) => [k, pageLabel(p - 1, m.parts, m.n).no]));      // {id: number} for the lists of the whole document
+  // the lists of Preview without Page view: the text has no pages here, but the numbers are those of the PDF
+  function indexPages() {
+    const art = $('.dx-prev', $('#dx-page', D.host)), id = D.id; if (!art || !$('.dx-ixe .n', art)) return;
+    measurePages().then(m => { if (!m || !art.isConnected || D.id !== id) return; const N = ixNums(m); art.querySelectorAll('.dx-ixe .n').forEach(e => { e.textContent = N[e.dataset.p] || ''; }); }).catch(() => {});
   }
   function markPages() {
     const sh = $('#dx-sheet', D.host), art = sh && $('.dx-prev', sh); if (!art) return;
@@ -2608,11 +2633,14 @@ ${Links.CSS}`;
     const L = D.R?.lay || {}, [w, h] = L.paper === 'letter' ? [215.9, 279.4] : [210, 297], m = L.margin || 25;
     return {w, h, t: m, r: m, b: m, l: m, pt: L.pt || 12, font: FONTS[L.font] || "Georgia, 'Times New Roman', serif", sp: L.spacing || 0};
   }
-  let laySave = Promise.resolve();
+  let layWait = 0, laySave = Promise.resolve();
   function setLay(lay) {
-    const id = D.id, url = `${base()}/${q(id)}`; laySave = laySave.then(async () => {      // one after the other, so the last choice is the one that stays
-      try { await api(url, {method: 'PUT', body: {lay}}); if (D.id !== id || !D.R) return; D.R.lay = lay; if (D.mode === 'preview') paintPage(); else tblTools(); pagesSoon(); }
-      catch (err) { toast(err.message, 'error'); if (D.id === id && D.R && D.mode === 'preview') paintPage(); }
+    const id = D.id, url = `${base()}/${q(id)}`, was = D.R.lay || {}, show = () => { if (D.mode === 'preview') paintPage(); else tblTools(); pagesSoon(); };
+    D.R.lay = lay; layWait++; show();      // seen at once: the next choice begins from this one, also while it is being saved
+    laySave = laySave.then(async () => {      // one after the other, so the last choice is the one that stays
+      try { await api(url, {method: 'PUT', body: {lay}}); }
+      catch (err) { toast(err.message, 'error'); if (D.id === id && D.R && D.R.lay === lay) { D.R.lay = was; show(); } }
+      finally { layWait--; }
     });
   }
   function layoutMenu(btn) {      // each choice is saved at once
@@ -3878,7 +3906,7 @@ ${Links.CSS}`;
      the marks f0 (pages before it) and t0 (the total) is corrected by the server, on the pages of the real PDF. */
   async function pdfHtml(f, pp = null) {
     const F = sheetFormat() || layFormat(), P = pageNum(), multi = hasTabs(D.R), only = multi && f.tabs.length < D.R.tabs.length ? f.tabs : null;
-    if (P && !pp) pp = (f.restart.length || hasIx(D.R.F.text)) ? (await filePages([f]).catch(() => null))?.[0] : null;
+    if (!pp) pp = ((P && f.restart.length) || hasIx(D.R.F.text)) ? (await filePages([f]).catch(() => null))?.[0] : null;
     const M = lineNums() ? await measurePages({print: true, only}).catch(() => null) : null, nums = M?.html || '', S = P && pp ? pp.segs : [], own = S.length > 1 || (S.length && (S[0].from || S[0].tot !== pp.n));
     let html = Links.fill(nums || previewHtml(D.R.B, D.R.title, {all: true, heads: tabHeads(), sheet: true, only}), pp?.ix), css = '';
     // nothing is printed in the margin of a page: with line numbers the page has a thin left margin and the text begins further in, on the same width and scale (see pageBox), so that its lines and pages stay the same
@@ -4011,7 +4039,7 @@ ${Links.CSS}`;
       }
       const tabq = hasTabs(D.R) ? `${filesq}${o.tabhead ? '&tabhead=1' : ''}${o.tabbreak === false ? '&tabbreak=0' : ''}` : '';
       try { localStorage.setItem('papershelf-wordopts', JSON.stringify(o)); } catch (e) { /* ignore */ }
-      m.close(true); let ixp = ''; if (o.pages && hasIx(D.R.F.text)) { const M = await filePages(plan).catch(() => null); if (M) ixp = '&ixp=' + q(M.map(f => Object.entries(f.ix).map(([k, n]) => k + ':' + n).join(',')).join(';')); }
+      m.close(true); let ixp = ''; if (hasIx(D.R.F.text)) { const M = await filePages(plan).catch(() => null); if (M) ixp = '&ixp=' + q(M.map(f => Object.entries(f.ix).map(([k, n]) => k + ':' + n).join(',')).join(';')); }
       download(`${base()}/${q(D.id)}/export?format=docx&cites=${o.cites}${o.pages ? '&pages=1' : ''}${o.lines ? '&lines=1' : ''}${o.double ? '&double=1' : ''}${isGrant() && o.grant !== false ? '&grantfmt=1' : ''}${tabq}${ixp.length < 12000 ? ixp : ''}`);
     };
   }
@@ -4201,7 +4229,7 @@ ${Links.CSS}`;
       if (e.target.id === 'dx-alltabs') { D.allTabs = e.target.checked; paintPage(); paintSide(); return; }
       if (e.target.id === 'dx-pv') { setPageView(e.target.checked); paintPage(); return; }
       if (e.target.id === 'dx-pnum' || e.target.id === 'dx-lnum') {      // on again: as it was before
-        const k = e.target.id.slice(3), lay = {...(D.R.lay || {})}, on = e.target.checked, M = D.numWas || (D.numWas = {}), was = M[D.id + k]; if (!on) M[D.id + k] = lay[k];
+        const k = e.target.id.slice(3), lay = {...(D.R.lay || {})}, on = e.target.checked, M = D.numWas || (D.numWas = {}), was = M[D.id + k]; if (!on && lay[k] !== 'none') M[D.id + k] = lay[k];
         const v = on ? was || (k === 'lnum' ? 'all' : '') : k === 'pnum' ? 'none' : ''; if (v) lay[k] = v; else delete lay[k]; setLay(lay); return;
       }
       if (e.target.id === 'dx-spc') { D.spacing = e.target.value; try { localStorage.setItem('papershelf-spacing', e.target.value); } catch (err) { /* ignore */ } paintPage(); return; }
@@ -4236,7 +4264,7 @@ ${Links.CSS}`;
         try { await api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {title: e.target.value}}); D.R.title = e.target.value.trim() || 'Untitled document'; } catch (err) { toast(err.message, 'error'); }
       }
     });
-    host.addEventListener('change', e => { if (e.target.dataset?.dxIxn) ixLevels(e.target); });
+    host.addEventListener('change', e => { if (e.target.dataset?.dxIxn || e.target.dataset?.dxIxt) ixChange(e.target); });
     host.addEventListener('keydown', onKey);
     tabDrag(host);
     host.addEventListener('click', async e => {
