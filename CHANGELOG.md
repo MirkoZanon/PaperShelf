@@ -2,6 +2,16 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.57 – 2026-12-30
+- **Links that work in the PDF and in Word**: click a citation and you go to its reference, *Fig. 1*, *Table 2* or *Fig. S1* and you go to its caption, *Section 2.1* or *Supplementary Methods* and you go to that part. They are made by themselves, also in the documents you already have, and work in Preview too. Web addresses and DOIs open in the browser.
+- **Contents, list of figures, list of tables**: in the *Insert* menu. They are made from the headings and the captions, stay up to date, have the page numbers, and each line is a link. For the contents you choose how many levels.
+- **Captions**: a line that begins like *Figure 1. Its title* or *Table S2: Its title*, next to the picture or the table. The number is the one you write.
+- **Link to anything else**: select some words and use *Insert → Link…*: choose a figure, a table, a section or something supplementary from the list, or paste a web address or a DOI. The same window changes or removes a link.
+- **PDF in one click**: *Export → PDF* now saves the file directly, with the headings as bookmarks at its side. It needs Chrome, Edge or Brave on the computer; *Print…* is still there.
+- **Links in Layout**: blue, in the color of the text, or only the ones you add.
+- In Word, a document with contents asks to update its fields when it opens: answer *Yes*, so that the page numbers are the ones of Word.
+- In an older version the contents, the lists and the links to a place of the document appear as marks in the text.
+
 ## 4.56 – 2026-12-30
 - **Find in a document**: **Ctrl + F** (or ⌘ + F), or the lens in the toolbar, opens a search bar over the text. Everything found is colored and counted; **Enter** goes to the next one, **Shift + Enter** to the previous one, **Esc** closes the bar and leaves the last one selected, ready to be changed.
 - It works in Edit, Suggest and Preview, and finds the words as you see them: bold or colored text, tables, citations and references too.

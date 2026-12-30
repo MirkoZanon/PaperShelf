@@ -1,0 +1,265 @@
+"""PaperShelf - the links inside a document, for the Word and Markdown exports: the same rules as static/links.js (Preview and PDF).
+
+A caption is a paragraph that begins with "Figure 1.", "Table S2 -", "Supplementary Fig. 3:"... or that is next to its picture or table. "Fig. 1" in the text goes
+to it, "Section 2.1" to the heading with that number; [words](#fig-1) is a link made by hand. A line with only <!-- contents -->, <!-- list of figures --> or
+<!-- list of tables --> is that list, made each time from the headings and the captions.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+
+IX_RE = re.compile(r"^<!-- (contents|list of figures|list of tables)(?: ([1-4]))? -->[ \t]*$")
+IX_NAME = {"contents": "Contents", "list of figures": "List of figures", "list of tables": "List of tables"}
+S = "[ \u00a0]"
+SUPP = rf"(?:Supplementary|Supplemental|Supplementare|Suppl\.?|Supp\.?|Extended{S}Data|Online|Appendix)"
+KIND = {"fig": r"Figures|Figure|Figura|Figs?\.?|Figg\.?", "tab": r"Tables?|Tabelle|Tabella|Tabs?\.", "box": r"Box(?:es)?", "scheme": r"Schemes?", "video": r"Videos?|Movies?",
+        "audio": r"Audios?", "data": rf"Datasets?|Data(?:{S}Files?)?", "note": r"Notes?", "text": r"Texts?", "eq": r"Equations?|Eqs?\.", "app": r"Appendix|Appendices"}
+NAMES = "|".join(KIND.values())
+NUM = r"(?:[A-Z]{1,2}[.\-]?)?\d{1,3}(?:\.\d{1,3})?"
+PAN = r"(?:[a-zA-Z](?:[\-\u2013][a-zA-Z])?(?!\w))?"
+CAP = re.compile(rf"^\s*(?:({SUPP}){S}+)?({NAMES}){S}*({NUM})([a-zA-Z]?)(?!\w){S}*((?:[.:|)\u2013\u2014\-]+(?=[\s\u00a0]|$))?){S}*", re.I)
+REF = re.compile(rf"(?<![\w\u2010-])(?:({SUPP}){S}+)?({NAMES}){S}*({NUM}){PAN}((?:{S}*(?:,{S}*(?:and|e){S}|,|and{S}|&|e{S}|to{S}|a{S}|\u2013|-){S}*(?:{NUM}){PAN})*)(?!\w)", re.I)
+MORE = re.compile(rf"({NUM}){PAN}", re.I)
+SEC = re.compile(rf"(?<![\w\u2010-])(?:Sections?|Sect?s?\.|Sezione|Sezioni|Chapters?|\u00a7{{1,2}}){S}*(\d{{1,2}}(?:\.\d{{1,2}}){{0,4}})(?!\w)", re.I)
+SUPSEC = re.compile(rf"(?<!\w)(?:Supplementary|Supplemental|Supporting){S}(?:Materials?|Methods|Information|Results|Discussion|References)(?:{S}and{S}Methods)?(?!\w)", re.I)
+OTHERS = re.compile("^\\s*(?:of|in|from|by|di|da)\\s+(?:[(\\[]?\u2063|[^\\W\\d_a-z]\\w+(?:\\s+(?:et|and|&)\\s|,?\\s*\\())")          # "Fig. 2 of Smith (2020)": another paper's
+LINK = re.compile(r"(?<!!)\[([^\]\n]+)\]\(((?:https?://|mailto:|doi:|#)[^)\s]+)\)", re.I)
+URL = re.compile(r"(?<![\w\"'=/])https?://[^\s<>\u2063-\u2069]+[^\s<>.,;:)\]\u2063-\u2069]")
+DOI = re.compile(r"(?<![\w/])doi:\s?(10\.\d{4,9}/[^\s<>\u2063-\u2069]+[^\s<>.,;:)\]\u2063-\u2069])", re.I)
+_TOKENS = re.compile("\u2063\\d+\u2063|\u2064\\d+\u2064|\u2065[BE]\u2065|\u2066\\d+\u2066|\u2069")
+_AL = re.compile(r"^\s*\{(?:left|center|right|justify)\}\s?")
+_IMG = re.compile(r"(?:!\[[^\]\n]*\]\((?:img:[0-9a-f]{16}|data:[^)\n]*)\)(?:\{\d{1,3}%\})?|<img [^>\n]*>|\[picture: [^\]\n]*\])")
+_MARK = re.compile(r"</?u>|==(?:\{(?:green|blue|pink|orange|yellow)\})?|\{(?:red|orange|green|blue|purple|grey|gray)\}|\{/\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|\{/(?:pt|font|box)\}|\*\*|~~|`|\u2060")
+_SEP = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
+_ABBR = re.compile(r"^\(?(?:vs|e\.g|i\.e|cf|etc|figs?|tabs?|no|nr|dr|prof|ca|approx|spp?|al|eq|ref|vol)$", re.I)
+
+
+def slug(t: str) -> str:
+    t = "".join(c for c in unicodedata.normalize("NFD", t) if not unicodedata.category(c).startswith("M")).lower()
+    return re.sub(r"[\W_]+", "-", t).strip("-")[:60].rstrip("-") or "x"
+
+
+def key_of(supp, word: str, num: str) -> str:
+    k = next((k for k, p in KIND.items() if re.fullmatch(p, word, re.I)), "")
+    n = re.sub(r"^([a-z]+)[.\-]", r"\1", num.lower())
+    if supp and n[0].isdigit():
+        s = supp.lower()
+        n = ("ed" if s.startswith("ext") else "a" if s.startswith("app") else "" if s.startswith("online") else "s") + n
+    return f"{k}-{n.replace('.', '-')}" if k else ""
+
+
+def plain(t: str, groups: list | None = None) -> str:
+    """The words of a piece of text, without its marks; groups: the citations of the Word export (docexport.py)."""
+    t = re.sub("\u2063(\\d+)\u2063", lambda m: groups[int(m.group(1))]["text"] if groups else "", _IMG.sub("", t))
+    t = LINK.sub(r"\1", _TOKENS.sub("", _AL.sub("", t)))
+    t = _MARK.sub("", t).replace("<br>", " ")
+    return re.sub(r"(^|[^\w*])[*_](\S(?:.*?\S)?)[*_](?![\w*])", r"\1\2", t)
+
+
+def first_sentence(t: str) -> str:
+    """The title of a figure for the lists: the first sentence of its caption."""
+    t = re.sub(r"\s+", " ", t).strip()
+    for m in re.finditer(r"[.?!](?=\s+(?:[^\W\d_a-z]|[(\d]))", t):
+        w = re.search(r"(\S*)$", t[:m.start()]).group(1)
+        if not t[m.end():].lstrip()[0].islower() and not (m.group(0) == "." and (_ABBR.match(w) or re.fullmatch(r"\(?[^\W\d_a-z]", w))):
+            return t[:m.start()]
+    return re.sub(r"\.$", "", t)
+
+
+def _cut(t: str, n: int = 180) -> str:
+    return re.sub(r"\s+\S*$", "", t[:n]) + "\u2026" if len(t) > n else t
+
+
+def index(lines: list, groups: list | None = None, title: bool = True) -> dict:
+    """What the lines have: {toc: [(id, level, text)], fig: [(id, label, text)], tab, other, at: {line: id}, ids, own: the headings right above a list, num, name}.
+    title: the first "# " line is the title of the document."""
+    out = {"toc": [], "fig": [], "tab": [], "other": [], "at": {}, "ids": set(), "own": set(), "num": {}, "name": {}, "code": set()}
+    n, code = len(lines), False
+    table = set()
+    for i, l in enumerate(lines):
+        if re.match(r"^\s*```", l):
+            code = not code
+            out["code"].add(i)
+        elif code:
+            out["code"].add(i)
+        elif "|" in l and i + 1 < n and "|" in lines[i + 1] and _SEP.match(lines[i + 1]):
+            j = i
+            while j < n and lines[j].strip() and "|" in lines[j]:
+                table.add(j)
+                j += 1
+    blank = lambda i: not lines[i].strip() or bool(re.match(r"^<!--.*-->\s*$", lines[i]))
+    picture = lambda i: bool(_IMG.search(lines[i])) and not plain(lines[i], groups).strip()
+
+    def near(i, d):
+        i += d
+        while 0 <= i < n and (not lines[i].strip() or re.match(r"^</?div\b[^>]*>\s*$", lines[i])):
+            i += d
+        return i if 0 <= i < n else None
+    for i, l in enumerate(lines):
+        if IX_RE.match(l):
+            k = near(i, -1)
+            if k is not None and re.match(r"^#{1,6}\s", lines[k]) and not (title and k == 0):
+                out["own"].add(k)
+
+    def give(i, k):
+        x, c = k, 2
+        while x in out["ids"]:
+            x, c = f"{k}-{c}", c + 1
+        out["ids"].add(x)
+        out["at"][i] = x
+        return x
+    seen = set()
+    for i, l in enumerate(lines):
+        if i in out["code"] or i in table or not l.strip() or (title and i == 0 and l.startswith("# ")) or l == "\x0c":
+            continue
+        h = re.match(r"^(#{1,6})\s+(.*)$", l)
+        starts = h or i == 0 or blank(i - 1) or (i - 1) in table or picture(i - 1) or re.match(r"^#{1,6}\s", lines[i - 1]) or _AL.match(l) or lines[i - 1] == "\x0c"
+        if not starts or (not h and re.match(r"^\s*(?:[-*+]|\d+[.)])\s|^<!--", l)):
+            continue
+        im = None if h else re.match(rf"^\s*(?:{_AL.pattern[1:]})?{_IMG.pattern}", l)
+        text = plain(re.sub(r"^>\s?", "", h.group(2) if h else l), groups)
+        m = CAP.match(text)
+        if m:
+            rest, k = text[m.end():], key_of(m.group(1), m.group(2), m.group(3))
+            a, b = near(i, -1), near(i, 1)
+            sure = h or m.group(5) or not rest.strip()
+            by = im or any(x is not None and (x in table or picture(x)) for x in (a, b))
+            if k and k not in seen and (sure or (by and not rest[:1].islower())):
+                seen.add(k)
+                kind = k.split("-")[0]
+                out[kind if kind in ("fig", "tab") else "other"].append((give(i, k), re.sub("[\\s.:|)\u2013\u2014\\-]+$", "", text[:m.end()]).strip(), _cut(first_sentence(rest))))
+        if not h or i in out["own"]:
+            continue
+        t = _cut(re.sub(r"\s+", " ", re.sub(r"\s+#+\s*$", "", text)).strip())
+        if not t:
+            continue
+        x = out["at"].get(i) or give(i, "sec-" + slug(t))
+        out["toc"].append((x, len(h.group(1)), t))
+        m = re.match(r"^(\d{1,2}(?:\.\d{1,2})*)[.)]?\s", t)
+        if m:
+            out["num"].setdefault(m.group(1), x)
+        out["name"].setdefault(re.sub(r"^[\d.]+\s+", "", t).lower(), x)
+    if out["toc"]:          # a document may begin with "##"
+        lo = min(x[1] for x in out["toc"])
+        out["toc"] = [(a, b - lo, c) for a, b, c in out["toc"]]
+    return out
+
+
+def entries(ix: dict, m) -> list:
+    """[(id, level, label, text)] of the list that an IX_RE match asks for."""
+    if m.group(1) == "contents":
+        return [(a, b, "", c) for a, b, c in ix["toc"] if b < int(m.group(2) or 3)]
+    return [(a, 0, b, c) for a, b, c in ix["fig" if m.group(1) == "list of figures" else "tab"]]
+
+
+def mentions(s: str, ix: dict, frm: int = 0) -> list:
+    """[(from, to, id)] of what a piece of text names: Fig. 1A, Tables 2 and 3, Section 2.1, Supplementary Methods."""
+    hits = []
+
+    def put(a, b, x):
+        if x and x in ix["ids"] and a >= frm and not any(a < q and b > p for p, q, _x in hits):
+            hits.append((a, b, x))
+    for m in REF.finditer(s):
+        if OTHERS.match(s[m.end():]):
+            continue
+        end = m.start(4)
+        put(m.start(), end, key_of(m.group(1), m.group(2), m.group(3)))
+        for k in MORE.finditer(m.group(4)):
+            put(end + k.start(), end + k.end(), key_of(m.group(1), m.group(2), k.group(1)))
+    for m in SEC.finditer(s):
+        put(m.start(), m.end(), ix["num"].get(m.group(1)))
+    for m in SUPSEC.finditer(s):
+        put(m.start(), m.end(), ix["name"].get(m.group(0).lower().replace("\u00a0", " ")))
+    return sorted(hits)
+
+
+def link_lines(lines: list, ix: dict, wrap, auto: bool = True) -> list:
+    """The lines with their links put in by wrap(target, words), where target is "#id" or a web address. A link to a place that is not there leaves only its words."""
+    out = []
+    for i, l in enumerate(lines):
+        if i in ix["code"] or not l.strip() or IX_RE.match(l):
+            out.append(l)
+            continue
+        keep = []
+
+        def hold(t):
+            keep.append(t)
+            return f"\ue020{len(keep) - 1}\ue021"
+        s = re.sub(r"`[^`\n]+`|" + _IMG.pattern, lambda m: hold(m.group(0)), l)
+
+        def made(m):
+            u = m.group(2)
+            if u.startswith("#"):
+                return hold(wrap(u, m.group(1))) if u[1:] in ix["ids"] else m.group(1)
+            return hold(wrap("https://doi.org/" + u[4:] if u.lower().startswith("doi:") else u, m.group(1)))
+        s = LINK.sub(made, s)
+        s = URL.sub(lambda m: hold(wrap(m.group(0), m.group(0))), s)
+        if "\u2064" in l:          # a reference
+            s = DOI.sub(lambda m: hold(wrap("https://doi.org/" + m.group(1), m.group(0))), s)
+        if auto and not l.startswith("#") and "\u2064" not in l:
+            frm = 0
+            if i in ix["at"]:          # not the name of a figure in its own caption
+                m = re.match(rf"^(?:{_AL.pattern[1:]}|\ue020\d+\ue021|>|[*_\s]|<u>|\{{[^}}\n]*\}}|==)*", s)
+                c = CAP.match(s[m.end():])
+                frm = m.end() + (c.end() if c else 0)
+            for a, b, x in reversed(mentions(s, ix, frm)):
+                s = s[:a] + hold(wrap("#" + x, s[a:b])) + s[b:]
+        while "\ue020" in s:
+            s = re.sub("\ue020(\\d+)\ue021", lambda m: keep[int(m.group(1))], s)
+        out.append(s)
+    return out
+
+
+def markdown(text: str, title: bool = True, links: bool = True) -> str:
+    """The lists written out, for the formats that have no lists of their own; links: also the links inside the document, with their anchors (not in plain text)."""
+    lines = (text or "").split("\n")
+    if not any(IX_RE.match(l) for l in lines) and "](#" not in text:
+        return text
+    ix = index(lines, title=title)
+    used, out = set(), []
+    lines = link_lines(lines, ix, lambda to, w: (used.add(to[1:]) or f"[{w}]({to})" if links else w) if to[0] == "#" else w if w == to else f"[{w}]({to})", auto=False)
+    lists = [(i, IX_RE.match(l)) for i, l in enumerate(lines) if IX_RE.match(l)]
+    for i, m in lists:
+        E = entries(ix, m)
+        name = [] if any(k < i and not "".join(lines[k + 1:i]).strip() for k in ix["own"]) else [f"**{IX_NAME[m.group(1)]}**", ""]
+        used |= {x[0] for x in E}
+        row = lambda x: (x[2] + ". " if x[2] else "") + x[3]
+        lines[i] = "\n".join(name + [("  " * x[1]) + (f"- [{row(x).strip()}](#{x[0]})" if links else f"- {row(x).strip()}") for x in E]) if E else ""
+    for i, l in enumerate(lines):
+        x = ix["at"].get(i)
+        h = re.match(r"^#{1,6}\s+|^", l).group(0)
+        out.append(f'{h}<a id="{x}"></a>{l[len(h):]}' if links and x in used else l)
+    return "\n".join(out)
+
+
+_CSP = "default-src 'none'; img-src data: http://127.0.0.1:* http://localhost:*; style-src 'unsafe-inline'"
+
+
+def pdf(html_doc: str) -> bytes:
+    """The PDF of a page of docs.js, with its headings as bookmarks. The page numbers in the contents are the ones that the page had measured: if this browser
+    breaks the pages elsewhere, they are corrected and the PDF is made again."""
+    import cv
+    html_doc = html_doc.replace('<meta charset="utf-8">', f'<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="{_CSP}">', 1)
+    make = lambda h: cv.pdf_bytes(h, ("--generate-pdf-document-outline",))
+    raw = make(html_doc)
+    spots = re.compile(r'(<span class="n" data-p="([^"]*)">)(\d+)(?=</span>)')
+    if spots.search(html_doc):
+        at = _dest_pages(raw)
+        fixed = spots.sub(lambda m: m.group(1) + str(at.get("dxl-" + m.group(2).replace("&amp;", "&"), m.group(3))), html_doc)
+        if fixed != html_doc:
+            raw = make(fixed)
+    return raw
+
+
+def _dest_pages(raw: bytes) -> dict:
+    """{id: page} of the places that the links of a PDF go to."""
+    try:
+        import io
+        from urllib.parse import unquote
+
+        from pypdf import PdfReader
+        r = PdfReader(io.BytesIO(raw))
+        return {unquote(str(k).lstrip("/")): r.get_destination_page_number(d) + 1 for k, d in r.named_destinations.items()}
+    except Exception:  # noqa: BLE001 - without it the numbers stay as they were measured
+        return {}

@@ -509,7 +509,7 @@ def counts(text: str, style: str, atype: str = "") -> dict:
             continue
         a, b = _span(lines, heads, i)
         body.append("\n".join(lines[a:b]))
-    main_text = re.sub(r"<!-- (?:page break|references|box: [\w ]+|/box) -->", "", _ALIGN.sub(r"\1", re.sub(r"\{box:[\w ]+\}|\{/box\}", "", "\n".join(body))))
+    main_text = re.sub(r"<!-- (?:page break|references|contents(?: [1-4])?|list of (?:figures|tables)|box: [\w ]+|/box) -->", "", _ALIGN.sub(r"\1", re.sub(r"\{box:[\w ]+\}|\{/box\}", "", "\n".join(body))))
     if not any(lv == 2 for _i, lv, _t in heads):      # no sections at all: the whole text
         main_text = "\n".join(x for x in lines if not x.startswith("# "))
     tables = len([1 for i, l in enumerate(lines) if l.lstrip().startswith("|") and (i == 0 or not lines[i - 1].lstrip().startswith("|")) and i + 1 < len(lines) and re.match(r"^\s*\|?[\s:\-|]+\|?\s*$", lines[i + 1])])

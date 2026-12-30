@@ -5341,6 +5341,7 @@ def lab_overview():
 
 # --------------------------------------------------------------------------- shared documents
 import docexport
+import doclinks
 import refsuggest  # noqa: E402
 
 _DOC_SYNC = {}   # share id -> time of the last update triggered by an open document
@@ -6176,6 +6177,22 @@ def doc_snap(sid, did):
     return _doc_cm_call(sid, did, lambda db, st, au, b: sharing.add_snap(st, au, _display_name(db), did, b.get("label")))
 
 
+@app.post("/api/shares/<sid>/docs/<did>/pdf")
+def doc_pdf(sid, did):
+    """The PDF of a document, from the page that Preview shows (docs.js: pdfHtml), made by the browser of this computer. Its links and the page numbers of its contents work."""
+    row, st = _load_share(get_db(), sid)
+    if not ((st or {}).get("docs") or {}).get(did):
+        return error("That document doesn't exist any more.", 404)
+    html_doc = str((request.get_json(silent=True) or {}).get("html") or "")
+    if not html_doc.startswith("<!doctype html>"):
+        return error("There is nothing to print.", 400)
+    try:
+        raw = doclinks.pdf(html_doc)
+    except cvmod.PdfError as exc:
+        return error(str(exc), 409, fallback=True)
+    return Response(raw, mimetype="application/pdf")
+
+
 def _doc_package(d, st, title, fname, items, upto):
     """A zip for reference managers and Pandoc: the text with [@keys], the references as BibTeX, RIS and CSL-JSON (the same keys everywhere)."""
     import io, zipfile
@@ -6198,7 +6215,7 @@ def _doc_package(d, st, title, fname, items, upto):
     refs_here = lambda t: docexport.REFS_RE.sub("", docexport.REFS_RE.sub("::: {#refs}\n:::", t, count=1))          # Pandoc writes the bibliography there
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("document.md", f"# {title}\n\n{refs_here(docexport.WIDTH_RE.sub(lambda m: m.group(1) + '{width=' + m.group(2) + '%}', docexport.layout_md(text))).strip()}\n")
+        z.writestr("document.md", f"# {title}\n\n{refs_here(docexport.WIDTH_RE.sub(lambda m: m.group(1) + '{width=' + m.group(2) + '%}', docexport.layout_md(doclinks.markdown(text, title=False)))).strip()}\n")
         z.writestr("references.bib", "\n\n".join(bib) + "\n")
         z.writestr("references.ris", citations.ris(papers))
         z.writestr("references.json", citations.csl_json(papers))
@@ -6234,7 +6251,8 @@ def doc_export(sid, did):
     if fmt == "docx":
         opts = {"cites": request.args.get("cites") if request.args.get("cites") in ("link", "zotero", "text") else "link", "pages": request.args.get("pages") == "1",
                 "lines": request.args.get("lines") == "1", "double": request.args.get("double") == "1",
-                "lay": (d.get("lay") or {}).get("v") or {}}
+                "lay": (d.get("lay") or {}).get("v") or {},
+                "ixpages": {k: _int(n) for k, _c, n in (x.rpartition(":") for x in (request.args.get("ixp") or "").split(",")) if k and _int(n)}}
         g = (((d.get("sub") or {}).get("v") or {}).get("grant") or {})
         if request.args.get("grantfmt") == "1" and g.get("scheme"):
             import grants

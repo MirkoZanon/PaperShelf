@@ -43,6 +43,7 @@ const Notes = (() => {
     t = t.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
     t = t.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (all, label, url) => {
       let u = url.replace(/&amp;/g, '&');
+      if (/^#[^"<>]+$/.test(u)) return `<a data-xr="${esc(u.slice(1))}">${label}</a>`;      // a place of the document (links.js)
       if (!SAFE_URL.test(u)) return all;
       if (/^doi:/i.test(u)) u = 'https://doi.org/' + u.slice(4);
       return `<a href="${esc(u)}" target="_blank" rel="noopener">${label}</a>`;
@@ -121,7 +122,7 @@ const Notes = (() => {
       }
       if (spaces && !inCode) {
         if (!ln.trim()) empty++;
-        else { if (empty > 1 && !/^&lt;!-- (?:page break|references) --&gt;\s*$/.test(ln)) out.push(`<div class="dx-empty">${'<br>'.repeat(empty - 1)}</div>`); empty = 0; }
+        else { if (empty > 1 && !/^&lt;!-- (?:page break|references|contents(?: [1-4])?|list of (?:figures|tables)) --&gt;\s*$/.test(ln)) out.push(`<div class="dx-empty">${'<br>'.repeat(empty - 1)}</div>`); empty = 0; }
       }
       if (!inCode && ln.includes('|') && i + 1 < lines.length && lines[i + 1].includes('|') && SEP.test(lines[i + 1])) {   // a table
         fPara(); fList(); fQuote();
@@ -154,6 +155,7 @@ const Notes = (() => {
       const h = ln.match(/^(#{1,6})\s+(.*)$/);
       if (h) { fPara(); fList(); const k = Math.min(6, h[1].length + 2), [al, t] = alOf(h[2]); out.push(`<h${k}${al}>${inline(t)}</h${k}>`); continue; }
       if (/^&lt;!-- references --&gt;\s*$/.test(ln)) { fPara(); fList(); out.push('<div class="dx-refhere"></div>'); continue; }      // where the bibliography goes: docs.js puts it there
+      { const x = /^&lt;!-- (contents|list of figures|list of tables)(?: ([1-4]))? --&gt;\s*$/.exec(ln); if (x) { fPara(); fList(); out.push(`<nav class="dx-ix" data-ix="${x[1]}"${x[2] ? ` data-n="${x[2]}"` : ''}></nav>`); continue; } }      // the contents, a list of figures or tables: links.js fills it
       if (/^&lt;!-- page break --&gt;\s*$/.test(ln)) { fPara(); fList(); out.push('<div class="dx-pb"></div>'); continue; }
       if (/^\s*(-{3,}|\*{3,})\s*$/.test(ln)) { fPara(); fList(); out.push('<hr>'); continue; }
       const l = ln.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);

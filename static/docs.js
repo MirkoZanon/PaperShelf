@@ -65,7 +65,7 @@ const Docs = (() => {
      line is the first tab. The editor shows one tab at a time: R.F is the whole text, R.B the tab on screen (the same
      fields as build(), with the offsets of the tab). */
   const AL_MARK = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
-  const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\})?|\{(?:left|center|right|justify)\})|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%\}|^()<!-- (?:page break|references|box: [\w ]+|\/box) -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
+  const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\})?|\{(?:left|center|right|justify)\})|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%\}|^()<!-- (?:page break|references|contents(?: [1-4])?|list of (?:figures|tables)|box: [\w ]+|\/box) -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
   const noMarks = t => String(t || '').replace(MARKS_G, '$1');
   const ALIGNS = [['left', 'Align left'], ['center', 'Centre'], ['right', 'Align right'], ['justify', 'Justify: both margins straight']];
   const svgI = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -671,7 +671,7 @@ const Docs = (() => {
     more: () => [['data-fmt="strike"', '<s>S</s>', 'Strikethrough'], ['data-fmt="code"', '<code>&lt;/&gt;</code>', 'Code']],
     align: () => ALIGNS.map(([k, l]) => [`data-al="${k}"`, alIcon(k), l]),
     list: () => [['', '', 'Bulleted list', '-'], ...LISTS.filter(x => x[0].startsWith('ul')), ['', '', 'Numbered list', '1.'], ...LISTS.filter(x => x[0].startsWith('ol')), ['data-lt="task"', '☐', 'Checklist', '- [ ]']].map(x => /^(ul|ol):/.test(x[0]) ? [`data-lt="${x[0]}" aria-label="${x[2]}"`, x[1], '', '', x[2]] : x),
-    insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-fmt="link"', ic('link'), 'Link'], ['data-dx="page-break"', PB_ICON, 'Page break'], ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
+    insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-fmt="link"', ic('link'), 'Link…', '', 'To a figure, a table, a section or something supplementary of this document, or to a web address'], ['data-dx="page-break"', PB_ICON, 'Page break'], ['data-dx-ix="contents"', LIST_ICON, 'Contents', '', 'The index of the document, made from its headings: always up to date, each line is a link'], ['data-dx-ix="list of figures"', ic('image'), 'List of figures', '', 'Made from the captions, as “Figure 1. Its title”'], ['data-dx-ix="list of tables"', ic('table'), 'List of tables', '', 'Made from the captions, as “Table 1. Its title”'], ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
     table: () => [['data-tbl="addrow"', '+', 'Row below'], ['data-tbl="addcol"', '+', 'Column after'], ['data-tbl="delrow"', '−', 'Delete this row'], ['data-tbl="delcol"', '−', 'Delete this column'], ['data-tbl="fmt"', '', 'Line up the columns'], ['data-tbl="auto"', '↔', 'Automatic sizes', '', 'Drag the borders of the table to resize its columns and rows. This gives them their automatic sizes back'], ['data-tbl="deltable"', ic('trash'), 'Delete the table']],
     pic: () => [...[25, 50, 75, 100].map(w => [`data-imw="${w}"`, '', `${w}% of the text`]), ['data-imw="0"', '', 'Its own size']],
     view: () => [['data-dx="authors"', ic('users'), 'Who wrote what', D.auth ? '✓' : ''], ['data-dx="pasted"', ic('clipboard'), 'Pasted text', D.pasted ? '✓' : '', 'Text that came in by pasting or dropping, as reported by each writer&#39;s own PaperShelf'], ...((D.mode === 'write' || (D.mode === 'suggest' && D.can)) && typeof Rich !== 'undefined' && Rich ? [['data-dx="marks"', '<b>**</b>', 'Formatting marks', plainBox() ? '✓' : '', 'Show the formatting marks (**bold**, # title) in the text, as it is saved. Off: you see the formatting itself.']] : []), ...($('.dx-words', D.host)?.offsetParent ? [] : [['data-dx="count"', ic('note'), 'Word count']])],
@@ -779,7 +779,7 @@ const Docs = (() => {
         <span class="dx-g">${tmBtn('style', '<span id="dx-st-v">Normal text</span>', 'Style of the line: normal text, headings, quote', 'dx-stbtn')}<button data-dx="fn-menu" class="dx-fnbtn" title="Font: of the selected text or of the whole document, also in Word and PDF" aria-label="Font" aria-haspopup="true" aria-expanded="false"><span id="dx-fn-v">${docFont() || 'Default'}</span><i class="ar">▾</i></button><span class="dx-size" role="group" aria-label="Size of the text"><button data-dx="sz-down" title="Smaller: the selected text, or the word with the cursor (${MOD}+Shift+,)" aria-label="Smaller size">A−</button><button data-dx="sz-menu" aria-expanded="false" title="Size of the text in points, also in Word and PDF" aria-haspopup="true"><span id="dx-sz-v">12</span><i class="ar">▾</i></button><button data-dx="sz-up" title="Larger: the selected text, or the word with the cursor (${MOD}+Shift+.)" aria-label="Larger size">A+</button></span></span><span class="dx-sep"></span>
         <span class="dx-g"><button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="under" title="Underline (${MOD}+U)"><u>U</u></button>${tmBtn('more', '', 'Strikethrough and code', 'dx-car')}<span class="dx-split"><button data-dx="hl-last" title="Highlight the selected text in this color">${HL_ICON}<i id="dx-hlbar" style="background:${COL[lastCol('hl')]}"></i></button><button data-dx="hl-menu" aria-expanded="false" class="dx-car" title="Highlight colors" aria-label="Highlight colors">▾</button></span><span class="dx-split"><button data-dx="tc-last" title="Write the selected text in this color"><b>A</b><i id="dx-tcbar" style="background:${TEXT_COLORS[lastCol('tc')]}"></i></button><button data-dx="tc-menu" aria-expanded="false" class="dx-car" title="Text colors" aria-label="Text colors">▾</button></span><button data-dx="box-menu" id="dx-bxbtn" aria-haspopup="dialog" aria-expanded="false" title="Box: a contour around the selected words or the whole paragraph, to make them stand out" aria-label="Box around the text">${BOX_ICON}<i class="ar">▾</i></button></span><span class="dx-sep"></span>
         <span class="dx-g">${tmBtn('align', `<span id="dx-al-v">${alIcon('left')}</span>`, 'Alignment')}${tmBtn('list', LIST_ICON, 'Lists: bullets, numbers, letters, Roman numerals, checklist')}<button data-dx="layout" aria-haspopup="dialog" aria-expanded="false" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper, page and line numbers" aria-label="Layout">${LAY_ICON}<span class="lb1">Layout</span><i class="ar">▾</i></button>${refsBtn()}</span><span class="dx-sep"></span>
-        <span class="dx-g">${tmBtn('insert', `${ic('plus')}<span class="lb3">Insert</span>`, 'Insert a table, a picture, a link, a page break, the bibliography or a tab')}${tmBtn('table', `${ic('table')}<span class="lb3">Table</span>`, 'Rows and columns of the table with the cursor', 'dx-ctx', true)}${tmBtn('pic', `${ic('image')}<span class="lb3">Size</span>`, 'Width of the picture with the cursor', 'dx-ctx', true)}</span><span class="dx-sep dx-incap"></span>
+        <span class="dx-g">${tmBtn('insert', `${ic('plus')}<span class="lb3">Insert</span>`, 'Insert a table, a picture, a link, a page break, the contents, the bibliography or a tab')}${tmBtn('table', `${ic('table')}<span class="lb3">Table</span>`, 'Rows and columns of the table with the cursor', 'dx-ctx', true)}${tmBtn('pic', `${ic('image')}<span class="lb3">Size</span>`, 'Width of the picture with the cursor', 'dx-ctx', true)}</span><span class="dx-sep dx-incap"></span>
         <span class="dx-g dx-incap"><button data-fmt="cite" title="Cite a paper of your library" aria-label="Cite">${ic('book')}<span class="lb3">Cite</span></button><button data-fmt="comment" title="Comment on the selected text, or suggest another wording for it (${MOD}+Alt+M)" aria-label="Comment">${ic('chat')}<span class="lb3">Comment</span></button></span>` : `${refsBtn()}</span>`}
         <span class="dx-g dx-gend">${W && !edMode() && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="${TAB_TIP}">${ic('plus')}<span>Tab</span></button>` : ''}<button class="dx-findbtn" data-dx="find" title="Find in this document (${MOD}+F)" aria-label="Find in this document">${Find.LENS}</button><button class="dx-count dx-words" data-dx="count" aria-haspopup="dialog" aria-expanded="false" title="Words, characters and pages of the document, and words of the text you have selected"><span id="dx-count-t">– words</span><span id="dx-count-p"></span></button><span class="dx-zoom" role="group" aria-label="Zoom"><button data-dx-zoom="-1" title="Zoom out" aria-label="Zoom out">−</button><button data-dx-zoom="0" class="dx-zoom-v" title="Zoom, only on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Zoom in" aria-label="Zoom in">+</button></span>${tmBtn('view', `${ic('eye')}<span class="lb1">View</span>`, 'What you see on this screen: who wrote what, formatting marks, zoom', 'dx-vwbtn')}</span></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
       <div class="dx-main"><nav class="dx-ol" id="dx-ol" aria-label="Outline of the document" hidden></nav><div class="dx-page" id="dx-page"></div>${D.split ? '' : '<aside class="dx-side" id="dx-side"></aside>'}</div>
@@ -1355,9 +1355,10 @@ const Docs = (() => {
     return g.split(/;|,(?=\s*-?@)/).map(x => x.trim()).filter(Boolean).map(seg => { const m = /^([^@]*?)(-?)@([A-Za-z0-9]+)(?:[ \t]*,?[ \t]*([^@]*))?$/.exec(seg); return m ? {pre: m[1].trim(), neg: !!m[2], key: m[3], loc: (m[4] || '').trim().replace(/^[,;\s]+|[,;\s]+$/g, '')} : {pre: seg, key: null}; });
   }
   // the citations of one document, in the order they come: group('@a; @b'), bare('a') -> what is written in their place (null: not a citation)
-  function citer() {
+  // links: each paper is marked for links.js: \ue010 its number \ue011 what is shown \ue012
+  function citer(links) {
     const by = new Map((D.R.papers || []).map(p => [p.label, p])), used = [], rs = D.R.refstyle || {}, br = rs.br || ['[', ']'];
-    const num = p => { if (!used.includes(p)) used.push(p); return used.indexOf(p) + 1; };
+    const num = p => { if (!used.includes(p)) used.push(p); return used.indexOf(p) + 1; }, L = (p, t) => links ? `\ue010${num(p)}\ue011${t}\ue012` : t;
     const yr = p => p.cite.slice(p.cite.lastIndexOf(', ') + 2), au = p => p.cite.slice(0, p.cite.lastIndexOf(', '));
     const group = g => {
       const segs = citeSegs(g);
@@ -1365,12 +1366,12 @@ const Docs = (() => {
       if (rs.numbered) {
         const items = [], bad = []; let plain = true;
         for (const s of segs) { const p = s.key && by.get(s.key); if (!p) { bad.push(s.key ? (s.pre || s.key) + '?' : s.pre); continue; } if (s.pre || s.loc) plain = false; items.push({n: num(p), pre: s.pre, loc: s.loc}); }
-        const body = plain ? [...(items.length ? [rangeTxt(items.map(i => i.n))] : []), ...bad] : [...items.map(i => [i.pre, i.n + (i.loc ? ', ' + i.loc : '')].filter(Boolean).join(' ')), ...bad];
+        const body = plain ? [...(items.length ? [rangeTxt(items.map(i => i.n)).replace(/\d+/g, n => L(used[n - 1], n))] : []), ...bad] : [...items.map(i => [i.pre, L(used[i.n - 1], i.n + (i.loc ? ', ' + i.loc : ''))].filter(Boolean).join(' ')), ...bad];
         return br[0] + body.join(', ') + br[1];
       }
-      return '(' + segs.map(s => { const p = s.key && by.get(s.key); if (!p) return s.key ? (s.pre || s.key) + '?' : s.pre; if (!used.includes(p)) used.push(p); return (s.pre ? s.pre + ' ' : '') + (s.neg ? yr(p) : p.cite) + (s.loc ? ', ' + s.loc : ''); }).join('; ') + ')';
+      return '(' + segs.map(s => { const p = s.key && by.get(s.key); if (!p) return s.key ? (s.pre || s.key) + '?' : s.pre; if (!used.includes(p)) used.push(p); return (s.pre ? s.pre + ' ' : '') + L(p, (s.neg ? yr(p) : p.cite) + (s.loc ? ', ' + s.loc : '')); }).join('; ') + ')';
     };
-    const bare = key => { const p = by.get(key); if (!p) return null; if (rs.numbered) return au(p) + ' ' + br[0] + num(p) + br[1]; if (!used.includes(p)) used.push(p); return au(p) + ' (' + yr(p) + ')'; };
+    const bare = key => { const p = by.get(key); if (!p) return null; if (rs.numbered) return L(p, au(p) + ' ' + br[0] + num(p) + br[1]); if (!used.includes(p)) used.push(p); return L(p, au(p) + ' (' + yr(p) + ')'); };
     return {by, used, group, bare};
   }
   function resolveWith(text, C) {
@@ -1389,25 +1390,31 @@ const Docs = (() => {
     return out.map(p => ({name: p.name, body: p.body.join('\n')}));
   }
   // the formatted text: the tab on screen, or (all) every tab one after the other. Citations are numbered over the whole document.
+  // The links and the lists (contents, figures, tables) are made on the whole document (links.js), also when only one tab is shown.
   function previewHtml(B, title, {all = false, heads = true, sheet = false} = {}) {
-    const R = D.R, multi = hasTabs(R) && B !== D.view?.B;
-    if (multi) {
-      const res = resolveCites(oneRefs(R.F.text)), parts = splitTabsText(res.text), i = Math.max(0, R.tabs.findIndex(t => t.key === curTab().key));
-      const tabH = (p, k) => heads && (p.name || k) ? `<div class="dx-tabh">${esc(p.name || 'Main')}</div>` : '';
-      const body = all ? parts.map((p, k) => `<section class="dx-tabpart">${tabH(p, k)}${mdHtml(p.body)}</section>`).join('') : mdHtml((parts[i] || parts[0]).body);
-      return prevWrap(sheet && !all && i ? '' : title, body, res.used, all || lastTab(), undefined, sheet);      // on pages, a later tab begins its page as in the PDF: without the title
+    const R = D.R, multi = hasTabs(R) && B !== D.view?.B, one = multi && !all, i = multi ? Math.max(0, R.tabs.findIndex(t => t.key === curTab().key)) : 0;
+    const res = resolveWith(oneRefs(multi ? R.F.text : B.text), citer(true)), tabH = (p, k) => (one ? tabHeads() : heads) && (p.name || k) ? `<div class="dx-tabh">${esc(p.name || 'Main')}</div>` : '';
+    const body = multi ? splitTabsText(res.text).map((p, k) => `<section class="dx-tabpart">${tabH(p, k)}${mdHtml(p.body)}</section>`).join('') : mdHtml(res.text);
+    const box = document.createElement('template'); box.innerHTML = prevWrap(title, body, res.used, true, multi ? undefined : B.text, sheet);
+    const art = box.content.firstElementChild, I = Links.apply(art, {auto: R.lay?.lnk !== 'off'}); D.linkIx = I;
+    if (R.lay?.lnk === 'plain') art.classList.add('lnk-plain'); if (!sheet || !pageNum()) art.querySelectorAll('.dx-ix').forEach(x => x.classList.add('nonum'));
+    if (one) {      // on pages, a later tab begins its page as in the PDF: without the title
+      let k = 0; for (const c of [...art.children]) {
+        if (c.matches('.dx-tabpart')) { if (k++ === i) { if (c.firstElementChild?.matches('.dx-tabh')) c.firstElementChild.remove(); c.replaceWith(...c.childNodes); } else c.remove(); }
+        else if (k ? !lastTab() : sheet && i) c.remove();
+      }
     }
-    const {text, used} = resolveCites(oneRefs(B.text));
-    return prevWrap(title, mdHtml(text), used, true, B.text, sheet);
+    return art.outerHTML;
   }
   /* the bibliography goes at the end of the document, or where a line with only <!-- references --> is (one place: the first).
      Under a title of the writer's own ("Bibliography") it has no title. */
   const REFS_G = /^<!-- references -->[ \t]*$/gm, hasRefs = t => t.search(REFS_G) >= 0;
   const oneRefs = t => { let n = 0; return t.replace(REFS_G, m => n++ ? '' : m); };
   const ownHead = t => /(?:^|\n)#{1,6}[ \t]+[^\n]*\n\s*<!-- references -->[ \t]*(?:\n|$)/.test(t);
+  const IX_G = new RegExp(`^${Links.IX_SRC}[ \\t]*$`, 'gm'), hasIx = t => t.search(IX_G) >= 0;
   const lastTab = () => { const T = D.R.tabs || []; return !hasTabs(D.R) || curTab().key === T[T.length - 1].key; };
   function prevWrap(title, bodyHtml, used, atEnd = true, whole = D.R.F.text, sheet = false) {
-    const refs = refOrder(used), list = refs.length ? refList(refs.map(p => `<li>${refHtml(p)}</li>`)) : '', HERE = '<div class="dx-refhere"></div>';
+    const refs = refOrder(used), list = refs.length ? refList(refs.map(p => `<li data-ref="${used.indexOf(p) + 1}">${refHtml(p)}</li>`)) : '', HERE = '<div class="dx-refhere"></div>';
     if (hasRefs(whole)) { bodyHtml = bodyHtml.split(HERE).join(list && (ownHead(whole) ? '' : '<h2>References</h2>') + list); atEnd = false; }
     const withImgs = h => h.replace(/<img class="dx-img" data-img="([0-9a-f]{16})"/g, (_m, id) => `<img class="dx-img" src="${location.origin}${base()}/${q(D.id)}/images/${id}" data-img="${id}"`);
     const L = D.R.lay || {}, own = sheet ? '' : `${L.font ? `font-family:${FONTS[L.font]};` : ''}${L.spacing ? `line-height:${1.2 * L.spacing};` : ''}`;      // on a sheet: sheetCss
@@ -1416,7 +1423,7 @@ const Docs = (() => {
   const refOrder = used => D.R.refstyle?.numbered ? used.slice() : used.slice().sort((a, b) => a.ref.toLowerCase().localeCompare(b.ref.toLowerCase()));
   // numbers only when the citations are numbers; a list ordered by name has a hanging indent, as in APA
   const refList = li => D.R.refstyle?.numbered ? `<ol class="dx-refs">${li.join('')}</ol>` : `<ul class="dx-refs by-name">${li.join('')}</ul>`;
-  const refHtml = p => esc(p.ref) + ((p.issues || []).length ? ` <span class="dx-rwarn small" title="${esc(p.issues.map(i => i.msg).join('; '))}">check: ${esc(p.issues.filter(i => i.sev === 'miss').map(i => (RC_LABEL[i.f] || i.f).toLowerCase()).join(', ') || 'details')}</span>` : '');
+  const refHtml = p => Links.urls(esc(p.ref)) + ((p.issues || []).length ? ` <span class="dx-rwarn small" title="${esc(p.issues.map(i => i.msg).join('; '))}">check: ${esc(p.issues.filter(i => i.sev === 'miss').map(i => (RC_LABEL[i.f] || i.f).toLowerCase()).join(', ') || 'details')}</span>` : '');
   // the reference list under the text while writing: the same as in Preview, only to look at. It is made from the citations, so it is corrected in the library
   let refListT = null;
   function refListSoon(ms = 350) { clearTimeout(refListT); refListT = setTimeout(paintRefList, ms); }
@@ -1427,13 +1434,28 @@ const Docs = (() => {
     const html = (head, btn) => `<div class="dx-erh">${head ? '<h2>References</h2>' : ''}<span class="muted small">${ic('lock')}Written from your citations${D.can ? '. To correct one, edit the paper in your library' : ''}</span>${W ? btn : ''}</div>`
       + refList(refs.map(p => `<li>${refHtml(p)}${D.can ? ` <button class="linklike small" data-dx-reflib="${esc(p.key)}" title="Open this paper in your library and correct its details: the reference follows">Edit in library</button>` : ''}</li>`));
     const fill = (el, h) => { if (el._h !== h) { el.innerHTML = h; el._h = h; } };
-    const boxes = [...pg.querySelectorAll('.dx-r-refs')];      // in its place in the text (rich.js draws an empty box there)
+    paintIx(pg); const boxes = [...pg.querySelectorAll('.dx-r-refs:not(.dx-r-ix)')];      // in its place in the text (rich.js draws an empty box there)
     boxes.forEach((e, i) => { e.classList.add('dx-prev'); fill(e, i || !here ? '<span class="muted small">The bibliography is shown only in its first place.</span>' : refs.length ? html(!ownHead(F), '<button class="btn small" data-dx="refs-end" title="Take it away from here: it goes back to the end of the document">Move to the end</button>')
       : '<span class="muted small">The bibliography will be here: cite a paper and it appears.</span>'); });
     // or under the text: at the end of the document, so with several tabs only under the last one
     let el = $('#dx-edrefs', pg); if (!refs.length || boxes.length || (placed ? !here : !lastTab())) { el?.remove(); return; }
     if (!el) { el = document.createElement('section'); el.id = 'dx-edrefs'; el.className = 'dx-prev dx-edrefs'; el.setAttribute('aria-label', 'References'); pg.appendChild(el); }
     fill(el, html(true, placed ? '' : '<button class="btn small" data-dx="refs-here" title="Show it where the cursor is, in this tab, instead of at the end">Put it at the cursor</button>'));
+  }
+  // the contents and the lists of figures and tables while writing: as they will be, only to look at
+  function paintIx(pg) {
+    const L = [...pg.querySelectorAll('.dx-r-ix')]; if (!L.length || !D.R) return; previewHtml(D.R.B, '', {all: true, heads: tabHeads()}); const I = D.linkIx, W = D.can && D.mode === 'write';
+    const own = [...D.R.B.text.matchAll(IX_G)].map(m => /(?:^|\n)#{1,6}[ \t]+[^\n]*\n\s*$/.test(D.R.B.text.slice(0, m.index)));
+    L.forEach((e, i) => {
+      const k = e.dataset.ix, n = +e.dataset.n || 3, X = k === 'contents' ? I.toc.filter(x => x.lvl < n) : k === 'list of figures' ? I.fig : I.tab, what = k === 'list of figures' ? ['figure', 'under it', 'Figure 1. Its title'] : ['table', 'above it', 'Table 1. Its title'];
+      const h = `<div class="dx-erh">${own[i] ? '' : `<h2>${Links.IX_NAME[k]}</h2>`}<span class="muted small">${ic('lock')}Written from the ${k === 'contents' ? 'headings' : 'captions'}. The page numbers are in Preview, PDF and Word</span>${W && k === 'contents' ? `<label class="small">Levels <select class="input" data-dx-ixn="${i}">${[1, 2, 3, 4].map(x => `<option ${x === n ? 'selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}</div>`
+        + (X.length ? X.map(x => `<div class="dx-ixr l${x.lvl || 0}">${x.label ? `<b>${esc(x.label)}.</b> ` : ''}${esc(x.text)}</div>`).join('') : `<span class="muted small">${k === 'contents' ? 'The headings of the document will be here (Heading 1, Heading 2… in the toolbar).' : `Nothing yet: write a caption for each ${what[0]}, in a line ${what[1]}, that begins like “${what[2]}”.`}</span>`);
+      e.classList.add('dx-prev'); if (e._h !== h) { e.innerHTML = h; e._h = h; }
+    });
+  }
+  function ixLevels(sel) {
+    const ta = $('#dx-text', D.host), m = ta && D.can && [...ta.value.matchAll(IX_G)][+sel.dataset.dxIxn]; if (!m) return;
+    put(ta, [{at: m.index, del: m[0].length, ins: `<!-- contents${sel.value === '3' ? '' : ' ' + sel.value} -->`}], null); refListSoon(0);
   }
   // the lines that place the bibliography, with the empty lines after (or before) them: what to delete to take them away
   const refsCuts = v => [...v.matchAll(REFS_G)].map(m => { let a = m.index, b = a + m[0].length; const n = /^\n{0,2}/.exec(v.slice(b))[0].length; if (n) b += n; else a -= /\n{0,2}$/.exec(v.slice(0, a))[0].length; return {at: a, del: b - a, ins: ''}; });
@@ -1610,6 +1632,7 @@ const Docs = (() => {
   const tabHeads = () => { try { return !!JSON.parse(localStorage.getItem('papershelf-wordopts') || '{}').tabhead; } catch (e) { return false; } };
   /* The style of a page, the same for the page view and for the PDF (doExport): only so do the lines, and the pages, break in the same places.
      "all: revert" keeps the style of the app out of the sheet. A rule changed here changes both. */
+  const LINK_COLOR = '#1f4e9e';      // the same in docexport.py
   function sheetCss() {
     const SF = sheetFormat(), F = SF || layFormat(), sp = F.sp || +ownSpacing(), lh = SF ? 1.15 : sp ? +(1.2 * sp).toFixed(3) : 1.5;
     const rules = `{color:#111;font:${F.pt}pt/${lh} ${F.font};text-rendering:geometricPrecision;-webkit-text-size-adjust:none}
@@ -1633,7 +1656,9 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
 ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color-mix(in srgb,${TEXT_COLORS[c]} 10%,#fff)}`).join(' ')}
 .dx-box{margin:.9em 1px;padding:.7em 1em;border:1.5px solid var(--bx);break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact} .dx-box>:first-child{margin-top:0} .dx-box>:last-child{margin-bottom:0}
 .dx-ibox{padding:0 .3em;border:1.5px solid var(--bx);box-decoration-break:clone;-webkit-box-decoration-break:clone;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.bx-fill{background:var(--bxf)} .dx-box.bx-round{border-radius:10px} .dx-box.bx-oval{border-radius:50%/1.5em;padding:1.4em 1.4em} .dx-box.bx-bar{border-width:0 0 0 4px;padding:.4em 1em} .dx-ibox.bx-round{border-radius:.35em} .dx-ibox.bx-oval{border-radius:1em;padding:0 .5em}`;
+.bx-fill{background:var(--bxf)} .dx-box.bx-round{border-radius:10px} .dx-box.bx-oval{border-radius:50%/1.5em;padding:1.4em 1.4em} .dx-box.bx-bar{border-width:0 0 0 4px;padding:.4em 1em} .dx-ibox.bx-round{border-radius:.35em} .dx-ibox.bx-oval{border-radius:1em;padding:0 .5em}
+.dx-prev a{color:${LINK_COLOR}} .dx-prev.lnk-plain a{color:inherit}
+${Links.CSS}`;
     return rules.replace(/([^{}]*)(\{[^}]*\})/g, (_, sel, body) => sel.trim().split(',').map(x => `#dx-sheet ${x.trim()}`.trim()).join(',') + body);
   }
   /* The page view: separate sheets. The browser itself says where the pages end: for a moment the text is set in columns as large as the inside of a page,
@@ -1738,8 +1763,9 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
       const wait = [...box.querySelectorAll('img')].map(i => i.decode().catch(() => {})); if (wait.length) await Promise.race([Promise.all(wait), new Promise(r => setTimeout(r, 6000))]);
       const t0 = performance.now(), art = $('.dx-prev', box), {n, lines} = paginate(art, W, H), x0 = art.getBoundingClientRect().left;
       const parts = [...art.querySelectorAll('.dx-tabpart')].map(p => ({page: Math.max(0, Math.floor(((p.getClientRects()[0]?.left ?? x0) - x0 + CGAP / 2) / (W + CGAP))), line: lines.filter(l => p.compareDocumentPosition(l.n) & 2).length}));
-      const out = {key, n, parts, ms: performance.now() - t0};
-      if (print) { markLines(lines); unpage(art); art.removeAttribute('style'); out.html = art.outerHTML; } else M[all] = out;
+      const ixp = {}; art.querySelectorAll('.dx-ixe .n').forEach(e => { const id = e.dataset.p, to = art.querySelector('#' + CSS.escape(Links.ID + id)), r = to && [...to.getClientRects()].find(q0 => q0.height); if (r) ixp[id] = Math.max(0, Math.floor((r.left - x0 + CGAP / 2) / (W + CGAP))) + 1; });
+      const out = {key, n, parts, ixp, ms: performance.now() - t0};
+      if (print) { markLines(lines); unpage(art); art.removeAttribute('style'); out.html = Links.fill(art.outerHTML, ixp); } else M[all] = out;
       return out;
     } finally { box.remove(); }
   }
@@ -1763,7 +1789,8 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     sh.style.cssText = `width:${F.w}mm;padding:${F.t}mm ${F.r}mm 0 ${F.l}mm`;
     let whole = later > 0 ? null : {n: 0, parts: []}, last = null;
     const numbers = () => {      // over the sheets: the number of each page and of each line
-      const {n, lines} = last, P = pageNum(), g = $('.dx-nums', sh); if (!g || !whole) return; const b0 = whole.parts[later]?.page || 0, tot = whole.n || n, up = P?.at[0] === 'top';
+      const {n, lines} = last, P = pageNum(), g = $('.dx-nums', sh); if (!g || !whole) return;
+      if (whole.ixp) art.querySelectorAll('.dx-ixe .n').forEach(e => { const t = String(whole.ixp[e.dataset.p] || ''); if (e.textContent !== t) e.textContent = t; }); const b0 = whole.parts[later]?.page || 0, tot = whole.n || n, up = P?.at[0] === 'top';
       g.innerHTML = (P ? Array.from({length: n}, (_, k) => `<b style="top:${k * step + (up ? F.t * mm / 2 : PH - F.b * mm / 2)}px;text-align:${P.at[1]};padding:0 ${F.r}mm 0 ${F.l}mm">${b0 + k + 1}${P.tot ? ' / ' + tot : ''}</b>`).join('') : '')
         + numberLines(lines, whole.parts[later]?.line || 0).map(([l, k]) => `<u style="top:${(l.c * step + top + l.y + .8 * (l.h - 10.67)).toFixed(1)}px;width:${F.l - 4}mm">${k}</u>`).join('');
     };
@@ -1781,7 +1808,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
       D.pgN = {k: pagesKey(), n, step}; fitSheet(); D.olPos = null; paintPages(); railSoon();
     };
     run();
-    if (!whole) measurePages().then(m => { if (m && art.isConnected && D.id === id) { whole = m; numbers(); } }).catch(() => {});
+    if (!whole || $('.dx-ixe .n', art)) measurePages().then(m => { if (m && art.isConnected && D.id === id) { whole = m; numbers(); } }).catch(() => {});
     D.pvRo?.disconnect(); if (!window.ResizeObserver) return;
     let size = art.offsetHeight, wide = 0; const wrap = $('.dx-sheetwrap', D.host);
     D.pvRo = new ResizeObserver(() => { if (wrap.clientWidth !== wide) { wide = wrap.clientWidth; fitSheet(); D.olPos = null; railSoon(); } if (art.offsetHeight === size) return; clearTimeout(D.pvT); D.pvT = setTimeout(() => { if (!art.isConnected) return; run(); size = art.offsetHeight; }, 120); }); D.pvRo.observe(art); D.pvRo.observe(wrap);      // a picture or a font came in
@@ -2512,6 +2539,51 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     const pre = !p || v.slice(0, p).endsWith('\n\n') ? '' : v[p - 1] === '\n' ? '\n' : '\n\n', rest = v.slice(p), post = rest.startsWith('\n\n') ? '' : rest.startsWith('\n') ? '\n' : '\n\n';
     const t = `${pre}<!-- page break -->${post}`; put(ta, [{at: p, del: 0, ins: t}], p + t.length); paintSide();
   }
+  function placeIx(k) {      // the contents, or a list, on its own line at the cursor
+    const ta = $('#dx-text', D.host); if (!ta || !D.can) return; const v = ta.value; let p = ta.selectionStart; const T = Clip.tableAt(v, p); if (T) p = T.end;
+    const ls = v.lastIndexOf('\n', p - 1) + 1, nl = v.indexOf('\n', p), le = nl < 0 ? v.length : nl; p = p === ls ? ls : le;      // at the beginning of a line: before it
+    const pre = !v.slice(0, p).trim() ? '' : v.slice(0, p).endsWith('\n\n') ? '' : v[p - 1] === '\n' ? '\n' : '\n\n', rest = v.slice(p), post = rest.startsWith('\n\n') ? '' : rest.startsWith('\n') ? '\n' : '\n\n', t = `${pre}<!-- ${k} -->${post}`;
+    put(ta, [{at: p, del: 0, ins: t}], p + t.length); paintSide(); refListSoon(0); if (!ta.rich) toast(`${Links.IX_NAME[k]}: you see it in Preview, PDF and Word.`);
+  }
+  /* ---- links: to a place of the document (a figure, a table, a section, something supplementary) or to a web address. What is written as "Fig. 1", "Table 2" or "Section 3"
+     is a link by itself (links.js); this is for any other words. */
+  function linkDialog() {
+    const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
+    let s = ta.selectionStart, e = ta.selectionEnd; const x = ta.rich ? ta.pairAt(s, 'link') : null;
+    if (/\n/.test(ta.value.slice(s, e))) return toast('Select words of one line only.', 'info');
+    if (/\[[^\]]*@|\]\(/.test(ta.value.slice(s, e))) return toast('Select words without citations or other links.', 'info');
+    previewHtml(D.R.B, '', {all: true, heads: tabHeads()}); const I = D.linkIx, was = x ? x.url : '', words = x ? ta.value.slice(x.start, x.end) : ta.value.slice(s, e);
+    const G = [['Figures', I.fig], ['Tables', I.tab], ['Other captions', I.other], ['Sections', I.toc]], all = G.flatMap(([, l]) => l), dead = was[0] === '#' && !all.some(y => '#' + y.id === was);
+    const m = modal(`<h3>${x ? 'Change the link' : 'Link'}</h3>
+      <label class="fld"><span>Words</span><input class="input wide" id="lk-t" maxlength="300" value="${esc(words)}" placeholder="As the place it goes to"></label>
+      <label class="fld"><span>Goes to</span><input class="input wide" id="lk-q" maxlength="2000" value="${esc(was[0] === '#' ? '' : was)}" placeholder="Paste a web address or a DOI, or look for a place in this document"></label>
+      ${dead ? '<p class="small dx-rwarn">The place it went to is not in the document any more: choose another one.</p>' : ''}
+      <div class="dx-lkl" id="lk-l"></div>
+      <p class="muted small">“Fig. 1”, “Table 2”, “Fig. S1” or “Section 3” in the text are links already, in Preview, PDF and Word, when there is a caption or a heading with that number.</p>
+      <div class="modal-actions">${x ? '<button class="btn danger" id="lk-off">Remove the link</button><span class="grow"></span>' : ''}<button class="btn" data-close>Cancel</button><button class="btn primary" id="lk-ok">${x ? 'Change' : 'Add the link'}</button></div>`);
+    const T = $('#lk-t', m.el), Q = $('#lk-q', m.el), Ls = $('#lk-l', m.el); let to = was[0] === '#' && !dead ? was.slice(1) : '';
+    const url = () => { const u = Q.value.trim(); return /^https?:\/\/\S+$/i.test(u) || /^mailto:\S+$/i.test(u) ? u : /^(?:doi:\s*)?10\.\d{4,9}\/\S+$/i.test(u) ? 'https://doi.org/' + u.replace(/^doi:\s*/i, '') : /^(?:www\.)?[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?:\/\S*)?$/i.test(u) ? 'https://' + u : ''; };
+    const name = y => y.label ? `<b>${esc(y.label)}</b> ${esc(y.text)}` : esc(y.text);
+    const list = () => { const f = url() ? '' : Q.value.trim().toLowerCase(); Ls.innerHTML = G.map(([g, l]) => { const r = l.filter(y => !f || `${y.label || ''} ${y.text}`.toLowerCase().includes(f)); return r.length ? `<div class="tm-h">${g}</div>` + r.map(y => `<button class="dx-lk l${y.lvl || 0} ${y.id === to ? 'on' : ''}" data-to="${esc(y.id)}">${name(y)}</button>`).join('') : ''; }).join('') || `<p class="muted small">${all.length ? 'Nothing with these words.' : 'No headings or captions in the document yet.'}</p>`; };
+    const go = () => {
+      const u = url(), y = all.find(z => z.id === to), t = u && (Q.value.trim() !== was || !to) ? u : to ? '#' + to : ''; if (!t) { toast('Choose a place in the list, or paste a web address.', 'info'); Q.focus(); return; }
+      const w = (T.value.trim() || (t[0] === '#' ? y?.label || y?.text : t)).replace(/[[\]\n]/g, ' ').trim(); if (/\s/.test(t)) return;
+      done(`[${w}](${t.replace(/\(/g, '%28').replace(/\)/g, '%29')})`);
+    };
+    const done = ins => { m.close(true); const b = $('#dx-text', D.host); if (!b || !D.R) return; const z = x && b.rich ? b.pairAt(b.selectionStart, 'link') : null, from = z ? z.from : b.selectionStart, end = z ? z.to : x ? from : b.selectionEnd; put(b, [{at: from, del: end - from, ins}], from + ins.length); b.focus({preventScroll: true}); D.sel = selection(); paintSide(); tblTools(); };
+    list(); Q.oninput = () => { if (url()) to = ''; list(); };
+    Ls.onclick = ev => { const b = ev.target.closest('[data-to]'); if (!b) return; to = b.dataset.to; if (url()) Q.value = ''; list(); };
+    Ls.ondblclick = ev => { if (ev.target.closest('[data-to]')) go(); };
+    $('#lk-ok', m.el).onclick = go; if (x) $('#lk-off', m.el).onclick = () => done(words);
+    m.el.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('input')) { ev.preventDefault(); const one = Ls.querySelectorAll('[data-to]'); if (!to && !url() && one.length === 1) to = one[0].dataset.to; go(); } });
+    setTimeout(() => (words ? Q : T).focus(), 40);
+  }
+  // a click on a link of the document in Preview: to its place, also in another tab
+  async function followLink(a) {
+    const id = decodeURIComponent(a.getAttribute('href').slice(1)), pg = $('#dx-page', D.host), find = () => pg.querySelector('.dx-prev #' + CSS.escape(id)) || $('#dx-page', D.host)?.querySelector('.dx-prev #' + CSS.escape(id)); let e = find();
+    if (!e) { const k = D.linkIx?.at.get(id.slice(Links.ID.length)), T = D.R.tabs || [], t = T[k >= 0 ? k : T.length - 1]; if (!t) return; selectTab(t.key); await new Promise(r => setTimeout(r, 250)); e = find(); }
+    if (!e) return; const sc = scroller(); sc.scrollTop += e.getBoundingClientRect().top - scTop(sc) - ($('#dx-stick', D.host)?.offsetHeight || 0) - 40; e.classList.add('dx-here'); setTimeout(() => e.classList.remove('dx-here'), 1600);
+  }
   const imgAt = ta => { const v = ta.value, p = ta.selectionStart, ls = v.lastIndexOf('\n', p - 1) + 1, le = v.indexOf('\n', p), m = [...v.slice(ls, le < 0 ? v.length : le).matchAll(/!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(\{\d{1,3}%\})?/g)], x = m.find(y => p - ls >= y.index && p - ls <= y.index + y[0].length) || m[0]; return x ? {at: ls + x.index + x[0].length - (x[1] || '').length, old: x[1] || ''} : null; };
   function imgWidth(w) {
     const ta = $('#dx-text', D.host), x = ta && D.can && imgAt(ta); if (!x) return;
@@ -2536,7 +2608,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     const row = (k, l, opts, dflt, dis = G) => `<label for="ly-${k}">${l}</label><select class="input" id="ly-${k}" data-ly="${k}" ${dis ? 'disabled' : ''}><option value="">${dflt}</option>${opts.map(([v, t]) => `<option value="${v}" ${String(L0[k] ?? '') === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
     const pop = popOpen(btn, 'dx-lypop', 'Layout of the document', `<div class="dx-row"><b>Layout</b><span class="grow"></span><small class="muted">Whole document, for everyone in it</small></div>
       <div class="ly-g">${row('font', 'Font', Object.keys(FONTS).map(f => [f, f]), 'Default')}${row('pt', 'Size', [9, 10, 11, 12, 13, 14].map(x => [x, x + ' pt']), 'Default (12 pt)')}${row('spacing', 'Line spacing', [[1, 'Single'], [1.15, '1.15'], [1.5, '1.5'], [2, 'Double']], 'Default')}${row('margin', 'Margins', [[15, 'Narrow (1.5 cm)'], [20, 'Medium (2 cm)'], [25, 'Normal (2.5 cm)'], [30, 'Wide (3 cm)']], 'Default (2.5 cm)')}${row('paper', 'Paper', [['A4', 'A4'], ['letter', 'US Letter']], 'Default (A4)')}
-      ${row('pnum', 'Page numbers', [['br', 'Bottom right'], ['tc', 'Top centre'], ['tr', 'Top right'], ['none', 'None']], 'Bottom centre', false)}${row('lnum', 'Line numbers', [['all', 'Every line'], ['all5', 'Every 5 lines'], ['page', 'Every line, from 1 on each page'], ['page5', 'Every 5 lines, from 1 on each page']], 'None', false)}</div>
+      ${row('pnum', 'Page numbers', [['br', 'Bottom right'], ['tc', 'Top centre'], ['tr', 'Top right'], ['none', 'None']], 'Bottom centre', false)}${row('lnum', 'Line numbers', [['all', 'Every line'], ['all5', 'Every 5 lines'], ['page', 'Every line, from 1 on each page'], ['page5', 'Every 5 lines, from 1 on each page']], 'None', false)}${row('lnk', 'Links', [['plain', 'Color of the text'], ['off', 'Only the ones I add']], 'Blue', false)}</div>
       <label class="ly-c"><input type="checkbox" data-ly="ptot" ${L0.ptot ? 'checked' : ''}><span>Total next to the page number (1 / 12)</span></label>
       <label class="ly-c"><input type="checkbox" data-ly="align" ${L0.align ? 'checked' : ''}><span>Justified text</span></label>
       <label class="ly-c"><input type="checkbox" data-ly="indent" ${L0.indent ? 'checked' : ''}><span>Indent the first line of paragraphs</span></label>
@@ -2631,12 +2703,12 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
   function wrap(kind) {
     { const t0 = $('#dx-text', D.host); if (t0 && D.can && INL[kind] && t0.selectionEnd > t0.selectionStart) return inlineMark(kind); }
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
-    if (ta.rich && ta.selectionStart === ta.selectionEnd && (INL[kind] || kind === 'link')) {      // nothing selected, as in Word: at the end of a bold piece go on without bold, inside a word the whole word
+    if (kind === 'link') return linkDialog();
+    if (ta.rich && ta.selectionStart === ta.selectionEnd && INL[kind]) {      // nothing selected, as in Word: at the end of a bold piece go on without bold, inside a word the whole word
       const p = ta.selectionStart, x = ta.pairAt(p, kind), v0 = ta.value;
-      if (x && kind === 'link') { ta.setSelectionRange(x.end + 2, x.to - 1); ta.focus(); return; }      // an existing link: its address, ready to change
       if (x && p === x.end && !x.both) { ta.setSelectionRange(x.to, x.to); ta.focus(); D.sel = selection(); return tblTools(); }
       const a = p - /[\p{L}\p{N}_'’-]*$/u.exec(v0.slice(Math.max(0, p - 60), p))[0].length, b = p + /^[\p{L}\p{N}_'’-]*/u.exec(v0.slice(p, p + 60))[0].length;
-      if (kind !== 'link' && (x || (a < p && b > p))) {
+      if (x || (a < p && b > p)) {
         const from = x ? x.start : a, to = x ? x.end : b, L0 = v0.length; ta.setSelectionRange(from, to); inlineMark(kind);
         const c = Math.max(0, p + (ta.selectionStart - from)); if (ta.value.length !== L0) ta.setSelectionRange(c, c); D.sel = selection(); return tblTools();
       }
@@ -2652,7 +2724,6 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
       case 'under': out = v.slice(0, s) + '<u>underlined text</u>' + v.slice(e); from = s + 3; to = from + 15; break;
       case 'strike': out = v.slice(0, s) + '~~struck text~~' + v.slice(e); from = s + 2; to = from + 11; break;
       case 'code': out = v.slice(0, s) + '`' + (sel || 'code') + '`' + v.slice(e); from = s + 1; to = from + (sel || 'code').length; break;
-      case 'link': { const t = sel || 'link text'; out = v.slice(0, s) + `[${t}](https://)` + v.slice(e); from = s + t.length + 3; to = from + 8; break; }
       case 'h0': prefixLine(l => l.replace(/^(#{1,6}\s+|>\s?)/, '')); break;
       case 'h1': case 'h2': case 'h3': case 'h4': { const h = '#'.repeat(+kind[1]) + ' '; const all = v.slice(lineStart, e).split('\n').every(l => l.startsWith(h)); prefixLine(l => (all ? '' : h) + l.replace(/^#{1,6}\s+/, '')); break; }      // the same button again: normal text
       case 'table': { const T = '| Column 1 | Column 2 | Column 3 |\n|----------|----------|----------|\n|          |          |          |\n|          |          |          |'; const pre = s && v[s - 1] !== '\n' ? '\n\n' : s && v[s - 2] !== '\n' ? '\n' : '', post = v[e] === '\n' ? '\n' : '\n\n'; out = v.slice(0, s) + pre + T + post + v.slice(e); from = s + pre.length + 2; to = from + 8; break; }
@@ -3787,17 +3858,31 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
 
   /* ------------------------------------------------------------- export */
   function exportMenu(btn) {
-    popOpen(btn, 'dx-cmds', 'Export', [['docx', 'Word document…', '.docx'], ['pdf', 'PDF (print…)', '.pdf'], ['md', 'Markdown', '.md'], ['txt', 'Plain text', '.txt'], ['package', 'References package', '.zip', 'The text with its references as BibTeX, RIS and CSL-JSON']].map(([k, l, x, t]) => `<button data-dx-exp="${k}" ${t ? `title="${t}"` : ''}><span>${l}</span><small>${x}</small></button>`).join(''));
+    popOpen(btn, 'dx-cmds', 'Export', [['docx', 'Word document…', '.docx'], ['pdf', 'PDF', '.pdf', 'With working links: citations, figures, tables, sections, contents'], ['print', 'Print…', ''], ['md', 'Markdown', '.md'], ['txt', 'Plain text', '.txt'], ['package', 'References package', '.zip', 'The text with its references as BibTeX, RIS and CSL-JSON']].map(([k, l, x, t]) => `<button data-dx-exp="${k}" ${t ? `title="${t}"` : ''}><span>${l}</span><small>${x}</small></button>`).join(''));
+  }
+  // the document as a page to print: the same style as the page view, so that its lines and pages are the same
+  async function pdfHtml() {
+    const F = sheetFormat() || layFormat(), P = pageNum(), M = lineNums() || (P && hasIx(D.R.F.text)) ? await measurePages({print: !!lineNums()}).catch(() => null) : null, nums = lineNums() ? M?.html : '', html = nums || Links.fill(previewHtml(D.R.B, D.R.title, {all: true, heads: tabHeads(), sheet: true}), M?.ixp);
+    // nothing is printed in the margin of a page: with line numbers the page has a thin left margin and the text begins further in, on the same width and scale (see pageBox), so that its lines and pages stay the same
+    let left = F.l, sheet = ''; if (nums) { const {W, mm} = pageBox(), W0 = (F.w - F.l - F.r) * mm, in0 = Math.round((F.l - 3) * mm), K = W + in0; left = F.w - F.r - Math.max(K * W0 / W, K - .99) / mm; sheet = `@media print{#dx-sheet{width:${W}px;margin-left:${in0}px}}`; }
+    return `<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>${Notes.LIST_CSS}@page{size:${F.w}mm ${F.h}mm;margin:${F.t}mm ${F.r}mm ${F.b}mm ${left}mm;${P ? `@${P.at.join('-')}{content:counter(page)${P.tot ? '" / "counter(pages)' : ''};font:10pt Georgia,"Times New Roman",serif;color:#555;padding-left:${F.l - left}mm}` : ''}}#dx-sheet{position:relative}${sheet}#dx-sheet .dx-ln{position:absolute;left:${4 - F.l}mm;width:${F.l - 8}mm;text-align:right;text-indent:0;white-space:nowrap}#dx-sheet .dx-ln i{font:normal 8pt/1 Georgia,"Times New Roman",serif;color:#777}body{max-width:700px;margin:40px auto;padding:0 20px}@media print{body{max-width:none;margin:0;padding:0}}${sheetCss()}</style><div id="dx-sheet">${html}</div>`;
   }
   async function doExport(kind) {
     await flushAll();
     if (kind === 'pdf') {
+      toast('Making the PDF…', 'info', 2500);
+      try {
+        const r = await fetch(`${base()}/${q(D.id)}/pdf`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({html: await pdfHtml()})});
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'The PDF could not be made.');
+        const u = URL.createObjectURL(await r.blob()), a = document.createElement('a'); a.href = u; a.download = (D.R.title.replace(/[\\/:*?"<>|\n]+/g, ' ').trim().slice(0, 80) || 'document') + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+      } catch (err) {
+        if (await confirmBox('Make the PDF by printing?', err.message + ' You can print the document and choose “Save as PDF” there: Chrome and Edge keep the links.', {ok: 'Print'})) return doExport('print');
+      }
+      return;
+    }
+    if (kind === 'print') {
       const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups for PaperShelf to print.', 'error'); return; }
-      const F = sheetFormat() || layFormat(), P = pageNum(), nums = lineNums() ? (await measurePages({print: true}).catch(() => null))?.html : '', html = nums || previewHtml(D.R.B, D.R.title, {all: true, heads: tabHeads(), sheet: true});
-      // nothing is printed in the margin of a page: with line numbers the page has a thin left margin and the text begins further in, on the same width and scale (see pageBox), so that its lines and pages stay the same
-      let left = F.l, sheet = ''; if (nums) { const {W, mm} = pageBox(), W0 = (F.w - F.l - F.r) * mm, in0 = Math.round((F.l - 3) * mm), K = W + in0; left = F.w - F.r - Math.max(K * W0 / W, K - .99) / mm; sheet = `@media print{#dx-sheet{width:${W}px;margin-left:${in0}px}}`; }
-      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>${Notes.LIST_CSS}@page{size:${F.w}mm ${F.h}mm;margin:${F.t}mm ${F.r}mm ${F.b}mm ${left}mm;${P ? `@${P.at.join('-')}{content:counter(page)${P.tot ? '" / "counter(pages)' : ''};font:10pt Georgia,"Times New Roman",serif;color:#555;padding-left:${F.l - left}mm}` : ''}}#dx-sheet{position:relative}${sheet}#dx-sheet .dx-ln{position:absolute;left:${4 - F.l}mm;width:${F.l - 8}mm;text-align:right;text-indent:0;white-space:nowrap}#dx-sheet .dx-ln i{font:normal 8pt/1 Georgia,"Times New Roman",serif;color:#777}body{max-width:700px;margin:40px auto;padding:0 20px}@media print{body{max-width:none;margin:0;padding:0}}${sheetCss()}</style><div id="dx-sheet">${html}</div><script>setTimeout(()=>print(),300)<\/script>`);
-      w.document.close(); return;
+      w.document.write(await pdfHtml() + '<script>setTimeout(()=>print(),300)<\/script>'); w.document.close(); return;
     }
     if (kind === 'docx') return wordDialog();
     let P = {}; try { P = JSON.parse(localStorage.getItem('papershelf-wordopts') || '{}'); } catch (e) { /* ignore */ }
@@ -3823,13 +3908,14 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
       <label class="dx-mopt"><input type="radio" name="wd-cites" value="text" ${P.cites === 'text' ? 'checked' : ''}> <span>Plain text</span></label>
       <p class="muted small">The citations are written in the reference style of this document. For Mendeley, EndNote or Pandoc use the “References package” (BibTeX, RIS, CSL-JSON with the same keys as the text).</p>
       <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="wd-go">Download</button></div>`);
-    $('#wd-go', m.el).onclick = () => {
+    $('#wd-go', m.el).onclick = async () => {
       const o = {pages: $('#wd-pages', m.el).checked, lines: $('#wd-lines', m.el).checked, double: $('#wd-double', m.el).checked, cites: $('input[name=wd-cites]:checked', m.el).value, grant: $('#wd-grant', m.el) ? $('#wd-grant', m.el).checked : P.grant,
                  tabbreak: $('#wd-tabbreak', m.el) ? $('#wd-tabbreak', m.el).checked : P.tabbreak, tabhead: $('#wd-tabhead', m.el) ? $('#wd-tabhead', m.el).checked : P.tabhead};
       const one = $('input[name=wd-tabs]:checked', m.el)?.value === 'one', ti = D.R.tabs.findIndex(t => t.key === curTab().key);
       const tabq = hasTabs(D.R) ? `${one ? '&tab=' + ti : ''}${o.tabhead ? '&tabhead=1' : ''}${o.tabbreak === false ? '&tabbreak=0' : ''}` : '';
       try { localStorage.setItem('papershelf-wordopts', JSON.stringify(o)); } catch (e) { /* ignore */ }
-      m.close(true); download(`${base()}/${q(D.id)}/export?format=docx&cites=${o.cites}${o.pages ? '&pages=1' : ''}${o.lines ? '&lines=1' : ''}${o.double ? '&double=1' : ''}${isGrant() && o.grant !== false ? '&grantfmt=1' : ''}${tabq}`);
+      m.close(true); let ixp = ''; if (o.pages && hasIx(D.R.F.text)) { const M = await measurePages().catch(() => null); if (M?.ixp) ixp = '&ixp=' + q(Object.entries(M.ixp).map(([k, n]) => k + ':' + n).join(',')); }
+      download(`${base()}/${q(D.id)}/export?format=docx&cites=${o.cites}${o.pages ? '&pages=1' : ''}${o.lines ? '&lines=1' : ''}${o.double ? '&double=1' : ''}${isGrant() && o.grant !== false ? '&grantfmt=1' : ''}${tabq}${ixp.length < 12000 ? ixp : ''}`);
     };
   }
 
@@ -4053,12 +4139,15 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
         try { await api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {title: e.target.value}}); D.R.title = e.target.value.trim() || 'Untitled document'; } catch (err) { toast(err.message, 'error'); }
       }
     });
+    host.addEventListener('change', e => { if (e.target.dataset?.dxIxn) ixLevels(e.target); });
     host.addEventListener('keydown', onKey);
     tabDrag(host);
     host.addEventListener('click', async e => {
       const t = e.target;
       const ddel = t.closest('[data-dx-del]'); if (ddel) { e.stopPropagation(); return deleteDocId(ddel.dataset.dxDel); }
       const open = t.closest('[data-dx-open]'); if (open) { await openDoc(open.dataset.dxOpen); return; }
+      const xl = t.closest('.dx-prev a[href^="#dxl-"]'); if (xl) { e.preventDefault(); return followLink(xl); }
+      const ixk = t.closest('[data-dx-ix]')?.dataset.dxIx; if (ixk) return placeIx(ixk);
       const dx = t.closest('[data-dx]')?.dataset.dx;
       const tabk = t.closest('[data-dx-tab]')?.dataset.dxTab;
       if (tabk != null) { e.preventDefault(); if (tabk !== curTab()?.key || D.view) { if (D.mode === 'suggest') await flushAll(); selectTab(tabk); } return; }

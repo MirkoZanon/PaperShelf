@@ -1,0 +1,117 @@
+/* PaperShelf – the links inside a document: citations to their reference, "Fig. 2" to its caption, "Section 3" to its heading, the contents and the lists of
+   figures and tables. Nothing is numbered or kept by hand: everything is read from the formatted text (the HTML of notes.js) each time.
+   A caption is a paragraph that begins with "Figure 1.", "Table S2 –", "Supplementary Fig. 3:"… or that is next to its picture or table.
+   The marks in the text: [words](#fig-2) is a link to a place of the document; a line with only <!-- contents -->, <!-- list of figures --> or
+   <!-- list of tables --> is that list (a number after "contents", from 1 to 4: how many levels). The same rules are in doclinks.py, for Word and Markdown. */
+'use strict';
+const Links = (() => {
+  const ID = 'dxl-';      // in the page an id has this before it, so it is never one of the app
+  const IX_SRC = '<!-- (contents|list of figures|list of tables)(?: ([1-4]))? -->';
+  const IX_NAME = {contents: 'Contents', 'list of figures': 'List of figures', 'list of tables': 'List of tables'};
+  const SUPP = '(?:Supplementary|Supplemental|Supplementare|Suppl\\.?|Supp\\.?|Extended[ \\u00a0]Data|Online|Appendix)';
+  const KIND = {fig: 'Figures|Figure|Figura|Figs?\\.?|Figg\\.?', tab: 'Tables?|Tabelle|Tabella|Tabs?\\.', box: 'Box(?:es)?', scheme: 'Schemes?', video: 'Videos?|Movies?', audio: 'Audios?', data: 'Datasets?|Data(?:[ \\u00a0]Files?)?', note: 'Notes?', text: 'Texts?', eq: 'Equations?|Eqs?\\.', app: 'Appendix|Appendices'};
+  const NAMES = Object.values(KIND).join('|'), kindOf = w => Object.keys(KIND).find(k => new RegExp(`^(?:${KIND[k]})$`, 'i').test(w)) || '';
+  const NUM = '(?:[A-Z]{1,2}[.\\-]?)?\\d{1,3}(?:\\.\\d{1,3})?', PAN = '(?:[a-zA-Z](?:[\\-\\u2013][a-zA-Z])?(?![\\w]))?', S = '[ \\u00a0]';
+  const CAP = new RegExp(`^\\s*(?:(${SUPP})${S}+)?(${NAMES})${S}*(${NUM})([a-zA-Z]?)(?![\\w])[ \\u00a0]*((?:[.:|)\\u2013\\u2014\\-]+(?=[\\s\\u00a0]|$))?)[ \\u00a0]*`, 'i');
+  const REF = new RegExp(`(?<![\\w\\u2010-])(?:(${SUPP})${S}+)?(${NAMES})${S}*(${NUM})${PAN}((?:${S}*(?:,${S}*(?:and|e)${S}|,|and${S}|&|e${S}|to${S}|a${S}|\\u2013|-)${S}*(?:${NUM})${PAN})*)(?![\\w])`, 'gi');
+  const MORE = new RegExp(`(${NUM})${PAN}`, 'gi');
+  const SEC = new RegExp(`(?<![\\w\\u2010-])(?:Sections?|Sect?s?\\.|Sezione|Sezioni|Chapters?|\\u00a7{1,2})${S}*(\\d{1,2}(?:\\.\\d{1,2}){0,4})(?![\\w])`, 'gi');
+  const SUPSEC = /(?<![\w])(?:Supplementary|Supplemental|Supporting)[ \u00a0](?:Materials?|Methods|Information|Results|Discussion|References)(?:[ \u00a0]and[ \u00a0]Methods)?(?![\w])/gi;
+  const slug = t => (t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '')) || 'x';
+  // "Supplementary Fig. 1" and "Fig. S1" are the same one
+  function keyOf(supp, word, num) {
+    const k = kindOf(word); if (!k) return ''; let n = num.toLowerCase().replace(/^([a-z]+)[.\-]/, '$1');
+    if (supp && /^\d/.test(n)) n = (/^ext/i.test(supp) ? 'ed' : /^app/i.test(supp) ? 'a' : /^online/i.test(supp) ? '' : 's') + n;
+    return `${k}-${n.replace('.', '-')}`;
+  }
+  // the title of a figure for the lists: the first sentence of its caption
+  function firstSentence(t) {
+    t = t.replace(/\s+/g, ' ').trim();
+    for (const m of t.matchAll(/[.?!](?=\s+[\p{Lu}(\d])/gu)) { const w = /(\S+)$/.exec(t.slice(0, m.index))?.[1] || ''; if (m[0] === '.' && (/^\(?(?:vs|e\.g|i\.e|cf|etc|figs?|tabs?|no|nr|dr|prof|ca|approx|spp?|al|eq|ref|vol)$/i.test(w) || /^\(?\p{Lu}$/u.test(w))) continue; return t.slice(0, m.index); }
+    return t.replace(/\.$/, '');
+  }
+  const cut = (t, n = 180) => t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + '…' : t;
+  const strip = s => s.replace(/\ue010\d+\ue011/g, '').replace(/[\ue010-\ue012]/g, ''), clean = strip;
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+  const only = (e, sel) => e && e.querySelector(sel) && !clean(e.textContent).trim();
+  const isShow = e => !!e && (e.matches?.('.dx-tbl') || e.matches?.('.dx-img') || only(e, '.dx-img'));      // a picture or a table by itself
+  const near = (e, d) => { do e = e[d]; while (e && e.matches('.dx-empty')); return e; };
+  // the text of a paragraph after its pictures, up to the first line break: {text, node (where it begins)}
+  function lead(p) {
+    const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT); let t = '', n, node = null, img = false;
+    while ((n = w.nextNode())) {
+      if (n.nodeType === 3) { t += n.data; if (!node && n.data.trim()) node = n; }
+      else if (n.tagName === 'IMG') { if (t.trim()) break; img = true; t = ''; node = null; }
+      else if (n.tagName === 'BR' && t.trim()) break;
+    }
+    return {text: clean(t), node, img};
+  }
+  /* art: the formatted document (an element). auto: link also what is only written in the text (citations, "Fig. 2"). -> {toc: [{id, lvl, text}], fig: [{id, label, text}], tab: [...], other: [...], ids: Set} */
+  function apply(art, {auto = true} = {}) {
+    const ids = new Set(), I = {toc: [], fig: [], tab: [], other: [], ids, at: new Map()}, secNum = new Map(), secName = new Map(), parts = [...art.querySelectorAll('.dx-tabpart')];
+    const give = (e, id) => { let k = id; for (let n = 2; ids.has(k); n++) k = `${id}-${n}`; ids.add(k); e.id = ID + k; const p = e.closest('.dx-tabpart'); I.at.set(k, p ? parts.indexOf(p) : -1); return k; };
+    art.querySelectorAll('.dx-refs > li').forEach(li => { if (li.dataset.ref) give(li, 'ref-' + li.dataset.ref); });
+    const title = art.firstElementChild?.matches('h1') ? art.firstElementChild : null;
+    const ixs = [...art.querySelectorAll('.dx-ix')], ixHead = new Set(ixs.map(x => near(x, 'previousElementSibling')).filter(e => e && e !== title && /^H[1-6]$/.test(e.tagName)));
+    // headings and captions, in the order of the text
+    const seen = new Set(), heads = [];
+    for (const e of art.querySelectorAll('h1, h2, h3, h4, h5, h6, p, .dx-tabh')) {
+      if (e === title || e.closest('.dx-refs, .dx-ix')) continue; const H = /^H[1-6]$/.test(e.tagName), T = e.matches('.dx-tabh'), {text, img} = lead(e), m = T ? null : CAP.exec(text);
+      if (m) {
+        const rest = text.slice(m[0].length), key = keyOf(m[1], m[2], m[3]);
+        const sure = H || m[5] || !rest.trim(), by = img || isShow(near(e, 'previousElementSibling')) || isShow(near(e, 'nextElementSibling')), up = /^[^\p{Ll}]/u.test(rest);
+        if (key && !seen.has(key) && (sure || (by && up))) {
+          seen.add(key); const x = {id: give(e, key), label: text.slice(0, m[0].length).replace(/[\s.:|)\u2013\u2014\-]+$/, '').trim(), text: cut(firstSentence(rest))}; e.classList.add('dx-cap');
+          (I[key.split('-')[0]]?.push ? I[key.split('-')[0]] : I.other).push(x);
+          if (!H) continue;
+        } else if (!H) continue;
+      }
+      if (!H && !T) continue; const t = cut(clean(e.textContent).replace(/\s+/g, ' ').trim()); if (!t || ixHead.has(e)) continue;
+      const id = e.id ? e.id.slice(ID.length) : give(e, 'sec-' + slug(t)), lvl = T ? 0 : e.tagName === 'H2' ? 9 : Math.max(1, +e.tagName[1] - 2); I.toc.push({id, lvl, text: t}); heads.push(e);
+      const n = /^(\d{1,2}(?:\.\d{1,2})*)[.)]?\s/.exec(t); if (n && !secNum.has(n[1])) secNum.set(n[1], id);
+      const nm = t.replace(/^[\d.]+\s+/, '').toLowerCase(); if (!secName.has(nm)) secName.set(nm, id);
+    }
+    if (I.toc.length) { const lo = Math.min(...I.toc.map(x => x.lvl)), top = Math.min(...I.toc.filter(x => x.lvl).map(x => x.lvl)); I.toc.forEach(x => { x.lvl = (x.lvl === 9 ? top : x.lvl) - lo; }); }      // a document may begin with "##"; the title that PaperShelf writes over the bibliography (h2) is a main one
+    const link = (id, cls) => { const a = el('a', cls); a.setAttribute('href', '#' + ID + id); return a; };
+    // the links written in the text: to a place that is not there any more, only the words stay
+    art.querySelectorAll('a[data-xr]').forEach(a => { const id = a.dataset.xr; if (ids.has(id)) { a.setAttribute('href', '#' + ID + id); a.className = 'dx-xr'; a.removeAttribute('data-xr'); } else a.replaceWith(...a.childNodes); });
+    // citations (docs.js: \ue010 number \ue011 words \ue012) and what is written in the text
+    const fig = (id) => ids.has(id) ? id : null, work = [], w = document.createTreeWalker(art, NodeFilter.SHOW_TEXT), skip = 'a, code, pre, .dx-ix, .dx-refs, h1, h2, h3, h4, h5, h6, .dx-tabh';
+    for (let n; (n = w.nextNode());) if (n.data.trim()) work.push(n);
+    const labels = new Set([...art.querySelectorAll('.dx-cap')].map(e => lead(e).node));
+    for (const n of work) {
+      const s = n.data, inA = n.parentElement.closest('a'), hits = [], cites = [...s.matchAll(/\ue010(\d+)\ue011([^\ue010-\ue012]*)\ue012/g)];
+      if (!inA && auto) for (const m of cites) if (ids.has('ref-' + m[1])) hits.push([m.index, m.index + m[0].length, 'ref-' + m[1]]);
+      if (auto && !n.parentElement.closest(skip)) {
+        const from = labels.has(n) ? (CAP.exec(s)?.[0].length || 0) : 0, free = (a, b) => a >= from && !hits.some(h => a < h[1] && b > h[0]), put = (a, b, id) => { if (id && free(a, b)) hits.push([a, b, id]); };
+        for (const m of s.matchAll(REF)) {
+          if (/^\s*(?:of|in|from|by|di|da)\s+(?:[(\[]?\ue010|\p{Lu}\p{L}+(?:\s+(?:et|and|&)\s|,?\s*\())/u.test(s.slice(m.index + m[0].length))) continue;      // "Fig. 2 of Smith (2020)": another paper's
+          const first = m[0].slice(0, m[0].length - m[4].length), id = keyOf(m[1], m[2], m[3]); put(m.index, m.index + first.length, fig(id));
+          for (const k of m[4].matchAll(MORE)) { const a = m.index + first.length + k.index; put(a, a + k[0].length, fig(keyOf(m[1], m[2], k[1]))); }
+        }
+        for (const m of s.matchAll(SEC)) put(m.index, m.index + m[0].length, secNum.get(m[1]));
+        for (const m of s.matchAll(SUPSEC)) put(m.index, m.index + m[0].length, secName.get(m[0].toLowerCase().replace(/\u00a0/g, ' ')));
+      }
+      if (!hits.length) { if (/[\ue010-\ue012]/.test(s)) n.data = strip(s); continue; }
+      hits.sort((x, y) => x[0] - y[0]); const out = []; let p = 0;
+      for (const [a, b, id] of hits) { if (a > p) out.push(strip(s.slice(p, a))); const x = link(id, 'dx-xr'); x.textContent = strip(s.slice(a, b)); out.push(x); p = b; }
+      if (p < s.length) out.push(strip(s.slice(p))); n.replaceWith(...out);
+    }
+    // the lists
+    for (const x of ixs) {
+      const k = x.dataset.ix, own = ixHead.has(near(x, 'previousElementSibling')), L = k === 'contents' ? I.toc.filter(y => y.lvl < (+x.dataset.n || 3)) : k === 'list of figures' ? I.fig : I.tab;
+      x.replaceChildren(); if (!own) x.appendChild(el('div', 'dx-ixh', IX_NAME[k])); if (!L.length) { x.classList.add('none'); continue; }
+      for (const y of L) { const a = link(y.id, `dx-ixe l${y.lvl || 0}`), t = el('span', 't'); if (y.label) t.append(el('b', '', y.label + '.'), y.text ? ' ' + y.text : ''); else t.textContent = y.text; const n = el('span', 'n'); n.dataset.p = y.id; a.append(t, el('i', 'd'), n); x.appendChild(a); }
+    }
+    return I;
+  }
+  // the numbers of the pages in the lists; pages: {id: number}
+  const fill = (html, pages) => html.replace(/(<span class="n" data-p="([^"]*)">)[^<]*/g, (all, a, id) => pages && pages[id.replace(/&amp;/g, '&')] ? a + pages[id.replace(/&amp;/g, '&')] : a);
+  // web addresses and DOIs in a reference (already escaped)
+  const urls = h => h.replace(/https?:\/\/[^\s<]+[^\s<.,;:)\]]|(?<![\w/])doi:\s?(10\.\d{4,9}\/[^\s<]+[^\s<.,;:)\]])/gi, (u, d) => `<a class="dx-xu" href="${d ? 'https://doi.org/' + d : u}" target="_blank" rel="noopener">${u}</a>`);
+  const CSS = `.dx-xr,.dx-xu,.dx-ixe{text-decoration:none} .dx-ix{margin:0 0 1.2em} .dx-ix.none,.dx-ix.nonum .d,.dx-ix.nonum .n{display:none} .dx-ixh{font-weight:bold;font-size:1.25em;margin:0 0 .5em;break-after:avoid}
+.dx-prev a.dx-ixe{color:inherit} .dx-ixe{display:flex;align-items:baseline;margin:.28em 0;text-indent:0;text-align:left;break-inside:avoid} .dx-ixe .t{flex:0 1 auto;min-width:0} .dx-ixe .t b{font-weight:bold} .dx-ixe .d{flex:1 1 1.5em;min-width:1.5em;margin:0 .4em;border-bottom:1.5px dotted #999} .dx-ixe .n{flex:none;min-width:1.7em;text-align:right}
+.dx-ixe.l1{padding-left:1.4em} .dx-ixe.l2{padding-left:2.8em} .dx-ixe.l3{padding-left:4.2em} .dx-ixe.l4{padding-left:5.6em}`;
+  return {ID, IX_SRC, IX_NAME, apply, fill, urls, CSS, slug};
+})();

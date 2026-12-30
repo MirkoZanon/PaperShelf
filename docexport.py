@@ -10,6 +10,7 @@ import struct
 import zipfile
 from xml.sax.saxutils import escape
 import citations
+import doclinks
 
 CITE_RE = re.compile(r"\[([^\]\n]{0,60}?-?@[^\]\n]{1,2000})\](?!\()")
 
@@ -94,9 +95,9 @@ def _author_part(meta: dict) -> str:
     return short_cite(meta).rsplit(", ", 1)[0]
 
 
-def _mark(groups, text, parts, open_="", close="", sep=""):
+def _mark(groups, text, parts, open_="", close="", sep="", runs=None):
     """For Word: the citation is kept as a token \u2063n\u2063 whose pieces (which reference each part points to) wait in `groups`."""
-    groups.append({"text": text, "parts": parts, "open": open_, "close": close, "sep": sep})
+    groups.append({"text": text, "parts": parts, "open": open_, "close": close, "sep": sep, "runs": runs})
     return f"\u2063{len(groups) - 1}\u2063"
 
 
@@ -137,7 +138,12 @@ def resolve(text: str, items: dict, style: str = "", groups: list | None = None)
         else:
             body = [" ".join(x for x in (p, str(n) + (", " + l if l else "")) if x) for n, p, l in nums] + other
         res = br[0] + ", ".join(body) + br[1]
-        return _mark(groups, res, [(k, None) for k in ks]) if groups is not None and ks else res
+        if groups is None or not ks:
+            return res
+        by, runs = {str(num_of(k)): k for k in ks}, []          # each number goes to its own reference
+        for t in re.split(r"(\d+)", res[len(br[0]):len(res) - len(br[1])]) if plain and not other else []:
+            runs.append((by.get(t), t))
+        return _mark(groups, res, [(k, None) for k in ks], runs=[(None, br[0]), *runs, (None, br[1])] if runs else None)
 
     def sub(m):
         if not known(m):
@@ -191,6 +197,7 @@ BOX_CLOSE = re.compile(r"^<!-- /box -->[ \t]*$")
 BOX_RE = re.compile(r"\{box:(" + BOX + r")\}(.+?)\{/box\}")
 LIST_RE = re.compile(r"^(\s*)([-*+]|\d+[.)])(\s+)\{list:(\w+)\}[ \t]*", re.M)          # the type of a list: "1. {list:i} text" is shown as "i. text" (the same names as in notes.js)
 BULLETS = {"circle": "○", "square": "▪", "dash": "–", "arrow": "→", "check": "✓"}
+LINK_COLOR = "1F4E9E"          # the links of a document (docs.js: LINK_COLOR)
 LAY_FONTS = ("Arial", "Calibri", "Cambria", "Courier New", "Georgia", "Helvetica", "Times New Roman", "Verdana")          # the same as Notes.FONTS (notes.js)
 _BLOCK = re.compile(r"^(#{1,6}\s|\s*([-*+]|\d+[.)])\s|>)")          # a line that is a block of its own (heading, list item, quote)
 
@@ -205,7 +212,7 @@ def clean_layout(raw) -> dict:
         out["indent"] = True
     if raw.get("font") in LAY_FONTS:
         out["font"] = raw["font"]
-    for k, ok in (("paper", ("A4", "letter")), ("pnum", ("br", "tc", "tr", "none")), ("lnum", ("all", "all5", "page", "page5"))):      # paper, where the page numbers go (nothing: bottom centre), line numbers
+    for k, ok in (("paper", ("A4", "letter")), ("pnum", ("br", "tc", "tr", "none")), ("lnum", ("all", "all5", "page", "page5")), ("lnk", ("plain", "off"))):      # paper, where the page numbers go (nothing: bottom centre), line numbers, the links (nothing: blue; plain: as the text; off: only the ones made by hand)
         if raw.get(k) in ok:
             out[k] = raw[k]
     if raw.get("ptot") is True:      # the total next to the page number
@@ -301,7 +308,7 @@ def box_css(spec: str, inline: bool = False) -> str:
 
 def no_layout(text: str, labels: bool = False) -> str:
     """The text without its layout marks; labels: the items of a list with a type as they are shown (i., a), an arrow)."""
-    text = "\n".join(ALIGN_RE.sub(r"\1", l) for l in (text or "").split("\n") if not (BREAK_RE.match(l) or BOX_OPEN.match(l) or BOX_CLOSE.match(l)))
+    text = "\n".join(ALIGN_RE.sub(r"\1", l) for l in (text or "").split("\n") if not (BREAK_RE.match(l) or BOX_OPEN.match(l) or BOX_CLOSE.match(l) or doclinks.IX_RE.match(l)))
     text = BOX_RE.sub(r"\2", text)
     text = LIST_RE.sub((lambda m: m.group(1) + list_label(m.group(2), m.group(4)) + m.group(3)) if labels else r"\1\2\3", text)
     return WIDTH_RE.sub(r"\1", text)
@@ -426,9 +433,12 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
             lines[0] = re.sub(r"^(\d+\. |- )", lambda m: m.group(1) + "\u2065B\u2065", lines[0], count=1)
             lines[-1] += "\u2065E\u2065"
         last = next((x for x in reversed(body.split("\n")) if x.strip()), "") if place else ""
-        L += ([] if re.match(r"#{1,6}\s", last) else ["## References", ""]) + lines + [""]          # under a title of the writer's own, no other title
+        lv = [len(m) for m in re.findall(r"^(#{1,6})\s", body, re.M)]          # a title as the main ones
+        L += ([] if re.match(r"#{1,6}\s", last) else ["#" * min(lv or [2]) + " References", ""]) + lines + [""]          # under a title of the writer's own, no other title
     if place and after.strip():
         L += [after.strip("\n"), ""]
+    if word is None:
+        L = [doclinks.markdown("\n".join(L), links=inline_images)]
     return "\n".join(L).replace(JOIN, "") if inline_images else "\n".join(L)
 
 
@@ -449,7 +459,7 @@ def plain(md: str) -> str:
 
 # ---- Word (.docx) written by hand: a zip of a few XML files
 _W: dict = {}          # the Word export being built: groups, mode ("link" | "zotero" | "text"), items, cited
-_TOK = re.compile("\u2063(\\d+)\u2063|\u2064(\\d+)\u2064|\u2065([BE])\u2065")
+_TOK = re.compile("\u2063(\\d+)\u2063|\u2064(\\d+)\u2064|\u2065([BE])\u2065|\u2066(\\d+)\u2066|(\u2069)")
 
 
 def _fld(instr: str, result_xml: str) -> str:
@@ -478,6 +488,8 @@ def _cite_xml(g: dict) -> str:
         return _fld("ADDIN ZOTERO_ITEM CSL_CITATION " + json.dumps(data, ensure_ascii=False, separators=(",", ":")), run(g["text"]))
     if mode == "link":
         link = lambda k, t: f'<w:hyperlink w:anchor="ref{cited.index(k)}" w:history="1">{run(t)}</w:hyperlink>' if k in cited else run(t)
+        if g.get("runs"):
+            return "".join(link(k, t) for k, t in g["runs"] if t)
         if all(t is None for _k, t in g["parts"]):
             return link(g["parts"][0][0], g["text"])
         return run(g["open"]) + run(g["sep"]).join(link(k, t) for k, t in g["parts"]).replace("</w:r><w:r>", "</w:r><w:r>") + run(g["close"])
@@ -548,6 +560,11 @@ def _leaf(s: str, fmt: dict) -> str:
         elif m.group(2) is not None:
             n = int(m.group(2))
             out.append(f'<w:bookmarkStart w:id="{n + 1}" w:name="ref{n}"/><w:bookmarkEnd w:id="{n + 1}"/>' if _W.get("mode") != "text" else "")
+        elif m.group(4) is not None:          # a link (doclinks.py): the runs up to the next \u2069 are inside it
+            to = _W["links"][int(m.group(4))]
+            out.append(f'<w:hyperlink w:anchor="{_W["marks"][to[1:]]}" w:history="1">' if to[0] == "#" else f'<w:hyperlink r:id="rIdLnk{m.group(4)}" w:history="1">')
+        elif m.group(5) is not None:
+            out.append("</w:hyperlink>")
         elif _W.get("mode") == "zotero":
             if m.group(3) == "B":
                 out.append('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ADDIN ZOTERO_BIBL {"uncited":[],"omitted":[],"custom":[]} CSL_BIBLIOGRAPHY </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>')
@@ -782,6 +799,58 @@ def _picture(n: int, rid: str, alt: str, raw: bytes, al: str = "", width: int = 
             '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>')
 
 
+def _links(xml: str, color: str) -> str:
+    """The links of the text in their color; a link inside another one (a citation in some linked words) goes: Word does not have them."""
+    out, depth = [], 0
+    for part in re.split(r"(<w:hyperlink [^>]*>|</w:hyperlink>)", xml):
+        if part.startswith("<w:hyperlink "):
+            depth += 1
+            if depth == 1:
+                out.append(part)
+        elif part == "</w:hyperlink>":
+            depth -= 1
+            if depth == 0:
+                out.append(part)
+        elif depth and color:
+            col = f'<w:color w:val="{color}"/>'
+
+            def tint(m):
+                rp = m.group(2) or ""
+                if "<w:color " in rp:
+                    return m.group(0)
+                cut = re.match(r"(?:<w:(?:rFonts|b|i|strike)(?: [^>]*)?/>)*", rp).end()
+                return f"<w:r><w:rPr>{rp[:cut]}{col}{rp[cut:]}</w:rPr>"
+            out.append(re.sub(r"<w:r>(<w:rPr>(.*?)</w:rPr>)?", tint, part))
+        else:
+            out.append(part)
+    return "".join(out)
+
+
+def _bookmark(xml: str, name: str, n: int) -> str:
+    """A paragraph with a bookmark: where the links to it go."""
+    return re.sub(r"^<w:p>(<w:pPr>.*?</w:pPr>)?", lambda m: m.group(0) + f'<w:bookmarkStart w:id="{n}" w:name="{name}"/>', xml, count=1).removesuffix("</w:p>") + f'<w:bookmarkEnd w:id="{n}"/></w:p>'
+
+
+def _index(ix: dict, m, own: bool, pages: dict | None) -> list:
+    """The contents, or the list of the figures or of the tables. pages: {id: page} as PaperShelf counts them, until Word counts its own; None: no page numbers."""
+    E, toc = doclinks.entries(ix, m), m.group(1) == "contents"
+    if not E:
+        return []
+    run = lambda t, b=False: f'<w:r>{"<w:rPr><w:b/></w:rPr>" if b else ""}<w:t xml:space="preserve">{escape(t)}</w:t></w:r>'
+    mark = lambda t: f'<w:r><w:fldChar w:fldCharType="{t}"/></w:r>'
+    out = [] if own else [f'<w:p><w:pPr><w:pStyle w:val="IndexTitle"/><w:keepNext/></w:pPr>{run(doclinks.IX_NAME[m.group(1)])}</w:p>']
+    first = ix["top"]
+    for k, (x, lvl, label, text) in enumerate(E):
+        num = "" if pages is None else "<w:r><w:tab/></w:r>" + _fld(f"PAGEREF {_W['marks'][x]} \\h", run(str(pages.get(x) or "")))
+        body = f'<w:hyperlink w:anchor="{_W["marks"][x]}" w:history="1">' + (run(label + ".", True) + run(" " + text if text else "") if label else run(text)) + num + "</w:hyperlink>"
+        if toc and k == 0:          # a table of contents of Word: it can be updated there
+            body = mark("begin") + f'<w:r><w:instrText xml:space="preserve"> TOC \\o "{first}-{min(4, first + int(m.group(2) or 3) - 1)}" \\h \\z{"" if pages is not None else " \\n"} </w:instrText></w:r>' + mark("separate") + body
+        if toc and k == len(E) - 1:
+            body += mark("end")
+        out.append(f'<w:p><w:pPr><w:pStyle w:val="{f"TOC{lvl + 1}" if toc else "TableofFigures"}"/></w:pPr>{body}</w:p>')
+    return out
+
+
 def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict | None = None, opts: dict | None = None) -> bytes:
     """opts: cites 'link' (each citation jumps to its reference) | 'zotero' (Zotero fields) | 'text'; pages (page numbers), lines (line numbers), double (double spacing), lay (the layout of the document),
     fmt (a funder's page format: it wins over the paper, margins, font, size and spacing of lay)."""
@@ -796,6 +865,11 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         k = next((j for j, l in enumerate(lines) if l.strip()), None)
         if k is not None and lines[k].strip() == f"# {title}".strip():
             lines = lines[k + 1:]
+    ix = doclinks.index(lines, _W.get("groups"), title=False)
+    ix["top"] = min([min(4, len(m.group(1))) for i, l in enumerate(lines) if i in ix["at"] and i not in ix["own"] for m in [re.match(r"^(#{1,6})\s", l)] if m] or [1])          # the main headings
+    _W.update(links=[], marks={x: f"_PS{k}" for k, x in enumerate(ix["at"].values(), 1)})
+    lines = doclinks.link_lines(lines, ix, lambda to, words: _W["links"].append(to) or f"\u2066{len(_W['links']) - 1}\u2066{words}\u2069", auto=(opts.get("lay") or {}).get("lnk") != "off")
+    has_ix = any(doclinks.IX_RE.match(l) for l in lines)
     G = opts.get("fmt") or {}        # a funder's page format (grant proposals): paper, margins in mm, font, size
     lay = clean_layout(opts.get("lay"))
     mm = {"margins": [lay["margin"]] * 4} if lay.get("margin") and not G else G
@@ -817,6 +891,11 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         inner, body[at:], box = body[at:], [], None
         xml = _box(spec, inner, twips)
         body.append(_break_before(xml) if new_page else xml)
+    def marked(k, at):          # line k, written as body[at]: a heading or a caption that something can go to
+        if k in ix["own"]:
+            body[at] = re.sub(r'w:val="Heading\d"', 'w:val="IndexTitle"', body[at], count=1)
+        elif k in ix["at"] and body[at].startswith("<w:p>"):
+            body[at] = _bookmark(body[at], _W["marks"][ix["at"][k]], 100000 + at)
     if title:
         body.append(f'<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{_runs(title)}</w:p>')
     while i < len(lines):
@@ -851,6 +930,13 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             box_end()
             box, run, empty = (spec, len(body), True), False, 0
             i += 2 if i + 1 < len(lines) and not lines[i + 1].strip() else 1
+            continue
+        im = doclinks.IX_RE.match(ln)
+        if im:
+            new = _index(ix, im, any(k < i and not "".join(lines[k + 1:i]).strip() for k in ix["own"]), (opts.get("ixpages") or {}) if opts.get("pages") else None)
+            if brk and new:
+                new[0], brk = _break_before(new[0]), False
+            body, run, empty, i = body + new, False, 0, i + 1
             continue
         if ln == PAGE_BREAK or BREAK_RE.match(ln):             # a new tab on a new page, or a page break in the text: the next paragraph starts the page
             brk, run, empty = True, False, 0
@@ -901,6 +987,8 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             pass                     # funder formats: the paragraph spacing is enough, the line between two paragraphs must not eat the page limit
         else:
             body.append(_para(ln, "" if ln.startswith("#") and not am else al, bool(lay.get("indent")) and first))
+        if len(body) > n0:
+            marked(i, n0)
         if brk and len(body) > n0:
             body[n0], brk = _break_before(body[n0]), False
         i += 1
@@ -915,7 +1003,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
     hf = "head" if pn in ("tc", "tr") else "foot"          # the page number goes in the header or in the footer
     sect = ('<w:sectPr>' + (f'<w:{hf}erReference w:type="default" r:id="rIdFtr"/>' if opts.get("pages") else '') + pg + mar
             + (f'<w:lnNumType w:countBy="{5 if ln.endswith("5") else 1}" w:restart="{"newPage" if ln.startswith("page") else "continuous"}"/>' if opts.get("lines") else '') + '</w:sectPr>')
-    doc = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {ns}><w:body>{"".join(body)}{sect}</w:body></w:document>')
+    doc = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {ns}><w:body>{_links("".join(body), "" if (opts.get("lay") or {}).get("lnk") == "plain" else LINK_COLOR)}{sect}</w:body></w:document>')
     ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
     def style(sid, name, size, bold=False, italic=False, after=120, before=0, ind=0):
@@ -938,12 +1026,17 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                  style("Title", "Title", sz(44), True, after=240) + style("Heading1", "heading 1", sz(32), True, before=280)
                  + style("Heading2", "heading 2", sz(28), True, before=220) + style("Heading3", "heading 3", sz(24), True, before=160)
                  + style("Heading4", "heading 4", hs, True, True, before=140))
-              + style("Quote", "Quote", hs, italic=True, ind=567) + "</w:styles>")
+              + style("Quote", "Quote", hs, italic=True, ind=567)
+              + (style("IndexTitle", "Index Title", big(3) if G else sz(32), True, before=200) + "".join(
+                  f'<w:style w:type="paragraph" w:styleId="{sid}"><w:name w:val="{name}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="39"/><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="{twips}"/></w:tabs>'
+                  f'<w:spacing w:after="60"/><w:ind w:left="{ind}" w:right="567"/><w:jc w:val="left"/></w:pPr></w:style>'
+                  for sid, name, ind in [(f"TOC{k}", f"toc {k}", 240 * (k - 1)) for k in range(1, 5)] + [("TableofFigures", "table of figures", 0)]) if has_ix else "") + "</w:styles>")
     ct = ('<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
           '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
           '<Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Default Extension="gif" ContentType="image/gif"/><Default Extension="webp" ContentType="image/webp"/>'
           '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
           '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
+          + ('<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' if has_ix and opts.get("pages") else "")
           + (f'<Override PartName="/word/{hf}er1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{hf}er+xml"/>' if opts.get("pages") else '') + '</Types>')
     rels = ('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
@@ -951,6 +1044,8 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
              '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
              + (f'<Relationship Id="rIdFtr" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{hf}er" Target="{hf}er1.xml"/>' if opts.get("pages") else '')
              + "".join(f'<Relationship Id="rIdImg{k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/img{k}.{mt.split("/")[1].replace("jpeg", "jpeg")}"/>' for k, (mt, _) in enumerate(media, 1))
+             + "".join(f'<Relationship Id="rIdLnk{k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="{escape(u, {chr(34): "&quot;"})}" TargetMode="External"/>' for k, u in enumerate(_W["links"]) if u[0] != "#")
+             + ('<Relationship Id="rIdSet" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' if has_ix and opts.get("pages") else "")
              + '</Relationships>')
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -958,6 +1053,8 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         z.writestr("_rels/.rels", rels)
         z.writestr("word/document.xml", doc)
         z.writestr("word/styles.xml", styles)
+        if has_ix and opts.get("pages"):          # Word asks to update the page numbers of the lists when it opens the file
+            z.writestr("word/settings.xml", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings {ns}><w:updateFields w:val="true"/></w:settings>')
         if opts.get("pages"):
             field = lambda f: (f'<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> {f} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>'
                                '<w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>')
