@@ -20,6 +20,19 @@ const Notes = (() => {
     });
     return out;
   }
+  /* the sizes of a table, set by dragging its borders. They are written where every version already hides them: the line of dashes has, for each column, as many
+     signs as the hundredths of the width of the text it takes, then two spaces ("|------------------------------  |--------------------:  |"); a row has, after its
+     last bar, a space for every 2 points of its least height. Anything else is a table with automatic sizes. The same rules are in docexport.py. */
+  const COL_MIN = 4, ROW_MIN = 16;
+  const tblCols = l => { if (!/^\|(?::?-{2,}:? {2}\|)+\s*$/.test(l)) return null; const w = l.trim().slice(1, -1).split('|').map(c => c.trim().length); return w.some(x => x < COL_MIN) || w.reduce((a, b) => a + b, 0) > 100 ? null : w; };
+  const tblRow = l => { const n = 2 * (/\|( +)$/.exec(l)?.[1].length || 0); return n >= ROW_MIN ? Math.min(n, 1000) : 0; };
+  const tblDash = (n, al) => (al === 'center' ? ':' + '-'.repeat(n - 2) + ':' : al === 'right' ? '-'.repeat(n - 1) + ':' : '-'.repeat(n)) + '  ';
+  // whole numbers, none too small, that fit in the width of the text (null: too many columns)
+  function tblFit(w) {
+    if (w.length * COL_MIN > 100) return null; const sum = w.reduce((a, b) => a + b, 0), k = sum > 100 ? 100 / sum : 1; w = w.map(x => Math.max(COL_MIN, Math.round(x * k)));
+    for (let d = w.reduce((a, b) => a + b, 0) - 100; d > 0; d--) w[w.indexOf(Math.max(...w))]--; return w;
+  }
+  const tblAdd = (w, col) => { w = w.slice(); w.splice(col + 1, 0, w.reduce((a, b) => a + b, 0) / w.length); return tblFit(w); };      // a new column after one: as wide as the others on average
   const SAFE_URL = /^(https?:\/\/|mailto:|doi:)/i;
   let cur = null; // {id, m, data, filter, showHidden, editing}
 
@@ -91,20 +104,21 @@ const Notes = (() => {
       }
       if (!inCode && ln.includes('|') && i + 1 < lines.length && lines[i + 1].includes('|') && SEP.test(lines[i + 1])) {   // a table
         fPara(); fList(); fQuote();
-        const al = cells(lines[i + 1]).map(c => /^:-*:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : /^:-/.test(c) ? 'left' : '');
+        const szs = tblCols(lines[i + 1]), al = cells(lines[i + 1]).map(c => /^:-*:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : /^:-/.test(c) ? 'left' : '');
         // header cells followed by an empty cell ("Monday||") are merged (colspan); in the body an empty cell is just an empty cell
         const MID = /^\s*\|(\s*:?-{3,}:?\s*\|?)+\s*$/, tl = []; let j = i + 2;
         while (j < lines.length && lines[j].trim() && lines[j].includes('|')) tl.push(lines[j++]);
         const lastMid = tl.reduce((m, l, k) => MID.test(l) ? k : m, -1);   // a second dashed line makes the rows above it header rows too
         let bounds = null;     // column edges of the first header row: the main separation lines, kept visible all the way down
-        const row = (r, tag, merge) => { const cs = raw(r), out = []; let col = 0;
+        let most = 0; const row = (r, tag, merge) => { const cs = raw(r), out = [], h = tblRow(r); let col = 0; most = Math.max(most, cs.length);
           cs.forEach((c, k) => { if (merge && k > 0 && c === '') { out[out.length - 1].span++; col++; return; } out.push({c: c.trim().replace(/\\\|/g, '|'), span: 1, col}); col++; });
           if (!bounds) { const e = new Set(); out.forEach(o => e.add(o.col + o.span)); bounds = out.some(o => o.span > 1) ? e : new Set(); }
-          return '<tr>' + out.map(o => `<${tag}${o.span > 1 ? ` colspan="${o.span}"` : ''}${bounds.has(o.col + o.span) ? ' class="tg"' : ''}${al[o.col] ? ` style="text-align:${al[o.col]}"` : ''}>${inline(o.c).replace(/&lt;br&gt;/g, '<br>')}</${tag}>`).join('') + '</tr>'; };
+          return `<tr${h ? ` style="height:calc(${h} * var(--dx-pt, 1pt))"` : ''}>` + out.map(o => `<${tag}${o.span > 1 ? ` colspan="${o.span}"` : ''}${bounds.has(o.col + o.span) ? ' class="tg"' : ''}${al[o.col] ? ` style="text-align:${al[o.col]}"` : ''}>${inline(o.c).replace(/&lt;br&gt;/g, '<br>')}</${tag}>`).join('') + '</tr>'; };
         let head = row(ln, 'th', true), body = '';
         tl.forEach((l, k) => { if (MID.test(l)) return; if (k < lastMid) head += row(l, 'th', true); else body += row(l, 'td', false); });
         i = j;
-        out.push(`<div class="dx-tbl"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`); i--; continue;
+        const W = szs && szs.length >= most ? szs.slice(0, most) : null, all = W?.reduce((a, b) => a + b, 0);
+        out.push(`<div class="dx-tbl"><table${W ? ` style="table-layout:fixed;width:${all}%;min-width:0;overflow-wrap:anywhere"` : ''}>${W ? `<colgroup>${W.map(x => `<col style="width:${(100 * x / all).toFixed(2)}%">`).join('')}</colgroup>` : ''}<thead>${head}</thead><tbody>${body}</tbody></table></div>`); i--; continue;
       }
       if (/^\s*```/.test(ln)) {
         if (inCode) { out.push('<pre><code>' + code.join('\n') + '</code></pre>'); code = []; inCode = false; }
@@ -441,6 +455,6 @@ const Notes = (() => {
 
   const undock = () => { if (cur?.m?.dock) cur.m.close(); };
   const draft = () => (cur?.m?.dock && $('.nc:not(.nc-edit) .nc-text', cur.m.el)?.value.trim()) || '';
-  return {FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, boxCls, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
+  return {FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, boxCls, COL_MIN, ROW_MIN, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
     isOpen: () => !!cur && !cur.m.dock, docked: () => !!cur?.m?.dock};
 })();

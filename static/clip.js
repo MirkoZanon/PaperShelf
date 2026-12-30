@@ -36,13 +36,14 @@ const Clip = (() => {
     const n = Math.max(...rows.map(r => r.length)); rows.forEach(r => { while (r.length < n) r.push(''); });
     return render(rows);
   }
-  function render(rows, al = []) {      // al: the alignment of each column ('' | 'center' | 'right')
+  function render(rows, al = [], cw = null, h = []) {      // al: the alignment of each column ('' | 'center' | 'right'); cw, h: the sizes of columns and rows (notes.js)
     const n = Math.max(...rows.map(r => r.length)); rows = rows.map(r => { r = r.slice(); while (r.length < n) r.push(''); return r; });
     const isDash = r => r.some(c => c !== MERGE) && r.every(c => c === MERGE || c === '' || /^:?-{3,}:?$/.test(c)) && r.some(c => /-/.test(c));
     const w = Array.from({length: n}, (_, i) => Math.max(3, ...rows.filter(r => !isDash(r)).map(r => r[i] === MERGE ? 0 : r[i].length)));
-    const dash = '|' + w.map((x, i) => al[i] === 'center' ? ':' + '-'.repeat(x) + ':' : al[i] === 'right' ? '-'.repeat(x + 1) + ':' : '-'.repeat(x + 2)).join('|') + '|';
-    const line = r => isDash(r) ? dash : '|' + r.map((c, i) => c === MERGE ? '' : ' ' + c.padEnd(w[i]) + ' ').join('|') + '|';
-    return [line(rows[0]), dash, ...rows.slice(1).map(line)].join('\n');
+    if (cw && cw.length !== n) cw = null;
+    const dash = cw ? '|' + cw.map((x, i) => Notes.tblDash(x, al[i])).join('|') + '|' : '|' + w.map((x, i) => al[i] === 'center' ? ':' + '-'.repeat(x) + ':' : al[i] === 'right' ? '-'.repeat(x + 1) + ':' : '-'.repeat(x + 2)).join('|') + '|';
+    const line = (r, k) => isDash(r) ? (cw ? '|' + '---|'.repeat(n) : dash) : '|' + r.map((c, i) => c === MERGE ? '' : ' ' + c.padEnd(w[i]) + ' ').join('|') + '|' + ' '.repeat((h[k] || 0) / 2);
+    return [line(rows[0], 0), dash, ...rows.slice(1).map((r, k) => line(r, k + 1))].join('\n');
   }
 
   /* the type of a list (the marks {list:…} of notes.js), from HTML or from what Word draws before an item */
@@ -140,10 +141,11 @@ const Clip = (() => {
     let li = starts.findIndex((s, i) => pos >= s && pos <= s + lines[i].length); if (li < 0 || !isRow(lines[li])) return null;
     let a = li, b = li; while (a > 0 && isRow(lines[a - 1])) a--; while (b < lines.length - 1 && isRow(lines[b + 1])) b++;
     if (b - a < 1 || !isSep(lines[a + 1])) return null;
-    const rows = []; for (let i = a; i <= b; i++) if (i !== a + 1) rows.push(cells(lines[i]));
+    const rows = [], h = []; for (let i = a; i <= b; i++) if (i !== a + 1) { rows.push(cells(lines[i])); h.push(Notes.tblRow(lines[i])); }
     const col = Math.max(0, (text.slice(starts[li], pos).match(/(?<!\\)\|/g) || []).length - 1);
     const al = cells(lines[a + 1]).map(c => /^:-+:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : '');
-    return {al, a, b, row: li <= a ? 0 : li - a - 1, col, rows, start: starts[a], end: starts[b] + lines[b].length};
+    const w = Notes.tblCols(lines[a + 1]);
+    return {al, w, h, sized: !!w || h.some(x => x), a, b, row: li <= a ? 0 : li - a - 1, col, rows, start: starts[a], end: starts[b] + lines[b].length};
   }
   function caretIn(md, start, row, col) {      // the start of a cell in the table just written
     const ls = md.split('\n'), li = row ? row + 1 : 0; let o = start; for (let i = 0; i < li; i++) o += ls[i].length + 1;
@@ -151,15 +153,16 @@ const Clip = (() => {
   }
   function edit(text, pos, op) {
     const T = tableAt(text, pos); if (!T) return null;
-    let {rows, row, col} = T; const al = T.al.slice(); const n = Math.max(...rows.map(r => r.length)); rows = rows.map(r => { r = r.slice(); while (r.length < n) r.push(''); return r; });
+    let {rows, row, col, w, h} = T; const al = T.al.slice(); const n = Math.max(...rows.map(r => r.length)); rows = rows.map(r => { r = r.slice(); while (r.length < n) r.push(''); return r; });
     col = Math.min(col, n - 1);
-    if (op === 'addrow') rows.splice(row + 1, 0, Array(n).fill(''));
-    else if (op === 'addcol') { rows.forEach(r => r.splice(col + 1, 0, '')); al.splice(col + 1, 0, ''); }
-    else if (op === 'delrow') { if (rows.length <= 2) return {error: 'A table needs a header row and at least one more row.'}; if (row === 0) return {error: 'The first row is the header; it cannot be deleted.'}; rows.splice(row, 1); }
-    else if (op === 'delcol') { if (n <= 1) return {error: 'A table needs at least one column.'}; rows.forEach(r => r.splice(col, 1)); al.splice(col, 1); }
+    if (op === 'addrow') { rows.splice(row + 1, 0, Array(n).fill('')); h.splice(row + 1, 0, 0); }
+    else if (op === 'addcol') { rows.forEach(r => r.splice(col + 1, 0, '')); al.splice(col + 1, 0, ''); w = w && Notes.tblAdd(w, col); }
+    else if (op === 'delrow') { if (rows.length <= 2) return {error: 'A table needs a header row and at least one more row.'}; if (row === 0) return {error: 'The first row is the header; it cannot be deleted.'}; rows.splice(row, 1); h.splice(row, 1); }
+    else if (op === 'delcol') { if (n <= 1) return {error: 'A table needs at least one column.'}; rows.forEach(r => r.splice(col, 1)); al.splice(col, 1); if (w) w.splice(col, 1); }
     else if (/^al-/.test(op)) al[col] = op === 'al-left' ? '' : op.slice(3);
+    else if (op === 'auto') { w = null; h = []; }
     else if (op !== 'fmt') return null;
-    const md = render(rows, al); return {text: text.slice(0, T.start) + md + text.slice(T.end), caret: /^al-/.test(op) ? caretIn(md, T.start, row, col) : T.start + md.split('\n')[0].indexOf('|') + 2};
+    const md = render(rows, al, w, h); return {text: text.slice(0, T.start) + md + text.slice(T.end), caret: /^al-/.test(op) ? caretIn(md, T.start, row, col) : T.start + md.split('\n')[0].indexOf('|') + 2};
   }
 
   return {fromClipboard, htmlToMd, plainToMd, tableAt, edit, isRow, cells};

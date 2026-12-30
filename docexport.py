@@ -635,7 +635,23 @@ def _spans(line: str, merge: bool = True) -> list:
     return out
 
 
-def _table(rows: list, align: list, nhead: int = 1) -> str:
+def _table_cols(line: str):
+    """The widths of the columns, in hundredths of the width of the text, or None (automatic). Written in the line of dashes: see tblCols in static/notes.js."""
+    if not re.match(r"^\|(?::?-{2,}:? {2}\|)+\s*$", line):
+        return None
+    w = [len(c.strip()) for c in line.strip()[1:-1].split("|")]
+    return None if min(w) < 4 or sum(w) > 100 else w
+
+
+def _table_row(line: str) -> int:
+    """The least height of a row in points, or 0: a space after its last bar is 2 points."""
+    m = re.search(r"\|( +)$", line)
+    n = 2 * len(m.group(1)) if m else 0
+    return min(n, 1000) if n >= 16 else 0
+
+
+def _table(rows: list, align: list, nhead: int = 1, cols=None, heights=(), width: int = 9298) -> str:
+    """cols, heights: the sizes set by hand (_table_cols, _table_row); width: of the text, in twentieths of a point."""
     n = max(sum(sp for _t, sp in r) for r in rows)
     # the main separation lines (the column edges of the first header row) stay visible: a merged cell crossing one is cut there
     edges, c0 = set(), 0
@@ -655,21 +671,25 @@ def _table(rows: list, align: list, nhead: int = 1) -> str:
             col += sp
         cut.append(out)
     rows = cut
-    w = 9298 // n
+    sized = bool(cols) and len(cols) >= n
+    ws = [width * c // 100 for c in cols[:n]] if sized else [9298 // n] * n
+    total = sum(cols[:n]) * 50 if sized else 5000
     jc = {"c": "center", "r": "right"}
-    out = ['<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>'
+    out = [f'<w:tbl><w:tblPr><w:tblW w:w="{total}" w:type="pct"/><w:tblBorders>'
            + "".join(f'<w:{e} w:val="single" w:sz="4" w:space="0" w:color="999999"/>' for e in ("top", "left", "bottom", "right", "insideH", "insideV"))
-           + '</w:tblBorders><w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>'
-           + f'<w:gridCol w:w="{w}"/>' * n + "</w:tblGrid>"]
+           + '</w:tblBorders>' + ('<w:tblLayout w:type="fixed"/>' if sized else "") + '<w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>'
+           + "".join(f'<w:gridCol w:w="{w}"/>' for w in ws) + "</w:tblGrid>"]
     for ri, r in enumerate(rows):
         head = ri < nhead
-        out.append("<w:tr>" + ("<w:trPr><w:tblHeader/></w:trPr>" if head else ""))
+        h = heights[ri] if ri < len(heights) else 0
+        pr = (f'<w:trHeight w:val="{h * 20}" w:hRule="atLeast"/>' if h else "") + ("<w:tblHeader/>" if head else "")
+        out.append("<w:tr>" + (f"<w:trPr>{pr}</w:trPr>" if pr else ""))
         ci = 0
         for txt, sp, grp in r:
             runs = _runs(txt, {"b": ""} if head else None)
             al = align[ci] if ci < len(align) else ""
             jc_xml = f'<w:jc w:val="{jc[al]}"/>' if al in jc else ""
-            out.append(f'<w:tc><w:tcPr><w:tcW w:w="{w * sp}" w:type="dxa"/>' + (f'<w:gridSpan w:val="{sp}"/>' if sp > 1 else "")
+            out.append(f'<w:tc><w:tcPr><w:tcW w:w="{sum(ws[ci:ci + sp])}" w:type="dxa"/>' + (f'<w:gridSpan w:val="{sp}"/>' if sp > 1 else "")
                        + ('<w:tcBorders><w:right w:val="single" w:sz="12" w:space="0" w:color="555555"/></w:tcBorders>' if grp else "")
                        + ('<w:shd w:val="clear" w:color="auto" w:fill="EEEEEE"/>' if head else "") + "</w:tcPr>"
                        f'<w:p><w:pPr><w:spacing w:after="40"/>{jc_xml}</w:pPr>{runs}</w:p></w:tc>')
@@ -766,15 +786,16 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         ln = lines[i]
         if "|" in ln and i + 1 < len(lines) and SEP_RE.match(lines[i + 1]) and "|" in lines[i + 1]:
             cal = ["c" if c.startswith(":") and c.endswith(":") else "r" if c.endswith(":") else "" for c in _cells(lines[i + 1])]
-            tl, j = [], i + 2
+            cols, tl, j = _table_cols(lines[i + 1]), [], i + 2
             while j < len(lines) and lines[j].strip() and "|" in lines[j]:
                 tl.append(lines[j])
                 j += 1
             last_mid = max([k for k, l in enumerate(tl) if _MID_RE.match(l)] or [-1])   # a second dashed line: the rows above it are header rows too
             rows = [_spans(ln)] + [_spans(l, merge=k < last_mid) for k, l in enumerate(tl) if not _MID_RE.match(l)]
             nhead = 1 + sum(1 for k, l in enumerate(tl) if k < last_mid and not _MID_RE.match(l))
+            heights = [_table_row(ln)] + [_table_row(l) for l in tl if not _MID_RE.match(l)]
             i, run, empty = j, False, 0
-            tbl = _table(rows, cal, nhead)
+            tbl = _table(rows, cal, nhead, cols, heights, twips - (2 * BOX_PAD if box else 0))
             body.append(_break_before(tbl) if brk else tbl)
             brk = False
             continue

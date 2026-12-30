@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.51 – 2026-12-30
+- **Resize tables with the mouse**: in *Edit*, drag the border between two columns to change their widths, the right border to make the table wider or narrower, and the line under a row to make it taller. Esc while dragging cancels, and Undo works as usual.
+- **Back to automatic**: double-click a border, or use *Table → Automatic sizes*.
+- Preview, PDF and Word use the same sizes. The widths are parts of the width of the text, so they fit any page; a row is never shorter than its text.
+- An older version still opens these tables, but with automatic sizes.
+
 ## 4.50 – 2026-12-30
 - **Where you are in Preview**: a cursor on the right of the text, always visible, shows how far down the document you are. While you scroll it says the page (*4 / 10*). Drag it, or click on its line, to move quickly.
 - **How many pages**: next to the number of words, at the top of a document. In *Edit* and *Suggest* you see the total; in *Preview* also the page you are on. Click it for the pages of the tab and of the whole document.
