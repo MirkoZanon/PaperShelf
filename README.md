@@ -371,9 +371,10 @@ Your library is never touched.
 - Groups contain only bibliographic details (title, authors, year, journal, DOI) and public notes, and
   live in secret gists on the editors' GitHub accounts: anyone with a group's code can read it, so send
   the code only to the people you invite. With **encryption** on (Settings → Groups) they are encrypted before they leave your computer
-  (XChaCha20-Poly1305, `vault.py`): GitHub sees who takes part and when, not what. The key travels in the invitation or at the end of the
-  code. CVs and researcher profiles in the library repository are encrypted too; papers, private notes and PDFs there are not. A recovery code opens everything
-  if you lose all your computers; without it nobody can. Not covered: who gets into the GitHub account of a member could add a computer to it, somebody who
+  (XChaCha20-Poly1305, `vault.py`): GitHub sees who takes part and when. The key travels in the invitation or at the end of the
+  code. CVs and researcher profiles in the library repository are encrypted too; papers, private notes and PDFs there are not. The key that opens everything
+  on a new computer is kept in a private repository of the person (`papershelf-keys`), so GitHub technically could read the files; who keeps the
+  recovery code themselves instead (the choice of 4.47, or a token without access to repositories) is the only one who has it. Not covered: who gets into the GitHub account of a member could add a computer to it, somebody who
   has left a group keeps the key they had, and what was on GitHub before stays in its history. PaperShelf only reads the gists of the editors of the groups
   you joined, and of the readers who show that they are online: a second small gist (“PaperShelf online”) says
   whether PaperShelf is on your screen, which shared document you have open and what you wrote in the last moments. You can

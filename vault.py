@@ -4,13 +4,14 @@ Keys
 ----
 * Every encrypted group (or document shared on its own) has one random key. It travels inside the invitation (already encrypted for
   the person, see inbox.py) or at the end of the code, and is never written on GitHub in the clear.
-* The RECOVERY CODE (144 random bits, shown once and again whenever asked) opens the "vault": a small encrypted file in the person's own
+* The RECOVERY CODE (144 random bits) is kept in a private repository of the person, "papershelf-keys" (apart from the library, so that who
+  gets to see only the library can't open it), or, if they prefer or their token can't do that, only by them. It opens the "vault": a small encrypted file in the person's own
   groups gist with the keys of all their groups. The keys of the CVs and profiles in the library repository come from the same code.
 * Every computer has a key pair. The private half never leaves it; the public half is a file "device-<id>.json" in the same gist. Thus the
   computers of one person hand the recovery code to each other, and a member who turns encryption on in an existing group can
   give its key to the others.
 
-What it protects from: whoever has only an old link or a gist address, and GitHub reading the files. What it doesn't: who controls the GitHub
+What it protects from: whoever has only an old link or a gist address, and, when the person keeps the code, GitHub reading the files. What it doesn't: who controls the GitHub
 account of a member could add a computer to it; and a person who was in a group keeps the key they had.
 
 Cipher: XChaCha20-Poly1305 (libsodium, through PyNaCl). The purpose of each file and its owner are authenticated with it, so a file

@@ -39,6 +39,7 @@ const Account = (() => {
       <p class="muted small">You will approve a short code on github.com. PaperShelf then sets up the following in <b>your</b> GitHub account:</p>
       <ul class="acc-list">
         <li><b>Private repository “papershelf-library”</b> – your library is kept here, so all your computers match. Only you can see it.</li>
+        <li><b>Private repository “papershelf-keys”</b> – the key that opens your encrypted documents and CVs on a new computer.</li>
         <li><b>A secret gist</b> – the data of your groups (notes, documents). Secret = only people you invite.</li>
         <li><b>Your sign-in token</b> – stored <b>only on this computer</b>, never sent anywhere except GitHub.</li>
       </ul>

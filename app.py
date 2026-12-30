@@ -4154,11 +4154,13 @@ class Locked(sharing.ShareError):
 
 def _vault(db) -> dict:
     """Keys of this computer: the recovery code (and earlier ones), its key pair, the keys of the groups {group: key}, whom else to give a
-    group's key to {group: [public keys]}. other: the vault on GitHub opens with another code."""
+    group's key to {group: [public keys]}. other: the vault on GitHub opens with another code. home: where the code is kept, "github" (a private
+    repository) or "code" (the person has it; also who turned encryption on with 4.47)."""
     d = insights.json_or(get_settings(db).get("vault"), {})
     d = d if isinstance(d, dict) else {}
     return {"code": d.get("code") or "", "saved": bool(d.get("saved")), "device": d.get("device") or "", "old": d.get("old") or [],
-            "groups": d.get("groups") or {}, "extra": d.get("extra") or {}, "other": bool(d.get("other"))}
+            "groups": d.get("groups") or {}, "extra": d.get("extra") or {}, "other": bool(d.get("other")),
+            "home": d.get("home") or ("code" if d.get("saved") else "")}
 
 
 def _vault_save(db, d):
@@ -4216,13 +4218,63 @@ def _open_copy(db, sid, owner, data, key="", born=False):
                  "recovery code in Settings → Groups; otherwise ask to be invited again.")
 
 
+KEYS_REPO, KEYS_FILE = "papershelf-keys", "papershelf-keys.json"
+_HOME_OK = set()           # accounts whose private repository has the recovery code, checked since PaperShelf started
+_HOME_NO = {}              # token -> when GitHub last said that it can't create or read that repository
+
+
+def _home_read(gh, user):
+    """The recovery codes in your private repository "papershelf-keys", the current one first ([] if there are none), and the file's sha."""
+    url = f"{sharing.API}/repos/{user}/{KEYS_REPO}"
+    r = gh._req("GET", url, headers=gh._headers())
+    if r.status_code == 404:
+        return [], None
+    if r.status_code != 200:
+        raise sharing.ShareError(f"GitHub answered {r.status_code} for {KEYS_REPO}.")
+    if r.json().get("private") is not True:
+        raise sharing.ShareError(f"The repository {KEYS_REPO} on your GitHub is public: anybody could read your key. Make it private on GitHub (Settings → Danger zone).")
+    r = gh._req("GET", f"{url}/contents/{KEYS_FILE}", headers=gh._headers())
+    if r.status_code == 404:
+        return [], ""
+    if r.status_code != 200:
+        raise sharing.ShareError(f"GitHub answered {r.status_code} for {KEYS_REPO}.")
+    try:
+        x = json.loads(base64.b64decode(r.json().get("content") or ""))
+        codes = [vault.read_code(c) for c in [x.get("code"), *(x.get("old") or [])]]
+    except (ValueError, TypeError, AttributeError):
+        codes = []
+    return [c for c in codes if c], r.json().get("sha") or ""
+
+
+def _home_write(gh, user, codes, sha) -> bool:
+    """Keep the codes there. False if this sign-in may not create the repository."""
+    if sha is None:
+        r = gh._req("POST", f"{sharing.API}/user/repos", headers=gh._headers(), json={
+            "name": KEYS_REPO, "private": True, "auto_init": False, "description": "Opens my encrypted PaperShelf files (private, managed by PaperShelf: do not delete)"})
+        if r.status_code in (401, 403, 404, 422):
+            return False
+        if r.status_code != 201 or r.json().get("private") is not True:
+            raise sharing.ShareError(f"GitHub answered {r.status_code} while creating {KEYS_REPO}.")
+    text = json.dumps({"about": "The key of your encrypted PaperShelf documents, groups and CVs. Keep this repository private, and don't delete it.",
+                       "code": codes[0], "old": codes[1:]}, indent=1) + "\n"
+    r = gh._req("PUT", f"{sharing.API}/repos/{user}/{KEYS_REPO}/contents/{KEYS_FILE}", headers=gh._headers(), json={
+        "message": "PaperShelf key", "content": base64.b64encode(text.encode()).decode(), **({"sha": sha} if sha else {})})
+    if r.status_code in (403, 404):
+        return False
+    if r.status_code not in (200, 201):          # another computer wrote it at the same moment: read again next time
+        raise sharing.ShareError(f"GitHub answered {r.status_code} while saving your key.")
+    return True
+
+
 def vault_sync(db, ident, gh, replace=False):
-    """Register this computer in your gist, and keep the vault there: the keys of your groups, for your other computers."""
+    """Register this computer in your gist, and keep the vault there: the keys of your groups, for your other computers. The code that opens
+    it is in a private repository of yours, unless you chose to keep it yourself (home "code") or this sign-in can't use repositories."""
     if not (ident["can_publish"] and vault.available()):
         return
     files = gh._gist_files(ident["src"][5:], True)
     if files is None:
         return
+    me = ident["user"]
     with _VAULT_LOCK:
         d, put = _vault(db), {}
         if not d["device"]:
@@ -4231,33 +4283,54 @@ def vault_sync(db, ident, gh, replace=False):
         name = f"device-{vault.key_id(pub)}.json"
         if name not in files:
             put[name] = {"key": pub, "at": now()}
-        pubs, ctx = sorted({*vault.devices(files), pub}), "vault|" + ident["user"].lower()
-        v = None if replace else insights.json_or(files.get("vault.json"), None)
+        pubs, ctx = sorted({*vault.devices(files), pub}), "vault|" + me.lower()
+        there = bool(files.get("vault.json")) and not replace
+        v = insights.json_or(files.get("vault.json"), None) if there else None
+        v = v if vault.is_sealed(v) else {}
         found, d["other"] = None, False
-        if files.get("vault.json") and not replace:
-            v = v if vault.is_sealed(v) else {}
-            for c in [d["code"], *d["old"], vault.read_code(vault.take([d["device"]], v.get("to"), ctx))]:
+
+        def look(codes):
+            for c in codes:
                 try:
-                    found = vault.unseal(vault.key_of(c, "vault"), v.get("box"), ctx) if c else None
+                    x = vault.unseal(vault.key_of(c, "vault"), v.get("box"), ctx) if c else None
                 except vault.VaultError:
                     continue
-                if isinstance(found, dict):
+                if isinstance(x, dict):
                     if c != d["code"]:
-                        if d["code"]:
-                            d["old"] = [*d["old"], d["code"]][-10:]
-                        d["code"], d["saved"] = c, False
-                    d["saved"] = d["saved"] or found.get("saved") is True
-                    for sid, k in (found.get("groups") or {}).items():
+                        d["old"] = [*d["old"], *([d["code"]] if d["code"] else [])][-10:]
+                        d["code"], d["saved"], d["home"] = c, False, ""
+                    if x.get("saved") is True:
+                        d["saved"], d["home"] = True, "github" if "github" in (x.get("home"), d["home"]) else "code"
+                    for sid, k in (x.get("groups") or {}).items():
                         if sharing.ID_RE.match(sid) and isinstance(k, str) and vault.KEY_RE.match(k):
                             d["groups"][sid] = min(k, d["groups"].get(sid) or k)
-                    break
-                found = None
-            d["other"] = found is None
+                    return x
+            return None
+        if there:
+            found = look([d["code"], *d["old"], vault.read_code(vault.take([d["device"]], v.get("to"), ctx))])
+        lost = there and found is None
+        if lost or (d["home"] != "code" and me not in _HOME_OK and time.time() - _HOME_NO.get(gh.token, -1e9) > 3600):
+            kept, sha = _home_read(gh, me)
+            if lost and kept:
+                found = look(kept)
+            d["other"] = there and found is None
+            if not d["other"] and d["home"] != "code":
+                if not d["code"]:
+                    d["code"] = kept[0] if kept else vault.new_code()
+                codes = [d["code"], *[c for c in kept if c != d["code"]]][:10]
+                if codes == kept or _home_write(gh, me, codes, sha):
+                    d.update(saved=True, home="github")
+                    _HOME_OK.add(me)
+                else:
+                    _HOME_NO[gh.token] = time.time()          # the person keeps the code: PaperShelf asks
+                    if d["home"] == "github":
+                        d.update(home="", saved=False)
+                d["old"] = [*d["old"], *[c for c in kept if c not in (d["code"], *d["old"])]][-10:]
         if not d["other"]:
             if not d["code"] and d["groups"]:
-                d["code"] = vault.new_code()         # not shown yet: PaperShelf asks to save it
-            want = {"groups": d["groups"], "saved": d["saved"]}
-            if d["code"] and (found != want or {vault.key_id(p) for p in pubs} - set((v or {}).get("to") or {})):
+                d["code"] = vault.new_code()
+            want = {"groups": d["groups"], "saved": d["saved"], "home": d["home"]}
+            if d["code"] and (found != want or {vault.key_id(p) for p in pubs} - set(v.get("to") or {})):
                 put["vault.json"] = {"papershelf_sealed": 1, "box": vault.seal(vault.key_of(d["code"], "vault"), want, ctx), "to": vault.give(pubs, d["code"], ctx)}
         _vault_save(db, d)
     LIVE.forget()
@@ -4319,7 +4392,7 @@ def share_seal(sid):
     if request.method == "GET":
         return jsonify(**who)
     if not _vault(db)["saved"]:
-        return error("Save your recovery code first.")
+        return error("Turn on encryption first (Settings → Groups).")
     if r["old"] and not (request.get_json(silent=True) or {}).get("force"):
         return jsonify(error="Some people must update PaperShelf first: " + ", ".join(r["old"]) + ".", **who), 409
     _hold_state()
@@ -4347,7 +4420,7 @@ def _vault_state(db) -> dict:
         if row["id"] not in keys and _my_author(st, ident):
             n = len([m for m in sharing.members(st) if m not in (ident["user"], ident["local"])])
             plain.append({"id": row["id"], "name": st["name"]["v"], "kind": st.get("kind") or "", "others": n})
-    return {"available": vault.available(), "saved": d["saved"], "started": bool(d["code"]), "other": d["other"], "connected": ident["can_publish"],
+    return {"available": vault.available(), "saved": d["saved"], "home": d["home"], "manual": not ident["can_publish"] or ident["token"] in _HOME_NO, "other": d["other"], "connected": ident["can_publish"],
             "sync": bool(s.get("sync_repo")), "locked": _int(s.get("vault_locked")) or 0, "sealed": on, "plain": sorted(plain, key=lambda x: x["name"].lower())}
 
 
@@ -4356,10 +4429,10 @@ def vault_get():
     return jsonify(_vault_state(get_db()))
 
 
-@app.post("/api/vault/<any(start,saved,enter,replace):what>")
+@app.post("/api/vault/<any(start,saved,enter,replace,github):what>")
 def vault_set(what):
     """start: show the recovery code (made now if there is none). saved: it is in a safe place, encryption begins. enter: the code of
-    another computer. replace: that code is lost, begin again with a new one."""
+    another computer. replace: that code is lost, begin again with a new one. github: keep the code in a private repository too, so that signing in is enough."""
     db = get_db()
     if not vault.available():
         return error(vault.MISSING)
@@ -4376,7 +4449,7 @@ def vault_set(what):
                 if not d["code"]:
                     d["code"] = vault.new_code()
                     _vault_save(db, d)
-                return jsonify(code=d["code"], saved=d["saved"])
+                return jsonify(code=d["code"], saved=d["saved"], home=d["home"])
             if what == "enter":
                 code = vault.read_code(b.get("code"))
                 if not code:
@@ -4384,7 +4457,7 @@ def vault_set(what):
                 before = json.loads(json.dumps(d))
                 if d["code"] and d["code"] != code:
                     d["old"] = [*d["old"], d["code"]][-10:]
-                d["code"], d["saved"] = code, True
+                d.update(code=code, saved=True, home="code")
                 _vault_save(db, d)
                 vault_sync(db, ident, gh)
                 if _vault(db)["other"]:
@@ -4393,14 +4466,29 @@ def vault_set(what):
             if what == "replace":
                 if d["code"]:
                     d["old"] = [*d["old"], d["code"]][-10:]
-                d.update(code=vault.new_code(), saved=False, other=False)
+                d.update(code=vault.new_code(), saved=False, other=False, home="")
+                _HOME_OK.discard(ident["user"])
                 _vault_save(db, d)
                 vault_sync(db, ident, gh, replace=True)
-                return jsonify(code=d["code"], saved=False)
+                d = _vault(db)
+                return jsonify(code=d["code"], saved=d["saved"], home=d["home"])
+            if what == "github":
+                if d["home"] != "github":
+                    _HOME_OK.discard(ident["user"])
+                    _HOME_NO.pop(ident["token"], None)
+                    _vault_save(db, {**d, "home": "github"})
+                    try:
+                        vault_sync(db, ident, gh)
+                    except (sharing.ShareError, vault.VaultError):
+                        _vault_save(db, d)
+                        raise
+                    if _vault(db)["home"] != "github" or ident["user"] not in _HOME_OK:
+                        _vault_save(db, d)
+                        return error("This sign-in can't create private repositories on GitHub. Click the person icon at the top and choose Sign in with GitHub, then try again.")
             if what == "saved":
                 if not d["code"] or d["other"]:
                     return error("There is no recovery code yet.")
-                d["saved"] = True
+                d.update(saved=True, home=d["home"] or "code")
                 _vault_save(db, d)
                 vault_sync(db, ident, gh)
         except sharing.ShareError as exc:
@@ -4425,7 +4513,7 @@ def vault_clean_history():
     """The old, readable copies of the CVs in the history of the library repository: taken out, on request."""
     db = get_db()
     if not _vault(db)["saved"]:
-        return error("Save your recovery code first.")
+        return error("Turn on encryption first (Settings → Groups).")
     if not sync_lock.acquire(blocking=False):
         return error("A sync is running. Try again in a minute.", 409)
     try:

@@ -2,6 +2,13 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.48 – 2026-12-30
+- **Encryption without a code to save**: if you signed in with GitHub, encryption now turns on by itself for your CVs, researcher profiles and new documents and groups. The key is kept in a private repository of your GitHub, “papershelf-keys”: on a new computer, signing in is enough to open everything. Don't delete that repository.
+- **What this means**: people with an old link or without an invitation can't read your files. GitHub itself technically could, because it also keeps the key.
+- **If you already saved a recovery code**, nothing changes: your key is not sent to GitHub, unless you choose *Keep it in my private GitHub too* in *Settings → Groups → Encryption*.
+- If PaperShelf is connected with a token that can't create repositories, it asks you to save a recovery code, as before.
+- Documents and groups from before still have to be turned on, in their window or in *Settings → Groups*.
+
 ## 4.47 – 2026-12-30
 - **Encryption**: what PaperShelf keeps on GitHub can now be encrypted, so that only you and the people you invite can read it, not GitHub nor someone with an old link. It covers documents and groups (text, comments, pictures, notes, names), what you write live, and in *My computers* your **CVs and researcher profiles**.
 - **To turn it on**: PaperShelf offers it after the update, or *Settings → Groups → Encryption*. You save a **recovery code** once: you need it only if you lose all your computers, and without it nobody can open your files again. Your other computers get access by themselves.
