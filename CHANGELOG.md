@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.52 – 2026-12-30
+- **New line inside a list item**: in a document, **Shift + Enter** in a list goes to a new line of the same item, lined up with its text. **Enter** still makes the next item, also from the second line of one.
+- **Deleting a bullet or a number** (Backspace at the beginning of an item) no longer takes the text out of the list: it stays lined up with the item above. Backspace again joins it to the line above. To leave the list, press Enter on an empty item or line, or Shift + Tab on a line without a bullet.
+- **Tab under an item** lines the text up with the item, instead of going further in. When an item changes level, all its lines go with it.
+- It looks the same in Edit, Suggest, Preview, PDF and Word. In an older version these lines appear as indented text under the item.
+
 ## 4.51 – 2026-12-30
 - **Resize tables with the mouse**: in *Edit*, drag the border between two columns to change their widths, the right border to make the table wider or narrower, and the line under a row to make it taller. Esc while dragging cancels, and Undo works as usual.
 - **Back to automatic**: double-click a border, or use *Table → Automatic sizes*.

@@ -258,6 +258,34 @@ def box_lines(lines: list) -> dict:
     return out
 
 
+def cont_lines(lines: list) -> dict:
+    """{line index: (index of its item, its level, how many characters are only the place)} for the other lines of the items of a list: "- one", then "  two" (as contLines in notes.js)."""
+    out, st, code = {}, [], False
+    for i, l in enumerate(lines):
+        if re.match(r"^\s*```", l):
+            code, st = not code, []
+            continue
+        if code:
+            continue
+        m = re.match(r"^(\s*)(?:[-*+]|\d+[.)])\s", l)
+        if m:
+            lvl = len(m.group(1).replace("\t", "  ")) // 2
+            st = [x for x in st if x[1] < lvl] + [(i, lvl)]
+            continue
+        ws = re.match(r"^[ \t]*", l).group(0)
+        st = [x for x in st if x[1] < len(ws.replace("\t", "  ")) // 2]
+        nxt = lines[i + 1] if i + 1 < len(lines) else ""
+        if not st or re.match(r"^\s*(?:>|\||(?:-{3,}|\*{3,})\s*$)", l) or ("|" in l and "|" in nxt and SEP_RE.match(nxt)):
+            st = []
+            continue
+        n = w = 0
+        while w < 2 * (st[-1][1] + 1):
+            w += 2 if ws[n] == "\t" else 1
+            n += 1
+        out[i] = (*st[-1], n)
+    return out
+
+
 def _tint(color: str) -> str:
     """The light background of a box: its color, mostly white."""
     return "".join(f"{round(int(color[k:k + 2], 16) * .1 + 255 * .9):02X}" for k in (0, 2, 4))
@@ -573,6 +601,14 @@ def _para(line: str, al: str = "", first: bool = False):
     return f'<w:p>{"<w:pPr>" + pr + "</w:pPr>" if pr else ""}{_runs(line)}</w:p>'
 
 
+def _cont(text: str, item: str, lvl: int, al: str = "") -> str:
+    """One more line in an item of a list, lined up with the text of the item."""
+    tm = LIST_RE.match(item)
+    wide = 227 if tm and tm.group(4) in ("i", "I") and tm.group(2)[0].isdigit() else 0
+    jc = f'<w:jc w:val="{"both" if al == "justify" else al}"/>' if al else ""
+    return f'<w:p><w:pPr><w:ind w:left="{567 + 425 * min(6, lvl) + wide}"/>{jc}</w:pPr>{_runs(text)}</w:p>'
+
+
 def img_size(raw: bytes):
     """(width, height) in pixels of a JPEG, PNG, GIF or WebP; (480, 320) when it cannot be read."""
     try:
@@ -769,6 +805,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
     body, media, i = [], [], 0
     empty = 0          # how many empty lines in a row
     al, run, brk = dflt, False, False          # the alignment of the paragraph being written, whether we are inside one, a page break to come
+    conts = cont_lines(lines)
     boxes, box = box_lines(lines), None          # box: the one being written: (what it looks like, where it begins in body, whether it starts a page)
     twips = 11906 - 2 * 1304 if not mm else room // 635
     if letter and not mm:
@@ -824,6 +861,13 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         empty = 0 if ln.strip() else empty + 1
         if empty == 1 and brk:           # after a page break the first empty line only separates; the others move the text down
             i += 1
+            continue
+        if i in conts and ln.strip() and not IMG_RE.fullmatch(WIDTH_RE.sub(r"\1", ln.strip())):          # one more line in an item: right under the one before
+            at, lvl, n = conts[i]
+            if i - 1 == at or i - 1 in conts:
+                body[-1] = re.sub(r"^(<w:p><w:pPr>(?:<w:pageBreakBefore/>)?)(<w:ind )", r'\1<w:spacing w:after="0"/>\2', body[-1])
+            body.append(_cont(WIDTH_RE.sub(r"\1", ln[n:]), lines[at], lvl, al))
+            run, i = False, i + 1
             continue
         by = re.fullmatch(r"_(.+)_", ln) if len(body) <= 2 and not media else None       # the line with the authors and the date, under the title
         if by:

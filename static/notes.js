@@ -78,6 +78,22 @@ const Notes = (() => {
   };
   const LIST_CSS = ['decimal', ...Object.values(NUMS)].map(x => `@counter-style ps-${x}{system:extends ${x};suffix:') '}`).join('');
   { const e = document.createElement('style'); e.textContent = LIST_CSS; document.head.appendChild(e); }
+  /* more lines in an item: a line right under it that begins with the spaces of the next level ("- one" and then "  two") goes on in the same item, lined up with its
+     text. For each line null, or {i: the line of its item, lvl: its level, n: how many characters are only the place, end: an empty line with nothing after it in the
+     item, which only the editor shows}. Older versions show an indented paragraph. The same rules are in docexport.py. */
+  function contLines(L) {
+    const out = new Array(L.length).fill(null); let st = [], code = false, blank = [];
+    const stop = () => { for (const k of blank) k.end = true; blank = []; };
+    for (let i = 0; i < L.length; i++) {
+      const l = L[i]; if (/^\s*```/.test(l)) { code = !code; st = []; stop(); continue; } if (code) continue;
+      const m = /^(\s*)(?:[-*+]|\d+[.)])\s/.exec(l); if (m) { const lvl = m[1].replace(/\t/g, '  ').length >> 1; st = st.filter(x => x.lvl < lvl); st.push({i, lvl}); stop(); continue; }
+      const ws = st.length ? /^[ \t]*/.exec(l)[0] : '', c = ws.replace(/\t/g, '  ').length >> 1; st = st.filter(x => x.lvl < c);
+      if (!st.length || /^\s*(?:>|\||(?:-{3,}|\*{3,})\s*$)/.test(l) || (l.includes('|') && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(L[i + 1] || '') && L[i + 1].includes('|'))) { st = []; stop(); continue; }
+      const own = st[st.length - 1]; let n = 0; for (let w = 0; w < 2 * (own.lvl + 1); n++) w += ws[n] === '\t' ? 2 : 1;
+      out[i] = {i: own.i, lvl: own.lvl, n}; if (l.trim()) blank = []; else blank.push(out[i]);
+    }
+    stop(); return out;
+  }
   // layout marks of the documents: {center} (left, right, justify) at the start of a paragraph, heading, list item or quote; <!-- page break -->
   const ALIGN = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
   const alOf = t => { const m = ALIGN.exec(t); return m ? [` class="al-${m[1]}"`, t.slice(m[0].length)] : ['', t]; };
@@ -85,6 +101,7 @@ const Notes = (() => {
   function md(src, {spaces = false} = {}) {
     const src0 = String(src || '').replace(/\r\n/g, '\n'), boxes = new Map(src0.includes('<!-- box: ') ? boxLines(src0.split('\n')).flatMap(b => [[b.a, `<div class="dx-box ${boxCls(b.spec)}">`], [b.b, '</div>']]) : []);
     const lines = src0.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split('\n');
+    const cont = spaces ? contLines(src0.split('\n')) : [];
     const out = []; let para = [], pAl = '', list = null, quote = [], inCode = false, code = [], empty = 0;
     const line = t => { const n = spaces ? /^\s*/.exec(t)[0].length : 0; return (n ? `<span class="dx-ind">${t.slice(0, n)}</span>` : '') + inline(t.slice(n)); };
     const fPara = () => { if (para.length) { out.push(`<p${pAl}>` + para.map(line).join('<br>').replace(/(<img class="dx-img"[^>]*>)<br>/g, '$1') + '</p>'); para = []; } pAl = ''; };
@@ -98,6 +115,10 @@ const Notes = (() => {
     for (let i = 0; i < lines.length; i++) {
       const ln = lines[i];
       if (!inCode && /^&lt;!-- (?:box: [\w ]+|\/box) --&gt;\s*$/.test(ln)) { fPara(); fList(); fQuote(); if (boxes.has(i)) out.push(boxes.get(i)); empty = 0; continue; }
+      if (cont[i] && !cont[i].end && list) {      // one more line in an item
+        while (list.up && list.lvl > Math.min(6, cont[i].lvl)) endList();
+        const t = line(ln.slice(cont[i].n)); list.items.push(list.items.pop().replace(/<\/li>$/, '') .replace(/(<\/[uo]l>)?$/, (_, sub) => (sub || '<br>') + t + '</li>')); empty = 0; continue;
+      }
       if (spaces && !inCode) {
         if (!ln.trim()) empty++;
         else { if (empty > 1 && !/^&lt;!-- (?:page break|references) --&gt;\s*$/.test(ln)) out.push(`<div class="dx-empty">${'<br>'.repeat(empty - 1)}</div>`); empty = 0; }
@@ -455,6 +476,6 @@ const Notes = (() => {
 
   const undock = () => { if (cur?.m?.dock) cur.m.close(); };
   const draft = () => (cur?.m?.dock && $('.nc:not(.nc-edit) .nc-text', cur.m.el)?.value.trim()) || '';
-  return {FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, boxCls, COL_MIN, ROW_MIN, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
+  return {FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, boxCls, contLines, COL_MIN, ROW_MIN, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
     isOpen: () => !!cur && !cur.m.dock, docked: () => !!cur?.m?.dock};
 })();

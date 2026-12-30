@@ -91,13 +91,17 @@ const Rich = (() => {
   function boxesOf(text, L, struck) {
     if (!text.includes('<!-- box: ')) return [];
     const at = []; let o = 0; for (const l of L) { at.push(o); o += l.length + 1; }
-    const live = struck.length ? L.map((l, i) => { let s = '', q = at[i]; const e = q + l.length; if (!l.includes('box')) return l; for (const [a, b] of struck.slice().sort((x, y) => x[0] - y[0])) { if (b <= q || a >= e) continue; s += text.slice(q, Math.max(q, a)); q = b; } return s + text.slice(Math.min(q, e), e); }) : L;
-    return Notes.boxLines(live).map(b => ({...b, o: {f: at[b.a], t: at[b.a] + L[b.a].length}, c: {f: at[b.b], t: at[b.b] + L[b.b].length}}));
+    return Notes.boxLines(liveLines(text, L, struck, 'box')).map(b => ({...b, o: {f: at[b.a], t: at[b.a] + L[b.a].length}, c: {f: at[b.b], t: at[b.b] + L[b.b].length}}));
+  }
+  // the lines without what a suggestion deletes (only those with some words in them, if given)
+  function liveLines(text, L, struck, only = '') {
+    const at = []; let o = 0; for (const l of L) { at.push(o); o += l.length + 1; }
+    return struck.length ? L.map((l, i) => { let s = '', q = at[i]; const e = q + l.length; if (!l.includes(only)) return l; for (const [a, b] of struck.slice().sort((x, y) => x[0] - y[0])) { if (b <= q || a >= e) continue; s += text.slice(q, Math.max(q, a)); q = b; } return s + text.slice(Math.min(q, e), e); }) : L;
   }
   // the whole text: {lines: [{f, t, cls, …}], toks: [...], tables, boxes} with places counted from the start of the text.
   // struck: the pieces that a suggestion deletes [[from, to]]: they are read by themselves, as if they were not part of the line
   function scan(text, caret, struck = []) {
-    const L = text.split('\n'), lines = [], toks = [], tables = [], boxes = boxesOf(text, L, struck), edges = new Set(boxes.flatMap(b => [b.a, b.b])); let o = 0, code = false, table = 0, al = '';
+    const L = text.split('\n'), lines = [], toks = [], tables = [], boxes = boxesOf(text, L, struck), edges = new Set(boxes.flatMap(b => [b.a, b.b])), cont = Notes.contLines(liveLines(text, L, struck)); let o = 0, code = false, table = 0, al = '';
     const put = k => { if (k.t > k.f) toks.push(k); };
     const words = (s, f, c, cell) => {      // the marks inside a piece of a line
       const cut = struck.filter(([a, b]) => a < f + s.length && b > f).map(([a, b]) => [Math.max(0, a - f), Math.min(s.length, b - f)]);
@@ -114,6 +118,12 @@ const Rich = (() => {
       if (/^\s*```/.test(s)) { code = !code; x.cls = 'dx-r-code dx-r-dim'; al = ''; continue; }
       if (code) { x.cls = 'dx-r-code'; continue; }
       if (edges.has(i)) { add({f: 0, t: s.length, k: 'atom', w: 'bx'}); al = ''; continue; }
+      if (cont[i]) {      // one more line in an item of a list: lined up with its text
+        const k = cont[i], it = lines[k.i]; let p = 0; const gone = () => { for (const [a, b] of struck) if (a === at + p && b <= at + s.length && b > a && PRE.test(text.slice(a, b))) { add({f: p, t: b - at, k: 'line', gone: 1}); p = b - at; } };
+        gone(); const n = Math.min(k.n, /^[ \t]*/.exec(s.slice(p))[0].length); add({f: p, t: p + n, k: 'line'}); p += n; gone();
+        x.cls = 'dx-r-lc'; x.block = 'lc'; x.ind = Math.min(6, k.lvl); if (it.wide) x.wide = 1; if (it.al) x.al = it.al; al = '';
+        words(s.slice(p), at + p, caret >= at + p && caret <= at + s.length ? caret - at - p : -1); continue;
+      }
       if (isRow(s) && isSep(L[i + 1] || '') && !isSep(s)) {
         const T = tableFrom(L, i, at, caret, put); tables.push(T); table = T.n - 1; al = ''; x.row = T.rows[0]; x.table = T;
         for (const r of T.rows) for (const c of r.cells) if (c.t > c.f) words(text.slice(c.f, c.t), c.f, caret >= c.f && caret <= c.t ? caret - c.f : -1, true);
@@ -479,7 +489,7 @@ const Rich = (() => {
     });
     D('selectionStart', () => view.state.selection.main.from); D('selectionEnd', () => view.state.selection.main.to);
     const offEsc = p => { const k = info(view.state).toks.find(x => x.k === 'esc' && x.t === p); return k ? k.f : p; };
-    ta.setSelectionRange = (a, b) => { a = offEsc(clamp(a)); b = offEsc(clamp(b == null ? a : b)); if (a === b) { a = b = snap(view.state, a, 0); const k = info(view.state).toks.find(x => x.p && !x.shown && x.f < a && a < x.t); if (k) a = b = k.k === 'open' ? k.t : k.f; } const m = view.state.selection.main; if (m.from !== a || m.to !== b) view.dispatch({selection: {anchor: a, head: b}, annotations: ext.of(true)}); };
+    ta.setSelectionRange = (a, b) => { a = offEsc(clamp(a)); b = offEsc(clamp(b == null ? a : b)); if (a === b) { a = b = snap(view.state, a, 0); const k = info(view.state).toks.find(x => x.p && !x.shown && x.f < a && a < x.t); if (k) a = b = k.k === 'open' ? k.t : k.f; const l = info(view.state).toks.find(x => x.k === 'line' && !x.shown && x.f < a && a < x.t); if (l) a = b = l.t; } const m = view.state.selection.main; if (m.from !== a || m.to !== b) view.dispatch({selection: {anchor: a, head: b}, annotations: ext.of(true)}); };
     ta.setRangeText = (s, a, b) => swap(clamp(a), clamp(b), s, {anchor: clamp(a) + s.length});
     ta.user = (ed, sel, ev = 'input.box') => { if (ed.length) view.dispatch({changes: ed.map(x => ({from: x.at, to: x.at + (x.del || 0), insert: view.state.toText(x.del ? x.ins || '' : ownLine(view.state, x.at, x.ins || ''))})), ...(sel ? {selection: {anchor: sel[0], head: sel[1] ?? sel[0]}} : {}), userEvent: ev, scrollIntoView: !!sel}); else if (sel) ta.setSelectionRange(sel[0], sel[1]); };
     // Suggest: another text with other pieces struck out, in one go
@@ -504,6 +514,7 @@ const Rich = (() => {
     // the styles at the cursor, for the buttons of the toolbar; the formatted piece of one style around it
     ta.stylesAt = p => { const {toks, lines} = info(view.state), s = new Set(), x = lines.find(l => p <= l.t); for (const k of toks) if (k.k === 'open' && k.t <= p && p <= k.p.close.f) { if (k.p.s === 'bi') { s.add('bold'); s.add('italic'); } else s.add(k.p.s); } if (x?.block) s.add(x.block === 'h' ? 'h' + x.lvl : x.block); return s; };
     ta.pairAt = (p, st) => { const k = info(view.state).toks.find(x => x.k === 'open' && x.t <= p && p <= x.p.close.f && (x.p.s === st || (x.p.s === 'bi' && (st === 'bold' || st === 'italic')))); return k ? {from: k.f, start: k.t, end: k.p.close.f, to: k.p.close.t, both: k.p.s === 'bi', url: k.p.url} : null; };
+    ta.struckIn = (a, b) => view.state.field(K).some(([x, y]) => x <= b && y >= a);      // does a suggestion delete something there?
     ta.boxAt = (a, b = a) => { const x = info(view.state).boxes.find(k => k.o.f <= b && k.c.t >= a); return x || null; };
     // the size (st 'sz') or the font ('fn') given to the text at a place ('': none); fwd: the text that begins there, past the marks in between
     ta.valueAt = (st, p, fwd) => {

@@ -2362,10 +2362,12 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     const L = []; let o = 0; for (const t of v.split('\n')) { L.push({o, t}); o += t.length + 1; }
     const kind = t => !t.trim() ? '' : TAB_RE.test(t) || /^<!--.*-->\s*$/.test(t) || /^\s*(-{3,}|\*{3,}|```.*)\s*$/.test(t) || /^\s*\|/.test(t) ? 'x' : /^(#{1,6}\s|\s*([-*+]|\d+[.)])\s|>)/.test(t) ? 'b' : 'p';
     let a = L.findIndex(l => s <= l.o + l.t.length), b = L.findIndex(l => e <= l.o + l.t.length); if (b < 0) b = L.length - 1;
-    if (kind(L[a].t) === 'p') while (a > 0 && kind(L[a - 1].t) === 'p') a--;
-    if (kind(L[b].t) === 'p') while (b < L.length - 1 && kind(L[b + 1].t) === 'p') b++;
+    const K = Notes.contLines(L.map(l => l.t)), par = i => !K[i] && kind(L[i].t) === 'p'; if (K[a]) { const one = a === b; a = K[a].i; if (one) b = a; }      // the other lines of an item are aligned with it
+    if (par(a)) while (a > 0 && par(a - 1)) a--;
+    if (par(b)) while (b < L.length - 1 && par(b + 1)) b++;
     const out = []; let run = null;
     for (let i = a; i <= b; i++) {
+      if (K[i]) { run = null; continue; }
       const {o: at, t} = L[i], k = kind(t), pre = k === 'b' ? /^(#{1,6}\s+|\s*([-*+]|\d+[.)])\s+(?:\{list:\w+\}[ \t]*)?|>\s?)/.exec(t)?.[0].length || 0 : 0, m = AL_MARK.exec(t.slice(pre));
       if (k !== 'p') run = null;
       if (k === 'x' || (!k && a !== b)) continue;
@@ -2558,40 +2560,64 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     const ol = m[3] != null, sty = (ol ? Notes.NUMS : Notes.BULLETS)[m[6]] ? m[6] : '';
     return {ws: m[1], lvl: m[1].replace(/\t/g, '  ').length >> 1, type: m[5] ? 'task' : ol ? `ol:${sty}:${m[4]}` : `ul:${sty}:`, n: ol ? +m[3] : 0, len: m[0].length};
   }
+  // the line with a place of the text; K: which lines go on in an item (notes.js)
+  function lineOf(v, p) { const L = v.split('\n'); let i = 0, o = 0; while (p > o + L[i].length) o += L[i++].length + 1; return {L, i, o, t: L[i], K: Notes.contLines(L)}; }
+  const typeAt = (ta, s) => { if (ta.rich) return ta.type(s); const v = ta.value, a = ta.selectionStart; ta.value = v.slice(0, a) + s + v.slice(ta.selectionEnd); const p = a + s.length; ta.setSelectionRange(p, p); editTo(ta.value); autosize(ta); };
+  /* Enter and Backspace in a list. Enter: the next item, also from the second line of one; on an empty line it ends the list. Shift + Enter: a new line in the same item.
+     Backspace at the beginning of an item takes only the bullet away: the text stays where it is, as one more line of the item above; again, and it joins the line above. */
+  function listEnter(t, shift) {
+    const v = t.value, s = t.selectionStart, {L, i, o, t: l, K} = lineOf(v, s), k = K[i], x = k ? null : listItem(l), in_ = s - o >= (k ? k.n : x ? x.len : Infinity);
+    if (shift) { if (!in_) return false; typeAt(t, '\n' + '  '.repeat((k || x).lvl + 1)); return true; }
+    if (s !== t.selectionEnd || (k && !in_)) return false;
+    if (k && !l.trim()) { setText(t, v.slice(0, o) + v.slice(o + l.length), o); tblTools(); return true; }
+    const m = (k ? L[k.i] : v.slice(o, s)).match(/^(\s*)(- \[[ x]\] |[-*] (?:\{list:\w+\} ?)?|(\d+)([.)] (?:\{list:\w+\} ?)?)|> )(.*)$/); if (!m) return false;
+    if (!k && !m[5].trim()) { setText(t, v.slice(0, o) + v.slice(s), o); tblTools(); return true; }   // an empty item ends the list
+    typeAt(t, '\n' + (m[3] ? m[1] + (+m[3] + 1) + m[4] : m[2].startsWith('- [') ? `${m[1]}- [ ] ` : m[1] + m[2])); return true;
+  }
+  function listBack(t) {
+    const v = t.value, s = t.selectionStart; if (s !== t.selectionEnd || !s) return false;
+    const {L, i, o, t: l, K} = lineOf(v, s), k = K[i], x = k ? null : listItem(l); if (!i || t.struckIn?.(o, o + l.length)) return false;
+    if (k) { if (s - o !== k.n) return false; put(t, [{at: o - 1, del: k.n + 1, ins: ''}], o - 1); tblTools(); return true; }
+    if (!x || s - o !== x.len + (AL_MARK.exec(l.slice(x.len))?.[0].length || 0)) return false;
+    const up = Notes.contLines([...L.slice(0, i), '  '.repeat(x.lvl + 1) + 'x'])[i]; if (!up) return false;      // the first item: nothing above to stay in
+    const ins = '  '.repeat(up.lvl + 1); put(t, [{at: o, del: s - o, ins}], o + ins.length); tblTools(); return true;
+  }
   // gives a type to the selected lines or, with only the cursor in an item, to its list (the items of its level); the type they already have takes the list off
   function listType(type) {
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
     const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, L = []; let o = 0; for (const t of v.split('\n')) { L.push({o, t, x: listItem(t)}); o += t.length + 1; }
+    const K = Notes.contLines(L.map(l => l.t));
     if (ta.rich ? ta.cell(s) : Clip.tableAt(v, s)) return toast('Titles, lists and other tables don’t go inside a table.', 'info');
     const at = p => L.findIndex(l => p <= l.o + l.t.length), a = at(s), b = at(e > s && v[e - 1] === '\n' ? e - 1 : e), one = L[a].x;
-    let T = []; for (let i = a; i <= b; i++) if (a === b || (L[i].t.trim() && !/^\s*\||^<!--.*-->\s*$/.test(L[i].t))) T.push(i); if (!T.length) return;
+    let T = []; for (let i = a; i <= b; i++) if (a === b || K[i]?.i >= a ? a === b : (L[i].t.trim() && !/^\s*\||^<!--.*-->\s*$/.test(L[i].t))) T.push(i); if (!T.length) return;
     const off = T.every(i => L[i].x?.type === type), whole = !off && s === e && one;
-    if (whole) for (const d of [-1, 1]) for (let i = a + d; L[i]?.x && L[i].x.lvl >= one.lvl; i += d) { if (L[i].x.lvl > one.lvl) continue; if (L[i].x.type !== one.type) break; T.push(i); }
+    if (whole) for (const d of [-1, 1]) for (let i = a + d; K[i] || (L[i]?.x && L[i].x.lvl >= one.lvl); i += d) { if (K[i] || L[i].x.lvl > one.lvl) continue; if (L[i].x.type !== one.type) break; T.push(i); }
     T.sort((x, y) => x - y);
     const [kind, sty, sep] = type.split(':'), n = [], ed = [];
     for (const i of T) {
-      const {o: from, t, x} = L[i], lvl = x?.lvl || 0; let mark = '';
+      const {o: from, t, x} = L[i], lvl = x?.lvl ?? K[i]?.lvl ?? 0; let mark = '';
       if (!off) {
         if (kind === 'ol') {
           n.length = Math.min(n.length, lvl + 1);      // a new list inside the next item
           if (n[lvl] == null) { const p = L[i - 1]?.x; n[lvl] = /^ol/.test(x?.type) && (whole || !(p?.lvl === lvl && /^ol/.test(p.type))) ? x.n - 1 : lastNumber(v.slice(0, from), type, lvl); }
           mark = `${++n[lvl]}${sep} `;
         } else mark = '- ';
-        mark = (x?.ws || '') + mark + (sty ? `{list:${sty}} ` : kind === 'task' ? '[ ] ' : '');
+        mark = (x ? x.ws : '  '.repeat(lvl)) + mark + (sty ? `{list:${sty}} ` : kind === 'task' ? '[ ] ' : '');
       }
       const del = x ? x.len : /^(?:#{1,6}\s+|\s*>\s?|[ \t]+)?/.exec(t)[0].length; if (t.slice(0, del) !== mark) ed.push({at: from, del, ins: mark});
+      if (off) K.forEach((k, j) => { if (k?.i === i) ed.push({at: L[j].o, del: k.n, ins: ''}); });      // its other lines go out of the list with it
     }
-    if (!ed.length) return;
+    if (!ed.length) return; ed.sort((p, q) => p.at - q.at);
     const move = p => { let d = 0; for (const x of ed) { if (x.at > p) break; d += p >= x.at + x.del ? x.ins.length - x.del : x.at + x.ins.length - p; } return p + d; };
     const s2 = move(s); put(ta, ed, s2, Math.max(s2, move(e))); paintSide(); tblTools();
   }
   // the number of the last item of the same type above, in the same section (0 = none): a new list goes on from there, also after a paragraph
   function lastNumber(above, type, lvl) {
-    const L = above.split('\n');
+    const L = above.split('\n'), K = Notes.contLines(L);
     for (let i = L.length - 1; i >= 0; i--) {
       if (/^#{1,6}\s/.test(L[i]) || TAB_RE.test(L[i]) || /^\s*(-{3,}|\*{3,})\s*$/.test(L[i])) return 0;
       const x = listItem(L[i]); if (x && x.lvl === lvl && /^ol/.test(x.type)) return x.type === type ? x.n : 0;
-      if (lvl && L[i].trim() && (!x || x.lvl < lvl)) return 0;
+      if (lvl && L[i].trim() && !K[i] && (!x || x.lvl < lvl)) return 0;
     }
     return 0;
   }
@@ -3345,7 +3371,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     const rep = c.rep || '', at = c.anchor ? (c.ins ? visAfter(B, c.anchor[1]) : visBefore(B, c.anchor[0])) : 0, end = c.ins ? at : visAfter(B, c.anchor[1]);
     if (at != null && end != null) {      // the marks at the beginning of a line
       const o = B.off[at], ls = B.text.lastIndexOf('\n', o - 1) + 1, nl = B.text.indexOf('\n', B.off[end]), le = nl < 0 ? B.text.length : nl, was = B.text.slice(ls, nl < 0 || nl > le ? le : nl), will = B.text.slice(ls, o) + rep + B.text.slice(B.off[end], le);
-      if (!was.includes('\n') && !will.includes('\n') && o - ls <= (PREFIX.exec(was)?.[0].length || 0)) { const x = blockName(was), y = blockName(will); if (x !== y && words(was) === words(will)) return {fmt: y}; }
+      if (!was.includes('\n') && !will.includes('\n') && o - ls <= (PREFIX.exec(was)?.[0].length || 0)) { const x = blockName(was), y = blockName(will); if (x !== y && words(was).trim() === words(will).trim()) return {fmt: listItem(was) && /^[ \t]+\S/.test(will) && !listItem(will) ? 'no bullet or number' : y}; }
       if (/^\s*\|[\s:|-]+\|\s*$/.test(was) && /^\s*\|[\s:|-]+\|\s*$/.test(will)) return {fmt: 'alignment of a column'};
     }
     { const bx = /^\s*<!-- (?:box: \w+ (\w+) \w+|(\/box)) -->\s*$/, r = bx.exec(rep), n = bx.exec(now || ''); if (r && (!now || n)) return {fmt: r[2] ? 'end of the box' : `${r[1]} box`}; if (!rep && n) return {fmt: n[2] ? 'no end of the box' : 'no box'}; }
@@ -3741,9 +3767,11 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
   // Tab and Shift + Tab in the text: a tab at the cursor; with some text selected, all its lines move in or out. In a list the item changes level, as rich.js does for one item.
   function tabKey(ta, dir) {
     const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, ed = [], from = v.lastIndexOf('\n', s - 1) + 1, to = e > s && v[e - 1] === '\n' ? e - 1 : e;
-    for (let o = from; o <= to;) {
-      const n = v.indexOf('\n', o), t = v.slice(o, n < 0 ? v.length : n), li = /^\s*(?:[-*+]|\d+[.)])\s/.test(t), one = s === e;
-      if (li) { const k = /^[ \t]*/.exec(t)[0].length; if (dir > 0) ed.push({at: o, del: 0, ins: '  '}); else if (k) ed.push({at: o, del: t[0] === '\t' ? 1 : Math.min(2, k), ins: ''}); }
+    const {L, i: i0, K} = lineOf(v, from), seen = new Set(), moved = new Set();
+    for (let o = from, i = i0; i < L.length && (o <= to || moved.has(K[i]?.i)); i++) {      // the other lines of an item go with it
+      const t = L[i], li = /^\s*(?:[-*+]|\d+[.)])\s/.test(t), one = s === e, c = K[i]; if (li) { seen.add(i); if (dir > 0 || /^[ \t]/.test(t)) moved.add(i); }
+      if (c && (seen.has(c.i) || !one || dir < 0)) { if (!seen.has(c.i) || moved.has(c.i)) ed.push(dir > 0 ? {at: o, del: 0, ins: '  '} : {at: o, del: t[0] === '\t' ? 1 : 2, ins: ''}); }
+      else if (li) { const k = /^[ \t]*/.exec(t)[0].length; if (dir > 0) ed.push({at: o, del: 0, ins: '  '}); else if (k) ed.push({at: o, del: t[0] === '\t' ? 1 : Math.min(2, k), ins: ''}); }
       else if (!/^#{1,6}\s/.test(t) && !/^<!--.*-->\s*$/.test(t) && (one || (t.trim() && !/^\s*\|/.test(t)))) {
         const q = /^\s*>\s?/.exec(t)?.[0].length || 0, at = q + (AL_MARK.exec(t.slice(q))?.[0].length || 0), gone = /^(?:\t| {1,4})/.exec(t.slice(at))?.[0].length;
         if (dir > 0) ed.push({at: one ? Math.max(s, o + at) : o + at, del: 0, ins: '\t'}); else if (gone) ed.push({at: o + at, del: gone, ins: ''});
@@ -3773,15 +3801,8 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
       if (inTx(e.target) && (e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyZ' || (e.code === 'KeyY' && e.ctrlKey && !e.metaKey))) { e.preventDefault(); undo(e.code === 'KeyY' || e.shiftKey); return; }
       if (D.R && !D.view && (e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyP') { e.preventDefault(); togglePreview(); return; }
       if (inTx(e.target) && (e.metaKey || e.ctrlKey) && e.altKey && (e.key.toLowerCase() === 'm' || e.code === 'KeyM')) { e.preventDefault(); newBox('comment'); return; }
-      if (inTx(e.target) && e.key === 'Enter' && D.can && !e.shiftKey && !e.metaKey && !e.ctrlKey) {   // continue a list
-        const t = theTx(e.target), s = t.selectionStart, ls = t.value.lastIndexOf('\n', s - 1) + 1, line = t.value.slice(ls, s), m = line.match(/^(\s*)(- \[[ x]\] |[-*] (?:\{list:\w+\} ?)?|(\d+)([.)] (?:\{list:\w+\} ?)?)|> )(.*)$/);
-        if (m && s === t.selectionEnd) {
-          e.preventDefault();
-          if (!m[5].trim()) { setText(t, t.value.slice(0, ls) + t.value.slice(s), ls); tblTools(); return; }   // an empty item ends the list
-          const nxt = m[3] ? m[1] + (+m[3] + 1) + m[4] : m[2].startsWith('- [') ? `${m[1]}- [ ] ` : m[1] + m[2];
-          if (t.rich) return t.type('\n' + nxt);
-          t.value = t.value.slice(0, s) + '\n' + nxt + t.value.slice(t.selectionEnd); const p = s + 1 + nxt.length; t.setSelectionRange(p, p); editTo(t.value); autosize(t);
-        }
+      if (inTx(e.target) && D.can && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'Enter' || (e.key === 'Backspace' && !e.shiftKey))) {
+        const t = theTx(e.target); if (!(t.rich && t.cell(t.selectionStart)) && (e.key === 'Enter' ? listEnter(t, e.shiftKey) : listBack(t))) e.preventDefault();
       }
   }
   function bind(host) {
