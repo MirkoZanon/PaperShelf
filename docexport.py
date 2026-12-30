@@ -183,6 +183,12 @@ ALIGN_RE = re.compile(r"^((?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\{list:\w+\}[ \
 WIDTH_RE = re.compile(r"(!\[[^\]\n]*\]\(img:[0-9a-f]{16}\))\{(\d{1,3})%\}")
 BREAK_RE = re.compile(r"^<!-- page break -->[ \t]*$")
 REFS_RE = re.compile(r"^<!-- references -->[ \t]*$", re.M)          # where the bibliography goes (the first one counts); without it, at the end
+# ---- boxes: a contour around some text. Around whole lines: <!-- box: round blue fill --> on the line before and <!-- /box --> on the line after;
+# around some words: {box:round blue fill}words{/box}. The same marks are read in notes.js (Preview) and rich.js (the editor).
+BOX = r"(?:rect|round|oval|bar) (?:grey|blue|green|orange|red|purple) (?:fill|line)"
+BOX_OPEN = re.compile(r"^<!-- box: (" + BOX + r") -->[ \t]*$")
+BOX_CLOSE = re.compile(r"^<!-- /box -->[ \t]*$")
+BOX_RE = re.compile(r"\{box:(" + BOX + r")\}(.+?)\{/box\}")
 LIST_RE = re.compile(r"^(\s*)([-*+]|\d+[.)])(\s+)\{list:(\w+)\}[ \t]*", re.M)          # the type of a list: "1. {list:i} text" is shown as "i. text" (the same names as in notes.js)
 BULLETS = {"circle": "○", "square": "▪", "dash": "–", "arrow": "→", "check": "✓"}
 LAY_FONTS = ("Arial", "Calibri", "Cambria", "Courier New", "Georgia", "Helvetica", "Times New Roman", "Verdana")          # the same as Notes.FONTS (notes.js)
@@ -232,9 +238,40 @@ def list_label(mark: str, sty: str = "") -> str:
     return ((s.upper() if sty in ("I", "A") else s) or str(n)) + mark[-1]
 
 
+def box_lines(lines: list) -> dict:
+    """{line index: 'round blue fill' where a box begins, '' where it ends}. A line without its other half is not a box (nor is a box in another one, or in code)."""
+    out, start, code = {}, None, False
+    for i, l in enumerate(lines):
+        if re.match(r"^\s*```", l):
+            code = not code
+        elif code:
+            continue
+        elif l == PAGE_BREAK or TAB_LINE.match(l):
+            start = None
+        elif BOX_OPEN.match(l):
+            start = i
+        elif BOX_CLOSE.match(l) and start is not None:
+            out[start], out[i], start = BOX_OPEN.match(lines[start]).group(1), "", None
+    return out
+
+
+def _tint(color: str) -> str:
+    """The light background of a box: its color, mostly white."""
+    return "".join(f"{round(int(color[k:k + 2], 16) * .1 + 255 * .9):02X}" for k in (0, 2, 4))
+
+
+def box_css(spec: str, inline: bool = False) -> str:
+    shape, color, fill = spec.split()
+    c = TEXT_COLORS[color]
+    pad, rad = ("0 .3em", {"round": ".35em", "oval": "1em"}) if inline else ({"oval": "1.4em 1.4em", "bar": ".4em 1em"}.get(shape, ".7em 1em"), {"round": "10px", "oval": "50%/1.5em"})
+    return (f"border{'-left' if shape == 'bar' and not inline else ''}:{'4' if shape == 'bar' and not inline else '1.5'}px solid #{c};padding:{pad}"
+            + (f";border-radius:{rad[shape]}" if shape in rad else "") + (f";background:#{_tint(c)}" if fill == "fill" else ""))
+
+
 def no_layout(text: str, labels: bool = False) -> str:
     """The text without its layout marks; labels: the items of a list with a type as they are shown (i., a), an arrow)."""
-    text = "\n".join(ALIGN_RE.sub(r"\1", l) for l in (text or "").split("\n") if not BREAK_RE.match(l))
+    text = "\n".join(ALIGN_RE.sub(r"\1", l) for l in (text or "").split("\n") if not (BREAK_RE.match(l) or BOX_OPEN.match(l) or BOX_CLOSE.match(l)))
+    text = BOX_RE.sub(r"\2", text)
     text = LIST_RE.sub((lambda m: m.group(1) + list_label(m.group(2), m.group(4)) + m.group(3)) if labels else r"\1\2\3", text)
     return WIDTH_RE.sub(r"\1", text)
 
@@ -248,7 +285,14 @@ def layout_md(text: str) -> str:
         if run:
             out.extend([f'<div align="{al}">', "", *run, "", "</div>"] if al and al != "left" else run)
         run, al = [], ""
-    for line in (text or "").split("\n"):
+    lines = (text or "").split("\n")
+    boxes = box_lines(lines)
+    for i, line in enumerate(lines):
+        if BOX_OPEN.match(line) or BOX_CLOSE.match(line):
+            flush()
+            if i in boxes:
+                out.extend([f'<div style="{box_css(boxes[i])}">', ""] if boxes[i] else ["", "</div>"])
+            continue
         if BREAK_RE.match(line):
             flush()
             out.append('<div style="page-break-after: always"></div>')
@@ -329,6 +373,7 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
                                      if images and m.group(2) in images else f"[picture: {m.group(1)}]"), body)
     if inline_images:     # Word and plain text read the {red} marks themselves
         body = COLOR_RE.sub(lambda m: f'<span style="color:#{TEXT_COLORS[m.group(1)]}">{m.group(2)}</span>', body)
+        body = BOX_RE.sub(lambda m: f'<span style="{box_css(m.group(1), True)}">{m.group(2)}</span>', body)
         body = SIZE_RE.sub(lambda m: f'<span style="font-size:{m.group(1)}pt">{m.group(2)}</span>', body)
         body = FONT_RE.sub(lambda m: f'<span style="font-family:{m.group(1)}">{m.group(2)}</span>', body)
     L = [f"# {title}", ""]
@@ -411,7 +456,7 @@ def _cite_xml(g: dict) -> str:
 # italics that begin with a bold piece: ***bold** and more*
 _IT_BOLD = r"(?<![\w*])\*(?=\*\*[^\s*])(?:\*\*[^*]+\*\*(?!\*)|\*\*[^*]+\*\*(?=\*(?!\*))|[^*])+(?<!\s)\*(?![\w*])"
 # the inline marks, the ones that can hold others first
-_INLINE = re.compile(r"(`[^`]+`|\{(?:red|orange|green|blue|purple|grey|gray)\}.+?\{/\}|\{(?:[5-9]|[1-9]\d)(?:\.5)?pt\}.+?\{/pt\}|\{font:(?:" + "|".join(LAY_FONTS) + r")\}.+?\{/font\}|==(?:\{\w+\})?.+?==|<u>.+?</u>|~~.+?~~|" + _IT_BOLD + r"|\*\*\*(?!\s)[^*]+\*\*\*"
+_INLINE = re.compile(r"(`[^`]+`|\{box:" + BOX + r"\}.+?\{/box\}|\{(?:red|orange|green|blue|purple|grey|gray)\}.+?\{/\}|\{(?:[5-9]|[1-9]\d)(?:\.5)?pt\}.+?\{/pt\}|\{font:(?:" + "|".join(LAY_FONTS) + r")\}.+?\{/font\}|==(?:\{\w+\})?.+?==|<u>.+?</u>|~~.+?~~|" + _IT_BOLD + r"|\*\*\*(?!\s)[^*]+\*\*\*"
                      r"|\*\*(?!\s)(?:\*[^*]+\*|[^*])+?\*\*(?!\*)|\*\*.+?\*\*|(?<![\w*])\*(?!\s)(?:\*\*.+?\*\*|[^*])+?(?<!\s)\*(?![\w*]))")
 _FILL = {"yellow": "FFF59D", "green": "BFF0C2", "blue": "BFE0FF", "pink": "FFC9E3", "orange": "FFD3A1"}
 
@@ -425,6 +470,7 @@ def _runs(s: str, fmt: dict | None = None) -> str:
         cm = re.match(r"^\{(red|orange|green|blue|purple|grey|gray)\}(.+?)\{/\}$", part)
         sm = SIZE_RE.fullmatch(part)
         fm = FONT_RE.fullmatch(part)
+        bm = BOX_RE.fullmatch(part)
         hm = re.match(r"^==(?:\{(yellow|green|blue|pink|orange)\})?(.+?)==$", part)
         if part.startswith("`") and part.endswith("`") and len(part) > 2:
             out.append(_leaf(part[1:-1], {**fmt, "rFonts": 'w:ascii="Courier New" w:hAnsi="Courier New"'}))
@@ -432,6 +478,10 @@ def _runs(s: str, fmt: dict | None = None) -> str:
             out.append(_runs(cm.group(2), {**fmt, "color": f'w:val="{TEXT_COLORS[cm.group(1)]}"'}))
         elif sm:
             out.append(_runs(sm.group(2), {**fmt, "sz": f'w:val="{round(float(sm.group(1)) * 2)}"'}))
+        elif bm:
+            _shape, bc, bf = bm.group(1).split()          # Word draws only rectangles around some words
+            out.append(_runs(bm.group(2), {**fmt, "bdr": f'w:val="single" w:sz="8" w:space="0" w:color="{TEXT_COLORS[bc]}"',
+                                           **({"shd": f'w:val="clear" w:color="auto" w:fill="{_tint(TEXT_COLORS[bc])}"'} if bf == "fill" else {})}))
         elif fm:
             out.append(_runs(fm.group(2), {**fmt, "rFonts": f'w:ascii="{fm.group(1)}" w:hAnsi="{fm.group(1)}" w:cs="{fm.group(1)}"'}))
         elif hm:
@@ -479,7 +529,7 @@ def _leaf(s: str, fmt: dict) -> str:
 
 def _rpr(fmt: dict) -> str:
     """The run properties, in the order Word wants them."""
-    rp = "".join(f"<w:{k}{' ' + fmt[k] if fmt[k] else ''}/>" for k in ("rFonts", "b", "i", "strike", "color", "sz", "u", "shd") if k in fmt)
+    rp = "".join(f"<w:{k}{' ' + fmt[k] if fmt[k] else ''}/>" for k in ("rFonts", "b", "i", "strike", "color", "sz", "u", "bdr", "shd") if k in fmt)
     return f"<w:rPr>{rp}</w:rPr>" if rp else ""
 
 
@@ -626,6 +676,26 @@ def _table(rows: list, align: list, nhead: int = 1) -> str:
     return "".join(out)
 
 
+def _box(spec: str, inner: list, width: int) -> str:
+    """A box around some paragraphs: a table with one cell (Word has no round corners for it, so every shape but the side line is a rectangle). width: in twentieths of a point."""
+    shape, color, fill = spec.split()
+    c = TEXT_COLORS[color]
+    line = lambda e: f'<w:{e} w:val="single" w:sz="{32 if shape == "bar" else 12}" w:space="0" w:color="{c}"/>' if shape != "bar" or e == "left" else f'<w:{e} w:val="nil"/>'
+    while len(inner) > 1 and inner[-1] == "<w:p/>" and not inner[-2].endswith("</w:tbl>"):
+        inner = inner[:-1]
+    body = "".join(inner) or "<w:p/>"
+    if body.endswith("</w:tbl>"):
+        body += "<w:p/>"          # a cell ends with a paragraph
+    return ('<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblLayout w:type="fixed"/></w:tblPr>' f'<w:tblGrid><w:gridCol w:w="{width}"/></w:tblGrid>'
+            f'<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/><w:tcBorders>{"".join(line(e) for e in ("top", "left", "bottom", "right"))}</w:tcBorders>'
+            + (f'<w:shd w:val="clear" w:color="auto" w:fill="{_tint(c)}"/>' if fill == "fill" else "")
+            + f'<w:tcMar><w:top w:w="120" w:type="dxa"/><w:left w:w="{BOX_PAD}" w:type="dxa"/><w:bottom w:w="20" w:type="dxa"/><w:right w:w="{BOX_PAD}" w:type="dxa"/></w:tcMar></w:tcPr>{body}</w:tc></w:tr></w:tbl>'
+            '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="120" w:lineRule="exact"/></w:pPr></w:p>')
+
+
+BOX_PAD = 200
+
+
 def _break_before(xml: str) -> str:
     """The same paragraph, starting on a new page."""
     if xml.startswith("<w:p><w:pPr>"):
@@ -676,6 +746,17 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
     body, media, i = [], [], 0
     empty = 0          # how many empty lines in a row
     al, run, brk = dflt, False, False          # the alignment of the paragraph being written, whether we are inside one, a page break to come
+    boxes, box = box_lines(lines), None          # box: the one being written: (what it looks like, where it begins in body, whether it starts a page)
+    twips = 11906 - 2 * 1304 if not mm else room // 635
+    if letter and not mm:
+        twips = 12240 - 2 * 1304
+
+    def box_end():
+        nonlocal box
+        spec, at, new_page = box
+        inner, body[at:], box = body[at:], [], None
+        xml = _box(spec, inner, twips)
+        body.append(_break_before(xml) if new_page else xml)
     if title:
         body.append(f'<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{_runs(title)}</w:p>')
     while i < len(lines):
@@ -693,6 +774,22 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             tbl = _table(rows, cal, nhead)
             body.append(_break_before(tbl) if brk else tbl)
             brk = False
+            continue
+        if BOX_OPEN.match(ln) or BOX_CLOSE.match(ln):
+            if boxes.get(i):
+                box, brk, run, empty = (boxes[i], len(body), brk), False, False, 0
+            elif i in boxes:
+                box_end()
+                brk, run, empty = False, False, 0
+                if i + 1 < len(lines) and not lines[i + 1].strip():          # the empty line that separates the box from the text
+                    i += 1
+            i += 1
+            continue
+        if box and BREAK_RE.match(ln):          # a page break in a box: it goes on, as another box, on the next page
+            spec = box[0]
+            box_end()
+            box, run, empty = (spec, len(body), True), False, 0
+            i += 2 if i + 1 < len(lines) and not lines[i + 1].strip() else 1
             continue
         if ln == PAGE_BREAK or BREAK_RE.match(ln):             # a new tab on a new page, or a page break in the text: the next paragraph starts the page
             brk, run, empty = True, False, 0
@@ -729,7 +826,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         if m and m.group(2) in images:
             raw = images[m.group(2)][1]
             media.append((images[m.group(2)][0], raw))
-            body.append(_picture(len(media), f"rIdImg{len(media)}", m.group(1), raw, al, min(100, max(5, int(wm.group(2)))) if wm else 0, room))
+            body.append(_picture(len(media), f"rIdImg{len(media)}", m.group(1), raw, al, min(100, max(5, int(wm.group(2)))) if wm else 0, room - (2 * BOX_PAD * 635 if box else 0)))
         elif m:
             body.append(f"<w:p>{_runs('[picture: ' + m.group(1) + ']')}</w:p>")
         elif opts.get("fmt") and empty == 1:

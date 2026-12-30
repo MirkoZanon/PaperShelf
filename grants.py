@@ -457,7 +457,7 @@ def info(sid: str, pages: dict | None = None) -> dict:
 
 # ---------------------------------------------------------------- finding the sections in the text
 def _norm(t: str) -> str:
-    t = re.sub(r"</?u>|~~|==(?:\{[a-z]+\})?|\{/?[a-z]*\}|\{[\d.]+pt\}|\{font:[\w ]+\}", "", t or "")      # underline, strikethrough, colors, size
+    t = re.sub(r"</?u>|~~|==(?:\{[a-z]+\})?|\{/?[a-z]*\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}", "", t or "")      # underline, strikethrough, colors, size
     t = (t or "").lower().replace("’", "'").replace("**", "").replace("–", "-").replace("—", "-")
     t = re.sub(r"^\s*(?:section\s+)?(?:[0-9]+(?:\.[0-9]+)*\.?|[ivx]+\.|[a-z]\))\s*", "", t)       # leading numbering: 1.1, 2., iv., a)
     t = re.sub(r"\s*\((?:max(?:imum)?|up to|\d+)[^)]*\)\s*$", "", t)                              # "(max 5 pages)"
@@ -472,6 +472,10 @@ def _num(t: str) -> str:
 _ALIGN = re.compile(r"^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\}[ \t]*)?|\{(?:left|center|right|justify)\}[ \t]*)", re.M)      # the layout marks (docexport.py)
 _WIDTH = re.compile(r"(?<=\))\{\d{1,3}%\}")
 _BREAK = re.compile(r"^<!-- page break -->[ \t]*$", re.M)
+
+
+_BOXLN = re.compile(r"^<!-- (?:box: [\w ]+|/box) -->[ \t]*(?:\n|$)", re.M)          # the lines around a box (docexport.py)
+_BOXEND = re.compile(r"^<!-- /box -->", re.M)
 
 
 def no_marks(text: str) -> str:
@@ -555,7 +559,7 @@ def _clean(s: str) -> str:
     s = _IMG.sub("", s)
     s = _CITE.sub("[12]", s)
     s = _BAREC.sub("Smith (2020)", s)
-    s = re.sub(r"\{font:[\w ]+\}|\{/?[a-z]*[^}\n]{0,12}\}", "", s)
+    s = re.sub(r"\{(?:font|box):[\w ]+\}|\{/?[a-z]*[^}\n]{0,12}\}", "", s)
     s = re.sub(r"</?u>|[*_`=~]+", "", s)
     s = re.sub(r"\[([^\]\n]+)\]\([^)\n]+\)", r"\1", s)
     return s
@@ -595,7 +599,8 @@ def lines_of(md: str, fmt: dict) -> float:
         if para:
             total += _rows(" ".join(para), cpl, pt) + 0.35
             para = []
-    rows = [x for x in re.sub(r"<!--.*?-->", "", no_marks(md), flags=re.S).split("\n")]
+    nbox = len(_BOXEND.findall(md or ""))
+    rows = [x for x in re.sub(r"<!--.*?-->", "", _BOXLN.sub("", no_marks(md)), flags=re.S).split("\n")]
     k = empty = 0
     while k < len(rows):
         ln = rows[k].rstrip()
@@ -624,7 +629,7 @@ def lines_of(md: str, fmt: dict) -> float:
             para.append(s)
         k += 1
     flush()
-    return total
+    return total + 1.5 * nbox          # the room around the text of a box
 
 
 def pages_of(md: str, fmt: dict) -> float:
@@ -643,6 +648,7 @@ def pages_from(at: float, md: str, fmt: dict, extra: float = 0) -> float:
 
 def words_of(t: str) -> int:
     t = re.sub(r"<!--.*?-->", " ", no_marks(t), flags=re.S)
+    t = re.sub(r"\{box:[\w ]+\}|\{/box\}", "", t)
     t = _IMG.sub(" ", t.replace("\u2060", "").replace("<br>", " "))
     t = _BAREC.sub(" x", _CITE.sub(" ", t))
     t = re.sub(r"^\s*\[[^\]\n]*\]\s*$", " ", t, flags=re.M)

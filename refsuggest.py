@@ -17,7 +17,7 @@ provides important different various known example instance particular role effe
 TOK = re.compile(r"[^\W\d_][^\W\d_']{2,}", re.U)
 CITE = re.compile(r"\[@[^\]\n]*\]?")
 # what belongs to the writing tool and not to the sentence
-MARKS = re.compile(r"<!--.*?-->|!\[[^\]\n]*\]\([^)\n]*\)(?:\{\d+%\})?|</?u>|=?=?\{/?[a-z]*\}|\{[\d.]+pt\}|\{font:[\w ]+\}|(?<=\])\([^)\n]*\)|https?://\S+|\*\*|~~|==|[*`|]|img:[0-9a-f]{16}", re.S)
+MARKS = re.compile(r"<!--.*?-->|!\[[^\]\n]*\]\([^)\n]*\)(?:\{\d+%\})?|</?u>|=?=?\{/?[a-z]*\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|(?<=\])\([^)\n]*\)|https?://\S+|\*\*|~~|==|[*`|]|img:[0-9a-f]{16}", re.S)
 LEFT = re.compile(r"\[?\b(?:REFS?|CIT|CITE|CITATION|TODO|TBD|XXX+)\d*\b\]?|\?\?+")        # reminders left for a reference to come
 PARA = re.compile(r"\n[ \t]*\n")
 ABBR = re.compile(r"(?:\b(?:al|e\.g|i\.e|cf|vs|fig|figs|eq|eqs|ref|refs|approx|ca|no|dr|prof|etc|sec)|\b[A-Z])\.$", re.I)

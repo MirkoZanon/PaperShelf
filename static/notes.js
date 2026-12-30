@@ -6,6 +6,20 @@ const Notes = (() => {
   // the fonts of the documents: a short list of the best known, each with what replaces it where it is not installed (docexport.py: LAY_FONTS)
   const FONTS = {Arial: 'Arial, Helvetica, sans-serif', Calibri: 'Calibri, Carlito, sans-serif', Cambria: 'Cambria, Caladea, Georgia, serif', 'Courier New': "'Courier New', Courier, monospace", Georgia: 'Georgia, serif', Helvetica: 'Helvetica, Arial, sans-serif', 'Times New Roman': "'Times New Roman', Times, serif", Verdana: 'Verdana, Geneva, sans-serif'};
   const FONT_RE = new RegExp(`\\{font:(${Object.keys(FONTS).join('|')})\\}(.+?)\\{\\/font\\}`, 'g');      // {font:Arial}text{/font}
+  /* boxes: a contour around some text. Around whole lines: <!-- box: round blue fill --> on the line before, <!-- /box --> on the line after (older versions
+     do not show them while writing); around some words: {box:round blue fill}words{/box}. Shape, color, light background or not. The same rules are in docexport.py. */
+  const BOX = '(?:rect|round|oval|bar) (?:grey|blue|green|orange|red|purple) (?:fill|line)', BOX_O = new RegExp(`^<!-- box: (${BOX}) -->[ \\t]*$`), BOX_C = /^<!-- \/box -->[ \t]*$/;
+  const BOX_RE = new RegExp(`\\{box:(${BOX})\\}(.+?)\\{\\/box\\}`, 'g'), boxCls = spec => { const [s, c, f] = spec.split(' '); return `bx-${s} bx-${c} bx-${f}`; };
+  // the boxes of a text cut in lines: [{a: the line where it begins, b: where it ends, spec}]. A line without its other half is not a box, nor is a box in another one, or in code
+  function boxLines(L) {
+    const out = []; let st = null, code = false;
+    L.forEach((l, i) => {
+      if (/^\s*```/.test(l)) code = !code; else if (code || !l.startsWith('<!-- ')) return;
+      else if (/^<!-- tab: .*? -->$/.test(l)) st = null;
+      else { const m = BOX_O.exec(l); if (m) st = {a: i, spec: m[1]}; else if (st && BOX_C.test(l)) { out.push({...st, b: i}); st = null; } }
+    });
+    return out;
+  }
   const SAFE_URL = /^(https?:\/\/|mailto:|doi:)/i;
   let cur = null; // {id, m, data, filter, showHidden, editing}
 
@@ -28,6 +42,7 @@ const Notes = (() => {
     t = t.replace(/~~(.+?)~~/g, '<del>$1</del>').replace(/==(?:\{(yellow|green|blue|pink|orange)\})?(.+?)==/g, (_, c, x) => c ? `<mark class="hl-${c}">${x}</mark>` : `<mark>${x}</mark>`);
     t = t.replace(/\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g, (_, c, x) => `<span style="color:${COLORS[c]}">${x}</span>`);
     t = t.replace(/\{((?:[5-9]|[1-9]\d)(?:\.5)?)pt\}(.+?)\{\/pt\}/g, (_, n, x) => `<span class="dx-sz" style="font-size:calc(${n} * var(--dx-pt, 1pt))">${x}</span>`);      // --dx-pt: a point on this screen (docs.js)
+    t = t.replace(BOX_RE, (_, b, x) => `<span class="dx-ibox ${boxCls(b)}">${x}</span>`);
     t = t.replace(FONT_RE, (_, f, x) => `<span class="dx-fn" style="font-family:${FONTS[f]}">${x}</span>`);
     return t.replace(/\u2060/g, '').replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`).replace(/\u0001(\d+)\u0001/g, (_, i) => imgs[+i]);
   }
@@ -55,7 +70,8 @@ const Notes = (() => {
   const alOf = t => { const m = ALIGN.exec(t); return m ? [` class="al-${m[1]}"`, t.slice(m[0].length)] : ['', t]; };
   // spaces: the documents show the spaces as they were typed: the empty lines after the first one, the indentation, the levels of a list
   function md(src, {spaces = false} = {}) {
-    const lines = String(src || '').replace(/\r\n/g, '\n').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split('\n');
+    const src0 = String(src || '').replace(/\r\n/g, '\n'), boxes = new Map(src0.includes('<!-- box: ') ? boxLines(src0.split('\n')).flatMap(b => [[b.a, `<div class="dx-box ${boxCls(b.spec)}">`], [b.b, '</div>']]) : []);
+    const lines = src0.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split('\n');
     const out = []; let para = [], pAl = '', list = null, quote = [], inCode = false, code = [], empty = 0;
     const line = t => { const n = spaces ? /^\s*/.exec(t)[0].length : 0; return (n ? `<span class="dx-ind">${t.slice(0, n)}</span>` : '') + inline(t.slice(n)); };
     const fPara = () => { if (para.length) { out.push(`<p${pAl}>` + para.map(line).join('<br>').replace(/(<img class="dx-img"[^>]*>)<br>/g, '$1') + '</p>'); para = []; } pAl = ''; };
@@ -68,6 +84,7 @@ const Notes = (() => {
     const SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
     for (let i = 0; i < lines.length; i++) {
       const ln = lines[i];
+      if (!inCode && /^&lt;!-- (?:box: [\w ]+|\/box) --&gt;\s*$/.test(ln)) { fPara(); fList(); fQuote(); if (boxes.has(i)) out.push(boxes.get(i)); empty = 0; continue; }
       if (spaces && !inCode) {
         if (!ln.trim()) empty++;
         else { if (empty > 1 && !/^&lt;!-- (?:page break|references) --&gt;\s*$/.test(ln)) out.push(`<div class="dx-empty">${'<br>'.repeat(empty - 1)}</div>`); empty = 0; }
@@ -127,7 +144,7 @@ const Notes = (() => {
     return out.join('\n');
   }
   const plain = s => String(s || '').replace(/\{(left|center|right|justify)\}[ \t]*/g, '').replace(/\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g, '$2')
-    .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, '$1').replace(/\*\*|__|~~|==|`|<\/?u>/g, '').replace(/^#{1,6}\s+/gm, '').replace(/^\s*>\s?/gm, '');
+    .replace(/\{(?:box:[\w ]+|\/box)\}|^<!-- (?:box: [\w ]+|\/box) -->\n?/gm, '').replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, '$1').replace(/\*\*|__|~~|==|`|<\/?u>/g, '').replace(/^#{1,6}\s+/gm, '').replace(/^\s*>\s?/gm, '');
 
   /* ---------------------------------------------------------------- list row, detail panel */
   function counts(p) { return p.note_counts || {private: (p.note_list || []).length, public: 0}; }
@@ -424,6 +441,6 @@ const Notes = (() => {
 
   const undock = () => { if (cur?.m?.dock) cur.m.close(); };
   const draft = () => (cur?.m?.dock && $('.nc:not(.nc-edit) .nc-text', cur.m.el)?.value.trim()) || '';
-  return {FONTS, FONT_RE, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
+  return {FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, boxCls, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
     isOpen: () => !!cur && !cur.m.dock, docked: () => !!cur?.m?.dock};
 })();

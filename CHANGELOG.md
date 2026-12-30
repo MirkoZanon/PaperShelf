@@ -2,6 +2,13 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.45 – 2026-12-30
+- **Boxes around the text**: the new button after the text colors draws a contour to make some text stand out. Select a few words to put it around them, or click in a paragraph, a list or a table to put it around all of it.
+- **Four shapes** (rectangle, rounded rectangle, oval, line on the side), six colors, with or without a light background. You see it while you write; the same menu changes or removes it.
+- Boxes are in Preview, PDF and Word too. Word draws rounded and oval boxes as rectangles.
+- Everybody in a shared document needs this version to see the boxes: an older one shows their marks instead.
+- Fixed: a stray “Page break” label at the top of Preview.
+
 ## 4.44 – 2026-12-29
 - **Edit your comments**: the pencil on a comment or a reply you wrote in a document lets you change it (⌘/Ctrl + Enter saves, Esc cancels). Everybody sees the new text, with *edited* next to the date. Only the person who wrote a comment can change it.
 

@@ -3229,3 +3229,17 @@ button.dx-dot, .dx-stick .dx-hlpop > button.dx-dot, .dx-selsub button.dx-dot { b
 .cv-item-row > .dg { align-self: center; } .cv-item.kv > .dg { align-self: center; } .cv-pitem > .dg { padding-top: 7px; }
 .tw-ck > .dg { margin-right: -6px; margin-left: -4px; }
 .toast .t-undo { font-size: 12.5px; font-weight: 650; color: var(--accent); padding: 4px 8px; border-radius: 6px; } .toast .t-undo:hover { background: var(--hover); color: var(--accent); }
+
+/* ---- boxes: a contour around some text (notes.js: BOX). In Edit every line of a box draws its own piece of it, behind the text */
+.bx-blue { --bx: #2f6fd6; } .bx-green { --bx: #2f9e44; } .bx-orange { --bx: #d9822b; } .bx-red { --bx: #d64545; } .bx-purple { --bx: #8b5cf6; } .bx-grey { --bx: #808a96; } .bx-fill { --bxf: color-mix(in srgb, var(--bx) 10%, var(--panel)); }
+.dx-box { margin: .9em 0; padding: .7em 1em; border: 1.5px solid var(--bx); background: var(--bxf, none); } .dx-box > :first-child { margin-top: 0; } .dx-box > :last-child { margin-bottom: 0; }
+.dx-box.bx-round { border-radius: 10px; } .dx-box.bx-oval { border-radius: 50% / 1.5em; padding: 1.4em; } .dx-box.bx-bar { border-width: 0 0 0 4px; padding: .4em 1em; }
+.dx-ibox { padding: 0 .3em; border: 1.5px solid var(--bx); background: var(--bxf, none); -webkit-box-decoration-break: clone; box-decoration-break: clone; } .dx-ibox.bx-round { border-radius: .35em; } .dx-ibox.bx-oval { border-radius: 1em; padding: 0 .5em; }
+.dx-rich .dx-r-bx { position: relative; z-index: 0; margin: 0 1em; } .dx-rich .dx-r-bx::before { content: ""; position: absolute; z-index: -1; inset: 0 -1em; border: solid var(--bx); border-width: 0 1.5px; background: var(--bxf, none); pointer-events: none; }
+.dx-rich .dx-r-bx.bxo, .dx-rich .dx-r-bx.bxc { height: .7em; line-height: .7em; overflow: visible; cursor: default; } .dx-rich .dx-r-bx.bx-oval:is(.bxo, .bxc) { height: 1.5em; line-height: 1.5em; } .dx-rich .dx-r-bx.bx-bar:is(.bxo, .bxc) { height: .4em; line-height: .4em; }
+.dx-rich .dx-r-bx.bxo::before { border-top-width: 1.5px; } .dx-rich .dx-r-bx.bxc::before { border-bottom-width: 1.5px; } .dx-rich .dx-r-bx.bx-bar::before { border-width: 0 0 0 4px; }
+.dx-r-bx.bx-round.bxo::before { border-radius: 10px 10px 0 0; } .dx-r-bx.bx-round.bxc::before { border-radius: 0 0 10px 10px; } .dx-r-bx.bx-oval.bxo::before { border-radius: 50% 50% 0 0 / 100% 100% 0 0; } .dx-r-bx.bx-oval.bxc::before { border-radius: 0 0 50% 50% / 0 0 100% 100%; }
+.dx-rich .dx-r-bx.dx-r-tr { width: auto; padding-right: max(0px, 100% - var(--tw, 100%)); }
+.dx-stick .dx-pop.dx-bxpop { width: 236px; padding: 8px; } .dx-bxpop .dx-fnseg { margin: 0 0 8px; } .dx-bxpop .dx-fnseg button { flex: 1; padding: 6px 4px; text-align: center; font-size: 12.5px; white-space: nowrap; border-radius: 6px; } .dx-stick .dx-bxpop .dx-fnseg button.on { background: var(--panel); color: inherit; box-shadow: 0 1px 2px rgba(0,0,0,.18); font-weight: 600; }
+.bx-shapes { display: flex; gap: 4px; } .dx-stick .dx-bxpop .bx-shapes button { flex: 1; display: flex; justify-content: center; padding: 9px 2px; } .bx-sw { font: 12px/18px Georgia, serif; color: var(--text); padding: 1px 6px !important; } .bx-sw.bx-bar { border-width: 0 0 0 4px; }
+.bx-cols { display: flex; justify-content: space-between; padding: 8px 6px; } .dx-stick .dx-bxpop button.dx-dot.on { border-color: var(--text); } .dx-bxpop .ly-c { display: flex; align-items: center; gap: 8px; padding: 5px 6px 7px; cursor: pointer; } .dx-bxpop .ly-c input { margin: 0; }

@@ -65,12 +65,12 @@ const Docs = (() => {
      line is the first tab. The editor shows one tab at a time: R.F is the whole text, R.B the tab on screen (the same
      fields as build(), with the offsets of the tab). */
   const AL_MARK = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
-  const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\})?|\{(?:left|center|right|justify)\})|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%\}|^()<!-- (?:page break|references) -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
+  const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\})?|\{(?:left|center|right|justify)\})|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%\}|^()<!-- (?:page break|references|box: [\w ]+|\/box) -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
   const noMarks = t => String(t || '').replace(MARKS_G, '$1');
   const ALIGNS = [['left', 'Align left'], ['center', 'Centre'], ['right', 'Align right'], ['justify', 'Justify: both margins straight']];
   const svgI = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
   const alIcon = k => svgI({left: 'M4 6h16M4 10h10M4 14h16M4 18h10', center: 'M4 6h16M7 10h10M4 14h16M7 18h10', right: 'M4 6h16M10 10h10M4 14h16M10 18h10', justify: 'M4 6h16M4 10h16M4 14h16M4 18h16'}[k]);
-  const OL_ICON = svgI('M4 6h11M8 11h11M8 16h11M4 20h7'), PB_ICON = svgI('M6 9V4h12v5M6 15v5h12v-5M3 12h3M9 12h2M14 12h2M19 12h2'), LAY_ICON = svgI('M5 4h14v16H5zM8 8h8M8 11h8M8 14h5');
+  const OL_ICON = svgI('M4 6h11M8 11h11M8 16h11M4 20h7'), BOX_ICON = svgI('M6 5h12a2.5 2.5 0 0 1 2.5 2.5v9A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5v-9A2.5 2.5 0 0 1 6 5zM7.5 10h9M7.5 14h6'), PB_ICON = svgI('M6 9V4h12v5M6 15v5h12v-5M3 12h3M9 12h2M14 12h2M19 12h2'), LAY_ICON = svgI('M5 4h14v16H5zM8 8h8M8 11h8M8 14h5');
   const TAB_RE = /^<!-- tab: (.*?) -->$/;
   const tabName = s => String(s || '').replace(/<!--|-->/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
   const tabLine = name => `<!-- tab: ${tabName(name) || 'Untitled tab'} -->`;
@@ -660,7 +660,7 @@ const Docs = (() => {
       ${R.gone ? `<div class="dx-gonebar">${ic('alert')}<span><b>${esc(R.byName)}</b> deleted this document for the group. It is no longer shared or updated: this copy stays on your computer only.</span><span class="grow"></span><button class="btn small" data-dx-exp="docx">Export</button><button class="btn small danger" data-dx="purge">Remove from this computer</button></div>` : ''}
       <div class="dx-tools" id="dx-tools" role="toolbar" aria-label="Formatting"><span class="dx-g"><button class="dx-olbtn" id="dx-olbtn" data-dx="outline" aria-expanded="false" title="Outline: the headings of the document, to see its structure and jump to a section">${OL_ICON}<span class="lb1">Outline</span></button>${W && edMode() ? `<button data-dx="undo" id="dx-undo" title="Undo (${MOD}+Z): takes back your last changes, not the ones of others" disabled>↶</button><button data-dx="redo" id="dx-redo" title="Redo (${MOD}+Shift+Z)" disabled>↷</button></span><span class="dx-sep"></span>
         <span class="dx-g">${tmBtn('style', '<span id="dx-st-v">Normal text</span>', 'Style of the line: normal text, headings, quote', 'dx-stbtn')}<button data-dx="fn-menu" class="dx-fnbtn" title="Font: of the selected text or of the whole document, also in Word and PDF" aria-label="Font" aria-haspopup="true" aria-expanded="false"><span id="dx-fn-v">${docFont() || 'Default'}</span><i class="ar">▾</i></button><span class="dx-size" role="group" aria-label="Size of the text"><button data-dx="sz-down" title="Smaller: the selected text, or the word with the cursor (${MOD}+Shift+,)" aria-label="Smaller size">A−</button><button data-dx="sz-menu" aria-expanded="false" title="Size of the text in points, also in Word and PDF" aria-haspopup="true"><span id="dx-sz-v">12</span><i class="ar">▾</i></button><button data-dx="sz-up" title="Larger: the selected text, or the word with the cursor (${MOD}+Shift+.)" aria-label="Larger size">A+</button></span></span><span class="dx-sep"></span>
-        <span class="dx-g"><button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="under" title="Underline (${MOD}+U)"><u>U</u></button>${tmBtn('more', '', 'Strikethrough and code', 'dx-car')}<span class="dx-split"><button data-dx="hl-last" title="Highlight the selected text in this color">${HL_ICON}<i id="dx-hlbar" style="background:${COL[lastCol('hl')]}"></i></button><button data-dx="hl-menu" aria-expanded="false" class="dx-car" title="Highlight colors" aria-label="Highlight colors">▾</button></span><span class="dx-split"><button data-dx="tc-last" title="Write the selected text in this color"><b>A</b><i id="dx-tcbar" style="background:${TEXT_COLORS[lastCol('tc')]}"></i></button><button data-dx="tc-menu" aria-expanded="false" class="dx-car" title="Text colors" aria-label="Text colors">▾</button></span></span><span class="dx-sep"></span>
+        <span class="dx-g"><button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="under" title="Underline (${MOD}+U)"><u>U</u></button>${tmBtn('more', '', 'Strikethrough and code', 'dx-car')}<span class="dx-split"><button data-dx="hl-last" title="Highlight the selected text in this color">${HL_ICON}<i id="dx-hlbar" style="background:${COL[lastCol('hl')]}"></i></button><button data-dx="hl-menu" aria-expanded="false" class="dx-car" title="Highlight colors" aria-label="Highlight colors">▾</button></span><span class="dx-split"><button data-dx="tc-last" title="Write the selected text in this color"><b>A</b><i id="dx-tcbar" style="background:${TEXT_COLORS[lastCol('tc')]}"></i></button><button data-dx="tc-menu" aria-expanded="false" class="dx-car" title="Text colors" aria-label="Text colors">▾</button></span><button data-dx="box-menu" id="dx-bxbtn" aria-haspopup="dialog" aria-expanded="false" title="Box: a contour around the selected words or the whole paragraph, to make them stand out" aria-label="Box around the text">${BOX_ICON}<i class="ar">▾</i></button></span><span class="dx-sep"></span>
         <span class="dx-g">${tmBtn('align', `<span id="dx-al-v">${alIcon('left')}</span>`, 'Alignment')}${tmBtn('list', LIST_ICON, 'Lists: bullets, numbers, letters, Roman numerals, checklist')}<button data-dx="layout" aria-haspopup="dialog" aria-expanded="false" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper" aria-label="Layout">${LAY_ICON}<span class="lb1">Layout</span><i class="ar">▾</i></button>${refsBtn()}</span><span class="dx-sep"></span>
         <span class="dx-g">${tmBtn('insert', `${ic('plus')}<span class="lb3">Insert</span>`, 'Insert a table, a picture, a link, a page break, the bibliography or a tab')}${tmBtn('table', `${ic('table')}<span class="lb3">Table</span>`, 'Rows and columns of the table with the cursor', 'dx-ctx', true)}${tmBtn('pic', `${ic('image')}<span class="lb3">Size</span>`, 'Width of the picture with the cursor', 'dx-ctx', true)}</span><span class="dx-sep dx-incap"></span>
         <span class="dx-g dx-incap"><button data-fmt="cite" title="Cite a paper of your library" aria-label="Cite">${ic('book')}<span class="lb3">Cite</span></button><button data-fmt="comment" title="Comment on the selected text, or suggest another wording for it (${MOD}+Alt+M)" aria-label="Comment">${ic('chat')}<span class="lb3">Comment</span></button></span>` : `${refsBtn()}</span>`}
@@ -830,7 +830,7 @@ const Docs = (() => {
   function richBox(parent, C) {
     const W = D.can;
     return Rich.create(parent, {text: C ? C.text : D.R.B.text, struck: C?.struck, readOnly: !W, placeholder: W ? 'Start writing…  Use the toolbar for titles, bold and lists, and [@ to cite a paper.' : '', img: id => `${base()}/${q(D.id)}/images/${id}`,
-      cites: citeLabels, refs: () => refListSoon(0), html: md => mdHtml(md).replace(/calc\(([\d.]+) \* var\(--dx-pt, 1pt\)\)/g, '$1pt'), onKey, onPaste, onDrop, onSelect: () => { if (D.R) D.sel = selection(); }, top: () => $('#dx-stick', D.host)?.getBoundingClientRect().height || 0});
+      cites: citeLabels, refs: () => refListSoon(0), html: md => boxStyled(mdHtml(md)).replace(/calc\(([\d.]+) \* var\(--dx-pt, 1pt\)\)/g, '$1pt'), onKey, onPaste, onDrop, onSelect: () => { if (D.R) D.sel = selection(); }, top: () => $('#dx-stick', D.host)?.getBoundingClientRect().height || 0});
   }
   // what a citation looks like in the text: numbered over the whole document, as in Preview. Map: where it is -> {t, title, bad}
   // Citations side by side share one parenthesis, as in Preview: [@a] [@b] is (A, 2020; B, 2019). from, to: only the ones in that piece.
@@ -1002,7 +1002,7 @@ const Docs = (() => {
   }
   // a heading without its marks: alignment, bold, colors, links, citations
   const headText = t => t.replace(AL_MARK, '').replace(/!\[([^\]]*)\]\([^)]*\)(\{\d{1,3}%\})?/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s*\[[^\]\n]*@[^\]\n]*\]/g, '')
-    .replace(/<\/?u>|==(\{(green|blue|pink|orange|yellow)\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\{[\d.]+pt\}|\{font:[\w ]+\}|\{\/(?:pt|font)\}|\*\*|~~|`/g, '').replace(/(^|[^\w*])[*_](\S(?:.*?\S)?)[*_](?![\w*])/g, '$1$2').replace(/\s+#+\s*$/, '').trim();
+    .replace(/<\/?u>|==(\{(green|blue|pink|orange|yellow)\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|\{\/(?:pt|font|box)\}|\*\*|~~|`/g, '').replace(/(^|[^\w*])[*_](\S(?:.*?\S)?)[*_](?![\w*])/g, '$1$2').replace(/\s+#+\s*$/, '').trim();
   const olWanted = () => { try { return localStorage.getItem('papershelf-outline') === '1'; } catch (e) { return !!D.olOn; } };
   const olShown = () => !D.view && (D.olSide ? olWanted() : !!D.olPop);
   // every tab with its headings; the tab on screen from the text in the editor
@@ -1368,14 +1368,14 @@ const Docs = (() => {
     const ta = $('#dx-text', D.host), m = $('#dx-mirror', D.host); paintLegend(); if (ta?.rich) return remoteSoon();
     if (!ta || !m) return;
     const v = ta.value, B = D.R?.B, same = !!B && B.text === v, n = v.length, big = n > 150000;
-    const rec = same ? (D.recent || []) : [], hasTC = v.includes('{/}') || v.includes('{/pt}') || v.includes('{/font}') || MARK_RE.test(v);
+    const rec = same ? (D.recent || []) : [], hasTC = v.includes('{/}') || v.includes('{/pt}') || v.includes('{/font}') || v.includes('{/box}') || MARK_RE.test(v);
     const on = !big && (((D.auth || D.pasted) && same) || hasTC || rec.length);
     m.parentNode.classList.toggle('rich', !!on);
     if (!on) { m.innerHTML = ''; return; }
     const col = new Array(n).fill(''), tok = new Uint8Array(n), who = new Array(n).fill(null), fresh = new Array(n).fill(-1);
     const TCR = /(?<!==(?=\{(?:green|blue|orange)\}))\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g; let t;
     while ((t = TCR.exec(v))) { const o = t[1].length + 2, e = t.index + t[0].length; for (let k = t.index; k < t.index + o; k++) tok[k] = 1; for (let k = e - 3; k < e; k++) tok[k] = 1; for (let k = t.index + o; k < e - 3; k++) col[k] = TEXT_COLORS[t[1]]; }
-    for (const x of v.matchAll(/\{(?:(?:[\d.]+|\/)pt|font:[\w ]+|\/font)\}/g)) for (let k = x.index; k < x.index + x[0].length; k++) tok[k] = 1;
+    for (const x of v.matchAll(/\{(?:(?:[\d.]+|\/)pt|(?:font|box):[\w ]+|\/font|\/box)\}/g)) for (let k = x.index; k < x.index + x[0].length; k++) tok[k] = 1;
     for (const x of v.matchAll(MARKS_G)) for (let k = x.index + (x[1] || '').length; k < x.index + x[0].length; k++) tok[k] = 1;
     if (D.auth && same) for (let i = 0; i < B.vis.length; i++) { const x = B.vis[i], o = B.off[i]; for (let k = o; k < o + x.ch.length && k < n; k++) who[k] = x.a; }
     const pas = D.pasted && same ? new Uint8Array(n) : null; if (pas) pastedFlags(B).forEach((x, i) => { if (x) pas.fill(1, B.off[i], B.off[i] + B.vis[i].ch.length); });
@@ -1469,7 +1469,11 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
 .dx-prev .al-left{text-align:left} .dx-prev .al-center{text-align:center} .dx-prev .al-right{text-align:right} .dx-prev .al-justify{text-align:justify}
 .dx-prev p,.dx-prev li{white-space:pre-wrap;tab-size:3em} .dx-ind{display:inline-block;white-space:pre;text-indent:0} .dx-empty+*{margin-top:0}
 .dx-img{display:block;max-width:100%;height:auto;max-height:${F.h - F.t - F.b - 1}mm;object-fit:contain;break-inside:avoid} .al-center .dx-img{margin-left:auto;margin-right:auto} .al-right .dx-img{margin-left:auto}
-.dx-pb{break-after:page;height:0}`;
+.dx-pb{break-after:page;height:0} .dx-pb::after{content:none}
+${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color-mix(in srgb,${TEXT_COLORS[c]} 10%,#fff)}`).join(' ')}
+.dx-box{margin:.9em 1px;padding:.7em 1em;border:1.5px solid var(--bx);break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact} .dx-box>:first-child{margin-top:0} .dx-box>:last-child{margin-bottom:0}
+.dx-ibox{padding:0 .3em;border:1.5px solid var(--bx);box-decoration-break:clone;-webkit-box-decoration-break:clone;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bx-fill{background:var(--bxf)} .dx-box.bx-round{border-radius:10px} .dx-box.bx-oval{border-radius:50%/1.5em;padding:1.4em 1.4em} .dx-box.bx-bar{border-width:0 0 0 4px;padding:.4em 1em} .dx-ibox.bx-round{border-radius:.35em} .dx-ibox.bx-oval{border-radius:1em;padding:0 .5em}`;
     return rules.replace(/([^{}]*)(\{[^}]*\})/g, (_, sel, body) => sel.trim().split(',').map(x => `#dx-sheet ${x.trim()}`.trim()).join(',') + body);
   }
   /* The page view: separate sheets. The browser itself says where the pages end: for a moment the text is set in columns as large as the inside of a page,
@@ -1641,7 +1645,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     const cl = $('#asg-clear', m.el); if (cl) cl.onclick = () => send({to: [], due: ''});
   }
   /* ---- words and characters, of everything and of the selection ---- */
-  const stripMd = t => noMarks(t).replace(/\u2060/g, '').replace(/<br>/g, ' ').replace(/<\/?u>|\{\/?(red|orange|green|blue|purple|grey|gray|yellow|pink|pt|[\d.]+pt|font(?::[\w ]+)?)?\}/g, '').replace(/\[@[^\]]*\]/g, ' ').replace(/^\s*(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '').replace(/[*_`|~]/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
+  const stripMd = t => noMarks(t).replace(/\u2060/g, '').replace(/<br>/g, ' ').replace(/<\/?u>|\{\/?(red|orange|green|blue|purple|grey|gray|yellow|pink|pt|[\d.]+pt|(?:font|box)(?::[\w ]+)?)?\}/g, '').replace(/\[@[^\]]*\]/g, ' ').replace(/^\s*(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '').replace(/[*_`|~]/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
   function countOf(raw) {
     const t = stripMd(raw), words = (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’\-.,]*/gu) || []).length;
     const chars = Array.from(String(raw || '').replace(/\n/g, ' ')).length, noSp = Array.from(t.replace(/\s/g, '')).length;
@@ -2194,7 +2198,8 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     ['hl', /==(?:\{(?:yellow|green|blue|pink|orange)\})?$/, /^==/, /^==(?:\{(?:yellow|green|blue|pink|orange)\})?/, /==$/],
     ['tc', /\{(?:red|orange|green|blue|purple|grey|gray)\}$/, /^\{\/\}/, /^\{(?:red|orange|green|blue|purple|grey|gray)\}/, /\{\/\}$/],
     ['sz', /\{[\d.]+pt\}$/, /^\{\/pt\}/, /^\{[\d.]+pt\}/, /\{\/pt\}$/],
-    ['fn', /\{font:[\w ]+\}$/, /^\{\/font\}/, /^\{font:[\w ]+\}/, /\{\/font\}$/]];
+    ['fn', /\{font:[\w ]+\}$/, /^\{\/font\}/, /^\{font:[\w ]+\}/, /\{\/font\}$/],
+    ['bx', /\{box:[\w ]+\}$/, /^\{\/box\}/, /^\{box:[\w ]+\}/, /\{\/box\}$/]];
   // the marks around (or at the ends of) one piece of a line: [{k, a: [from, to], b: [from, to]}]
   function layersOf(v, s, e) {
     const ls = v.lastIndexOf('\n', s - 1) + 1, le = v.indexOf('\n', e) < 0 ? v.length : v.indexOf('\n', e), out = [];
@@ -2211,9 +2216,9 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     }
     const inner = [a, b]; a = s; b = e;
     for (let go = true; go;) {      // around it
-      go = false; const L = v.slice(Math.max(ls, a - 24), a), Rt = v.slice(b, Math.min(le, b + 12)), x = /\*+$/.exec(L)?.[0].length || 0, y = /^\*+/.exec(Rt)?.[0].length || 0, n = Math.min(3, x, y);
+      go = false; const L = v.slice(Math.max(ls, a - 30), a), Rt = v.slice(b, Math.min(le, b + 12)), x = /\*+$/.exec(L)?.[0].length || 0, y = /^\*+/.exec(Rt)?.[0].length || 0, n = Math.min(3, x, y);
       if (n && odd(a, '*'.repeat(n === 3 ? 2 : n))) { stars(n, false, a, b); a -= n; b += n; go = true; continue; }
-      for (const [k, o, c] of LAYERS) { const p = o.exec(L)?.[0], q2 = c.exec(Rt)?.[0]; if (p && q2 && (k === 'tc' || k === 'sz' || k === 'fn' || k === 'under' || odd(a, q2))) { out.push({k, a: [a - p.length, a], b: [b, b + q2.length]}); a -= p.length; b += q2.length; go = true; break; } }
+      for (const [k, o, c] of LAYERS) { const p = o.exec(L)?.[0], q2 = c.exec(Rt)?.[0]; if (p && q2 && (k === 'tc' || k === 'sz' || k === 'fn' || k === 'bx' || k === 'under' || odd(a, q2))) { out.push({k, a: [a - p.length, a], b: [b, b + q2.length]}); a -= p.length; b += q2.length; go = true; break; } }
     }
     return {L: out, inner};
   }
@@ -2227,8 +2232,8 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       let p = a; for (const c of row ? v.slice(a, b).split(/(?<!\\)\|/) : [v.slice(a, b)]) { const x = p + c.length - c.trimStart().length, y = p + c.trimEnd().length; if (y > x) out.push([x, y]); p += c.length + 1; }
     }
     if (out.length > 1) {      // a selection over several lines may begin right after an opening mark or end right before a closing one: take the whole mark
-      const f = out[0], l = out[out.length - 1], L = v.slice(v.lastIndexOf('\n', f[0] - 1) + 1, f[0]), Rt = v.slice(l[1], v.indexOf('\n', l[1]) < 0 ? v.length : v.indexOf('\n', l[1])), M = '(?:\\*+|<u>|~~|`|==(?:\\{\\w+\\})?|\\{(?:red|orange|green|blue|purple|grey|gray|[\\d.]+pt|font:[\\w ]+)\\})+';
-      const m1 = new RegExp('(?:^|[^\\w*~=`>}])(' + M + ')$').exec(L), m2 = /^((?:\*+|<\/u>|~~|`|==|\{\/(?:pt|font)?\})+)(?!\w)/.exec(Rt);
+      const f = out[0], l = out[out.length - 1], L = v.slice(v.lastIndexOf('\n', f[0] - 1) + 1, f[0]), Rt = v.slice(l[1], v.indexOf('\n', l[1]) < 0 ? v.length : v.indexOf('\n', l[1])), M = '(?:\\*+|<u>|~~|`|==(?:\\{\\w+\\})?|\\{(?:red|orange|green|blue|purple|grey|gray|[\\d.]+pt|(?:font|box):[\\w ]+)\\})+';
+      const m1 = new RegExp('(?:^|[^\\w*~=`>}])(' + M + ')$').exec(L), m2 = /^((?:\*+|<\/u>|~~|`|==|\{\/(?:pt|font|box)?\})+)(?!\w)/.exec(Rt);
       if (m1 && !/^\s*\*$/.test(L)) f[0] -= m1[1].length; if (m2) l[1] += m2[1].length;
     }
     return out;
@@ -2243,7 +2248,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     for (const [a, b] of P) {
       const {L, inner} = layersOf(v, a, b), mine = L.filter(l => kind === 'clear' || l.k === kind);
       if (on || kind === 'clear') { for (const l of mine) ed.push({at: l.a[0], del: l.a[1] - l.a[0], ins: ''}, {at: l.b[0], del: l.b[1] - l.b[0], ins: '', end: 1}); continue; }
-      if (mine.length) { if (kind === 'hl' || kind === 'tc' || kind === 'sz' || kind === 'fn') ed.push({at: mine[0].a[0], del: mine[0].a[1] - mine[0].a[0], ins: open === '==' && v[mine[0].a[1]] === '{' ? '=={yellow}' : open}); continue; }
+      if (mine.length) { if (kind === 'hl' || kind === 'tc' || kind === 'sz' || kind === 'fn' || kind === 'bx') ed.push({at: mine[0].a[0], del: mine[0].a[1] - mine[0].a[0], ins: open === '==' && v[mine[0].a[1]] === '{' ? '=={yellow}' : open}); continue; }
       let [x, y] = kind === 'code' ? inner : [a, b], op = open;
       // =={green} is a green highlight: a text color goes outside a plain ==, and a plain == before a colored text says {yellow}
       if (kind === 'tc') { const h = L.find(l => l.k === 'hl' && l.a[1] === x); if (h && h.a[1] - h.a[0] === 2) { x = h.a[0]; y = h.b[1]; } }
@@ -2257,8 +2262,8 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     put(ta, ed, s2, Math.max(s2, e2)); paintSideSoon();
   }
   function richStyle(ta, kind, open, size) {      // the same with the marks hidden: only what is selected changes, whatever it is part of. size: for 'sz', the new size of a piece from the one it has (sizeEdits)
-    const color = open === 'none' ? 'none' : open ? (/\{(?:font:)?([\w ]+)\}/.exec(open)?.[1] || (kind === 'hl' ? 'yellow' : '')) : '', h = D.hist.undo.length; let n = 0;
-    for (const k of kind === 'clear' ? ['bold', 'italic', 'under', 'strike', 'hl', 'tc', 'sz', 'fn'] : [kind]) {
+    const color = open === 'none' ? 'none' : open ? (/\{(?:font:|box:)?([\w ]+)\}/.exec(open)?.[1] || (kind === 'hl' ? 'yellow' : '')) : '', h = D.hist.undo.length; let n = 0;
+    for (const k of kind === 'clear' ? ['bold', 'italic', 'under', 'strike', 'hl', 'tc', 'sz', 'fn', 'bx'] : [kind]) {
       const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, P = pieces(v, s, e); if (!P.length) return;
       const off = kind === 'clear' || color === 'none' || (!open && ta.covered(P, k)), ed = size ? sizeEdits(ta, P, size) : ta.restyle(P, k, color, off); if (!ed.length) { if (kind !== 'clear' && !size && !off) toast('This style can’t be given to just that part. Select whole words.', 'info'); continue; }
       const move = (p, end) => { let d = 0; for (const x of ed) { if (x.at > p || (end && x.at === p && !x.del)) break; d += x.ins.length - Math.min(x.del, p - x.at); } return p + d; };
@@ -2368,6 +2373,68 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     const pop = popOpen(btn, 'dx-hlpop', 'Text colors', tcDots());
     pop?.addEventListener('click', e => { const c = e.target.closest('[data-tc]')?.dataset.tc; if (c) { e.stopPropagation(); setLast('tc', c); textColor(c); popOff(); } });
   }
+  /* ---- boxes: a contour around some words ({box:round blue fill}…{/box}) or around whole lines (a line before and one after them: notes.js).
+     A click in the menu applies at once; on a box that is there it changes it. */
+  const BX_SHAPES = [['rect', 'Rectangle'], ['round', 'Rounded rectangle'], ['oval', 'Oval'], ['bar', 'Line on the side']], BX_COLORS = ['blue', 'green', 'orange', 'red', 'purple', 'grey'];
+  const lastBox = () => { let b = ''; try { b = localStorage.getItem('papershelf-last-box') || ''; } catch (e) { /* ignore */ } return Notes.BOX_O.test(`<!-- box: ${b} -->`) ? b : 'round blue fill'; };
+  // the box with the cursor or the selection: {spec, inl, at, n: its (first) mark, end, en: the other one}
+  function boxNow(ta) {
+    const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, ls = v.lastIndexOf('\n', s - 1) + 1, le = v.indexOf('\n', s) < 0 ? v.length : v.indexOf('\n', s);
+    if (v.includes('{/box}')) for (const m of v.slice(ls, le).matchAll(Notes.BOX_RE)) { const f = ls + m.index, t = f + m[0].length; if (e > s ? s < t && e > f : s >= f && s <= t) return {spec: m[1], inl: true, at: f, n: m[1].length + 6, end: t - 6, en: 6}; }
+    if (!v.includes('<!-- box: ')) return null;
+    if (ta.rich) { const b = ta.boxAt(s, e); return b && {spec: b.spec, at: b.o.f, n: b.o.t - b.o.f, end: b.c.f, en: b.c.t - b.c.f}; }
+    const L = v.split('\n'), at = []; let o = 0; for (const l of L) { at.push(o); o += l.length + 1; }
+    const b = Notes.boxLines(L).find(x => at[x.a] <= e && at[x.b] + L[x.b].length >= s); return b ? {spec: b.spec, at: at[b.a], n: L[b.a].length, end: at[b.b], en: L[b.b].length} : null;
+  }
+  // only a part of one line is selected: the box can go around those words
+  function boxWords(ta) {
+    const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd; if (e <= s || v.slice(s, e).includes('\n')) return false; if (ta.rich ? ta.cell(s) : Clip.tableAt(v, s)) return true;
+    const P = pieces(v, s, e), le = v.indexOf('\n', e) < 0 ? v.length : v.indexOf('\n', e), W = P.length && pieces(v, v.lastIndexOf('\n', s - 1) + 1, le); return !!P.length && (P[0][0] > W[0][0] || P[P.length - 1][1] < W[W.length - 1][1]);
+  }
+  function setBox(spec, words) {      // spec '': no box
+    const ta = $('#dx-text', D.host); if (!ta || !D.can) return; const b = boxNow(ta), v = ta.value, s = ta.selectionStart, e = ta.selectionEnd;
+    if (b) {
+      const nl = b.inl ? 0 : 1, ed = spec ? [{at: b.at, del: b.n, ins: b.inl ? `{box:${spec}}` : `<!-- box: ${spec} -->`}] : [{at: b.at, del: b.n + nl, ins: ''}, {at: b.end - nl, del: b.en + nl, ins: ''}];
+      if (!spec && !b.inl && b.end - 1 < b.at + b.n + 1) ed.splice(0, 2, {at: b.at, del: b.end + b.en - b.at, ins: ''});      // nothing in it
+      if (spec === b.spec) return; const move = p => { let d = 0; for (const x of ed) { if (x.at >= p) break; d += p >= x.at + x.del ? x.ins.length - x.del : x.at + x.ins.length - p; } return p + d; };
+      put(ta, ed, move(s), Math.max(move(s), move(e))); paintSideSoon(); return tblTools();
+    }
+    if (!spec) return;
+    if (words) { inlineMark('bx', `{box:${spec}}`, '{/box}'); return tblTools(); }
+    const L = []; let o = 0; for (const t of v.split('\n')) { L.push({f: o, t: o + t.length, x: t}); o += t.length + 1; }
+    const at = p => L.findIndex(l => p <= l.t), edge = l => TAB_RE.test(l.x) || /^<!--.*-->\s*$/.test(l.x), tb = l => /^\s*\|/.test(l.x); let a = at(s), z = at(e > s && v[e - 1] === '\n' ? e - 1 : e);
+    if (s === e) {      // the paragraph (or the list, the quote) with the cursor; a title by itself
+      const go = i => L[i] && L[i].x.trim() && !edge(L[i]) && !/^#{1,6}\s/.test(L[i].x); if (go(a)) { while (go(a - 1)) a--; while (go(z + 1)) z++; }
+    } else { while (a < z && !L[a].x.trim()) a++; while (z > a && !L[z].x.trim()) z--; }
+    while (a > 0 && tb(L[a]) && tb(L[a - 1])) a--; while (z < L.length - 1 && tb(L[z]) && tb(L[z + 1])) z++;      // a table goes in whole
+    if (L.slice(a, z + 1).some(l => TAB_RE.test(l.x))) return;
+    const open = `<!-- box: ${spec} -->\n`, last = z === L.length - 1;
+    put(ta, [{at: L[a].f, del: 0, ins: open}, {at: L[z].t, del: 0, ins: '\n<!-- /box -->' + (last ? '\n' : '')}].reduce((A, x) => { const l = A[A.length - 1]; if (l && l.at === x.at) l.ins += x.ins; else A.push(x); return A; }, []), Math.max(s, L[a].f) + open.length, Math.min(Math.max(e, L[a].f), L[z].t) + open.length);
+    paintSideSoon(); tblTools();
+  }
+  function boxMenu(btn) {
+    const ta0 = $('#dx-text', D.host); if (!ta0 || !D.can) { toast('Switch to Edit to put a box around some text.'); return; }
+    let words = boxWords(ta0); const pop = popOpen(btn, 'dx-bxpop', 'Box around the text', '', {keep: true, dialog: true}); if (!pop) return;
+    const draw = () => {
+      const ta = $('#dx-text', D.host); if (!ta) return popOff(); const b = boxNow(ta), [sh, co, fi] = (b ? b.spec : lastBox()).split(' '), part = !b && boxWords(ta), inl = b ? b.inl : part && words, inT = ta.rich ? ta.cell(ta.selectionStart) : null;
+      pop.innerHTML = `${part && !inT ? `<div class="dx-fnseg" role="group" aria-label="What goes in the box"><button data-bw="1" class="${words ? 'on' : ''}" aria-pressed="${words}">Selected words</button><button data-bw="" class="${words ? '' : 'on'}" aria-pressed="${!words}">Whole paragraph</button></div>` : ''}
+        <div class="bx-shapes" role="group" aria-label="Shape">${BX_SHAPES.filter(x => !inl || x[0] !== 'bar').map(([k, l]) => `<button data-bs="${k}" class="${b && k === sh ? 'on' : ''}" title="${l}" aria-label="${l}"><span class="dx-ibox bx-sw ${Notes.boxCls(`${k} ${co} ${fi}`)}">Text</span></button>`).join('')}</div>
+        <div class="bx-cols" role="group" aria-label="Color">${BX_COLORS.map(c => `<button data-bc="${c}" class="dx-dot ${c === co ? 'on' : ''}" style="background:${TEXT_COLORS[c]}" title="${c[0].toUpperCase() + c.slice(1)}" aria-label="${c[0].toUpperCase() + c.slice(1)} box"></button>`).join('')}</div>
+        <label class="ly-c"><input type="checkbox" ${fi === 'fill' ? 'checked' : ''}><span>Light background</span></label>
+        ${b ? `<button data-bx="off">${ic('trash')}Remove the box</button>` : ''}`;
+      placePop(pop, btn);
+    };
+    const pick = (i, x) => { const ta = $('#dx-text', D.host); if (!ta) return popOff(); const S = (boxNow(ta)?.spec || lastBox()).split(' '); S[i] = x; const spec = S.join(' '); try { localStorage.setItem('papershelf-last-box', spec); } catch (e) { /* ignore */ } setBox(spec, words && boxWords(ta)); draw(); };
+    pop.addEventListener('click', e => {
+      const t = e.target.closest('button'); if (!t) return; e.stopPropagation(); const {bw, bs, bc, bx} = t.dataset;
+      if (bw != null) { words = !!bw; return draw(); }
+      if (bs) return pick(0, bs); if (bc) return pick(1, bc); if (bx) { setBox(''); popOff(); }
+    });
+    pop.addEventListener('change', e => { if (e.target.type === 'checkbox') pick(2, e.target.checked ? 'fill' : 'line'); });
+    draw(); if (byKey) setTimeout(() => $('button', pop)?.focus(), 0);
+  }
+  // the same look written in the HTML itself, for a text copied into another program
+  const boxStyled = h => h.replace(/<(div|span) class="dx-i?box bx-(\w+) bx-(\w+) bx-(\w+)"/g, (_, tag, s, c, f) => `<${tag} style="border${s === 'bar' && tag === 'div' ? '-left:4px' : ':1.5px'} solid ${TEXT_COLORS[c]};padding:${tag === 'div' ? '.7em 1em' : '0 .3em'}${s === 'round' || s === 'oval' ? ';border-radius:10px' : ''}${f === 'fill' ? `;background:${TEXT_COLORS[c]}1a` : ''}"`);
   /* ---- size: {14pt}text{/pt}, in points as in Word. The size of the normal text (Layout) and of the titles is not written. */
   const SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72], SZ_G = /\{(?:[5-9]|[1-9]\d)(?:\.5)?pt\}/g;
   const lineSize = (v, p) => { const h = /^(#{1,6})\s/.exec(v.slice(v.lastIndexOf('\n', p - 1) + 1, p + 8))?.[1].length || 0, k = [1, 20 / 12, 15 / 12, 13 / 12][h] || 1; return Math.round(basePt() * k * 2) / 2; };      // what the line has by itself
@@ -2752,10 +2819,19 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     if (full) editFull(next); else editTo(next);
     const ta = $('#dx-text', D.host); if (ta?.comp) showSug(keepAt(ta.comp, ta.selectionStart)); else if (ta) { ta.value = D.R.B.text; autosize(ta); } else paintPage();
   }
-  async function acceptSuggestion(id) {
+  // a new box, or one taken away, is two suggestions, one for each of its edges: they are accepted or rejected together
+  function boxMate(c) {
+    const kind = x => { if (x.rep == null || x.state !== 'open') return ''; const n = (x.rep || '').trim(), o = x.ins ? '' : (x.quote || '').trim(), one = t => Notes.BOX_O.test(t) ? 'o' : Notes.BOX_C.test(t) ? 'c' : ''; return n && o ? '' : n ? '+' + one(n) : '-' + one(o); };
+    const k = kind(c); if (!k || k.length < 2) return null; const F = D.R.F, at = x => x.anchor ? visAfter(F, x.anchor[0]) ?? -1 : 0, p = at(c), want = k[0] + (k[1] === 'o' ? 'c' : 'o');
+    return D.R.comments.filter(x => x !== c && x.by === c.by && kind(x) === want && (k[1] === 'o' ? at(x) >= p : at(x) <= p)).sort((x, y) => Math.abs(at(x) - p) - Math.abs(at(y) - p))[0] || null;
+  }
+  async function rejectSuggestion(id) {
+    const c = D.R.comments.find(x => x.id === id), m = c && boxMate(c); await cmCall('POST', `/${q(id)}/resolve`, {state: 'rejected'}); if (m) await cmCall('POST', `/${q(m.id)}/resolve`, {state: 'rejected'});
+  }
+  async function acceptSuggestion(id, single) {
     const c = D.R.comments.find(x => x.id === id); if (!c || !D.can) return;
     if (!inTab(c) && cmTab(c)) selectTab(cmTab(c), {focus: false});
-    const B = D.R.B; let a, b;
+    const B = D.R.B, mate = single ? null : boxMate(c); let a, b;
     if (c.ins) { a = b = c.anchor ? visAfter(B, c.anchor[1]) : 0; if (a == null) { toast('The text next to this insertion was deleted.'); return; } }
     else {
       a = visBefore(B, c.anchor[0]); b = visAfter(B, c.anchor[1]);
@@ -2763,7 +2839,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       if (c.quote && selText({a, b}).slice(0, 300) !== c.quote && !await confirmBox('The text has changed', 'This part of the text was edited after the suggestion was made. Replace it anyway?', {ok: 'Replace'})) return;
     }
     applyNewText(B.text.slice(0, B.off[a]) + (c.rep || '') + B.text.slice(B.off[b]));
-    await cmCall('POST', `/${q(id)}/resolve`, {state: 'accepted'});
+    await cmCall('POST', `/${q(id)}/resolve`, {state: 'accepted'}); if (mate) await acceptSuggestion(mate.id, true);
   }
   function gotoComment(id) {
     const c = D.R.comments.find(x => x.id === id); if (!c || !c.anchor && !c.ins) return;
@@ -3014,9 +3090,9 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     if (!g) return toast(redo ? 'Nothing to redo.' : 'Nothing to undo.'); to.push({...sugSnap(keepAt(ta.comp, ta.selectionStart)), t: 0, kind: ''}); sugBack(g); ta.focus({preventScroll: true}); updUndoBtns();
   }
   // a suggestion in words: "Heading 2", "bold" when only the look changes; otherwise the text without its marks
-  const LOOK = [['bold', /\*\*/g], ['italic', /(?<!\*)\*(?!\*)|\*\*\*/g], ['underline', /<u>/g], ['strikethrough', /~~/g], ['highlight', /==/g], ['text color', /\{(red|orange|green|blue|purple|grey|gray)\}/g], ['link', /\]\(/g], ['code', /`/g]];
+  const LOOK = [['bold', /\*\*/g], ['italic', /(?<!\*)\*(?!\*)|\*\*\*/g], ['underline', /<u>/g], ['strikethrough', /~~/g], ['highlight', /==/g], ['text color', /\{(red|orange|green|blue|purple|grey|gray)\}/g], ['link', /\]\(/g], ['code', /`/g], ['box', /\{box:/g]];
   const PREFIX = /^(#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+|\{list:\w+\}[ \t]*)?|\s*>\s?)?(\s*\{(?:left|center|right|justify)\}(?: (?![ \t]))?)?/;
-  const words = t => t.split('\n').filter(l => !/^\s*\|[\s:|-]*-[\s:|-]*\|\s*$/.test(l)).map(l => l.replace(PREFIX, '').replace(/<br>/g, ' ').replace(/^\s*\||\|\s*$/g, '').replace(/(?<!\\)\|/g, ' · ').replace(/\*{1,3}|<\/?u>|~~|==(\{\w+\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\{[\d.]+pt\}|\{font:[\w ]+\}|\{\/(?:pt|font)\}|`|\u2060/g, '').replace(/!\[([^\]]*)\]\(img:[^)]*\)(\{\d+%\})?/g, (_m, n) => `(picture: ${n})`).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')).join('\n');
+  const words = t => t.split('\n').filter(l => !Notes.BOX_O.test(l) && !Notes.BOX_C.test(l) && !/^\s*\|[\s:|-]*-[\s:|-]*\|\s*$/.test(l)).map(l => l.replace(PREFIX, '').replace(/<br>/g, ' ').replace(/^\s*\||\|\s*$/g, '').replace(/(?<!\\)\|/g, ' · ').replace(/\*{1,3}|<\/?u>|~~|==(\{\w+\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|\{\/(?:pt|font|box)\}|`|\u2060/g, '').replace(/!\[([^\]]*)\]\(img:[^)]*\)(\{\d+%\})?/g, (_m, n) => `(picture: ${n})`).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')).join('\n');
   const listName = t => (/^ol/.test(t) ? 'numbered list' : 'bulleted list') + (/^(ul::|ol::\.)$/.test(t) ? '' : ` (${(LISTS.find(x => x[0] === t) || [])[2]?.toLowerCase().replace(/^i\b.*/, m => /^ol:I/.test(t) ? m.toUpperCase() : m) || 'other numbers'})`);
   const blockName = l => { const p = PREFIX.exec(l) || [], a = p[1] || '', al = /\w+/.exec(p[2] || '')?.[0]; return [/^#/.test(a) ? 'Heading ' + a.trim().length : /^\s*[-*+]\s+\[/.test(a) ? 'checklist' : listItem(a) ? listName(listItem(a).type) : />/.test(a) ? 'quote' : '', al ? (al === 'justify' ? 'justified' : al === 'center' ? 'centred' : 'aligned ' + al) : ''].filter(Boolean).join(', ') || 'normal text'; };
   function sugWords(c, now, B) {      // -> {fmt} or {del, ins}
@@ -3026,6 +3102,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       if (!was.includes('\n') && !will.includes('\n') && o - ls <= (PREFIX.exec(was)?.[0].length || 0)) { const x = blockName(was), y = blockName(will); if (x !== y && words(was) === words(will)) return {fmt: y}; }
       if (/^\s*\|[\s:|-]+\|\s*$/.test(was) && /^\s*\|[\s:|-]+\|\s*$/.test(will)) return {fmt: 'alignment of a column'};
     }
+    { const bx = /^\s*<!-- (?:box: \w+ (\w+) \w+|(\/box)) -->\s*$/, r = bx.exec(rep), n = bx.exec(now || ''); if (r && (!now || n)) return {fmt: r[2] ? 'end of the box' : `${r[1]} box`}; if (!rep && n) return {fmt: n[2] ? 'no end of the box' : 'no box'}; }
     if (/^\n\|[\s|]*\|$/.test(rep) && !now) return {fmt: 'one more row in the table'};
     if (rep && now && words(now) === words(rep)) { const n = (t, re) => (t.match(re) || []).length, L = LOOK.map(([k, re]) => [k, n(rep, re) - n(now, re)]).filter(x => x[1]), z = t => [...new Set((t.match(SZ_G) || []).map(x => x.slice(1, -3)))].join(', '), z1 = z(rep), f = t => [...new Set((t.match(FN_G) || []).map(x => x.slice(6, -1)))].join(', '), f1 = f(rep); return {fmt: [...L.map(([k, d]) => (d > 0 ? '' : 'no ') + k), ...(z1 === z(now) ? [] : [z1 ? `size ${z1}` : 'normal size']), ...(f1 === f(now) ? [] : [f1 ? `font ${f1}` : 'normal font'])].join(', ') || 'other look'}; }
     return {del: words(now), ins: words(rep)};
@@ -3372,7 +3449,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
   function tblTools() {
     fmtState(); const ta = $('#dx-text', D.host); if (!ta || !$('#dx-st-v', D.host)) return;
     const inT = ta.rich ? ta.cell(ta.selectionStart) : null, T = inT ? null : Clip.tableAt(ta.value, ta.selectionStart), al = inT ? inT.al : T ? T.al[T.col] || 'left' : curAlign(ta);
-    paintMenus(ta, al, inT || T, imgAt(ta));
+    paintMenus(ta, al, inT || T, imgAt(ta)); $('#dx-bxbtn', D.host)?.classList.toggle('on', !!boxNow(ta));
     $$('.dx-tools [data-al]', D.host).forEach(b => { b.classList.toggle('on', b.dataset.al === al); });
     $$('.dx-tools [data-tbl]', D.host).forEach(b => { const k = b.dataset.tbl; b.hidden = k === 'fmt' ? !!inT : k === 'deltable' ? !inT : /col$/.test(k) && D.mode === 'suggest'; });
   }
@@ -3470,7 +3547,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
     host.addEventListener('dblclick', e => { const b = e.target.closest('.dx-tab.on [data-dx-tab]'); if (b && D.can && D.R && !D.R.gone) { e.preventDefault(); renameTab(D.R.tabs.findIndex(t => t.key === b.dataset.dxTab)); } });
     document.addEventListener('selectionchange', () => { if (D.host && document.contains(D.host)) countSoon(); });
     host.addEventListener('input', subInput); host.addEventListener('change', subInput);
-    host.addEventListener('input', e => { countSoon(); if (inTx(e.target) && !theTx(e.target).rich) { const w = e.target.parentNode; if (w.classList.contains('rich') || e.target.value.includes('{/}') || e.target.value.includes('{/pt}') || e.target.value.includes('{/font}') || MARK_RE.test(e.target.value)) paintMirror(); } });
+    host.addEventListener('input', e => { countSoon(); if (inTx(e.target) && !theTx(e.target).rich) { const w = e.target.parentNode; if (w.classList.contains('rich') || e.target.value.includes('{/}') || e.target.value.includes('{/pt}') || e.target.value.includes('{/font}') || e.target.value.includes('{/box}') || MARK_RE.test(e.target.value)) paintMirror(); } });
     host.addEventListener('mouseup', e => { if (inTx(e.target)) { chipsOff(); tblTools(); presSoon(); paintFloat(); caretComment(theTx(e.target)); } });
     let wh = 0, whT = 0; host.addEventListener('wheel', e => {      // Ctrl + wheel, or two fingers on a trackpad (the browser sends the same event)
       if (!e.ctrlKey || !D.R || !e.target.closest('#dx-page')) return; e.preventDefault();
@@ -3594,6 +3671,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       if (dx === 'fn-menu') { e.stopPropagation(); return fnMenu(t.closest('button')); }
       if (dx === 'sz-menu') { e.stopPropagation(); return szMenu(t.closest('button')); }
       if (dx === 'tc-menu') { e.stopPropagation(); return tcMenu(t.closest('button')); }
+      if (dx === 'box-menu') { e.stopPropagation(); return boxMenu(t.closest('button')); }
       if (dx === 'hl-menu') { e.stopPropagation(); return hlMenu(t.closest('button')); }
       const hlc = t.closest('[data-hl]')?.dataset.hl; if (hlc) { popOff(); return highlight(hlc); }
       if (dx === 'refset') return D.refsOpen ? refsOff() : refsOpen(e.detail === 0);
@@ -3650,7 +3728,7 @@ mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#b
       const al = t.closest('[data-dx-addlib]'); if (al) return addLibrary(+al.dataset.dxAddlib);
       if (t.closest('[data-dx="refs"]')) return refsNow(false);
       const cite = t.closest('[data-dx-cite]')?.dataset.dxCite; if (cite) { if (!edMode()) { toast('Switch to Write mode to insert a citation.'); return; } return insertCite(cite); }
-      const res = t.closest('[data-dx-res]')?.dataset.dxRes; if (res) { const [id, st] = res.split('|'); return cmCall('POST', `/${q(id)}/resolve`, {state: st}); }
+      const res = t.closest('[data-dx-res]')?.dataset.dxRes; if (res) { const [id, st] = res.split('|'); if (st === 'rejected') return rejectSuggestion(id); return cmCall('POST', `/${q(id)}/resolve`, {state: st}); }
       const acc = t.closest('[data-dx-accept]')?.dataset.dxAccept; if (acc) return acceptSuggestion(acc);
       const go = t.closest('[data-dx-goto]')?.dataset.dxGoto; if (go) return gotoComment(go);
       const rep = t.closest('[data-dx-reply]')?.dataset.dxReply;
