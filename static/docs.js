@@ -1389,7 +1389,7 @@ const Docs = (() => {
     return out.map(p => ({name: p.name, body: p.body.join('\n')}));
   }
   // the formatted text: the tab on screen, or (all) every tab one after the other. Citations are numbered over the whole document.
-  function previewHtml(B, title, {all = false, heads = true, sheet = false} = {}) {
+  function previewHtml(B, title, {all = false, heads = true, sheet = false, only = null} = {}) {      // only: the places of the tabs of one file, which has its own citations and references
     const R = D.R, multi = hasTabs(R) && B !== D.view?.B;
     if (multi) {
       const res = resolveCites(oneRefs(R.F.text)), parts = splitTabsText(res.text), i = Math.max(0, R.tabs.findIndex(t => t.key === curTab().key));
@@ -1703,7 +1703,9 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
       if ([...b.n.getClientRects()].reduce((h, r) => h + r.height, 0) > H - hh) b.n.style.breakInside = 'auto';      // a row longer than a page
       ({n, at} = pageBreaks(art, W));
     }
-    return {n, at, lines: lineNums() ? textLines(art, W) : []};
+    const lines = lineNums() ? textLines(art, W) : [], x0 = art.getBoundingClientRect().left;      // parts: the pages and the lines before each tab
+    const parts = [...art.querySelectorAll('.dx-tabpart')].map(p => ({page: Math.max(0, Math.floor(((p.getClientRects()[0]?.left ?? x0) - x0 + CGAP / 2) / (W + CGAP))), line: lines.filter(l => p.compareDocumentPosition(l.n) & 2).length}));
+    return {n, at, lines, parts};
   }
   // the lines of text of the columns: page c, y and height h inside it, and the text node n (its rectangle top, left) where the line begins. As in Word, tables have none
   function textLines(art, W) {
@@ -1728,18 +1730,18 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
   }
   /* The same pages without showing them, to count them while writing and to write the line numbers in the PDF.
      -> {n, parts: [{page, line}], what comes before each tab, html} */
-  async function measurePages({all = true, print = false} = {}) {
+  async function measurePages({all = true, print = false, only = null} = {}) {
+    if (only && only.length === D.R.tabs.length) only = null; const mk = only ? 'files' : all;
     if (isGrant() && !D.gRes) { await grantCheck('pv'); if (!D.gRes) return null; }
-    const css = sheetCss(), html = previewHtml(D.R.B, D.R.title, {all, heads: tabHeads(), sheet: true}), key = [D.id, css, lineNums()?.by, html].join('\n'), M = D.pgMem || (D.pgMem = {}), was = M[all];
+    const css = sheetCss(), html = previewHtml(D.R.B, D.R.title, {all, heads: tabHeads(), sheet: true, only}), key = [D.id, css, lineNums()?.by, html].join('\n'), M = D.pgMem || (D.pgMem = {}), was = M[mk];
     if (was?.key === key && !print) return was;
     const {W, H} = pageBox(), box = document.createElement('div'); box.className = 'dx-measure'; box.setAttribute('aria-hidden', 'true'); box.inert = true;
     box.innerHTML = `<style>${css}</style><div class="dx-sheet" id="dx-sheet">${html}</div>`; document.body.appendChild(box);
     try {
       const wait = [...box.querySelectorAll('img')].map(i => i.decode().catch(() => {})); if (wait.length) await Promise.race([Promise.all(wait), new Promise(r => setTimeout(r, 6000))]);
-      const t0 = performance.now(), art = $('.dx-prev', box), {n, lines} = paginate(art, W, H), x0 = art.getBoundingClientRect().left;
-      const parts = [...art.querySelectorAll('.dx-tabpart')].map(p => ({page: Math.max(0, Math.floor(((p.getClientRects()[0]?.left ?? x0) - x0 + CGAP / 2) / (W + CGAP))), line: lines.filter(l => p.compareDocumentPosition(l.n) & 2).length}));
+      const t0 = performance.now(), art = $('.dx-prev', box), {n, lines, parts} = paginate(art, W, H);
       const out = {key, n, parts, ms: performance.now() - t0};
-      if (print) { markLines(lines); unpage(art); art.removeAttribute('style'); out.html = art.outerHTML; } else M[all] = out;
+      if (print) { markLines(lines); unpage(art); art.removeAttribute('style'); out.html = art.outerHTML; } else M[mk] = out;
       return out;
     } finally { box.remove(); }
   }
@@ -1756,6 +1758,13 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
   }
   const PNUM = {'': ['bottom', 'center'], br: ['bottom', 'right'], tc: ['top', 'center'], tr: ['top', 'right']};
   const pageNum = () => { const L = D.R.lay || {}; return L.pnum === 'none' ? null : {at: PNUM[L.pnum || ''] || PNUM[''], tot: !!L.ptot}; };
+  // the number written on a page of the whole document (p: 0, 1, 2…; parts and n: from measurePages) and the total that goes with it. With "from 1 in each tab" both are those of its tab
+  const tabRestart = () => !!D.R.lay?.ptab && hasTabs(D.R);
+  function pageLabel(p, parts, n) {
+    if (!tabRestart() || !parts.length) return {no: p + 1, tot: n};
+    let i = 0; while (i + 1 < parts.length && parts[i + 1].page <= p) i++;
+    const from = i ? parts[i].page : 0, to = parts.slice(i + 1).find(x => x.page > from)?.page ?? n; return {no: p - from + 1, tot: to - from};
+  }
   function markPages() {
     const sh = $('#dx-sheet', D.host), art = sh && $('.dx-prev', sh); if (!art) return;
     const {F, mm, W, H, PH, step, top} = pageBox(), id = D.id, tab = curTab()?.key;
@@ -1763,13 +1772,13 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     sh.style.cssText = `width:${F.w}mm;padding:${F.t}mm ${F.r}mm 0 ${F.l}mm`;
     let whole = later > 0 ? null : {n: 0, parts: []}, last = null;
     const numbers = () => {      // over the sheets: the number of each page and of each line
-      const {n, lines} = last, P = pageNum(), g = $('.dx-nums', sh); if (!g || !whole) return; const b0 = whole.parts[later]?.page || 0, tot = whole.n || n, up = P?.at[0] === 'top';
-      g.innerHTML = (P ? Array.from({length: n}, (_, k) => `<b style="top:${k * step + (up ? F.t * mm / 2 : PH - F.b * mm / 2)}px;text-align:${P.at[1]};padding:0 ${F.r}mm 0 ${F.l}mm">${b0 + k + 1}${P.tot ? ' / ' + tot : ''}</b>`).join('') : '')
+      const {n, lines, parts} = last, P = pageNum(), g = $('.dx-nums', sh); if (!g || !whole) return; const lb = k => later > 0 ? pageLabel((whole.parts[later]?.page || 0) + k, whole.parts, whole.n) : pageLabel(k, parts, n), up = P?.at[0] === 'top';
+      g.innerHTML = (P ? Array.from({length: n}, (_, k) => [k, lb(k)]).map(([k, x]) => `<b style="top:${k * step + (up ? F.t * mm / 2 : PH - F.b * mm / 2)}px;text-align:${P.at[1]};padding:0 ${F.r}mm 0 ${F.l}mm">${x.no}${P.tot ? ' / ' + x.tot : ''}</b>`).join('') : '')
         + numberLines(lines, whole.parts[later]?.line || 0).map(([l, k]) => `<u style="top:${(l.c * step + top + l.y + .8 * (l.h - 10.67)).toFixed(1)}px;width:${F.l - 4}mm">${k}</u>`).join('');
     };
     const run = () => {
       sh.style.transform = ''; $('.dx-pgs', sh)?.remove();
-      const {n, at, lines} = paginate(art, W, H); last = {n, lines};
+      const {n, at, lines, parts} = paginate(art, W, H); last = {n, lines, parts};
       art.classList.remove('dx-paged'); art.style.cssText = `width:${W}px`;
       const gaps = at.slice().reverse().map(b => { const e = b.n, g = pageGap(art, b); return {...b, g, u: e.nodeType === 3 ? (g.classList.contains('fl') && g.nextSibling?.nodeType === 3 ? g.nextSibling : e) : e}; }).reverse();
       const y0 = sh.getBoundingClientRect().top, rg = document.createRange();
@@ -2538,6 +2547,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
       <div class="ly-g">${row('font', 'Font', Object.keys(FONTS).map(f => [f, f]), 'Default')}${row('pt', 'Size', [9, 10, 11, 12, 13, 14].map(x => [x, x + ' pt']), 'Default (12 pt)')}${row('spacing', 'Line spacing', [[1, 'Single'], [1.15, '1.15'], [1.5, '1.5'], [2, 'Double']], 'Default')}${row('margin', 'Margins', [[15, 'Narrow (1.5 cm)'], [20, 'Medium (2 cm)'], [25, 'Normal (2.5 cm)'], [30, 'Wide (3 cm)']], 'Default (2.5 cm)')}${row('paper', 'Paper', [['A4', 'A4'], ['letter', 'US Letter']], 'Default (A4)')}
       ${row('pnum', 'Page numbers', [['br', 'Bottom right'], ['tc', 'Top centre'], ['tr', 'Top right'], ['none', 'None']], 'Bottom centre', false)}${row('lnum', 'Line numbers', [['all', 'Every line'], ['all5', 'Every 5 lines'], ['page', 'Every line, from 1 on each page'], ['page5', 'Every 5 lines, from 1 on each page']], 'None', false)}</div>
       <label class="ly-c"><input type="checkbox" data-ly="ptot" ${L0.ptot ? 'checked' : ''}><span>Total next to the page number (1 / 12)</span></label>
+      <label class="ly-c" ${hasTabs(D.R) ? '' : 'hidden'}><input type="checkbox" data-ly="ptab" ${L0.ptab ? 'checked' : ''}><span>Page numbers from 1 in each tab</span></label>
       <label class="ly-c"><input type="checkbox" data-ly="align" ${L0.align ? 'checked' : ''}><span>Justified text</span></label>
       <label class="ly-c"><input type="checkbox" data-ly="indent" ${L0.indent ? 'checked' : ''}><span>Indent the first line of paragraphs</span></label>
       <p class="muted small">${isGrant() ? 'In the funder’s page format, only the numbers, justified text and the indent count: the rest is set by the funder.' : 'Size, margins, paper and numbers show in Preview, Word and PDF.'}</p>`, {keep: true, dialog: true});
@@ -3793,10 +3803,17 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     await flushAll();
     if (kind === 'pdf') {
       const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups for PaperShelf to print.', 'error'); return; }
-      const F = sheetFormat() || layFormat(), P = pageNum(), nums = lineNums() ? (await measurePages({print: true}).catch(() => null))?.html : '', html = nums || previewHtml(D.R.B, D.R.title, {all: true, heads: tabHeads(), sheet: true});
+      const F = sheetFormat() || layFormat(), P = pageNum(); let nums = lineNums() ? (await measurePages({print: true}).catch(() => null))?.html : '', html = nums || previewHtml(D.R.B, D.R.title, {all: true, heads: tabHeads(), sheet: true}), tabPages = '';
+      const box = (no, tot) => `@${P.at.join('-')}{content:counter(${no})${P.tot ? `" / "${tot}` : ''};font:10pt Georgia,"Times New Roman",serif;color:#555;padding-left:${F.l - left}mm}`;
       // nothing is printed in the margin of a page: with line numbers the page has a thin left margin and the text begins further in, on the same width and scale (see pageBox), so that its lines and pages stay the same
       let left = F.l, sheet = ''; if (nums) { const {W, mm} = pageBox(), W0 = (F.w - F.l - F.r) * mm, in0 = Math.round((F.l - 3) * mm), K = W + in0; left = F.w - F.r - Math.max(K * W0 / W, K - .99) / mm; sheet = `@media print{#dx-sheet{width:${W}px;margin-left:${in0}px}}`; }
-      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>${Notes.LIST_CSS}@page{size:${F.w}mm ${F.h}mm;margin:${F.t}mm ${F.r}mm ${F.b}mm ${left}mm;${P ? `@${P.at.join('-')}{content:counter(page)${P.tot ? '" / "counter(pages)' : ''};font:10pt Georgia,"Times New Roman",serif;color:#555;padding-left:${F.l - left}mm}` : ''}}#dx-sheet{position:relative}${sheet}#dx-sheet .dx-ln{position:absolute;left:${4 - F.l}mm;width:${F.l - 8}mm;text-align:right;text-indent:0;white-space:nowrap}#dx-sheet .dx-ln i{font:normal 8pt/1 Georgia,"Times New Roman",serif;color:#777}body{max-width:700px;margin:40px auto;padding:0 20px}@media print{body{max-width:none;margin:0;padding:0}}${sheetCss()}</style><div id="dx-sheet">${html}</div><script>setTimeout(()=>print(),300)<\/script>`);
+      if (P && tabRestart()) {      // from 1 in each tab: a browser can't start the page number again, so every tab has pages with a name and a counter of their own
+        const m = P.tot ? await measurePages().catch(() => null) : null, t = document.createElement('template'); t.innerHTML = html; const T = [...t.content.querySelectorAll('.dx-tabpart')], end = T[T.length - 1];
+        while (end?.nextSibling) end.appendChild(end.nextSibling);      // the references are on the pages of the last tab
+        T.forEach((e, i) => { e.style.page = 'tab' + i; const tot = m ? pageLabel(m.parts[i].page, m.parts, m.n).tot : 0; tabPages += `@page tab${i}{counter-increment:tab${i};${box('tab' + i, tot ? `"${tot}"` : '""')}}`; });
+        const h1 = T[0]?.previousElementSibling; if (h1) h1.style.page = 'tab0'; html = t.innerHTML;
+      }
+      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>${Notes.LIST_CSS}@page{size:${F.w}mm ${F.h}mm;margin:${F.t}mm ${F.r}mm ${F.b}mm ${left}mm;${P ? box('page', 'counter(pages)') : ''}}${tabPages}#dx-sheet{position:relative}${sheet}#dx-sheet .dx-ln{position:absolute;left:${4 - F.l}mm;width:${F.l - 8}mm;text-align:right;text-indent:0;white-space:nowrap}#dx-sheet .dx-ln i{font:normal 8pt/1 Georgia,"Times New Roman",serif;color:#777}body{max-width:700px;margin:40px auto;padding:0 20px}@media print{body{max-width:none;margin:0;padding:0}}${sheetCss()}</style><div id="dx-sheet">${html}</div><script>setTimeout(()=>print(),300)<\/script>`);
       w.document.close(); return;
     }
     if (kind === 'docx') return wordDialog();
@@ -3804,15 +3821,64 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     download(`${base()}/${q(D.id)}/export?format=${kind}${hasTabs(D.R) && P.tabhead ? '&tabhead=1' : ''}`);
   }
   const download = url => { const a = document.createElement('a'); a.href = url; document.body.appendChild(a); a.click(); a.remove(); };
+  /* ---- which tabs go in which file, and where the page numbers begin again: the same part of the window for Word and PDF. Remembered for each document on this computer.
+     A plan is a list of files: [{tabs: [0, 1], restart: [1], goon: false}]; restart: the tabs that begin from 1 inside the file; goon: its numbers go on from the file before */
+  const HOW = [['on', 'Same file, page numbers go on'], ['one', 'Same file, page numbers from 1'], ['new', 'New file, page numbers from 1'], ['newon', 'New file, page numbers go on']];
+  const filesMem = () => { try { return JSON.parse(localStorage.getItem('papershelf-files') || '{}'); } catch (e) { return {}; } };
+  function filesHtml() {
+    if (!hasTabs(D.R)) return ''; const M = filesMem()[D.id] || {}, mode = M.mode || 'all', num = M.num || (D.R.lay?.ptab ? 'one' : 'on');
+    const opt = (v, l) => `<label class="dx-mopt"><input type="radio" name="fl-mode" value="${v}" ${mode === v ? 'checked' : ''}> <span>${l}</span></label>`;
+    return `<div class="dx-files"><div class="dx-row"><b>Tabs</b></div>${opt('all', `All ${D.R.tabs.length} tabs together, in one file`)}${opt('each', 'Each tab in its own file')}${opt('this', `Only this tab <span class="muted small">(${esc(tabLabel(curTab()))})</span>`)}${opt('pick', 'Choose tab by tab: some together, some separate')}
+      <div class="fl-num dx-mopt"><label for="fl-num">Page numbers</label><select class="input" id="fl-num"><option value="on" ${num === 'on' ? 'selected' : ''}>Go on from tab to tab</option><option value="one" ${num === 'one' ? 'selected' : ''}>From 1 in each tab</option></select></div>
+      <div class="fl-list">${D.R.tabs.map((t, i) => { const r = M.rows?.[t.key] || {}; return `<div class="fl-row" data-fl="${i}"><label><input type="checkbox" ${r.off ? '' : 'checked'}><span>${esc(tabLabel(t))}</span></label><select class="input" aria-label="${esc(tabLabel(t))}: file and page numbers">${HOW.map(([v, l]) => `<option value="${v}" ${(r.how || num) === v ? 'selected' : ''}>${l}</option>`).join('')}</select><small class="muted"></small></div>`; }).join('')}</div>
+      <p class="muted small fl-sum" aria-live="polite"></p></div>`;
+  }
+  function filesPlan(el) {      // -> the plan chosen in the window
+    const box = $('.dx-files', el), all = D.R.tabs.map((_, i) => i); if (!box) return [{tabs: [0], restart: [], goon: false}];
+    const mode = $('input[name=fl-mode]:checked', box).value, one = $('#fl-num', box).value === 'one';
+    if (mode === 'all') return [{tabs: all, restart: one ? all.slice(1) : [], goon: false}];
+    if (mode === 'each') return all.map(i => ({tabs: [i], restart: [], goon: !one && i > 0}));
+    if (mode === 'this') return [{tabs: [Math.max(0, D.R.tabs.findIndex(t => t.key === curTab().key))], restart: [], goon: false}];
+    const out = []; $$('.fl-row', box).forEach(r => {
+      if (!$('input', r).checked) return; const i = +r.dataset.fl, how = $('select', r).value, f = out[out.length - 1];
+      if (!f || how.startsWith('new')) out.push({tabs: [i], restart: [], goon: !!f && how === 'newon'}); else { f.tabs.push(i); if (how === 'one') f.restart.push(i); }
+    });
+    return out;
+  }
+  function filesWire(el, go) {
+    const box = $('.dx-files', el); if (!box) return;
+    const paint = () => {
+      const mode = $('input[name=fl-mode]:checked', box).value, plan = filesPlan(el), name = i => tabLabel(D.R.tabs[i]); go.disabled = !plan.length;
+      $('.fl-list', box).hidden = mode !== 'pick'; $('.fl-num', box).hidden = mode === 'pick' || mode === 'this'; const o = $('#fl-num', box).options, each = mode === 'each'; o[0].text = each ? 'Go on from file to file' : 'Go on from tab to tab'; o[1].text = each ? 'From 1 in each file' : 'From 1 in each tab';
+      $$('.fl-row', box).forEach(r => { const i = +r.dataset.fl, on = $('input', r).checked, k = plan.findIndex(f => f.tabs.includes(i)), first = k === 0 && plan[0].tabs[0] === i; $('select', r).hidden = !on || first; $('small', r).textContent = !on ? 'Left out' : first ? 'Page numbers from 1' : ''; r.classList.toggle('off', !on); r.classList.toggle('new', on && !first && plan[k]?.tabs[0] === i); });
+      $('.fl-sum', box).textContent = mode !== 'pick' ? '' : !plan.length ? 'Choose at least one tab.' : `${plan.length} file${plan.length > 1 ? 's' : ''}: ` + plan.map(f => f.tabs.map(name).join(' + ')).join(' · ');
+    };
+    box.addEventListener('change', () => {
+      paint(); const M = filesMem(), rows = {}; $$('.fl-row', box).forEach(r => { rows[D.R.tabs[+r.dataset.fl]?.key] = {off: !$('input', r).checked, how: $('select', r).value}; });
+      delete M[D.id]; M[D.id] = {mode: $('input[name=fl-mode]:checked', box).value, num: $('#fl-num', box).value, rows}; const K = Object.keys(M); if (K.length > 60) delete M[K[0]]; try { localStorage.setItem('papershelf-files', JSON.stringify(M)); } catch (e) { /* ignore */ }
+    });
+    paint();
+  }
+  /* the pages of the files of a plan -> [{n, parts, segs: [{k, from, tot}]}]: k: the place in f.tabs where the numbers begin again, from: how many pages come before in the same numbers, tot: how many there are in all.
+     null: they can't be counted */
+  async function filePages(plan) {
+    const out = [], runs = []; let run = null;
+    for (const f of plan) {
+      const m = await measurePages({only: f.tabs}); if (!m) return null; const starts = [0, ...f.restart.map(i => f.tabs.indexOf(i)).filter(k => k > 0)], segs = starts.map((k, j) => {
+        const a = k ? m.parts[k].page : 0, b = j + 1 < starts.length ? m.parts[starts[j + 1]].page : m.n; if (!run || k || !f.goon) runs.push(run = {n: 0});
+        const s = {k, from: run.n, run}; run.n += b - a; return s;
+      });
+      out.push({n: m.n, parts: m.parts, segs});
+    }
+    out.forEach(f => f.segs.forEach(s => { s.tot = s.run.n; })); return out;
+  }
   function wordDialog() {
     let P = {}; try { P = JSON.parse(localStorage.getItem('papershelf-wordopts') || '{}'); } catch (e) { /* ignore */ }
     const L = D.R.lay || {}, m = modal(`<h3>Word document</h3>
       <label class="dx-mopt"><input type="checkbox" id="wd-pages" ${L.pnum === 'none' ? '' : 'checked'}> <span>Page numbers <span class="muted small">(where they go is in Layout)</span></span></label>
       <label class="dx-mopt"><input type="checkbox" id="wd-lines" ${L.lnum || P.lines ? 'checked' : ''}> Line numbers (as many journals ask for review)</label>
       <label class="dx-mopt"><input type="checkbox" id="wd-double" ${P.double ? 'checked' : ''}> Double line spacing</label>
-      ${hasTabs(D.R) ? `<div class="dx-row"><b>Tabs</b></div>
-      <label class="dx-mopt"><input type="radio" name="wd-tabs" value="all" checked> <span>All ${D.R.tabs.length} tabs, one after the other</span></label>
-      <label class="dx-mopt"><input type="radio" name="wd-tabs" value="one"> <span>Only this tab <span class="muted small">(${esc(tabLabel(curTab()))})</span></span></label>
+      ${hasTabs(D.R) ? `${filesHtml()}
       <label class="dx-mopt"><input type="checkbox" id="wd-tabbreak" ${P.tabbreak !== false ? 'checked' : ''}> Each tab starts on a new page</label>
       <label class="dx-mopt"><input type="checkbox" id="wd-tabhead" ${P.tabhead ? 'checked' : ''}> <span>Tab names as headings <span class="muted small">(leave it off when the tabs already begin with their own heading)</span></span></label>
       <div class="dx-row"><b>Page</b></div>` : ''}
@@ -3823,11 +3889,16 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
       <label class="dx-mopt"><input type="radio" name="wd-cites" value="text" ${P.cites === 'text' ? 'checked' : ''}> <span>Plain text</span></label>
       <p class="muted small">The citations are written in the reference style of this document. For Mendeley, EndNote or Pandoc use the “References package” (BibTeX, RIS, CSL-JSON with the same keys as the text).</p>
       <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="wd-go">Download</button></div>`);
-    $('#wd-go', m.el).onclick = () => {
+    filesWire(m.el, $('#wd-go', m.el));
+    $('#wd-go', m.el).onclick = async () => {
       const o = {pages: $('#wd-pages', m.el).checked, lines: $('#wd-lines', m.el).checked, double: $('#wd-double', m.el).checked, cites: $('input[name=wd-cites]:checked', m.el).value, grant: $('#wd-grant', m.el) ? $('#wd-grant', m.el).checked : P.grant,
                  tabbreak: $('#wd-tabbreak', m.el) ? $('#wd-tabbreak', m.el).checked : P.tabbreak, tabhead: $('#wd-tabhead', m.el) ? $('#wd-tabhead', m.el).checked : P.tabhead};
-      const one = $('input[name=wd-tabs]:checked', m.el)?.value === 'one', ti = D.R.tabs.findIndex(t => t.key === curTab().key);
-      const tabq = hasTabs(D.R) ? `${one ? '&tab=' + ti : ''}${o.tabhead ? '&tabhead=1' : ''}${o.tabbreak === false ? '&tabbreak=0' : ''}` : '';
+      const plan = filesPlan(m.el), goon = o.pages && plan.some(f => f.goon); let filesq = '';
+      if (hasTabs(D.R)) {
+        const pp = goon ? await filePages(plan).catch(() => null) : null; if (!D.R) return;      // where the numbers of a file begin when they go on: from the pages of Preview
+        filesq = '&files=' + q(plan.map((f, i) => f.tabs.map(t => t + (f.restart.includes(t) ? 'r' : '')).join(',') + (f.goon && pp ? '@' + (pp[i].segs[0].from + 1) : '')).join(';')) + (goon ? '&nototal=1' : '');
+      }
+      const tabq = hasTabs(D.R) ? `${filesq}${o.tabhead ? '&tabhead=1' : ''}${o.tabbreak === false ? '&tabbreak=0' : ''}` : '';
       try { localStorage.setItem('papershelf-wordopts', JSON.stringify(o)); } catch (e) { /* ignore */ }
       m.close(true); download(`${base()}/${q(D.id)}/export?format=docx&cites=${o.cites}${o.pages ? '&pages=1' : ''}${o.lines ? '&lines=1' : ''}${o.double ? '&double=1' : ''}${isGrant() && o.grant !== false ? '&grantfmt=1' : ''}${tabq}`);
     };

@@ -210,6 +210,8 @@ def clean_layout(raw) -> dict:
             out[k] = raw[k]
     if raw.get("ptot") is True:      # the total next to the page number
         out["ptot"] = True
+    if raw.get("ptab") is True:      # page numbers from 1 in each tab
+        out["ptab"] = True
     for k, ok in (("pt", (9, 10, 11, 12, 13, 14)), ("spacing", (1, 1.15, 1.5, 2)), ("margin", (15, 20, 25, 30))):
         try:
             v = float(raw.get(k) or 0)
@@ -249,7 +251,7 @@ def box_lines(lines: list) -> dict:
             code = not code
         elif code:
             continue
-        elif l == PAGE_BREAK or TAB_LINE.match(l):
+        elif l in (PAGE_BREAK, NEW_NUMBERS) or TAB_LINE.match(l):
             start = None
         elif BOX_OPEN.match(l):
             start = i
@@ -355,6 +357,8 @@ FONT_RE = re.compile(r"\{font:(" + "|".join(LAY_FONTS) + r")\}(.+?)\{/font\}")  
 
 # ---- tabs: a document can have several tabs (pages), each starting with a line "<!-- tab: Name -->" (see docs.js)
 TAB_LINE = re.compile(r"^<!-- tab: (.*?) -->$")
+SECTION = "<!-- section -->"      # in docx_bytes: here a tab ends, and the page numbers begin again
+NEW_NUMBERS = "\x0c\x0c"          # the same, and the page numbers begin again from 1
 PAGE_BREAK = "\x0c"          # a line with only this is a page break in the Word export (typed text never has it: sharing.clean_text)
 
 
@@ -372,21 +376,37 @@ def split_tabs(text: str) -> list:
     return [(n, "\n".join(b)) for n, b in out] or [("", "")]
 
 
-def tabs_text(text: str, only: int | None = None, heads: bool = False, breaks: bool = False) -> str:
-    """The text to export: every tab (or only one), with the tab names as headings if asked, a page break between tabs if asked."""
+def tabs_text(text: str, only=None, heads: bool = False, breaks: bool = False, restart=()) -> str:
+    """The text to export: every tab (or only one, or a list of them), with the tab names as headings if asked, a page break between tabs if asked.
+    restart: the tabs where the page numbers begin again from 1 (always on a new page)."""
     parts = split_tabs(text)
     if len(parts) == 1 and not TAB_LINE.match((text or "").split("\n", 1)[0]):
         return text or ""
-    if only is not None and 0 <= only < len(parts):
-        parts = [parts[only]]
-    chunks = []
-    for name, body in parts:
+    pick = range(len(parts)) if only is None else [k for k in ([only] if isinstance(only, int) else only) if 0 <= k < len(parts)] or range(len(parts))
+    out, again = "", False
+    for k in pick:
+        name, body = parts[k]
+        again = again or k in restart          # an empty tab is left out: the next one begins again in its place
         body = body.strip("\n")
         if heads and name:
             body = f"# {name}\n\n{body}"
-        chunks.append(body)
-    sep = f"\n\n{PAGE_BREAK}\n\n" if breaks else "\n\n"
-    return sep.join(c for c in chunks if c.strip()) + "\n"
+        if body.strip():
+            sep = NEW_NUMBERS if again else PAGE_BREAK if breaks else ""
+            out += (f"\n\n{sep}\n\n" if sep else "\n\n") + body if out else body
+            again = False
+    return out + "\n"
+
+
+def export_plan(raw: str) -> list:
+    """Which tabs go in which file: "0,1r;2@7" is a file with the tabs 0 and 1 (r: page numbers from 1 again) and one with the tab 2, whose first page is number 7. [] = not a plan."""
+    out = []
+    for f in (raw or "").split(";")[:200]:
+        m = re.fullmatch(r"(\d{1,3}r?(?:,\d{1,3}r?)*)(?:@(\d{1,5}))?", f)
+        if not m:
+            return []
+        tabs = m.group(1).split(",")
+        out.append({"tabs": [int(t.rstrip("r")) for t in tabs], "restart": [int(t[:-1]) for t in tabs[1:] if t.endswith("r")], "start": max(1, int(m.group(2) or 1))})
+    return out
 
 
 def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", images: dict | None = None, inline_images: bool = False, style: str = "", word: dict | None = None) -> str:
@@ -433,7 +453,7 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
 
 
 def plain(md: str) -> str:
-    md = no_layout("\n".join(l for l in md.split("\n") if l != PAGE_BREAK), labels=True)
+    md = no_layout("\n".join(l for l in md.split("\n") if l not in (PAGE_BREAK, NEW_NUMBERS)), labels=True)
     s = re.sub(r"^\s*\|.*\|\s*$", lambda m: m.group(0).replace("<br>", " "), md, flags=re.M)
     s = IMG_RE.sub(lambda m: f"[picture: {m.group(1)}]" if m.group(1) else "[picture]", s)
     s = FONT_RE.sub(lambda m: m.group(2), s)
@@ -816,7 +836,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         spec, at, new_page = box
         inner, body[at:], box = body[at:], [], None
         xml = _box(spec, inner, twips)
-        body.append(_break_before(xml) if new_page else xml)
+        body.append(_break_before(xml) if new_page is True else xml)
     if title:
         body.append(f'<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{_runs(title)}</w:p>')
     while i < len(lines):
@@ -833,7 +853,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             heights = [_table_row(ln)] + [_table_row(l) for l in tl if not _MID_RE.match(l)]
             i, run, empty = j, False, 0
             tbl = _table(rows, cal, nhead, cols, heights, twips - (2 * BOX_PAD if box else 0))
-            body.append(_break_before(tbl) if brk else tbl)
+            body.append(_break_before(tbl) if brk is True else tbl)
             brk = False
             continue
         if BOX_OPEN.match(ln) or BOX_CLOSE.match(ln):
@@ -852,10 +872,13 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             box, run, empty = (spec, len(body), True), False, 0
             i += 2 if i + 1 < len(lines) and not lines[i + 1].strip() else 1
             continue
-        if ln == PAGE_BREAK or BREAK_RE.match(ln):             # a new tab on a new page, or a page break in the text: the next paragraph starts the page
-            brk, run, empty = True, False, 0
+        if ln in (PAGE_BREAK, NEW_NUMBERS) or BREAK_RE.match(ln):             # a new tab on a new page, or a page break in the text: the next paragraph starts the page
+            brk, run, empty = brk or True, False, 0
             while body and body[-1] == "<w:p/>":      # an empty line at the foot of a full page would make an empty page
                 body.pop()
+            if ln == NEW_NUMBERS and body and body[-1] != SECTION:      # page numbers from 1 again: what comes before ends its section, and the next one begins on a new page
+                body.append(SECTION)
+                brk = "section"
             i += 1
             continue
         empty = 0 if ln.strip() else empty + 1
@@ -902,7 +925,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         else:
             body.append(_para(ln, "" if ln.startswith("#") and not am else al, bool(lay.get("indent")) and first))
         if brk and len(body) > n0:
-            body[n0], brk = _break_before(body[n0]), False
+            body[n0], brk = _break_before(body[n0]) if brk is True else body[n0], False
         i += 1
     ns = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
           'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"')
@@ -914,7 +937,14 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
     pn, ln = lay.get("pnum") or "", lay.get("lnum") or "all"
     hf = "head" if pn in ("tc", "tr") else "foot"          # the page number goes in the header or in the footer
     sect = ('<w:sectPr>' + (f'<w:{hf}erReference w:type="default" r:id="rIdFtr"/>' if opts.get("pages") else '') + pg + mar
-            + (f'<w:lnNumType w:countBy="{5 if ln.endswith("5") else 1}" w:restart="{"newPage" if ln.startswith("page") else "continuous"}"/>' if opts.get("lines") else '') + '</w:sectPr>')
+            + (f'<w:lnNumType w:countBy="{5 if ln.endswith("5") else 1}" w:restart="{"newPage" if ln.startswith("page") else "continuous"}"/>' if opts.get("lines") else '') + '@@</w:sectPr>')
+    begin, start = '<w:pgNumType w:start="%d"/>', int(opts.get("start") or 1)
+    first = begin % start if start > 1 or SECTION in body else ""          # the first section may go on from another file
+    tab_end = f'<w:p><w:pPr><w:suppressLineNumbers/><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>{sect}</w:pPr></w:p>'
+    pages = "SECTIONPAGES" if SECTION in body else "NUMPAGES"
+    n0 = body.index(SECTION) if SECTION in body else -1
+    body = [tab_end.replace("@@", first if k == n0 else begin % 1) if x == SECTION else x for k, x in enumerate(body)]
+    sect = sect.replace("@@", begin % 1 if n0 >= 0 else first)
     doc = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {ns}><w:body>{"".join(body)}{sect}</w:body></w:document>')
     ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
@@ -963,7 +993,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                                '<w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>')
             tag = "hdr" if hf == "head" else "ftr"
             z.writestr(f"word/{hf}er1.xml", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:{tag} {ns}><w:p><w:pPr><w:jc w:val="{"right" if pn in ("br", "tr") else "center"}"/></w:pPr>'
-                       + field("PAGE") + ('<w:r><w:t xml:space="preserve"> / </w:t></w:r>' + field("NUMPAGES") if lay.get("ptot") else "") + f"</w:p></w:{tag}>")
+                       + field("PAGE") + ('<w:r><w:t xml:space="preserve"> / </w:t></w:r>' + field(pages) if lay.get("ptot") else "") + f"</w:p></w:{tag}>")
         z.writestr("word/_rels/document.xml.rels", drels)
         for k, (mt, raw) in enumerate(media, 1):
             z.writestr(f"word/media/img{k}.{mt.split('/')[1]}", raw)
