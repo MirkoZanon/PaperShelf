@@ -3243,3 +3243,9 @@ button.dx-dot, .dx-stick .dx-hlpop > button.dx-dot, .dx-selsub button.dx-dot { b
 .dx-stick .dx-pop.dx-bxpop { width: 236px; padding: 8px; } .dx-bxpop .dx-fnseg { margin: 0 0 8px; } .dx-bxpop .dx-fnseg button { flex: 1; padding: 6px 4px; text-align: center; font-size: 12.5px; white-space: nowrap; border-radius: 6px; } .dx-stick .dx-bxpop .dx-fnseg button.on { background: var(--panel); color: inherit; box-shadow: 0 1px 2px rgba(0,0,0,.18); font-weight: 600; }
 .bx-shapes { display: flex; gap: 4px; } .dx-stick .dx-bxpop .bx-shapes button { flex: 1; display: flex; justify-content: center; padding: 9px 2px; } .bx-sw { font: 12px/18px Georgia, serif; color: var(--text); padding: 1px 6px !important; } .bx-sw.bx-bar { border-width: 0 0 0 4px; }
 .bx-cols { display: flex; justify-content: space-between; padding: 8px 6px; } .dx-stick .dx-bxpop button.dx-dot.on { border-color: var(--text); } .dx-bxpop .ly-c { display: flex; align-items: center; gap: 8px; padding: 5px 6px 7px; cursor: pointer; } .dx-bxpop .ly-c input { margin: 0; }
+
+/* encryption (vault.js) */
+.v-code { font-size: clamp(15px, 2.6vw, 21px); letter-spacing: .06em; overflow-wrap: anywhere; user-select: all; }
+.v-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.v-list { max-height: 38vh; overflow: auto; }
+.v-lock { font-size: .85em; }

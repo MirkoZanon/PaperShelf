@@ -13,6 +13,9 @@ The repository holds a plain-text copy of the library:
     papershelf/cvs/<uid>.json      your CVs (with the imported original file)
     papershelf/pdfs/               the PDFs (only if "Sync PDFs" is on)
 
+Profiles and CVs are personal data: they are encrypted (vault.py) from the moment the recovery code is saved, and their file
+names say nothing. A computer that doesn't have the code yet leaves them alone, and writes none of its own.
+
 On "Sync now" PaperShelf downloads the repository, merges it with the local
 database (for each paper the most recently edited copy wins), writes the merged
 library back and pushes it. Nothing is ever merged by git itself, so there are
@@ -21,6 +24,7 @@ no git conflicts to resolve.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import re
@@ -31,6 +35,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+import vault
 from winapi import NO_WINDOW
 
 JSON_COLS = {"authors", "keywords", "refs", "related", "note_list"}
@@ -390,10 +395,10 @@ def sync(db, home: Path, settings: dict) -> dict:
         branch, has_remote = _checkout_remote(repo, token)
         stats, remote_papers = _merge(db, repo, pdf_dir, with_pdfs)
         ld = {r["uid"]: r["deleted_at"] for r in db.execute("SELECT uid, deleted_at FROM deletions")}
-        _merge_people_cvs(db, repo, home, ld, stats)
+        _merge_people_cvs(db, repo, home, ld, stats, settings.get("vault_codes") or [])
         db.commit()
         _write_state(db, repo, with_pdfs, remote_papers, stats)
-        _write_people_cvs(db, repo, home)
+        _write_people_cvs(db, repo, home, settings.get("vault_codes") or [], settings.get("vault_write") or "", stats)
         _git(repo, "add", "-A")
         dirty = bool(_git(repo, "status", "--porcelain").stdout.strip())
         if dirty:
@@ -487,13 +492,57 @@ def _cv_file_name(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9._ -]+", "", s).strip().replace(" ", "_")[:80] or "CV"
 
 
-def _merge_people_cvs(db, repo: Path, home: Path, ld: dict, stats: dict):
+def _read_personal(path: Path, codes):
+    """A profile or a CV, encrypted or not (None if it can't be opened here)."""
+    d = _read_json(path, None)
+    return vault.open_file(codes, d, path.name) if vault.is_sealed(d) else d
+
+
+def _write_personal(path: Path, rec: dict, codes, code: str):
+    if not code:
+        return _write_if_changed(path, json.dumps(rec, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
+    d = _read_json(path, None)
+    if vault.is_sealed(d) and vault.open_file([code], d, path.name) == json.loads(json.dumps(rec)):
+        return None                        # the same text encrypted again would look different
+    return path.write_text(vault.seal_file(code, rec, path.name), "utf-8")
+
+
+def _personal_name(code: str, name: str) -> str:
+    """The file name of a profile when it is encrypted: an ORCID in it would say whose it is."""
+    return "p-" + hashlib.blake2b(name.encode(), key=vault.key_of(code, "names").encode()[:43], digest_size=12).hexdigest() + ".json"
+
+
+def forget_history(home: Path, settings: dict) -> dict:
+    """Replace the history of the repository with one commit that holds what is in it now. Only the library's owner asks for it: the old
+    copies of profiles and CVs, from before they were encrypted, are in that history. Computers that sync take the repository as it is."""
+    repo, url = home / "sync-repo", (settings.get("sync_repo") or "").strip()
+    if not url or not (repo / ".git").is_dir():
+        raise SyncError("Sync your library first.")
+    token = (settings.get("sync_token") or "").strip() if url.startswith("https://") else ""
+    branch, has = _checkout_remote(repo, token)
+    if not has:
+        raise SyncError("The repository is empty.")
+    for f in [*(repo / "papershelf" / "people").glob("*.json"), *(repo / "papershelf" / "cvs").glob("*.json")]:
+        if not vault.is_sealed(_read_json(f, None)):
+            raise SyncError("Not everything is encrypted yet: sync your library first, and update PaperShelf on your other computers.")
+    old = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    n = int(_git(repo, "rev-list", "--count", "HEAD").stdout.strip() or 0)
+    new = _git(repo, "commit-tree", "HEAD^{tree}", "-m", f"PaperShelf library ({_now()})").stdout.strip()
+    _git(repo, "push", "-q", f"--force-with-lease=refs/heads/{branch}:{old}", "origin", f"{new}:refs/heads/{branch}", token=token)
+    _git(repo, "checkout", "-q", "-f", "-B", branch, new)
+    _git(repo, "update-ref", f"refs/remotes/origin/{branch}", new)
+    _git(repo, "reflog", "expire", "--expire=now", "--all", check=False)
+    _git(repo, "gc", "-q", "--prune=now", check=False)
+    return {"removed": max(0, n - 1)}
+
+
+def _merge_people_cvs(db, repo: Path, home: Path, ld: dict, stats: dict, codes=()):
     base = repo / "papershelf"
     have = {r[1] for r in db.execute("PRAGMA table_info(people)")}
     # profiles
     local = {person_key(r): dict(r) for r in db.execute("SELECT * FROM people")}
     for f in sorted((base / "people").glob("*.json")):
-        rec = _read_json(f, None)
+        rec = _read_personal(f, codes)
         if not isinstance(rec, dict) or not rec.get("key"):
             continue
         key, r_time = rec["key"], rec.get("updated_at", "")
@@ -523,7 +572,7 @@ def _merge_people_cvs(db, repo: Path, home: Path, ld: dict, stats: dict):
     # CVs
     lc = {r["uid"]: dict(r) for r in db.execute("SELECT * FROM cvs") if r["uid"]}
     for f in sorted((base / "cvs").glob("*.json")):
-        rec = _read_json(f, None)
+        rec = _read_personal(f, codes)
         if not isinstance(rec, dict) or not rec.get("uid"):
             continue
         uid, r_time = rec["uid"], rec.get("updated_at", "")
@@ -555,8 +604,17 @@ def _merge_people_cvs(db, repo: Path, home: Path, ld: dict, stats: dict):
             shutil.rmtree(home / "cv-files" / str(loc["id"]), ignore_errors=True)
 
 
-def _write_people_cvs(db, repo: Path, home: Path):
+def _write_people_cvs(db, repo: Path, home: Path, codes=(), code: str = "", stats: dict | None = None):
     base = repo / "papershelf"
+    closed = set()                         # encrypted with a code that this computer doesn't have: left as they are
+    for sub in ("people", "cvs"):
+        for f in (base / sub).glob("*.json"):
+            if vault.is_sealed(_read_json(f, None)) and _read_personal(f, codes) is None:
+                closed.add(f.name)
+    if stats is not None:
+        stats["locked"] = len(closed)
+    if not code and any(vault.is_sealed(_read_json(f, None)) for sub in ("people", "cvs") for f in (base / sub).glob("*.json")):
+        return                             # another computer encrypts them: don't put them back in the clear
     for sub in ("people", "cvs"):
         (base / sub).mkdir(parents=True, exist_ok=True)
     keep = set()
@@ -576,11 +634,11 @@ def _write_people_cvs(db, repo: Path, home: Path):
                         pass
                 rec[c] = v
         rec["is_me"] = bool(r["is_me"])
-        fname = re.sub(r"[^A-Za-z0-9._-]+", "_", key) + ".json"
+        fname = _personal_name(code, key) if code else re.sub(r"[^A-Za-z0-9._-]+", "_", key) + ".json"
         keep.add(fname)
-        _write_if_changed(base / "people" / fname, json.dumps(rec, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
+        _write_personal(base / "people" / fname, rec, codes, code)
     for f in (base / "people").glob("*.json"):
-        if f.name not in keep:
+        if f.name not in keep and f.name not in closed:
             f.unlink()
     keep = set()
     for r in db.execute("SELECT * FROM cvs"):
@@ -597,7 +655,7 @@ def _write_people_cvs(db, repo: Path, home: Path):
             rec["file_b64"] = base64.b64encode(f.read_bytes()).decode()
         fname = f"{r['uid']}.json"
         keep.add(fname)
-        _write_if_changed(base / "cvs" / fname, json.dumps(rec, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
+        _write_personal(base / "cvs" / fname, rec, codes, code)
     for f in (base / "cvs").glob("*.json"):
-        if f.name not in keep:
+        if f.name not in keep and f.name not in closed:
             f.unlink()

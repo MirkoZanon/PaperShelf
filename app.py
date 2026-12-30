@@ -54,6 +54,7 @@ import live as livemod
 import notes as notesmod
 import pdfshare
 import sync as syncmod
+import vault
 import launcher
 import updater
 import ghlogin
@@ -86,7 +87,7 @@ STATUSES = {"to_read", "reading", "read"}
 META_FIELDS = ["title", "authors", "year", "journal", "journal_abbr", "volume", "issue", "pages", "publisher",
                "type", "doi", "arxiv_id", "url", "abstract", "pdf_url"]
 CITATION_FIELDS = ["openalex_id", "refs", "related", "cited_by_count"]
-SECRET_SETTINGS = {"sync_token", "openalex_key", "core_key", "share_token", "share_accounts", "inbox", "inbox_pending"}
+SECRET_SETTINGS = {"sync_token", "openalex_key", "core_key", "share_token", "share_accounts", "inbox", "inbox_pending", "vault"}
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 PROXY_TEST_DOI = "10.1126/science.1127647"  # a subscription-only Science article, to test library access
 
@@ -309,7 +310,7 @@ def get_settings(db=None, secrets=True) -> dict:
          "auto_import": "", "remove_downloads": "", "watch_dir": str(Path.home() / "Downloads"), "openalex_key": "",
          "core_key": "", "sjr_auto": "", "update_check": "1", "update_cache": "",
          "update_auto": "1", "just_updated": "", "own_window": "1",
-         "share_repo": "", "share_token": "", "share_accounts": "", "share_auto": "1", "share_presence": "1", "share_inbox": "1", "inbox": "", "inbox_pending": "", "install_id": "", "share_user": "", "share_gist": "",
+         "share_repo": "", "share_token": "", "share_accounts": "", "share_auto": "1", "share_presence": "1", "share_inbox": "1", "inbox": "", "inbox_pending": "", "vault": "", "vault_locked": "", "install_id": "", "share_user": "", "share_gist": "",
          "display_name": "", "list_checkboxes": "", "start_page": "home", "stale_days": "60",
          "cal_notify": "1", "cal_done": "{}", "feed_topics": "[]", "feed_last": "", "lib_check": "1", "feed_muted": "[]", "look": "glass", "accent": "green"}
     for row in db.execute("SELECT key, value FROM settings"):
@@ -2782,7 +2783,9 @@ def run_sync(db) -> dict:
     if not sync_lock.acquire(blocking=False):
         raise syncmod.SyncError("A sync is already running.")
     try:
-        stats = syncmod.sync(db, HOME, get_settings(db))
+        v = _vault(db)
+        stats = syncmod.sync(db, HOME, {**get_settings(db), "vault_codes": [c for c in [v["code"], *v["old"]] if c], "vault_write": v["code"] if v["saved"] and vault.available() else ""})
+        set_setting(db, "vault_locked", stats.get("locked") or 0)
         set_setting(db, "last_sync", now())
         set_setting(db, "last_sync_error", "")
         db.commit()
@@ -4066,15 +4069,15 @@ def _origin(row):
 
 def share_summary_one(db, row, st, ident) -> dict:
     sm = sharing.summary(st)
-    author = _my_author(st, ident)
+    author, key = _my_author(st, ident), _group_key(db, row["id"])
     local = db.execute("SELECT COUNT(*) FROM paper_shares WHERE share_id=?", (row["id"],)).fetchone()[0]
     if author and ident["can_publish"]:
-        code = sharing.make_code(ident["user"], ident["src"], row["id"])
+        code = sharing.make_code(ident["user"], ident["src"], row["id"], key)
     else:
         owner, src = _origin(row)
         if not owner:
             owner, src = next(((n, rp) for n, rp in sm["members"].items() if rp), ("", ""))
-        code = sharing.make_code(owner, src, row["id"]) if owner and src else ""
+        code = sharing.make_code(owner, src, row["id"], key) if owner and src else ""
     you = {ident["user"], ident["local"]} - {""}
     prof = sharing.profiles(st)
     return {**sm, "members": [{"name": n, "display": prof.get(n, ""), "joined": bool(rp), "you": n in you}
@@ -4082,7 +4085,7 @@ def share_summary_one(db, row, st, ident) -> dict:
             "people": [{**p, "you": p["id"] in you} for p in sm["people"]],
             "role": "member" if author else "follower", "can_publish": ident["can_publish"], "local_papers": local,
             "group_id": row["group_id"], "color": row["color"] if "color" in row.keys() else "", "origin": row["origin"], "last_pull": row["last_pull"],
-            "last_push": row["last_push"], "last_error": row["last_error"], "code": code,
+            "last_push": row["last_push"], "last_error": row["last_error"], "code": code, "sealed": bool(key),
             "published": bool(row["published_hash"]),
             "pdf_folder": bool((db.execute("SELECT folder FROM share_pdf WHERE share_id=?", (row["id"],)).fetchone() or {"folder": ""})["folder"])}
 
@@ -4108,7 +4111,9 @@ def _index_entries(db, gh, ident, drop=()):
         st = json.loads(row["state"])
         if row["id"] in drop:
             continue
-        if ident["user"] in sharing.members(st):
+        if ident["user"] in sharing.members(st) and _group_key(db, row["id"]):
+            lists[row["id"]] = {"id": row["id"], "sealed": True}          # nothing else about it
+        elif ident["user"] in sharing.members(st):
             sm = sharing.summary(st)
             lists[row["id"]] = {"id": row["id"], "name": sm["name"], "description": sm["description"],
                                 "papers": sm["papers"], "members": sorted(sm["members"]), "updated_at": sm["updated_at"]}
@@ -4118,13 +4123,318 @@ def _index_entries(db, gh, ident, drop=()):
             "lists": sorted(lists.values(), key=lambda x: (x.get("name") or "").lower())}
 
 
-def _publish(db, gh, ident, sid, st, drop=()):
+def _publish(db, gh, ident, sid, st, drop=(), publics=()):
     pub = sharing.for_publish(st)     # deleted documents are no longer synchronised
+    key = _group_key(db, sid)
+    if st.get("sealed") and not key:
+        raise Locked("this group is encrypted and this computer doesn't have its key, so nothing was sent. Ask to be invited again.")
+    if key:
+        try:
+            pub = vault.seal_list(key, pub, ident["user"], publics)
+        except vault.VaultError as exc:
+            raise sharing.ShareError(str(exc)) from exc
     files = {} if sid in drop else {sharing.file_for(ident["src"], "list", sid): pub}
     if sid in drop:
         files[sharing.file_for(ident["src"], "list", sid)] = pub  # the copy that says you left
     files["index.json"] = _index_entries(db, gh, ident, drop)
     gh.publish(ident["src"], files)
+
+# ---- encryption of what is on GitHub (see vault.py)
+_VAULT_LOCK = threading.RLock()
+_VAULT_NEWS = [True]       # is there a key that my vault on GitHub may not have yet?
+
+
+LOCKED = ("It is encrypted now, and this computer doesn't have the key yet. The key arrives by itself when the others open PaperShelf; "
+          "if it doesn't, ask to be invited again.")
+
+
+class Locked(sharing.ShareError):
+    """An encrypted copy that this computer has no key for."""
+
+
+def _vault(db) -> dict:
+    """Keys of this computer: the recovery code (and earlier ones), its key pair, the keys of the groups {group: key}, whom else to give a
+    group's key to {group: [public keys]}. other: the vault on GitHub opens with another code."""
+    d = insights.json_or(get_settings(db).get("vault"), {})
+    d = d if isinstance(d, dict) else {}
+    return {"code": d.get("code") or "", "saved": bool(d.get("saved")), "device": d.get("device") or "", "old": d.get("old") or [],
+            "groups": d.get("groups") or {}, "extra": d.get("extra") or {}, "other": bool(d.get("other"))}
+
+
+def _vault_save(db, d):
+    set_setting(db, "vault", json.dumps(d))
+    db.commit()
+
+
+def _group_key(db, sid) -> str:
+    return _vault(db)["groups"].get(sid) or ""
+
+
+def _set_group_key(db, sid, key):
+    with _VAULT_LOCK:
+        d = _vault(db)
+        d["groups"][sid] = key
+        _vault_save(db, d)
+    _VAULT_NEWS[0] = True
+    LIVE.forget()
+
+
+def _seal_new(db, st, author):
+    """A group or document that is being created: encrypted from the start, once the recovery code is safe."""
+    if vault.available() and _vault(db)["saved"]:
+        _set_group_key(db, st["id"], vault.new_key())
+        sharing.mark_sealed(st, author, True)
+
+
+def _privates(db) -> list:
+    return [k for k in [_vault(db)["device"], *(a.get("key") for a in _inbox_data(db)["acc"].values())] if k]
+
+
+def _open_copy(db, sid, owner, data, key="", born=False):
+    """What is in somebody's encrypted copy. A key that arrives with it (`key`: at the end of a code; or given to this computer by a
+    member who turned encryption on) is kept if it does open the copy."""
+    if not vault.available():
+        raise Locked(vault.MISSING)
+    ctx = vault.list_ctx(sid, owner)
+    with _VAULT_LOCK:
+        have = _group_key(db, sid)
+        for k in (have, key, vault.take(_privates(db), data.get("to"), "group|" + sid)):
+            if not k:
+                continue
+            try:
+                out = vault.unseal(k, data["box"], ctx)
+            except vault.VaultError:
+                continue
+            if not isinstance(out, dict) or out.get("id") != sid:
+                continue
+            # two members turned it on at the same moment, each with a key: everybody keeps the same one of the two
+            if not have or (k != have and k < have and not born):
+                _set_group_key(db, sid, k)
+                _DIRTY[sid] = True
+            return out
+    raise Locked("encrypted, and this computer doesn't have the key. If you already use PaperShelf on another computer, open it there or type your "
+                 "recovery code in Settings → Groups; otherwise ask to be invited again.")
+
+
+def vault_sync(db, ident, gh, replace=False):
+    """Register this computer in your gist, and keep the vault there: the keys of your groups, for your other computers."""
+    if not (ident["can_publish"] and vault.available()):
+        return
+    files = gh._gist_files(ident["src"][5:], True)
+    if files is None:
+        return
+    with _VAULT_LOCK:
+        d, put = _vault(db), {}
+        if not d["device"]:
+            d["device"] = vault.new_device()
+        pub = vault.public_of(d["device"])
+        name = f"device-{vault.key_id(pub)}.json"
+        if name not in files:
+            put[name] = {"key": pub, "at": now()}
+        pubs, ctx = sorted({*vault.devices(files), pub}), "vault|" + ident["user"].lower()
+        v = None if replace else insights.json_or(files.get("vault.json"), None)
+        found, d["other"] = None, False
+        if files.get("vault.json") and not replace:
+            v = v if vault.is_sealed(v) else {}
+            for c in [d["code"], *d["old"], vault.read_code(vault.take([d["device"]], v.get("to"), ctx))]:
+                try:
+                    found = vault.unseal(vault.key_of(c, "vault"), v.get("box"), ctx) if c else None
+                except vault.VaultError:
+                    continue
+                if isinstance(found, dict):
+                    if c != d["code"]:
+                        if d["code"]:
+                            d["old"] = [*d["old"], d["code"]][-10:]
+                        d["code"], d["saved"] = c, False
+                    d["saved"] = d["saved"] or found.get("saved") is True
+                    for sid, k in (found.get("groups") or {}).items():
+                        if sharing.ID_RE.match(sid) and isinstance(k, str) and vault.KEY_RE.match(k):
+                            d["groups"][sid] = min(k, d["groups"].get(sid) or k)
+                    break
+                found = None
+            d["other"] = found is None
+        if not d["other"]:
+            if not d["code"] and d["groups"]:
+                d["code"] = vault.new_code()         # not shown yet: PaperShelf asks to save it
+            want = {"groups": d["groups"], "saved": d["saved"]}
+            if d["code"] and (found != want or {vault.key_id(p) for p in pubs} - set((v or {}).get("to") or {})):
+                put["vault.json"] = {"papershelf_sealed": 1, "box": vault.seal(vault.key_of(d["code"], "vault"), want, ctx), "to": vault.give(pubs, d["code"], ctx)}
+        _vault_save(db, d)
+    LIVE.forget()
+    if put:
+        gh.publish(ident["src"], put)
+    _VAULT_NEWS[0] = False
+
+
+def _vault_try(db, ident, gh):
+    try:
+        vault_sync(db, ident, gh)
+    except sharing.RateLimited:
+        raise
+    except (sharing.ShareError, vault.VaultError) as exc:
+        logging.getLogger("papershelf").info("vault: %s", exc)
+
+
+def _readiness(db, gh, ident, st) -> dict:
+    """Who could open the group if it were encrypted: ready / old (they must update first), and the keys of who has only been invited or only reads."""
+    out = {"ready": [], "old": [], "waiting": [], "readers": [], "extra": []}
+    mem, names = sharing.members(st), sharing.profiles(st)
+    for who, src in sorted(mem.items()):
+        if who in (ident["user"], ident["local"]):
+            continue
+        if src and sharing.is_gist(src):
+            files = gh._gist_files(src[5:], True) or {}
+            out["ready" if vault.devices(files) and (gh._owners.get(src[5:]) or "").lower() == who.lower() else "old"].append(names.get(who) or who)
+        else:
+            out["waiting"].append(names.get(who) or who)
+    for who in [w for w, src in mem.items() if not src and sharing.NAME_RE.match(w) and w != ident["user"]] + [w for w in sharing.live_of(st) if w not in mem]:
+        gid = inbox.find(gh, who)
+        out["extra"] += inbox.keys(gh, gid, who) if gid else []
+        if who not in mem:
+            out["readers"].append(who)
+    return out
+
+
+@app.route("/api/shares/<sid>/seal", methods=["GET", "POST"])
+def share_seal(sid):
+    """Turn encryption on in an existing group or document (GET: is everybody ready?)."""
+    db = get_db()
+    _row, st, err = _share_or_404(db, sid)
+    if err:
+        return err
+    ident = share_identity(db)
+    if _group_key(db, sid):
+        return jsonify(ok=True, already=True)
+    if not _my_author(st, ident):
+        return error("Only editors can turn encryption on.")
+    if not vault.available():
+        return error(vault.MISSING)
+    r = {"ready": [], "old": [], "waiting": [], "readers": [], "extra": []}
+    if ident["can_publish"]:
+        try:
+            r = _readiness(db, sharing.GitHub(ident["token"]), ident, st)
+        except sharing.ShareError as exc:
+            return error(str(exc), 502)
+    who = {k: r[k] for k in ("ready", "old", "waiting", "readers")}
+    if request.method == "GET":
+        return jsonify(**who)
+    if not _vault(db)["saved"]:
+        return error("Save your recovery code first.")
+    if r["old"] and not (request.get_json(silent=True) or {}).get("force"):
+        return jsonify(error="Some people must update PaperShelf first: " + ", ".join(r["old"]) + ".", **who), 409
+    _hold_state()
+    _row, st = _load_share(db, sid)
+    if not _group_key(db, sid):
+        with _VAULT_LOCK:
+            d = _vault(db)
+            d["extra"][sid] = sorted(set(r["extra"]))[:100]
+            _vault_save(db, d)
+        _set_group_key(db, sid, vault.new_key())
+        sharing.mark_sealed(st, _my_author(st, ident), False)
+        _save_share(db, sid, st)
+        db.commit()
+    _free_state()
+    publish_soon(sid)
+    return jsonify(ok=True, **who)
+
+
+def _vault_state(db) -> dict:
+    d, s, ident = _vault(db), get_settings(db), share_identity(db)
+    keys, plain, on = d["groups"], [], 0
+    for row in db.execute("SELECT id, state FROM shares").fetchall():
+        st = json.loads(row["state"])
+        on += row["id"] in keys
+        if row["id"] not in keys and _my_author(st, ident):
+            n = len([m for m in sharing.members(st) if m not in (ident["user"], ident["local"])])
+            plain.append({"id": row["id"], "name": st["name"]["v"], "kind": st.get("kind") or "", "others": n})
+    return {"available": vault.available(), "saved": d["saved"], "started": bool(d["code"]), "other": d["other"], "connected": ident["can_publish"],
+            "sync": bool(s.get("sync_repo")), "locked": _int(s.get("vault_locked")) or 0, "sealed": on, "plain": sorted(plain, key=lambda x: x["name"].lower())}
+
+
+@app.get("/api/vault")
+def vault_get():
+    return jsonify(_vault_state(get_db()))
+
+
+@app.post("/api/vault/<any(start,saved,enter,replace):what>")
+def vault_set(what):
+    """start: show the recovery code (made now if there is none). saved: it is in a safe place, encryption begins. enter: the code of
+    another computer. replace: that code is lost, begin again with a new one."""
+    db = get_db()
+    if not vault.available():
+        return error(vault.MISSING)
+    ident, b = share_identity(db), request.get_json(silent=True) or {}
+    gh = sharing.GitHub(ident["token"])
+    with share_lock, _VAULT_LOCK:
+        try:
+            if what in ("start", "enter"):
+                vault_sync(db, ident, gh)            # is there a vault already, made on another computer?
+            d = _vault(db)
+            if what == "start":
+                if d["other"]:
+                    return jsonify(other=True)
+                if not d["code"]:
+                    d["code"] = vault.new_code()
+                    _vault_save(db, d)
+                return jsonify(code=d["code"], saved=d["saved"])
+            if what == "enter":
+                code = vault.read_code(b.get("code"))
+                if not code:
+                    return error("There is a mistake in this code. It has 32 letters and numbers.")
+                before = json.loads(json.dumps(d))
+                if d["code"] and d["code"] != code:
+                    d["old"] = [*d["old"], d["code"]][-10:]
+                d["code"], d["saved"] = code, True
+                _vault_save(db, d)
+                vault_sync(db, ident, gh)
+                if _vault(db)["other"]:
+                    _vault_save(db, before)
+                    return error("This is not the recovery code of this GitHub account.")
+            if what == "replace":
+                if d["code"]:
+                    d["old"] = [*d["old"], d["code"]][-10:]
+                d.update(code=vault.new_code(), saved=False, other=False)
+                _vault_save(db, d)
+                vault_sync(db, ident, gh, replace=True)
+                return jsonify(code=d["code"], saved=False)
+            if what == "saved":
+                if not d["code"] or d["other"]:
+                    return error("There is no recovery code yet.")
+                d["saved"] = True
+                _vault_save(db, d)
+                vault_sync(db, ident, gh)
+        except sharing.ShareError as exc:
+            return error(str(exc), 502)
+        except vault.VaultError as exc:
+            return error(str(exc))
+    if what == "enter" and SHARE_BACKGROUND:
+        def later():
+            c = connect()
+            try:
+                sync_all_shares(c)
+            except Exception as exc:  # noqa: BLE001 - background task
+                logging.getLogger("papershelf").warning("groups after the recovery code: %s", exc)
+            finally:
+                c.close()
+        threading.Thread(target=later, daemon=True).start()
+    return jsonify(ok=True, **_vault_state(db))
+
+
+@app.post("/api/vault/clean-history")
+def vault_clean_history():
+    """The old, readable copies of the CVs in the history of the library repository: taken out, on request."""
+    db = get_db()
+    if not _vault(db)["saved"]:
+        return error("Save your recovery code first.")
+    if not sync_lock.acquire(blocking=False):
+        return error("A sync is running. Try again in a minute.", 409)
+    try:
+        return jsonify(ok=True, **syncmod.forget_history(HOME, get_settings(db)))
+    except syncmod.SyncError as exc:
+        return error(str(exc), 502)
+    finally:
+        sync_lock.release()
+
 
 def _live_gists(db) -> dict:
     """{GitHub account: its small gist that says who is online} (see live.py)."""
@@ -4197,7 +4507,8 @@ def sync_share(db, sid, ident=None, gh=None, joins=()) -> dict:
     before = json.loads(json.dumps(st))
     dirty = _DIRTY.get(sid, True)
     _DIRTY[sid] = False                  # what is written from here on sets it again
-    own_remote = None
+    own_remote, born = None, bool((st.get("sealed") or {}).get("born"))
+    locked, force, given, own_box, publics = False, False, set(), "", list(_vault(db)["extra"].get(sid) or [])
     errors, authority = [], [(me, json.loads(json.dumps(st)))] if me else []  # your own copy decides about your notes
     sources = {(n, rp) for n, rp in sharing.members(st).items() if rp}
     o_owner, o_src = _origin(row)
@@ -4211,12 +4522,31 @@ def sync_share(db, sid, ident=None, gh=None, joins=()) -> dict:
                 if src != ident["src"]:
                     errors.append(f"{owner} hasn't published this label yet")
                 continue
+            files = gh._gists.get(src[5:]) or {}
+            if owner in sharing.members(st) and src != ident["src"]:
+                publics += vault.devices(files)
+            if vault.is_sealed(data):
+                if src == ident["src"]:
+                    given, own_box = set(data.get("to") or {}), data["box"]
+                data = _open_copy(db, sid, owner, data, born=born)
+            elif _group_key(db, sid):       # written by a version that can't encrypt
+                force = force or src == ident["src"]
+                if born:
+                    raise sharing.ShareError("this copy is not encrypted, so it was ignored.")
             data = sharing.validate(data)
             if src == ident["src"]:
                 own_remote = data      # what your gist holds right now (all your computers write to it)
             st = sharing.merge(st, data)
             if src != ident["src"] and owner:
                 authority.append((owner, data))
+        except Locked as exc:
+            if _group_key(db, sid):         # this computer has a key, the copy was made with another
+                force = force or src == ident["src"]
+                if src == ident["src"]:
+                    continue
+            else:
+                locked = True
+            errors.append(f"{owner}: {exc}")
         except sharing.ShareError as exc:
             errors.append(f"{owner}: {exc}")
     if me and own_remote is not None and authority and authority[0][0] == me:
@@ -4248,7 +4578,7 @@ def sync_share(db, sid, ident=None, gh=None, joins=()) -> dict:
     if me and me == ident["user"] and live_gist and get_settings(db).get("share_presence") == "1":
         sharing.set_live(st, me, me, live_gist)      # where the others see that I am online
     stats = materialize_share(db, sid, st, row["group_id"])
-    fields = {"last_error": "; ".join(errors)[:500]}
+    fields = {"last_error": LOCKED if locked else "; ".join(errors)[:500]}
     db.commit()
     # what arrived is stored and shown before my copy is sent (sending can take seconds)
     with state_lock:
@@ -4263,7 +4593,18 @@ def sync_share(db, sid, ident=None, gh=None, joins=()) -> dict:
     if other or json.dumps(st.get("docs"), sort_keys=True) != json.dumps(before.get("docs"), sort_keys=True):
         LIVE.bump(sid, other)
     published = False
-    if ident["can_publish"] and ident["user"] in sharing.members(st):
+    if born or not _group_key(db, sid):
+        publics = []                       # (the key of a group born encrypted is in the invitation)
+    if {vault.key_id(p) for p in publics} - given and vault.available():
+        force = True                       # somebody can open it now who could not before
+    if own_box:
+        try:
+            vault.unseal(_group_key(db, sid), own_box, vault.list_ctx(sid, ident["user"]))
+        except vault.VaultError:
+            force = True                   # the group's key has changed since I sent it
+    if locked:                             # never send in the clear what the others have encrypted
+        _DIRTY[sid] = True
+    if ident["can_publish"] and ident["user"] in sharing.members(st) and not locked:
         st["publisher"] = ident["user"]
         h = uuid.uuid5(uuid.NAMESPACE_OID, json.dumps({k: v for k, v in st.items() if k not in ("updated_at", "publisher")},
                                                        sort_keys=True)).hex
@@ -4276,9 +4617,9 @@ def sync_share(db, sid, ident=None, gh=None, joins=()) -> dict:
         except (sharing.ShareError, KeyError, TypeError):
             lost = False
         news = dirty or (own_remote is not None and _mine_missing(own_remote, st, ident["user"], ident))
-        if (h != row["published_hash"] or lost) and (news or time.time() - _ts(row["last_push"]) > RELAY):
+        if (h != row["published_hash"] or lost or force) and (news or force or time.time() - _ts(row["last_push"]) > RELAY):
             try:
-                _publish(db, gh, ident, sid, st)
+                _publish(db, gh, ident, sid, st, publics=sorted(set(publics)))
                 fields.update(published_hash=h, last_push=now())
                 published = True
                 key = _opkey(ident["user"], ident)
@@ -5096,6 +5437,7 @@ def doc_own_share(sid, did):
         sharing.set_profile(ns, me, dn)
     if st.get("aliases"):
         ns["aliases"] = _copy.deepcopy(st["aliases"])
+    _seal_new(db, ns, me)
     solo = len(sharing.people(st)) <= 1
     for meta in _cited_items(st, d).values():      # its citations go with it, or the references would be lost
         sharing.add_item(ns, me, meta)
@@ -5943,6 +6285,12 @@ def restore_my_shares(db, ident, gh, info=None) -> int:
         if not data:
             info["skipped"].append(f"{name}: its data is missing in your gist")
             continue
+        if vault.is_sealed(data):
+            try:
+                data = _open_copy(db, lid, ident["user"], data)
+            except Locked:
+                info["skipped"].append("an encrypted group or document: type your recovery code in Settings → Groups, or open PaperShelf on your other computer")
+                continue
         st = sharing.validate(data)
         if ident["user"] not in sharing.members(st):
             info["skipped"].append(f"{name}: you are not listed as a member in it")
@@ -5964,6 +6312,8 @@ def sync_all_shares(db, only=None, quick=False) -> dict:
         ident = share_identity(db)
         gh = sharing.GitHub(ident["token"])
         restored, rinfo = 0, {}
+        if ident["can_publish"] and (not quick or _VAULT_NEWS[0]):
+            _vault_try(db, ident, gh)
         if only is None and ident["can_publish"]:
             try:
                 restored = restore_my_shares(db, ident, gh, rinfo)
@@ -6068,7 +6418,7 @@ class _LiveHooks:
         """What live.py needs to know of each group: who is in it, where they say that they are online."""
         db, out = connect(), []
         try:
-            ident = share_identity(db)
+            ident, keys = share_identity(db), _vault(db)["groups"]
             for row in db.execute("SELECT * FROM shares").fetchall():
                 try:
                     st = json.loads(row["state"])
@@ -6078,6 +6428,7 @@ class _LiveHooks:
                 joined = {m for m, src in mem.items() if src and m != ident["user"]}
                 o_owner, o_src = _origin(row)
                 out.append({"sid": row["id"], "me": ident["user"], "editor": bool(me), "live": at, "members": set(mem),
+                            "key": keys.get(row["id"]) or "", "born": bool((st.get("sealed") or {}).get("born")),
                             "names": {p["id"]: p["name"] or p["id"] for p in sharing.people(st)}, "others": bool(joined or set(at) - {ident["user"]} or not me),
                             "old": joined - set(at), "origin": o_src or mem.get(o_owner) or ""})
         finally:
@@ -6554,6 +6905,7 @@ def create_share():
         sharing.set_description(st, author, b["description"])
     if get_settings(db).get("display_name"):
         sharing.set_profile(st, author, get_settings(db)["display_name"])
+    _seal_new(db, st, author)
     ids = [int(i) for i in b.get("paper_ids") or []]
     if b.get("from_group"):
         gids = group_descendants(db, int(b["from_group"]))
@@ -6742,11 +7094,22 @@ def _join(db, b):
             if not idx:
                 return error(f"No groups found there. Ask {owner} for the code in their invitation.", 404)
             have = {r[0] for r in db.execute("SELECT id FROM shares")}
-            lists = [dict(x, joined=x.get("id") in have) for x in idx.get("lists") or [] if isinstance(x, dict)]
+            if not [x for x in idx.get("lists") or [] if isinstance(x, dict) and not x.get("sealed")] and idx.get("lists"):
+                return error(f"What {owner} shares is encrypted: ask for the complete code, the long one.", 404)
+            lists = [dict(x, joined=x.get("id") in have) for x in idx.get("lists") or [] if isinstance(x, dict) and not x.get("sealed")]
             return jsonify(choose=lists, owner=owner)
         data = gh.read_src(owner, src, "list", lid, fresh=True)
         if not data:
             return error("That group was not found. Check the code, or wait a minute if it was just created.", 404)
+        key = sharing.code_key(b.get("code") or "")
+        if vault.is_sealed(data):
+            try:
+                data = _open_copy(db, lid, owner, data, key=key)
+            except Locked:
+                raise sharing.ShareError(vault.MISSING if not vault.available() else f"This is encrypted, and the code has no key or a wrong one. Copy the whole code again, "
+                                         f"or ask {owner} for a new invitation.")
+        elif key and not _group_key(db, lid):
+            raise sharing.ShareError(f"{owner}'s copy on GitHub is not encrypted, although the code says so: {owner} must update PaperShelf on all their computers. Try again later.")
         st = sharing.validate(data)
         sid, stats = _add_share_state(db, st, origin=f"{owner}|{src}")
     except sharing.ShareError as exc:
@@ -6921,7 +7284,7 @@ def share_invite(sid):
             row, st = _load_share(db, sid)
             if not row["published_hash"] or "publishing: " in row["last_error"]:
                 raise sharing.ShareError(row["last_error"] or "The group is not online yet.")
-            body = inbox.seal(publics, sender=ident["user"], to=name, code=sharing.make_code(ident["user"], ident["src"], sid),
+            body = inbox.seal(publics, sender=ident["user"], to=name, code=sharing.make_code(ident["user"], ident["src"], sid, _group_key(db, sid)),
                               title=st["name"]["v"], kind=st.get("kind") or "", role=role, name=_display_name(db, ident))
             _take_back(db, ident, sid, name)     # invited again: only the new one stays
             cid = inbox.send(gh, gid, body)
@@ -6934,7 +7297,7 @@ def share_invite(sid):
     if role == "editor" and why:
         publish_soon(sid)
     row, st = _load_share(db, sid)
-    return jsonify(sent=not why, why=why, name=name, share=share_summary_one(db, row, st, ident))
+    return jsonify(sent=not why, why=why, name=name, update=bool(publics and _group_key(db, sid) and not inbox.up_to_date(gid)), share=share_summary_one(db, row, st, ident))
 
 
 @app.delete("/api/shares/<sid>/invite")

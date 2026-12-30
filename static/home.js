@@ -353,7 +353,7 @@ const Write = (() => {
       const b = e.target.closest('[data-g]'); if (!b) return; let sid = b.dataset.g; m.close();
       if (sid === '__me') {
         const mine = data.groups.find(x => x.name === 'My writing' && x.can_write);
-        if (mine) sid = mine.id; else { try { const r = await api('/api/shares', {method: 'POST', body: {name: 'My writing'}}); sid = r.share.id; if (typeof loadLibrary === 'function') await loadLibrary(); } catch (err) { toast(err.message, 'error'); return; } }
+        if (mine) sid = mine.id; else { await Vault.before('Your documents'); try { const r = await api('/api/shares', {method: 'POST', body: {name: 'My writing'}}); sid = r.share.id; if (typeof loadLibrary === 'function') await loadLibrary(); } catch (err) { toast(err.message, 'error'); return; } }
       }
       pick(sid);
     });

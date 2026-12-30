@@ -120,6 +120,12 @@ const Help = (() => {
       ${step(3, '<b>＋ Invite someone</b> → type their <b>GitHub username</b> → choose editor or reader. If they use PaperShelf connected to GitHub, the invitation appears in their app: no code to send. If not, you get a message with the code, for your own mail app.')}
       ${step(4, 'To be invited: give your GitHub username (<b>Settings → Groups</b> shows it, with a Copy button). To join: click <b>Accept</b> on the invitation (in the bell, Home, Write or Groups). With a code: <b>Groups ＋ → Join a group</b> and paste it. Send the code only to people you invite.')}
       <p>Invitations by username use a small public page on your GitHub, <b>PaperShelf mailbox</b>. Everybody can see there that you use PaperShelf and who invited you; what you were invited to is encrypted. Turn it off in <b>Settings → Groups</b>.</p>
+      <h4>Encryption</h4>
+      <p><b>Settings → Groups → Encryption</b>. When it is on, documents, groups, CVs and researcher profiles are encrypted before they go to GitHub: only you and the people you invite can read them. You invite people as before.</p>
+      <ul><li><b>Recovery code</b>: keep it in a password manager or on paper. You need it only if you lose all your computers; without it nobody can open your files again. Your other computers get access by themselves, when PaperShelf has been open on both.</li>
+        <li><b>Already shared?</b> Turn it on in the window of the document or group. Everybody must have updated PaperShelf first. Earlier versions stay in GitHub's history.</li>
+        <li><b>Not encrypted</b>: papers, private notes and PDFs that you sync between your computers (they are in your private repository), and the files on your own computer.</li>
+        <li>Someone you remove stops being read, but keeps the key they had. For something new and confidential, make a new document.</li></ul>
       <p>No GitHub? <b>Save as a file</b> in the group's ⚙︎ and send the <code>.papershelf</code> file; open it with <i>Groups ＋ → Open a group file</i>.</p>
       <details class="help"><summary>PDFs in a group (optional)</summary>
         <p>Nothing travels online. In the group's ⚙︎ → <b>PDF files</b> pick a folder you already share (Dropbox, OneDrive, a network drive, a USB stick). You decide what goes in: one paper, all, or automatically. Missing PDFs found there are copied to your PDF folder. Share only what you may (your own papers, open access, preprints).</p></details>

@@ -143,7 +143,7 @@ const Shares = (() => {
       const member = x.role === 'member';
       const ppl = (x.members || []).length;
       return `<div class="gp-card" data-gid="${esc(x.id)}">
-        <div class="gp-top"><div class="gp-name">${labelIcon(x.color, 'group')}<b>${esc(x.name)}</b> ${roleTag(x)}</div>
+        <div class="gp-top"><div class="gp-name">${labelIcon(x.color, 'group')}<b>${esc(x.name)}</b> ${Vault.lock(x)} ${roleTag(x)}</div>
           <span class="muted small">${x.papers} paper${x.papers === 1 ? '' : 's'}${ppl ? ` · ${ppl} editor${ppl === 1 ? '' : 's'}` : ''}${x.notes ? ` · ${x.notes} note${x.notes === 1 ? '' : 's'}` : ''}</span></div>
         ${x.description ? `<div class="muted small gp-desc">${esc(x.description)}</div>` : ''}
         <div class="gp-acts">
@@ -264,6 +264,7 @@ const Shares = (() => {
       const body = {name, description: $('#sh-desc', m.el).value};
       if (src === 'sel') body.paper_ids = paperIds;
       if (src === 'group') body.from_group = +$('#sh-group', m.el).value;
+      await Vault.before('This group');
       try {
         const d = await api('/api/shares', {method: 'POST', body});
         m.close(); await refresh(); setView({type: 'share', id: d.share.id});
@@ -287,7 +288,7 @@ const Shares = (() => {
   }
   function joinDialog(prefill = '', {doc = false} = {}) {
     const m = modal(`<h3>⤵ ${doc ? 'Open a shared document' : 'Join a group'}</h3>
-      <p class="muted small">Paste the <b>code</b> from your invitation – it looks like <code>MarioRossi/1a2b…/9f8e…</code>. ${doc ? 'The document appears in Write.' : 'The group\'s papers are added to your library.'}</p>
+      <p class="muted small">Paste the <b>code</b> from your invitation – it looks like <code>MarioRossi/1a2b…/9f8e…</code>. Copy all of it: it can be long. ${doc ? 'The document appears in Write.' : 'The group\'s papers are added to your library.'}</p>
       <div data-invites></div>
       <div style="display:flex;gap:6px"><input class="input" id="sh-code" style="flex:1" placeholder="MarioRossi/1a2b3c…/9f8e7d…" value="${esc(prefill)}"><button class="btn primary" id="sh-look">Join</button></div>
       <div id="sh-found" style="margin-top:10px"></div>
@@ -425,6 +426,7 @@ const Shares = (() => {
     $('#iv-form', m.el).hidden = true;
     const done = $('#iv-done', m.el); done.hidden = false;
     done.innerHTML = (r.sent ? `<p class="up-ok">✓ Invitation sent to <b>@${esc(gh)}</b>. They can ${role === 'editor' ? 'edit' : 'read'} “${esc(x.name)}” as soon as they accept it.</p>
+        ${r.update ? `<p class="warn-box small">It is encrypted, and @${esc(gh)} seems to have an older PaperShelf: ask them to update it (Settings → General) before they accept.</p>` : ''}
         <p class="muted small">It appears in their PaperShelf within a few minutes if it is open, otherwise the next time they open it. Wrong person? <button class="linklike" id="iv-back">Take it back</button></p>
         <details class="help"><summary>They don't see it? Send the code instead</summary>${message}</details>`
       : `${gh && role === 'editor' ? `<p class="up-ok">✓ <b>@${esc(gh)}</b> can edit “${esc(x.name)}”.</p>` : ''}<p>${why}</p>${message}`)
@@ -444,7 +446,7 @@ const Shares = (() => {
 
   function peopleDialog(id) {
     const x = byId(id); if (!x) return;
-    const m = modal(`<h3>👥 People in “${esc(x.name)}”</h3>${peopleList(x)}
+    const m = modal(`<h3>👥 People in “${esc(x.name)}”</h3>${peopleList(x)}${Vault.line(x)}
       <div class="modal-actions">${x.role === 'member' ? '<button class="btn" id="pp-invite">＋ Invite someone…</button>' : ''}<span class="grow"></span><button class="btn" data-close>Close</button></div>`);
     $('#pp-invite', m.el)?.addEventListener('click', () => { m.close(); inviteDialog(id); });
   }
@@ -460,6 +462,8 @@ const Shares = (() => {
       <div class="section-label">Editors</div>
       ${peopleList(x, {remove: member})}
       ${member ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small primary" id="sm-invite">＋ Invite someone…</button>${x.code ? `<button class="btn small" id="sm-code" title="${esc(x.code)}">📋 Copy the code</button>` : ''}</div>` : ''}
+      <div class="section-label">Encryption</div>
+      ${Vault.line(x)}
       <div class="section-label">In my library</div>
       ${state.groups.length ? `<label class="opt"><input type="checkbox" id="sm-g-on" ${x.group_id ? 'checked' : ''}><span>Also give papers that arrive here my label <select id="sm-g">${groupOptions()}</select></span></label>` : ''}
       <div class="section-label">PDF files <button class="help-q" data-help="sharing" title="Explain this">?</button></div>
@@ -552,10 +556,12 @@ const Shares = (() => {
       <p class="muted small">Shown to group members. Empty = your GitHub username.</p>
       <label class="opt"><input type="checkbox" id="set-share-auto" ${s.share_auto !== '' ? 'checked' : ''}><span>Update groups automatically<small>At start-up and every 15 minutes; while you work with others, within seconds.</small></span></label>
       <label class="opt"><input type="checkbox" id="set-share-pres" ${s.share_presence !== '' ? 'checked' : ''}><span>Show the people of my groups when I am online<small>They see a green dot on your picture while PaperShelf is on your screen, and which shared document you have open. If you turn it off you don't see them either, and what you write together no longer appears letter by letter, because the direct connection between your computers is off too.</small></span></label>
-      <label class="opt"><input type="checkbox" id="set-share-inbox" ${s.share_inbox !== '' ? 'checked' : ''}><span>Let people invite me with my GitHub username<small>Their invitations appear here, and nothing is added until you accept. For this your GitHub has a small public page, “PaperShelf mailbox”: everybody can see that you use PaperShelf and who invited you, never to what. If you turn it off the page is deleted, and people send you a code.</small></span></label>`;
+      <label class="opt"><input type="checkbox" id="set-share-inbox" ${s.share_inbox !== '' ? 'checked' : ''}><span>Let people invite me with my GitHub username<small>Their invitations appear here, and nothing is added until you accept. For this your GitHub has a small public page, “PaperShelf mailbox”: everybody can see that you use PaperShelf and who invited you, never to what. If you turn it off the page is deleted, and people send you a code.</small></span></label>
+      ${Vault.settingsHtml()}`;
   }
   function settingsBind(m) {
     const panel = $('[data-panel=sharing]', m.el);
+    Vault.settingsFill();
     panel?.addEventListener('click', async e => {
       if (e.target.id === 'gh-signin') { m.close?.(true); Account.open(); }
       if (e.target.id === 'share-on') {

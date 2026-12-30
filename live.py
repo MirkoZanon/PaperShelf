@@ -31,6 +31,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import sharing
+import vault
 
 DESCRIPTION = "PaperShelf online (managed by the PaperShelf app – who is online and the latest edits)"
 FRESH = 300            # seconds after which somebody who says nothing is no longer online
@@ -56,14 +57,34 @@ def clean_rtc(x):
     return {"win": x["win"], "pk": pk, "sig": dict(list(ok.items())[:8])}
 
 
-def clean(raw, user: str, tag: str):
-    """A file read from somebody's small gist, checked (never trust it blindly), or None."""
+def clean(raw, user: str, tag: str, keys=None, born=()):
+    """A file read from somebody's small gist, checked (never trust it blindly), or None. What belongs to an encrypted group is in
+    "sealed" and is opened with the keys of this computer {group: key}; `born`: groups in which nothing else is accepted."""
     try:
         d = json.loads(raw)
     except (TypeError, ValueError, RecursionError):
         return None
     if not isinstance(d, dict) or d.get("papershelf_live") != 1 or d.get("tag") != tag:
         return None
+    for part in ("where", "docs"):
+        if isinstance(d.get(part), dict) and part == "where" and d[part].get("sid") in born:
+            d["where"] = None
+        elif isinstance(d.get(part), dict) and part == "docs":
+            d["docs"] = {k: v for k, v in d["docs"].items() if k not in born}
+    for sid, box in list((d.get("sealed") if isinstance(d.get("sealed"), dict) else {}).items())[:20]:
+        if sid not in (keys or {}):
+            continue
+        try:
+            x = vault.unseal(keys[sid], box, vault.live_ctx(sid, user, tag))
+        except vault.VaultError:
+            continue
+        if not isinstance(x, dict):
+            continue
+        d["name"] = x.get("name") or d.get("name")
+        if isinstance(x.get("where"), dict) and x["where"].get("sid") == sid:
+            d["where"], d["rtc"] = x["where"], x.get("rtc")
+        if isinstance(x.get("docs"), dict):
+            d["docs"] = {**(d["docs"] if isinstance(d.get("docs"), dict) else {}), sid: x["docs"]}
     at = d.get("at")
     out = {"user": user, "tag": tag, "name": " ".join(str(d.get("name") or "").split())[:60], "on": d.get("on") is True,
            "at": at if isinstance(at, (int, float)) and not isinstance(at, bool) and 0 <= at < 1e11 else 0, "where": None, "rtc": None, "rev": {}, "docs": {}}
@@ -285,6 +306,17 @@ class Live:
         rtc = h["rtc"] if where else None
         if rtc:
             body["rtc"] = rtc
+        keys = {g["sid"]: g["key"] for g in groups if g.get("key")}
+        for sid in {*docs, *([where["sid"]] if where else [])} & set(keys):          # an encrypted group: only its people can read this
+            x = {"name": ident["name"], "docs": docs.get(sid) or {}}
+            if where and where["sid"] == sid:
+                x["where"], x["rtc"] = where, rtc
+                body["where"] = None
+                body.pop("rtc", None)
+            body.setdefault("sealed", {})[sid] = vault.seal(keys[sid], x, vault.live_ctx(sid, ident["user"], ident["tag"]))
+        body["docs"] = {sid: x for sid, x in docs.items() if sid not in keys}
+        if len(keys) == len(groups):
+            body["name"] = ""
         text = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
         self.last_write = time.monotonic()
         r = gh._req("PATCH", f"{sharing.API}/gists/{gid}", headers=gh._headers(), json={"files": {f"live-{ident['tag']}.json": {"content": text}}})
@@ -334,7 +366,8 @@ class Live:
             if not k or k == self.mine or self.raw.get(k) == raw:
                 continue
             self.raw[k] = raw
-            r = clean(raw, user, k[1])
+            G = self.groups()
+            r = clean(raw, user, k[1], {g["sid"]: g["key"] for g in G if g.get("key")}, {g["sid"] for g in G if g.get("born")})
             if not r:
                 continue
             with self.lock:

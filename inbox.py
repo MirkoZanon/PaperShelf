@@ -40,6 +40,7 @@ To close it: PaperShelf → Settings → Groups → “Let people invite me with
 """
 PREFIX = "PaperShelf invitation:"
 KEY_FILE = re.compile(r"^key-([a-f0-9]{12})\.json$")
+VERSION = 2            # 2: this computer can open encrypted groups (PaperShelf 4.47)
 MAX_KEYS = 12          # computers of one person
 MAX_PENDING = 50
 PER_SENDER = 10
@@ -148,7 +149,7 @@ def keys(gh, gid: str, user: str) -> list:
     d = _check(r).json()
     if ((d.get("owner") or {}).get("login") or "").lower() != user.lower():
         return []
-    out = []
+    out, new = [], set()
     for name, f in (d.get("files") or {}).items():
         try:
             m, x = KEY_FILE.match(name), json.loads((f or {}).get("content") or "")
@@ -156,7 +157,17 @@ def keys(gh, gid: str, user: str) -> list:
             continue
         if m and isinstance(x, dict) and _public_ok(x.get("key")) and key_id(x["key"]) == m.group(1):
             out.append((str(x.get("at") or ""), x["key"]))
+            if isinstance(x.get("v"), int) and x["v"] >= 2:
+                new.add(x["key"])
+    _NEW[gid] = new
     return [k for _at, k in sorted(out, reverse=True)[:MAX_KEYS]]
+
+
+_NEW = {}      # mailbox -> the keys in it of computers that can open encrypted groups, when it was last read
+
+
+def up_to_date(gid: str) -> set:
+    return _NEW.get(gid) or set()
 
 
 def ensure(gh, user: str, key: str, gid: str = "") -> str:
@@ -165,9 +176,9 @@ def ensure(gh, user: str, key: str, gid: str = "") -> str:
     gid = find(gh, user) or gid
     if gid:
         have = keys(gh, gid, user)
-        if public in have:
+        if public in have and public in up_to_date(gid):
             return gid
-    mine = {f"key-{key_id(public)}.json": {"content": json.dumps({"papershelf_mailbox": 1, "key": public,
+    mine = {f"key-{key_id(public)}.json": {"content": json.dumps({"papershelf_mailbox": 1, "key": public, "v": VERSION,
                                                                  "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}) + "\n"}}
     if gid:
         r = gh._req("PATCH", f"{API}/gists/{gid}", headers=gh._headers(), json={"files": mine})

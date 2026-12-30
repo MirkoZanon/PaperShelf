@@ -590,7 +590,7 @@ const Docs = (() => {
           body.style = st;
         }
         let sid = $('#dx-nwho', m.el).value || D.sid;
-        if (sid === '__me') { const g = await api('/api/shares', {method: 'POST', body: {name: 'My writing'}}); sid = g.share.id; if (typeof loadLibrary === 'function') loadLibrary(); }
+        if (sid === '__me') { await Vault.before('Your documents'); const g = await api('/api/shares', {method: 'POST', body: {name: 'My writing'}}); sid = g.share.id; if (typeof loadLibrary === 'function') loadLibrary(); }
         const r = await api(`/api/shares/${q(sid)}/docs`, {method: 'POST', body});
         if (sid !== D.sid) { stopPoll(); D.sid = sid; D.id = null; D.R = null; D.can = true; }
         D.list = r.docs; m.close(); if (body.grant) D.side = 'grant'; await openDoc(r.id);
@@ -3489,6 +3489,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     $('#sh-doc', m.el).onclick = async () => {
       m.close();
       if (own) return Shares.inviteDialog(D.sid);
+      await Vault.before('A document that you share');
       try {
         const r = await api(`${base()}/${q(D.id)}/own`, {method: 'POST'});
         if (typeof loadLibrary === 'function') await loadLibrary();

@@ -2,6 +2,14 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.47 – 2026-12-30
+- **Encryption**: what PaperShelf keeps on GitHub can now be encrypted, so that only you and the people you invite can read it, not GitHub nor someone with an old link. It covers documents and groups (text, comments, pictures, notes, names), what you write live, and in *My computers* your **CVs and researcher profiles**.
+- **To turn it on**: PaperShelf offers it after the update, or *Settings → Groups → Encryption*. You save a **recovery code** once: you need it only if you lose all your computers, and without it nobody can open your files again. Your other computers get access by themselves.
+- **Sharing doesn't change**: type a GitHub username and they click *Accept*. The code for people without GitHub is longer: send all of it.
+- **Documents and groups you already have**: turn it on for each one in its window (*People and access* or *Manage*) or all together in Settings. Everybody in it must have this version first, and PaperShelf checks. People who only read with a code need the new code.
+- **Good to know**: earlier versions of a document stay readable in GitHub's history; for something very confidential, make a new document. The old copies of your CVs can be removed from the history with a button in Settings. Papers, private notes and PDFs synced between your computers stay in your private repository as before, not encrypted.
+- Everybody needs this version to open something encrypted.
+
 ## 4.46 – 2026-12-30
 - **Letter by letter**: in a shared document you now see the others write as they type, with their cursor moving along. This works in *Edit* and in *Suggest*, both in documents of a group and in those shared with single people.
 - **How**: when two people have the same document open, their computers connect directly to each other, encrypted, within about ten seconds. GitHub keeps the saved copy as before. Hold the mouse on a person's name at the top of the document to see if the connection is direct.

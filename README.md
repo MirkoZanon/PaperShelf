@@ -370,7 +370,11 @@ Your library is never touched.
 - Subscription PDFs are for personal use: keep a synced repository private and don't share them.
 - Groups contain only bibliographic details (title, authors, year, journal, DOI) and public notes, and
   live in secret gists on the editors' GitHub accounts: anyone with a group's code can read it, so send
-  the code only to the people you invite. PaperShelf only reads the gists of the editors of the groups
+  the code only to the people you invite. With **encryption** on (Settings → Groups) they are encrypted before they leave your computer
+  (XChaCha20-Poly1305, `vault.py`): GitHub sees who takes part and when, not what. The key travels in the invitation or at the end of the
+  code. CVs and researcher profiles in the library repository are encrypted too; papers, private notes and PDFs there are not. A recovery code opens everything
+  if you lose all your computers; without it nobody can. Not covered: who gets into the GitHub account of a member could add a computer to it, somebody who
+  has left a group keeps the key they had, and what was on GitHub before stays in its history. PaperShelf only reads the gists of the editors of the groups
   you joined, and of the readers who show that they are online: a second small gist (“PaperShelf online”) says
   whether PaperShelf is on your screen, which shared document you have open and what you wrote in the last moments. You can
   turn it off in Settings → Groups.
@@ -430,6 +434,7 @@ coauth.py         co-first / co-last from paper texts (Europe PMC JATS, open-acc
 insights.py       retraction / correction check, published versions of preprints, What's new,
                   label suggestions, reading statistics
 inbox.py          invitations by GitHub username (public mailbox gist, encrypted with PyNaCl)
+vault.py          encryption of groups, documents, CVs and profiles on GitHub; recovery code
 sharing.py        groups: order-independent merge (Lamport-stamped add/remove sets), secret gists
 VERSION           the app version (single source of truth)
 update.json       the GitHub repository the updater checks ("owner/name")

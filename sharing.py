@@ -24,6 +24,9 @@ nobody can pretend to be someone else); that is how the members find each other.
 (Version 1.9 used a public repository "<name>/papershelf-shared" instead; lists stored there can still
 be read.)
 
+With encryption on (vault.py) a list file holds the same data, readable only with the group's key, and the index
+says nothing but the list's id.
+
 Merging (why the order of updates never matters)
 ------------------------------------------------
 Every change is stamped with a logical clock (a "Lamport" counter, plus the author's name to break
@@ -1477,6 +1480,8 @@ def merge(a: dict, b: dict) -> dict:
            "publisher": a.get("publisher") or b.get("publisher") or ""}
     if a.get("kind") == "doc" or b.get("kind") == "doc":
         out["kind"] = "doc"
+    if a.get("sealed") or b.get("sealed"):
+        out["sealed"] = dict(min([x["sealed"] for x in (a, b) if x.get("sealed")], key=lambda x: (x["at"], x["by"], x["born"])))
     for k in ("name", "description"):
         x, y = a.get(k) or {"v": "", "s": None}, b.get(k) or {"v": "", "s": None}
         out[k] = dict(x if not newer(y.get("s"), x.get("s")) else y)
@@ -1557,6 +1562,9 @@ def validate(data) -> dict:
           "publisher": str(data.get("publisher") or "")[:60], "members": {}, "items": {}}
     if data.get("kind") == "doc":
         st["kind"] = "doc"
+    if isinstance(data.get("sealed"), dict):
+        z = data["sealed"]
+        st["sealed"] = {"at": str(z.get("at") or "")[:40], "by": str(z.get("by") or "")[:60], "born": z.get("born") is True}
     for k, lim in (("name", 120), ("description", 1000)):
         v = data.get(k) if isinstance(data.get(k), dict) else {}
         st[k] = {"v": str(v.get("v") or "")[:lim], "s": _stamp(v.get("s"))}
@@ -1733,10 +1741,22 @@ def parse_code(text: str):
     return owner, f"{owner}/{parts[1]}", parts[2] if len(parts) > 2 and ID_RE.match(parts[2]) else None
 
 
-def make_code(owner: str, src: str, list_id: str = "") -> str:
+def make_code(owner: str, src: str, list_id: str = "", key: str = "") -> str:
     if is_gist(src):
-        return f"{owner}/{src[5:]}" + (f"/{list_id}" if list_id else "")
+        return f"{owner}/{src[5:]}" + (f"/{list_id}" if list_id else "") + (f"/{key}" if list_id and key else "")
     return f"{owner}/{list_id}" if list_id else owner
+
+
+def code_key(text: str) -> str:
+    """The key at the end of the code of an encrypted group, '' if there is none."""
+    parts = [p for p in re.split(r"[/:\s#]+", (text or "").strip()) if p]
+    return parts[3] if len(parts) == 4 and GIST_RE.match(parts[1]) and re.fullmatch(r"[A-Za-z0-9_-]{43}", parts[3]) else ""
+
+
+def mark_sealed(st, author, born: bool):
+    """The group is encrypted on GitHub from now on (see vault.py). born: it never was there in any other way."""
+    st["sealed"] = {"at": _now(), "by": author, "born": born}
+    tick(st, author)
 
 
 def join_comment(member: str, src: str, list_id: str) -> str:
