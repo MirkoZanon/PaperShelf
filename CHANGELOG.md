@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.54 – 2026-12-30
+- **Suggestions follow the selected text**: with *Cite* open, select something in the document and the suggestions change by themselves: first the papers that have those words (a name and a year, a title), then the ones that fit. Nothing is written in the search box any more, also when you open *Cite* with some text selected.
+- **One click to cite**: click anywhere on a paper in *Cite*, also one from your library, and it is cited. Its details are behind a small pencil in the corner. The papers of the citation you clicked have small icons too: pencil and bin.
+
 ## 4.53 – 2026-12-30
 - **Click a citation to change it**: in *Edit* and *Suggest*, *Cite* opens on that citation and lists its papers one by one, each with **Edit details** and **Remove**. The one you clicked is marked, in the list and in the text.
 - **Citations of several papers**: **Backspace** after (Rossi, 2019; Smith, 2020) takes away only the last paper, or the one you clicked, not all of them. Select the whole citation to delete it in one go. Double-click still lets you write in it, for example to add a page.

@@ -948,7 +948,7 @@ const Docs = (() => {
   function richBox(parent, C) {
     const W = D.can;
     return Rich.create(parent, {text: C ? C.text : D.R.B.text, struck: C?.struck, readOnly: !W, placeholder: W ? 'Start writing…  Use the toolbar for titles, bold and lists, and [@ to cite a paper.' : '', img: id => `${base()}/${q(D.id)}/images/${id}`,
-      cites: citeLabels, refs: () => refListSoon(0), html: md => boxStyled(mdHtml(md)).replace(/calc\(([\d.]+) \* var\(--dx-pt, 1pt\)\)/g, '$1pt'), onKey, onPaste, onDrop, onCite: openCite, onSelect: () => { if (D.R) { D.sel = selection(); citeNowSoon(); } }, resize: () => D.mode === 'write', onSize: () => { paintSideSoon(); tblTools(); }, top: () => $('#dx-stick', D.host)?.getBoundingClientRect().height || 0});
+      cites: citeLabels, refs: () => refListSoon(0), html: md => boxStyled(mdHtml(md)).replace(/calc\(([\d.]+) \* var\(--dx-pt, 1pt\)\)/g, '$1pt'), onKey, onPaste, onDrop, onCite: openCite, onSelect: () => { if (D.R) { D.sel = selection(); citeNowSoon(); refsSoon(300); } }, resize: () => D.mode === 'write', onSize: () => { paintSideSoon(); tblTools(); }, top: () => $('#dx-stick', D.host)?.getBoundingClientRect().height || 0});
   }
   // what a citation looks like in the text: numbered over the whole document, as in Preview. Map: where it is -> {t, title, bad}
   // Citations side by side share one parenthesis, as in Preview: [@a] [@b] is (A, 2020; B, 2019). from, to: only the ones in that piece.
@@ -2042,15 +2042,17 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     return `<input class="input" id="dx-cq" type="search" placeholder="Search by title, author, year or DOI" aria-label="Search papers" style="margin:0 0 8px" value="${esc(D.cq || '')}">
       <div id="dx-cnow">${citeNowHtml()}</div>
       <div id="dx-qres">${D.cqHtml || ''}</div>
-      <div id="dx-cmore" ${cqOnly() ? 'hidden' : ''}>${D.can ? `<div class="dx-sugrefs"><div class="dx-row"><b>Fits what you are writing</b><span class="grow"></span><button class="btn small" data-dx="refs" title="Find papers that fit the sentence before the cursor">Suggest</button></div><div id="dx-sugrefs">${D.refsHtml || REFS_HINT}</div></div>` : ''}</div>
+      <div id="dx-cmore" ${cqOnly() && !selNow() ? 'hidden' : ''}>${D.can ? `<div class="dx-sugrefs"><div class="dx-row"><b>Fits what you are writing</b><span class="grow"></span><button class="btn small" data-dx="refs" title="Find papers that fit the sentence before the cursor">Suggest</button></div><div id="dx-sugrefs">${D.refsHtml || REFS_HINT}</div></div>` : ''}</div>
       <div id="dx-plist" ${cqOnly() ? 'hidden' : ''}>${P.map(p => paperHtml(p, 110)).join('') || '<p class="muted small dx-none">No papers cited or shared here yet. Type in the box above to search your library.</p>'}</div>
       <p class="muted small">Click a paper to put its citation in the text.</p>`;
   }
   // a paper of the document in the lists of Cite, with the way to its details
-  function paperHtml(x, n, more = '') {
+  const pencil = (at, cite) => `<button class="dx-pedit" ${at} title="Edit the details of this paper: authors, year, title…" aria-label="Edit the details of ${esc(cite)}">${ic('pen')}</button>`;
+  function paperHtml(x, n, more = '') {      // a click anywhere on it cites it; the pencil in the corner is for its details
     const key = x.key || (D.R.papers || []).find(p => p.label === x.label)?.key;
-    return `<div class="dx-pw"><button class="dx-paper" draggable="true" data-dx-cite="${esc(x.label)}"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, n))}</span>${more}<code>[@${esc(x.label)}]</code></button>${D.can && key ? `<button class="dx-pedit" data-dx-reflib="${esc(key)}" title="Edit the details of this paper: authors, year, title…" aria-label="Edit the details of ${esc(x.cite)}">${ic('pen')}</button>` : ''}</div>`;
+    return `<div class="dx-pw"><button class="dx-paper" draggable="true" data-dx-cite="${esc(x.label)}"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, n))}</span>${more}<code>[@${esc(x.label)}]</code></button>${D.can && key ? pencil(`data-dx-reflib="${esc(key)}"`, x.cite) : ''}</div>`;
   }
+  const libHtml = (x, n, more = '') => `<div class="dx-pw"><button class="dx-paper lib" draggable="true" data-dx-addlib="${x.id}" title="${addTip()}"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, n))}</span>${more}</button>${pencil(`data-dx-libedit="${x.id}"`, x.cite)}</div>`;
   /* ---- the citation with the cursor: its papers one by one at the top of Cite, each to be corrected or taken away by itself. Citations side by side
      are shown as one, so they are one here too. -> {f, t, toks: [{f, t, raw}], segs: [{k: its token, i: which one in it, key, pre, loc, p}]} */
   const CITE_G = /\[([^\]\n]{0,60}?-?@[^\]\n]{1,2000})\](?!\()|(?<![\w@.\-\/])@[A-Za-z][A-Za-z0-9]*(?![\w@])/g;
@@ -2073,7 +2075,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     return `<section class="dx-cnow" aria-label="The citation you are on"><div class="dx-row"><b>This citation</b><span class="grow"></span><small class="muted">${many ? `${X.segs.length} papers` : ''}</small></div>
       ${X.segs.map((s, n) => `<div class="dx-cseg ${n === on ? 'on' : ''}" data-dx-cseg="${n}"><b>${esc(s.p ? s.p.cite : s.key ? '@' + s.key : s.pre)}</b>${s.p && (s.pre || s.loc) ? ` <small class="muted">${esc([s.pre, s.loc].filter(Boolean).join(' … '))}</small>` : ''}
         <span>${s.p ? esc(truncate(s.p.title, 110)) : s.key ? 'This paper is not in the document any more: remove it, then cite the right one.' : 'Text written in the citation'}</span>
-        <div class="dx-row">${s.p ? `<button class="btn small" data-dx-reflib="${esc(s.p.key)}" title="Correct its authors, year, title…: the citation and the bibliography follow">${ic('pen')}Edit details</button>` : ''}<button class="btn small" data-dx-cdrop="${n}" title="Take ${many ? 'only this one' : 'it'} out of the text">${ic('trash')}Remove</button></div></div>`).join('')}
+        <div class="dx-cact">${s.p ? pencil(`data-dx-reflib="${esc(s.p.key)}"`, s.p.cite) : ''}<button class="dx-pedit" data-dx-cdrop="${n}" title="Take ${many ? 'only this paper' : 'it'} out of the text" aria-label="Take ${esc(s.p ? s.p.cite : s.key || s.pre)} out of the text">${ic('trash')}</button></div></div>`).join('')}
       ${D.mode === 'write' ? '<p class="muted small">To add another paper to this citation, choose it below.</p>' : ''}</section>`;
   }
   // with the marks in view (a plain box) the selection stays visible too while one works in the panel; the other box does it by itself (rich.js)
@@ -2089,7 +2091,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
   function openCite(f, i) {
     const ta = $('#dx-text', D.host), X = ta && citeAt(ta); if (!X) return;
     D.citePick = i >= 0 && X.segs.length > 1 ? {at: citeKey(X), n: X.segs.findIndex(s => s.k.f === f && s.i === i)} : null;
-    const was = D.cqAuto; cqOff(); if (D.side !== 'cite' || was) { D.side = 'cite'; paintSide(); } else paintCiteNow();
+    if (D.side !== 'cite') { D.side = 'cite'; paintSide(); } else paintCiteNow();
     const sb = $('#dx-side .dx-sbody', D.host); if (sb) sb.scrollTop = 0; refsSoon(150); remoteSoon();
   }
   // one paper out of a citation, the others stay
@@ -3020,21 +3022,24 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
   }
   function refsHtml(r) {
     const g = r.group.map(x => paperHtml(x, 100, x.why.length ? `<small>matches: ${esc(x.why.join(', '))}</small>` : '')).join('');
-    const l = r.library.map(x => `<div class="dx-paper lib" draggable="true"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 100))}</span>${x.why.length ? `<small>matches: ${esc(x.why.join(', '))}</small>` : ''}<button class="btn small" data-dx-addlib="${x.id}" title="${addTip()}">${inGroup() ? 'Add to group and cite' : 'Cite'}</button> <button class="btn small" data-dx-libedit="${x.id}" title="Edit the details of this paper: authors, year, title…">${ic('pen')}Edit</button></div>`).join('');
-    const say = r.about ? `<p class="dx-about" title="${esc(r.about)}">${r.scope === 'paragraph' ? 'No paper fits this sentence, these fit its paragraph:' : 'For:'} <q>${r.about.length > 110 ? '… ' + esc(r.about.slice(-110).replace(/^\S*\s/, '')) : esc(r.about)}</q></p>` : '';
+    const l = r.library.map(x => libHtml(x, 100, x.why.length ? `<small>matches: ${esc(x.why.join(', '))}</small>` : '')).join('');
+    const say = r.about ? `<p class="dx-about" title="${esc(r.about)}">${r.scope === 'paragraph' ? 'No paper fits this sentence, these fit its paragraph:' : r.scope === 'before' ? 'No paper has the words you selected, these fit the text before them:' : 'For:'} <q>${r.about.length > 110 ? '… ' + esc(r.about.slice(-110).replace(/^\S*\s/, '')) : esc(r.about)}</q></p>` : '';
     if (!r.about) return '<p class="muted small">Write a sentence, or put the cursor after one: the papers that fit it are shown here.</p>';
     return (g || l) ? `${say}${g}${l ? `<h4 class="dx-h">${inGroup() ? 'From your library, not in the group yet' : 'From your library'}</h4>${l}` : ''}` : `${say}<p class="muted small">None of your papers fits this text. Search above, or pick a paper from the list below.</p>`;
   }
-  const cqOnly = () => !!(D.cq || '').trim() && !D.cqNone;      // only what was found: the lists are hidden
-  const cqShow = () => { for (const s of ['#dx-cmore', '#dx-plist']) { const e = $(s, D.host); if (e) e.hidden = cqOnly(); } };
-  function cqOff() { if (!D.cqAuto) return; D.cq = D.cqHtml = ''; D.cqAuto = D.cqNone = false; }
-  // Cite with some text selected: that text is looked for at once (a name and a year, a title…). When no paper has all its words, the papers that fit it are shown
+  // the text selected in the document (without its marks), to look for it
+  const selNow = () => { const ta = edMode() && $('#dx-text', D.host); return ta && ta.selectionEnd > ta.selectionStart ? ta.value.slice(ta.selectionStart, ta.selectionEnd) : ''; };
+  function selQuery() {
+    const s = stripMd(selNow().replace(/\[[^\]\n]*@[^\]\n]*\]/g, ' ')).replace(/\bet\s+al\b\.?|\s(?:and|e)\s(?=\p{Lu})|[^\p{L}\p{N}.\-'’/]+/gu, ' ').replace(/(^|\s)[.\-'’/]+|[.\-'’/]+(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+    return s.length > 80 ? s.slice(0, 80).replace(/\s\S*$/, '') : s;
+  }
+  // with something typed in the search box only what was found is shown; the suggestions come back under it for a text that is selected
+  const cqOnly = () => !!(D.cq || '').trim();
+  function cqShow() { const m = $('#dx-cmore', D.host), l = $('#dx-plist', D.host); if (m) m.hidden = cqOnly() && !selNow(); if (l) l.hidden = cqOnly(); }
+  // Cite is ready to search; the text selected in the document stays selected, and the suggestions are for it
   function openCiteTab() {
-    const ta = edMode() && $('#dx-text', D.host), sel = ta && ta.selectionEnd > ta.selectionStart ? ta.value.slice(ta.selectionStart, ta.selectionEnd) : ''; cqOff();
-    if (D.side !== 'cite') D.side = 'cite'; if (ta) D.sel = selection();
-    let s = stripMd(sel.replace(/\[[^\]\n]*@[^\]\n]*\]/g, ' ')).replace(/\bet\s+al\b\.?|\s(?:and|e)\s(?=\p{Lu})|[^\p{L}\p{N}.\-'’/]+/gu, ' ').replace(/(^|\s)[.\-'’/]+|[.\-'’/]+(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim(); if (s.length > 80) s = s.slice(0, 80).replace(/\s\S*$/, '');
-    if (s) { D.cq = s; D.cqAuto = true; D.cqNone = false; D.cqHtml = '<p class="muted small">Looking…</p>'; }
-    paintSide(); refsSoon(0); if (s) findPapers(); const i = $('#dx-cq', D.host); if (ta) i?.focus({preventScroll: true}); if (s) i?.select();
+    const ed = edMode() && $('#dx-text', D.host); D.side = 'cite'; if (ed) D.sel = selection();
+    paintSide(); refsSoon(0); if (ed) $('#dx-cq', D.host)?.focus({preventScroll: true});
   }
   async function findPapers() {
     const v = (D.cq || '').trim(), box = $('#dx-qres', D.host); if (!box) return;
@@ -3043,9 +3048,8 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
       const r = await api(`${base()}/${q(D.id)}/find`, {method: 'POST', body: {query: v}});
       if ((D.cq || '').trim() !== v) return;      // typed on meanwhile
       const g = r.group.map(x => paperHtml(x, 110)).join('');
-      const l = r.library.map(x => `<div class="dx-paper lib" draggable="true"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 110))}</span><button class="btn small" data-dx-addlib="${x.id}" title="${addTip()}">${inGroup() ? 'Add to group and cite' : 'Cite'}</button> <button class="btn small" data-dx-libedit="${x.id}" title="Edit the details of this paper: authors, year, title…">${ic('pen')}Edit</button></div>`).join('');
-      D.cqNone = !!D.cqAuto && !g && !l;
-      D.cqHtml = D.cqNone ? '<p class="muted small dx-none">No paper has all the words you selected. Here is what fits that text, and the papers of this document.</p>' : g || l ? `${g}${l ? `<h4 class="dx-h">${inGroup() ? 'From your library, not in the group yet' : 'From your library'}</h4>${l}` : ''}` : '<p class="muted small dx-none">No paper matches. Check the spelling, or add the paper to your library first.</p>';
+      const l = r.library.map(x => libHtml(x, 110)).join('');
+      D.cqHtml = g || l ? `${g}${l ? `<h4 class="dx-h">${inGroup() ? 'From your library, not in the group yet' : 'From your library'}</h4>${l}` : ''}` : '<p class="muted small dx-none">No paper matches. Check the spelling, or add the paper to your library first.</p>';
       box.innerHTML = D.cqHtml; cqShow();
     } catch (err) { box.innerHTML = `<p class="muted small">${esc(err.message)}</p>`; }
   }
@@ -3059,7 +3063,15 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     if (auto && !ta.selectionEnd) { refsSeq++; D.refsHtml = ''; D.refsKey = null; if (box) { box.innerHTML = REFS_HINT; box.classList.remove('old'); } return; }      // the cursor was never put in the text
     const seq = ++refsSeq; let html, k = key;
     if (box) { box.classList.add('old'); if (!D.refsHtml) box.innerHTML = '<p class="muted small">Looking…</p>'; }
-    try { html = refsHtml(await askRefs(at, '')); } catch (err) { html = `<p class="muted small">${esc(err.message)}</p>`; k = null; }
+    const words = selQuery(); cqShow();
+    try {
+      const [r, f] = await Promise.all([askRefs(at, ''), words ? api(`${base()}/${q(D.id)}/find`, {method: 'POST', body: {query: words}}) : null]);
+      if (f) {      // first the papers that have all the selected words (a name and a year, a title…), then the ones that fit
+        const both = (a, b, id) => [...a.slice(0, 8).map(x => ({...x, why: []})), ...b.filter(x => !a.some(y => y[id] === x[id]))];
+        if (f.group.length + f.library.length) { if (/^(before|paragraph)$/.test(r.scope)) r.group = r.library = []; r.about = words; r.scope = ''; } r.group = both(f.group, r.group, 'label'); r.library = both(f.library, r.library, 'id');
+      }
+      html = refsHtml(r);
+    } catch (err) { html = `<p class="muted small">${esc(err.message)}</p>`; k = null; }
     if (seq !== refsSeq) return;      // the cursor moved on meanwhile
     D.refsHtml = html; D.refsKey = k;
     const b2 = $('#dx-sugrefs', D.host); if (b2) { b2.innerHTML = html; b2.classList.remove('old'); }
@@ -3070,7 +3082,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     clearTimeout(refsT); refsT = setTimeout(() => { if (D.side === 'cite') refsNow(true); }, ms);
   }
   async function addLibrary(pid) {
-    let label; try { label = await citeFromLibrary(pid); } catch (err) { toast(err.message, 'error'); return; }
+    if (D.citing) return; D.citing = true; let label; try { label = await citeFromLibrary(pid); } catch (err) { toast(err.message, 'error'); return; } finally { D.citing = false; }
     if (label === null) return;
     if (label) insertCite(label); else toast('The paper was added; cite it from the list below.');
     if ((D.cq || "").trim()) findPapers(); refsNow();
@@ -3141,7 +3153,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
   }
   // a citation in place of the selected text; when that is a whole highlighted placeholder (==REF==) its highlight marks go too
   function insertCite(label) {
-    const ta = $('#dx-text', D.host); cqOff();
+    const ta = $('#dx-text', D.host);
     if (ta && ta.selectionEnd > ta.selectionStart) {
       const s = ta.selectionStart, e = ta.selectionEnd; HL_RE.lastIndex = 0; let m;
       while ((m = HL_RE.exec(ta.value))) { const i = m.index + m[0].length - 2 - m[2].length; if (s === i && e === i + m[2].length) { ta.setSelectionRange(m.index, m.index + m[0].length); break; } }
@@ -3928,7 +3940,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     });
     host.addEventListener('dragleave', e => { if (paperDrag(e) && !$('#dx-page', host)?.contains(e.relatedTarget)) noHere(); });
     document.addEventListener('dragend', () => noHere());
-    Drag.source(host, {item: '.dx-paper[draggable]', kind: 'cite', data: b => b.dataset.dxCite ? {label: b.dataset.dxCite} : {id: +$('[data-dx-addlib]', b).dataset.dxAddlib}});
+    Drag.source(host, {item: '.dx-paper[draggable]', kind: 'cite', data: b => b.dataset.dxCite ? {label: b.dataset.dxCite} : {id: +b.dataset.dxAddlib}});
     Drag.sort(host, {item: '.dx-sauth', grip: '.dx-sauth .dg', can: () => D.can, key: x => subDraft().authors[+x.dataset.i], move(x, ref, before) {
       const SD = subDraft(), A = SD.authors; SD.authors = Drag.reorder(A, A[+x.dataset.i], A[+ref.dataset.i], before); D.sdDirty = true; paintSide();
     }});
@@ -3940,7 +3952,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
         autosize(e.target); paintNow(); D.sel = selection(); citePopup(theTx(e.target)); refsSoon();
         const open = D.R.comments.length; if (open) paintSideSoon();
       } else if (e.target.id === 'dx-cq') {
-        D.cq = e.target.value; D.cqAuto = D.cqNone = false; clearTimeout(D.cqT); D.cqT = setTimeout(findPapers, 250);
+        D.cq = e.target.value; clearTimeout(D.cqT); D.cqT = setTimeout(findPapers, 250);
         cqShow();
         if (!D.cq.trim()) { D.cqHtml = ''; $('#dx-qres', host).innerHTML = ''; }
       }
@@ -3975,7 +3987,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
       }
       if (e.target.id === 'dx-spc') { D.spacing = e.target.value; try { localStorage.setItem('papershelf-spacing', e.target.value); } catch (err) { /* ignore */ } paintPage(); return; }
     });
-    host.addEventListener('select', e => { if (inTx(e.target)) D.sel = selection(); });
+    host.addEventListener('select', e => { if (inTx(e.target)) { D.sel = selection(); refsSoon(300); } });
     host.addEventListener('keyup', e => { if (inTx(e.target)) D.sel = selection(); });
     host.addEventListener('mouseup', e => { if (inTx(e.target)) D.sel = selection(); });
     host.addEventListener('input', async e => {      // the journal field: complete the name while typing

@@ -99,9 +99,10 @@ def _bigrams(toks: list) -> set:
     return {(a[0], b[0]) for a, b in zip(toks, toks[1:])}
 
 
-def rank(text: str, docs: list, limit: int = 6, query: str = "", rest: str = "") -> list:
+def rank(text: str, docs: list, limit: int = 6, query: str = "", rest: str = "", loose: bool = False) -> list:
     """docs: [{'id', 'title', 'abs', 'kw'}]. Returns [{'id', 'score', 'why'}] best first. 'text' decides which papers fit, the later words a little
-    more than the first ones; 'rest' (the paragraph so far) only helps to order them. 'query' (letters typed after [@) narrows by name."""
+    more than the first ones; 'rest' (the paragraph so far) only helps to order them. 'query' (letters typed after [@) narrows by name.
+    'loose': one word in common is enough (a word or two that somebody selected)."""
     q = tokens(text)
     if not q and not query:
         return []
@@ -134,7 +135,7 @@ def rank(text: str, docs: list, limit: int = 6, query: str = "", rest: str = "")
         s = sum(x for x, _ in why)
         phrase = [b for b in phrases if b in pr]
         s += sum(0.5 * (idf[a] + idf[b]) * (1 if pr[(a, b)] >= 2 else 0.6) for a, b in phrase)
-        fits = len(why) >= 2 or (why and v[why[0][1]] >= 3 and df[why[0][1]] <= max(1, N * 0.1))      # one word is enough only if rare and in the title
+        fits = (loose and why) or len(why) >= 2 or (why and v[why[0][1]] >= 3 and df[why[0][1]] <= max(1, N * 0.1))      # one word is enough only if rare and in the title
         name = ((d.get("label") or "") + " " + (d.get("cite") or "") + " " + (d.get("title") or "")).lower()
         if qn:
             if qn not in name:
@@ -151,7 +152,13 @@ def rank(text: str, docs: list, limit: int = 6, query: str = "", rest: str = "")
 
 
 def fit(before: str, after: str, selected: str, docs: list, query: str = "") -> tuple:
-    """(ranked docs, the text they were matched with, 'sentence' or 'paragraph'). When no paper fits the sentence, the paragraph up to the cursor is tried."""
+    """(ranked docs, the text they were matched with, 'sentence', 'paragraph', 'selected' or 'before'). When no paper fits the sentence, the paragraph
+    up to the cursor is tried. A word or two selected are looked for by themselves; when no paper has them, the text before them is used ('before')."""
+    few = 0 < len(tokens(selected)) < 3 and not query
+    if few:
+        r = rank(clean(selected), docs, len(docs), loose=True)
+        if r:
+            return r, clean(selected), "selected"
     focus, rest = context(before, after, selected)
     if query:
         return rank(focus, docs, len(docs), query, rest), focus, "sentence"
@@ -160,4 +167,4 @@ def fit(before: str, after: str, selected: str, docs: list, query: str = "") -> 
         r = rank(rest + " " + focus, docs, len(docs))
         if r:
             return r, focus, "paragraph"
-    return r, focus, "sentence"
+    return r, focus, "before" if few and r else "sentence"
