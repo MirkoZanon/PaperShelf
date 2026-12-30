@@ -1258,8 +1258,8 @@ const Docs = (() => {
       const s = getSelection(); if (!s.rangeCount) return null; const r = s.getRangeAt(0); return r.startContainer.nodeType === 3 && $('#dx-page', D.host)?.contains(r.startContainer) ? {node: r.startContainer, off: r.startOffset} : null;
     },
     others() {      // the tabs that are not on screen, as Preview shows them
-      const R = D.R; if (!R || !hasTabs(R) || seeAll() || D.view) return []; const res = resolveCites(oneRefs(R.F.text)), P = splitTabsText(res.text), k = curTab().key;
-      return R.tabs.map((t, i) => ({key: t.key, name: tabLabel(t), html: P[i] && t.key !== k ? prevWrap('', mdHtml(P[i].body), res.used, i === R.tabs.length - 1) : ''})).filter(t => t.html);
+      const R = D.R; if (!R || !hasTabs(R) || seeAll() || D.view) return []; const src = autoRefs(R.F.text), res = resolveCites(oneRefs(src)), P = splitTabsText(res.text), k = curTab().key;
+      return R.tabs.map((t, i) => ({key: t.key, name: tabLabel(t), html: P[i] && t.key !== k ? prevWrap('', mdHtml(P[i].body), res.used, i === R.tabs.length - 1, src) : ''})).filter(t => t.html);
     },
     async go(key) { if (D.mode === 'suggest') await flushAll(); if (D.R?.tabs.some(t => t.key === key)) selectTab(key, {focus: false}); },
     done(at) {      // closed: what was found is selected, ready to be changed
@@ -1394,18 +1394,34 @@ const Docs = (() => {
   }
   // the formatted text: the tab on screen, or (all) every tab one after the other. Citations are numbered over the whole document.
   // The links and the lists (contents, figures, tables) are made on the whole document (links.js), also when only one tab is shown.
+  // a title is never written twice (the same rules are in docexport.py): the name of a tab over the same title, "References" under a title of the writer's own
+  const REFS_WORDS = /^(?:(?:list of |cited )?references?(?: list| cited)?|bibliograph(?:y|ies)|works cited|cited (?:works|literature)|literature(?: cited)?|riferimenti(?: bibliografici)?|bibliografia|referenze)$/;
+  const titleKey = t => String(t || '').replace(/\{[^{}\n]*\}|<[^<>\n]*>/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^\d+(?: \d+)* (?=\D)/, '');
+  const refsTitle = t => REFS_WORDS.test(titleKey(t)), sameTitle = (a, b) => !!titleKey(a) && (titleKey(a) === titleKey(b) || (refsTitle(a) && refsTitle(b)));
+  const firstLine = t => t.split('\n').find(l => l.trim()) || '';
+  // without a place for the bibliography, a tab called References with nothing in it (or only its title) is the place
+  function autoRefs(text) {
+    if (hasRefs(text)) return text; const lines = text.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const m = TAB_RE.exec(lines[i]); if (!m || !refsTitle(m[1])) continue;
+      let e = i + 1; while (e < lines.length && !TAB_RE.test(lines[e])) e++; const b = lines.slice(i + 1, e).join('\n').trim();
+      if (!b || (!b.includes('\n') && refsTitle(b))) { lines.splice(e, 0, '', '<!-- references -->'); return lines.join('\n'); }
+    }
+    return text;
+  }
   const tabsOnly = (text, only) => { const P = splitTabsText(text); return only.map(k => P[k]).filter(Boolean).map(p => `<!-- tab: ${p.name} -->\n${p.body}`).join('\n'); };
   // only: the places of the tabs that go in one file. It is formatted as a document of its own: its citations, references, links and lists are those of its text.
   function previewHtml(B, title, {all = false, heads = true, sheet = false, only = null} = {}) {
     const R = D.R, multi = hasTabs(R) && B !== D.view?.B, one = multi && !all && !only, i = multi ? Math.max(0, R.tabs.findIndex(t => t.key === curTab().key)) : 0;
-    const res = resolveWith(oneRefs(multi ? (only ? tabsOnly(R.F.text, only) : R.F.text) : B.text), citer(true)), tabH = (p, k) => (one ? tabHeads() : heads) && (p.name || (only ? only[k] : k)) ? `<div class="dx-tabh">${esc(p.name || 'Main')}</div>` : '';
+    const src = multi ? autoRefs(only ? tabsOnly(R.F.text, only) : R.F.text) : B.text;
+    const res = resolveWith(oneRefs(src), citer(true)), tabH = (p, k) => (one ? tabHeads() : heads) && (p.name || (only ? only[k] : k)) && !sameTitle(p.name, firstLine(p.body)) ? `<div class="dx-tabh">${esc(p.name || 'Main')}</div>` : '';
     const body = multi ? splitTabsText(res.text).map((p, k) => `<section class="dx-tabpart" data-tab="${esc(p.name)}">${tabH(p, k)}${mdHtml(p.body)}</section>`).join('') : mdHtml(res.text);
-    const box = document.createElement('template'); box.innerHTML = prevWrap(title, body, res.used, true, multi ? (only ? tabsOnly(R.F.text, only) : undefined) : B.text, sheet);
+    const box = document.createElement('template'); box.innerHTML = prevWrap(title, body, res.used, true, src, sheet, multi && !one && heads);
     const art = box.content.firstElementChild, I = Links.apply(art, {auto: R.lay?.lnk !== 'off'}); if (!only) D.linkIx = I;
     if (R.lay?.lnk === 'plain') art.classList.add('lnk-plain');
     if (one) {      // on pages, a later tab begins its page as in the PDF: without the title
       let k = 0; for (const c of [...art.children]) {
-        if (c.matches('.dx-tabpart')) { if (k++ === i) { if (c.firstElementChild?.matches('.dx-tabh')) c.firstElementChild.remove(); c.replaceWith(...c.childNodes); } else c.remove(); }
+        if (c.matches('.dx-tabpart')) { if (k++ === i) { const h = c.firstElementChild, x = h?.nextElementSibling; if (h?.matches('.dx-tabh')) { h.remove(); if (x?.matches('.dx-ix') && !x.querySelector('.dx-ixh')) x.insertAdjacentHTML('afterbegin', `<div class="dx-ixh">${Links.IX_NAME[x.dataset.ix]}</div>`); } c.replaceWith(...c.childNodes); } else c.remove(); }
         else if (k ? !lastTab() : sheet && i) c.remove();
       }
     }
@@ -1415,15 +1431,19 @@ const Docs = (() => {
      Under a title of the writer's own ("Bibliography") it has no title. */
   const REFS_G = /^<!-- references -->[ \t]*$/gm, hasRefs = t => t.search(REFS_G) >= 0;
   const oneRefs = t => { let n = 0; return t.replace(REFS_G, m => n++ ? '' : m); };
-  const ownHead = t => /(?:^|\n)#{1,6}[ \t]+[^\n]*\n\s*<!-- references -->[ \t]*(?:\n|$)/.test(t);
+  // heads: the names of the tabs are titles too
+  function ownHead(t, heads = false) {
+    const i = t.search(REFS_G), l = (i < 0 ? t : t.slice(0, i)).split('\n').reverse().find(x => x.trim()) || '', m = TAB_RE.exec(l);
+    return m ? heads && !!m[1].trim() && (i >= 0 || refsTitle(m[1])) : refsTitle(l) || (i >= 0 && /^#{1,6}\s/.test(l));
+  }
   const IX_G = new RegExp(`^${Links.IX_SRC}[ \\t]*$`, 'gm'), hasIx = t => t.search(IX_G) >= 0;
   const lastTab = () => { const T = D.R.tabs || []; return !hasTabs(D.R) || curTab().key === T[T.length - 1].key; };
-  function prevWrap(title, bodyHtml, used, atEnd = true, whole = D.R.F.text, sheet = false) {
+  function prevWrap(title, bodyHtml, used, atEnd = true, whole = D.R.F.text, sheet = false, heads = false) {
     const refs = refOrder(used), list = refs.length ? refList(refs.map(p => `<li data-ref="${used.indexOf(p) + 1}">${refHtml(p)}</li>`)) : '', HERE = '<div class="dx-refhere"></div>';
-    if (hasRefs(whole)) { bodyHtml = bodyHtml.split(HERE).join(list && (ownHead(whole) ? '' : '<h2>References</h2>') + list); atEnd = false; }
+    if (hasRefs(whole)) { bodyHtml = bodyHtml.split(HERE).join(list && (ownHead(whole, heads) ? '' : '<h2>References</h2>') + list); atEnd = false; }
     const withImgs = h => h.replace(/<img class="dx-img" data-img="([0-9a-f]{16})"/g, (_m, id) => `<img class="dx-img" src="${location.origin}${base()}/${q(D.id)}/images/${id}" data-img="${id}"`);
     const L = D.R.lay || {}, own = sheet ? '' : `${L.font ? `font-family:${FONTS[L.font]};` : ''}${L.spacing ? `line-height:${1.2 * L.spacing};` : ''}`;      // on a sheet: sheetCss
-    return `<article class="dx-prev${L.align ? ' lay-just' : ''}${L.indent ? ' lay-ind' : ''}"${own ? ` style="${own}"` : ''}>${title ? `<h1>${esc(title)}</h1>` : ''}${withImgs(bodyHtml)}${atEnd && list ? `<h2>References</h2>${list}` : ''}</article>`;
+    return `<article class="dx-prev${L.align ? ' lay-just' : ''}${L.indent ? ' lay-ind' : ''}"${own ? ` style="${own}"` : ''}>${title ? `<h1>${esc(title)}</h1>` : ''}${withImgs(bodyHtml)}${atEnd && list ? `${ownHead(whole, heads) ? '' : '<h2>References</h2>'}${list}` : ''}</article>`;
   }
   const refOrder = used => D.R.refstyle?.numbered ? used.slice() : used.slice().sort((a, b) => a.ref.toLowerCase().localeCompare(b.ref.toLowerCase()));
   // numbers only when the citations are numbers; a list ordered by name has a hanging indent, as in APA
@@ -1434,8 +1454,8 @@ const Docs = (() => {
   function refListSoon(ms = 350) { clearTimeout(refListT); refListT = setTimeout(paintRefList, ms); }
   function paintRefList() {
     const pg = D.host && $('#dx-page', D.host); if (!pg || !D.R) return;
-    const edit = !D.view && (D.mode === 'write' || D.mode === 'suggest'), F = D.R.F.text, refs = edit ? refOrder(resolveCites(F).used) : [], W = D.can && D.mode === 'write';
-    const t = hasTabs(D.R) ? curTab() : null, placed = hasRefs(F), here = placed && hasRefs(D.R.B.text) && !(t && t.s > 0 && hasRefs(F.slice(0, t.s)));
+    const edit = !D.view && (D.mode === 'write' || D.mode === 'suggest'), F = hasTabs(D.R) ? autoRefs(D.R.F.text) : D.R.F.text, auto = F !== D.R.F.text, refs = edit ? refOrder(resolveCites(F).used) : [], W = D.can && D.mode === 'write';
+    const t = hasTabs(D.R) ? curTab() : null, placed = hasRefs(F), here = auto ? !!t && F.search(REFS_G) >= t.s && D.R.tabs.every(x => x.s <= t.s || F.search(REFS_G) < x.s) : placed && hasRefs(D.R.B.text) && !(t && t.s > 0 && hasRefs(F.slice(0, t.s)));
     const html = (head, btn) => `<div class="dx-erh">${head ? '<h2>References</h2>' : ''}<span class="muted small">${ic('lock')}Written from your citations${D.can ? '. To correct one, edit the paper in your library' : ''}</span>${W ? btn : ''}</div>`
       + refList(refs.map(p => `<li>${refHtml(p)}${D.can ? ` <button class="linklike small" data-dx-reflib="${esc(p.key)}" title="Open this paper in your library and correct its details: the reference follows">Edit in library</button>` : ''}</li>`));
     const fill = (el, h) => { if (el._h !== h) { el.innerHTML = h; el._h = h; } };
@@ -1445,7 +1465,7 @@ const Docs = (() => {
     // or under the text: at the end of the document, so with several tabs only under the last one
     let el = $('#dx-edrefs', pg); if (!refs.length || boxes.length || (placed ? !here : !lastTab())) { el?.remove(); return; }
     if (!el) { el = document.createElement('section'); el.id = 'dx-edrefs'; el.className = 'dx-prev dx-edrefs'; el.setAttribute('aria-label', 'References'); pg.appendChild(el); }
-    fill(el, html(true, placed ? '' : '<button class="btn small" data-dx="refs-here" title="Show it where the cursor is, in this tab, instead of at the end">Put it at the cursor</button>'));
+    fill(el, html(!ownHead(F), placed && !auto ? '' : '<button class="btn small" data-dx="refs-here" title="Show it where the cursor is, in this tab, instead of at the end">Put it at the cursor</button>'));
   }
   // the contents and the lists of figures and tables while writing: as they will be, only to look at
   let ixT = 0;
@@ -3925,7 +3945,7 @@ ${Links.CSS}`;
   function pdfDialog() {
     let P = {}; try { P = JSON.parse(localStorage.getItem('papershelf-wordopts') || '{}'); } catch (e) { /* ignore */ }
     const m = modal(`<h3>PDF</h3>${filesHtml()}
-      <label class="dx-mopt"><input type="checkbox" id="pf-tabhead" ${P.tabhead ? 'checked' : ''}> <span>Tab names as headings <span class="muted small">(leave it off when the tabs already begin with their own heading)</span></span></label>
+      <label class="dx-mopt"><input type="checkbox" id="pf-tabhead" ${P.tabhead ? 'checked' : ''}> <span>Tab names as headings <span class="muted small">(a tab that already begins with its own name stays as it is)</span></span></label>
       <p class="muted small">${pageNum() ? '' : 'Page numbers are off: turn them on in Layout. '}Each file has its own references. More files come together in a .zip.</p>
       <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="pf-go">Save PDF</button></div>`);
     filesWire(m.el, $('#pf-go', m.el));
@@ -4019,7 +4039,7 @@ ${Links.CSS}`;
       <label class="dx-mopt"><input type="checkbox" id="wd-double" ${P.double ? 'checked' : ''}> Double line spacing</label>
       ${hasTabs(D.R) ? `${filesHtml()}
       <label class="dx-mopt"><input type="checkbox" id="wd-tabbreak" ${P.tabbreak !== false ? 'checked' : ''}> Each tab starts on a new page</label>
-      <label class="dx-mopt"><input type="checkbox" id="wd-tabhead" ${P.tabhead ? 'checked' : ''}> <span>Tab names as headings <span class="muted small">(leave it off when the tabs already begin with their own heading)</span></span></label>
+      <label class="dx-mopt"><input type="checkbox" id="wd-tabhead" ${P.tabhead ? 'checked' : ''}> <span>Tab names as headings <span class="muted small">(a tab that already begins with its own name stays as it is)</span></span></label>
       <div class="dx-row"><b>Page</b></div>` : ''}
       ${isGrant() ? `<label class="dx-mopt"><input type="checkbox" id="wd-grant" ${P.grant !== false ? 'checked' : ''}> <span>Funder’s page format <span class="muted small">(${esc(D.gRes?.scheme?.format?.text || 'paper, margins, font and size of the funding scheme')})</span></span></label>` : ''}
       <div class="dx-row"><b>Citations</b></div>

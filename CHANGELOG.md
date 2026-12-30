@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.60 – 2026-12-30
+- **Fixed: titles written twice when saving a document with tabs**, for example *References*. With *Tab names as headings* on, a tab that already begins with its own name doesn't get it again, and the bibliography no longer adds its own *References* under yours. The same for *Contents* and any other tab, in PDF, Word, Markdown and Preview, with the option on or off.
+- **A tab called References** (or Bibliography) that is empty, or has only its title, is now where the bibliography goes, also when other tabs come after it. To put it somewhere else, use *Put it at the cursor*.
+
 ## 4.59 – 2026-12-30
 - **Page numbers in the contents, always**: the contents and the lists of figures and tables show their page numbers in Preview also when *Page view* or *Page numbers* are off, and now while you write too. The same in PDF and Word.
 - **Which tabs are in the contents**: in a document with tabs, the box of the contents (in Edit) has a check mark for each tab. Take one off and its headings are left out, in Preview, PDF, Word, Markdown and text. The same for the lists of figures and tables. The choice follows a tab that is renamed or moved.
