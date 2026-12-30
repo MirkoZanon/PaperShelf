@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.49 – 2026-12-30
+- **Everything is encrypted by itself**: also the documents and groups you already had. PaperShelf no longer asks which ones.
+- **With other people**: a document or group is encrypted as soon as everybody in it has opened the new PaperShelf. Until then it works as before, and *Settings → Groups → Encryption* says who is missing. In its window you can also choose not to wait.
+- **People who only read with a code** may need the new code or an invitation when something becomes encrypted.
+- The button that removes the old readable copies of your CVs from GitHub is now directly in *Settings → Groups → Encryption*.
+
 ## 4.48 – 2026-12-30
 - **Encryption without a code to save**: if you signed in with GitHub, encryption now turns on by itself for your CVs, researcher profiles and new documents and groups. The key is kept in a private repository of your GitHub, “papershelf-keys”: on a new computer, signing in is enough to open everything. Don't delete that repository.
 - **What this means**: people with an old link or without an invitation can't read your files. GitHub itself technically could, because it also keeps the key.

@@ -124,7 +124,7 @@ const Help = (() => {
       <p><b>Settings → Groups → Encryption</b>. When it is on, documents, groups, CVs and researcher profiles are encrypted before they go to GitHub: people without an invitation can't read them. It turns on by itself if you signed in with GitHub, and you invite people as before.</p>
       <ul><li><b>The key</b> is kept in a private repository of your GitHub, <b>papershelf-keys</b> (don't delete it): on a new computer, sign in and everything opens. GitHub itself could technically use it.</li>
         <li><b>Recovery code</b>: if you connected with a token that can't create repositories, or turned encryption on in version 4.47, you keep the key yourself as a code, in a password manager or on paper. Without it, if you lose all your computers, nobody can open your files again.</li>
-        <li><b>Already shared?</b> Turn it on in the window of the document or group. Everybody must have updated PaperShelf first. Earlier versions stay in GitHub's history.</li>
+        <li><b>Already shared?</b> It is encrypted by itself as soon as everybody in it has opened the new PaperShelf. People who only read with a code may need the new code. Earlier versions stay in GitHub's history.</li>
         <li><b>Not encrypted</b>: papers, private notes and PDFs that you sync between your computers (they are in your private repository), and the files on your own computer.</li>
         <li>Someone you remove stops being read, but keeps the key they had. For something new and confidential, make a new document.</li></ul>
       <p>No GitHub? <b>Save as a file</b> in the group's ⚙︎ and send the <code>.papershelf</code> file; open it with <i>Groups ＋ → Open a group file</i>.</p>

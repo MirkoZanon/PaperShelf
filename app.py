@@ -4085,7 +4085,7 @@ def share_summary_one(db, row, st, ident) -> dict:
             "people": [{**p, "you": p["id"] in you} for p in sm["people"]],
             "role": "member" if author else "follower", "can_publish": ident["can_publish"], "local_papers": local,
             "group_id": row["group_id"], "color": row["color"] if "color" in row.keys() else "", "origin": row["origin"], "last_pull": row["last_pull"],
-            "last_push": row["last_push"], "last_error": row["last_error"], "code": code, "sealed": bool(key),
+            "last_push": row["last_push"], "last_error": row["last_error"], "code": code, "sealed": bool(key), "seal_wait": [] if key else list(_SEAL_WAIT.get(row["id"], (0, []))[1]),
             "published": bool(row["published_hash"]),
             "pdf_folder": bool((db.execute("SELECT folder FROM share_pdf WHERE share_id=?", (row["id"],)).fetchone() or {"folder": ""})["folder"])}
 
@@ -4364,8 +4364,55 @@ def _readiness(db, gh, ident, st) -> dict:
         gid = inbox.find(gh, who)
         out["extra"] += inbox.keys(gh, gid, who) if gid else []
         if who not in mem:
-            out["readers"].append(who)
+            out["readers" if gid and inbox.up_to_date(gid) else "old"].append(who)
     return out
+
+
+def _seal_existing(db, sid, ident, extra):
+    with state_lock:
+        _row, st = _load_share(db, sid)
+        author = _my_author(st, ident) if st else None
+        if not author or st.get("sealed") or _group_key(db, sid):
+            return
+        with _VAULT_LOCK:
+            d = _vault(db)
+            d["extra"][sid] = sorted(set(extra))[:100]
+            _vault_save(db, d)
+        _set_group_key(db, sid, vault.new_key())
+        sharing.mark_sealed(st, author, False)
+        _save_share(db, sid, st)
+        db.commit()
+    _SEAL_WAIT.pop(sid, None)
+
+
+_SEAL_WAIT = {}        # group that is not encrypted yet -> (when it was looked at, who must update PaperShelf first)
+
+
+def seal_all(db, ident, gh):
+    """What was there before encryption: encrypted by itself, as soon as everybody in it can open it. Its creator's PaperShelf does it (any
+    editor's, if the creator is no longer in it)."""
+    if not (ident["can_publish"] and vault.available() and _vault(db)["saved"]):
+        return
+    for sid in [r["id"] for r in db.execute("SELECT id FROM shares").fetchall()]:
+        _row, st = _load_share(db, sid)
+        if not st or st.get("sealed") or _group_key(db, sid) or _my_author(st, ident) != ident["user"]:
+            continue
+        by = sharing.canon(st, (st.get("creator") or {}).get("by"))
+        if by not in (ident["user"], ident["local"]) and by in sharing.members(st):
+            continue
+        if time.time() - _SEAL_WAIT.get(sid, (0,))[0] < 300:
+            continue
+        try:
+            r = _readiness(db, gh, ident, st)
+        except sharing.RateLimited:
+            raise
+        except sharing.ShareError:
+            continue
+        if r["old"]:
+            _SEAL_WAIT[sid] = (time.time(), r["old"])
+            continue
+        _seal_existing(db, sid, ident, r["extra"])
+        publish_soon(sid)
 
 
 @app.route("/api/shares/<sid>/seal", methods=["GET", "POST"])
@@ -4396,16 +4443,7 @@ def share_seal(sid):
     if r["old"] and not (request.get_json(silent=True) or {}).get("force"):
         return jsonify(error="Some people must update PaperShelf first: " + ", ".join(r["old"]) + ".", **who), 409
     _hold_state()
-    _row, st = _load_share(db, sid)
-    if not _group_key(db, sid):
-        with _VAULT_LOCK:
-            d = _vault(db)
-            d["extra"][sid] = sorted(set(r["extra"]))[:100]
-            _vault_save(db, d)
-        _set_group_key(db, sid, vault.new_key())
-        sharing.mark_sealed(st, _my_author(st, ident), False)
-        _save_share(db, sid, st)
-        db.commit()
+    _seal_existing(db, sid, ident, r["extra"])
     _free_state()
     publish_soon(sid)
     return jsonify(ok=True, **who)
@@ -4419,7 +4457,7 @@ def _vault_state(db) -> dict:
         on += row["id"] in keys
         if row["id"] not in keys and _my_author(st, ident):
             n = len([m for m in sharing.members(st) if m not in (ident["user"], ident["local"])])
-            plain.append({"id": row["id"], "name": st["name"]["v"], "kind": st.get("kind") or "", "others": n})
+            plain.append({"id": row["id"], "name": st["name"]["v"], "kind": st.get("kind") or "", "others": n, "wait": list(_SEAL_WAIT.get(row["id"], (0, []))[1])})
     return {"available": vault.available(), "saved": d["saved"], "home": d["home"], "manual": not ident["can_publish"] or ident["token"] in _HOME_NO, "other": d["other"], "connected": ident["can_publish"],
             "sync": bool(s.get("sync_repo")), "locked": _int(s.get("vault_locked")) or 0, "sealed": on, "plain": sorted(plain, key=lambda x: x["name"].lower())}
 
@@ -6423,6 +6461,8 @@ def sync_all_shares(db, only=None, quick=False) -> dict:
                 db.execute("UPDATE shares SET last_error=? WHERE id=?", (str(exc)[:500], sid))
                 db.commit()
                 res[sid] = {"error": str(exc)}
+        if only is None:
+            seal_all(db, ident, gh)
         for j in joins:
             if j.get("used") or j["list"] not in {r[0] for r in db.execute("SELECT id FROM shares")}:
                 try:

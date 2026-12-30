@@ -3247,5 +3247,4 @@ button.dx-dot, .dx-stick .dx-hlpop > button.dx-dot, .dx-selsub button.dx-dot { b
 /* encryption (vault.js) */
 .v-code { font-size: clamp(15px, 2.6vw, 21px); letter-spacing: .06em; overflow-wrap: anywhere; user-select: all; }
 .v-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
-.v-list { max-height: 38vh; overflow: auto; }
 .v-lock { font-size: .85em; }

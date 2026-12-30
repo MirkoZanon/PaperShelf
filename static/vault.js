@@ -6,7 +6,6 @@ const Vault = (() => {
   const S = {st: null};
   const LATER = 'papershelf-vault-later';
   const load = async () => (S.st = await api('/api/vault'));
-  const kind = x => x.kind === 'doc' ? 'document' : 'group';
   const needed = st => st.available && !st.saved && st.manual && (st.connected || st.sync);
   const lock = x => x && x.sealed ? '<span class="v-lock" title="Encrypted: on GitHub nobody can read it without its key" aria-label="Encrypted">🔒</span>' : '';
 
@@ -33,7 +32,7 @@ const Vault = (() => {
       };
       const showCode = (code, saved) => {
         box.innerHTML = `${reason ? `<p>${esc(reason)}</p>` : ''}
-          <p>${saved ? 'This is your recovery code.' : 'Your CVs, your profile, and the new documents and groups will be encrypted on GitHub: only you and the people you invite can read them.'}</p>
+          <p>${saved ? 'This is your recovery code.' : 'Your CVs, your profile, your documents and your groups will be encrypted on GitHub: only you and the people you invite can read them.'}</p>
           <p><b>${saved ? 'Keep it' : 'First, keep this recovery code'} in a safe place</b>, not only on this computer. You need it only if you lose all your computers${saved && S.st && S.st.home === 'github' ? ' and can no longer open your GitHub account. PaperShelf already keeps it in your private GitHub, so saving it is optional' : '. Without it, nobody can open them again, not even PaperShelf'}.</p>
           <div class="acc-code v-code" id="v-code">${esc(code)}</div>
           <div class="v-row"><button class="btn" id="v-file">Save as a file</button><button class="btn" id="v-copy">Copy</button></div>
@@ -80,30 +79,7 @@ const Vault = (() => {
     let st; try { st = await load(); } catch (e) { return; }
     if (!st.available || st.saved || !st.connected) return;
     try { if ((await api('/api/vault/start', {method: 'POST', body: {}})).saved) return; } catch (e) { return; }
-    if (await setup({reason: `${what} can be encrypted from the start.`, later: 'Go on without encryption'})) { toast('🔒 Encryption is on. For what was there before: Settings → Groups.', 'ok', 9000); syncAll(); }
-  }
-
-  /* the documents and groups that were there before */
-  async function existing(quiet = false) {
-    const st = await load();
-    if (!st.saved || (quiet && !st.plain.length && !st.sync)) return;
-    const m = modal(`<h3>🔒 Encryption is on</h3>
-      <p>New documents and groups are encrypted.${st.sync ? ' Your CVs and profile are encrypted at the next sync.' : ''}</p>
-      ${st.plain.length ? `<div class="section-label">Not encrypted yet</div>
-        <div class="v-list">${st.plain.map(x => `<label class="opt"><input type="checkbox" value="${esc(x.id)}" ${x.others ? '' : 'checked'}><span>${esc(x.name)}<small data-res="${esc(x.id)}">${x.others ? `${kind(x)} with ${x.others} other${x.others === 1 ? '' : 's'}: everybody must have updated PaperShelf on all their computers` : `${kind(x)} with only you as editor`}</small></span></label>`).join('')}</div>
-        <p class="muted small">People who only read with a code need the new code. What GitHub already has stays in its history: for something very confidential, make a new document and copy the text there.</p>` : ''}
-      ${st.sync ? `<p class="muted small">Earlier copies of your CVs are still readable in the history of your private library on GitHub. <button class="linklike" id="v-hist">Remove them</button></p>` : ''}
-      <div class="modal-actions"><button class="btn" data-close>Close</button>${st.plain.length ? '<button class="btn primary" id="v-go">Encrypt the selected ones</button>' : ''}</div>`, {wide: true, nofocus: true});
-    $('#v-hist', m.el)?.addEventListener('click', e => cleanHistory(e.currentTarget));
-    $('#v-go', m.el)?.addEventListener('click', async () => {
-      const b = $('#v-go', m.el); setBusy(b, true, 'Encrypting…');
-      for (const c of $$('.v-list input:checked:not(:disabled)', m.el)) {
-        const res = $(`[data-res="${c.value}"]`, m.el);
-        try { await api(`/api/shares/${c.value}/seal`, {method: 'POST', body: {}}); c.disabled = true; res.innerHTML = '<span class="up-ok">✓ encrypted</span>'; }
-        catch (err) { c.checked = false; res.innerHTML = `<span class="warn-txt">${esc(err.message)}</span>`; }
-      }
-      setBusy(b, false); await loadLibrary().catch(() => {});
-    });
+    if (await setup({reason: `${what} can be encrypted from the start.`, later: 'Go on without encryption'})) { toast('🔒 Encryption is on.', 'ok'); syncAll(); }
   }
 
   async function cleanHistory(b) {
@@ -116,22 +92,16 @@ const Vault = (() => {
 
   /* one document or group, from its window */
   function line(x) {
-    return x.sealed ? '<p class="muted small">🔒 <b>Encrypted</b>: only the people in it, and anyone with the complete code, can open it.</p>'
-      : x.role === 'member' ? `<p class="muted small">Not encrypted: anyone with the code can read it, and so could GitHub. <button class="linklike" data-v-seal="${esc(x.id)}">Turn on encryption</button></p>`
-      : '<p class="muted small">Not encrypted: anyone with the code can read it. An editor can turn encryption on.</p>';
+    if (x.sealed) return '<p class="muted small">🔒 <b>Encrypted</b>: only the people in it, and anyone with the complete code, can open it.</p>';
+    if (!(S.st && S.st.saved)) return '<p class="muted small">Not encrypted: anyone with the code can read it. See <b>Settings → Groups → Encryption</b>.</p>';
+    const W = x.seal_wait || [];
+    return W.length && x.role === 'member' ? `<p class="muted small">Not encrypted yet: it will be, by itself, when everybody has the new PaperShelf. Missing: <b>${esc(W.join(', '))}</b>. <button class="linklike" data-v-seal="${esc(x.id)}">Encrypt without waiting</button></p>`
+      : '<p class="muted small">Not encrypted yet: it will be, by itself, when everybody in it has the new PaperShelf.</p>';
   }
   async function sealOne(id) {
-    try {
-      const st = await load();
-      if (!st.saved && !await setup({later: 'Cancel'})) return false;
-      const r = await api(`/api/shares/${id}/seal`);
-      if (r.already) return true;
-      const L = a => a.join(', ');
-      if (r.old.length) { await confirmBox('Not yet', `${L(r.old)} must first open the new version of PaperShelf, connected to GitHub. Then try again.`, {ok: 'OK'}); return false; }
-      if (!await confirmBox('Turn on encryption?', `It can't be turned off. ${r.ready.length ? `${L(r.ready)} will go on as before, if PaperShelf is updated on all their computers. ` : ''}${r.waiting.length ? `Invited by code and not joined yet (send the new code): ${L(r.waiting)}. ` : ''}Whoever only reads with a code needs the new one. Earlier versions stay in the history of GitHub.`, {ok: 'Turn on'})) return false;
-      await api(`/api/shares/${id}/seal`, {method: 'POST', body: {}});
-      await loadLibrary(); toast('🔒 Encrypted.', 'ok'); return true;
-    } catch (err) { toast(err.message, 'error', 9000); return false; }
+    if (!await confirmBox('Encrypt without waiting?', 'Who still has an old PaperShelf can’t see new changes until they update it. Nothing they wrote is lost.', {ok: 'Encrypt'})) return false;
+    try { await api(`/api/shares/${id}/seal`, {method: 'POST', body: {force: true}}); await loadLibrary(); toast('🔒 Encrypted.', 'ok'); return true; }
+    catch (err) { toast(err.message, 'error', 9000); return false; }
   }
 
   function settingsHtml() { return '<div class="section-label">Encryption</div><div data-v-settings><p class="muted small">…</p></div>'; }
@@ -142,19 +112,21 @@ const Vault = (() => {
       : st.other ? '<div class="set-status bad">⚠ This computer needs your recovery code to open what is encrypted. <button class="linklike" data-v-act="setup">Type the recovery code</button></div>'
       : !st.saved && !st.manual ? '<div class="set-status">It turns on by itself at the next update of the groups. <button class="linklike" data-v-act="setup">Turn it on now</button></div>'
       : !st.saved ? `<div class="set-status">Off${st.sync ? ': your CVs and profile are readable in your private library on GitHub' : ''}. <button class="btn small primary" data-v-act="setup">Turn on encryption</button></div>`
-      : `<div class="set-status ok">🔒 On: ${st.sync ? 'your CVs and profile, and ' : ''}new documents and groups are encrypted.${st.plain.length ? ` ${st.plain.length} from before ${st.plain.length === 1 ? 'is' : 'are'} not.` : ''}${st.locked ? ` ${st.locked} file${st.locked === 1 ? '' : 's'} in your library can't be opened with this code.` : ''}
+      : `<div class="set-status ok">🔒 On: ${st.sync ? 'your CVs and profile, and ' : ''}documents and groups are encrypted.${st.locked ? ` ${st.locked} file${st.locked === 1 ? '' : 's'} in your library can't be opened with this code.` : ''}
           ${st.home === 'github' ? 'The key is in your private GitHub (repository “papershelf-keys”: don’t delete it): on a new computer, sign in and everything opens.' : 'You keep the recovery code. <button class="linklike" data-v-act="github">Keep it in my private GitHub too</button> ·'}
-          <button class="linklike" data-v-act="setup">Show the recovery code</button>${st.plain.length || st.sync ? ' · <button class="linklike" data-v-act="existing">What was there before…</button>' : ''}</div>`;
+          <button class="linklike" data-v-act="setup">Show the recovery code</button>${st.sync ? ' · <button class="linklike" data-v-act="history">Remove old readable copies of my CVs</button>' : ''}</div>
+        ${st.plain.length ? `<p class="muted small">Still to encrypt, it happens by itself: ${st.plain.map(x => `<b>${esc(x.name)}</b>${x.wait.length ? ` (${esc(x.wait.join(', '))} must update PaperShelf)` : ''}`).join(', ')}.</p>` : ''}`;
   }
 
+  setTimeout(() => load().catch(() => {}), 3000);
   document.addEventListener('click', async e => {
     const a = e.target.closest('[data-v-act]')?.dataset.vAct, s = e.target.closest('[data-v-seal]');
-    if (a === 'setup') { const was = S.st && S.st.saved; if (await setup() && !was) { syncAll(); existing(true); } settingsFill(); }
+    if (a === 'setup') { const was = S.st && S.st.saved; if (await setup() && !was) await syncAll(); settingsFill(); }
     if (a === 'github' && await confirmBox('Keep the key in your private GitHub?', 'It goes in a private repository of yours, “papershelf-keys”. On a new computer signing in with GitHub is then enough. People with an old link still can’t read your files, but GitHub technically could.', {ok: 'Keep it there'})) {
       try { S.st = await api('/api/vault/github', {method: 'POST', body: {}}); toast('Done: signing in with GitHub is now enough.', 'ok'); } catch (err) { toast(err.message, 'error', 12000); }
       settingsFill();
     }
-    if (a === 'existing') { await existing(); settingsFill(); }
+    if (a === 'history') cleanHistory(e.target.closest('button'));
     if (s && await sealOne(s.dataset.vSeal)) { const p = s.closest('p'); if (p) p.outerHTML = line({sealed: true}); }
   });
 
@@ -166,9 +138,9 @@ const Vault = (() => {
     let st; try { st = await load(); } catch (e) { return; }
     if (!needed(st) || $('.modal-wrap')) return;
     localStorage.setItem(LATER, String(Date.now()));
-    if (await setup()) { syncAll(); existing(true); }
+    if (await setup()) syncAll();
   }
   if (!/[?&](doc|read|embed)\b/.test(location.search)) setTimeout(offer, 9000);
 
-  return {before, setup, existing, line, lock, settingsHtml, settingsFill};
+  return {before, setup, line, lock, settingsHtml, settingsFill};
 })();
