@@ -2670,6 +2670,11 @@ body.pdf-window .app { display: none; } body.pdf-window { background: var(--bg);
 
 .dx-mplan { margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: var(--surface-2, rgba(127,127,127,.08)); max-height: 260px; overflow: auto; font-size: 13px; }
 .dx-mseq { margin: 6px 0 6px 18px; padding: 0; } .dx-mseq li.dx-optsec { color: var(--muted); } .dx-mopt { display: flex; gap: 6px; align-items: center; font-size: 13px; margin: 6px 0; }
+/* the tabs in the export windows: which file, which page numbers */
+.fl-num select { width: auto; padding: 5px 28px 5px 9px; font-size: 13px; } .dx-files [hidden] { display: none !important; } .fl-sum { margin: 6px 0 0; }
+.fl-list { margin: 8px 0; border: 1px solid var(--border-soft); border-radius: 10px; max-height: 260px; overflow: auto; } .fl-row { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 3px 10px; font-size: 13px; } .fl-row.new { border-top: 2px solid var(--accent); }
+.fl-row label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; cursor: pointer; } .fl-row label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .fl-row.off label span { color: var(--muted); } .fl-row select { flex: 0 0 auto; width: 250px; max-width: 58%; padding: 5px 28px 5px 9px; font-size: 13px; }
+@media (max-width: 520px) { .fl-row { flex-wrap: wrap; gap: 2px 10px; padding: 7px 10px; } .fl-row select { flex: 1 1 100%; max-width: none; } }
 .dx-free { border-left: 3px solid var(--accent); padding-left: 8px; }
 
 .dx-lim { display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); align-items: center; gap: 4px 6px; font-size: 13px; padding: 9px 0; border-bottom: 1px solid var(--border-soft); } .dx-lim:last-of-type { border-bottom: 0; }
@@ -3215,7 +3220,7 @@ button.dx-dot, .dx-stick .dx-hlpop > button.dx-dot, .dx-selsub button.dx-dot { b
 /* layout of the document, word count */
 .dx-stick .dx-pop.dx-lypop { width: min(320px, calc(100vw - 16px)); padding: 12px 14px; } .dx-stick .dx-lypop .dx-row small { padding: 0; } .dx-lypop b { font-size: 14px; }
 .dx-lypop .ly-g { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 7px 14px; margin: 10px 0 8px; } .dx-lypop .ly-g select { width: 100%; height: 32px; padding-top: 0; padding-bottom: 0; font-size: 13px; }
-.dx-lypop .ly-c { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; } .dx-lypop .ly-c input { margin: 0; flex: none; } .dx-lypop p, .dx-wcpop p { margin: 8px 0 0; font-size: 12px; }
+.dx-lypop .ly-c { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; } .dx-lypop .ly-c[hidden] { display: none; } .dx-lypop .ly-c input { margin: 0; flex: none; } .dx-lypop p, .dx-wcpop p { margin: 8px 0 0; font-size: 12px; }
 .dx-stick .dx-pop.dx-wcpop { min-width: 230px; padding: 12px 14px; } .dx-wcpop p { width: 0; min-width: 100%; } .dx-wcpop table { width: 100%; border-collapse: collapse; } .dx-wcpop th { padding: 0 0 5px 20px; font-size: 12px; font-weight: 500; color: var(--muted); text-align: right; white-space: nowrap; } .dx-wcpop th b { font-size: 14px; font-weight: 700; color: var(--text); } .dx-wcpop td { padding: 4px 0 4px 20px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; } .dx-wcpop tr > :first-child { padding-left: 0; text-align: left; }
 /* the bar with the title, when there is little room */
 .dx-bar.fit1 [data-dx="export-menu"] span, .dx-bar.fit2 [data-dx="back"] span, .dx-bar.fit3 [data-dx="share"] span { display: none; } .dx-bar.fit1 [data-dx="export-menu"] .i, .dx-bar.fit2 [data-dx="back"] .i, .dx-bar.fit3 [data-dx="share"] .i { margin-right: 0; }

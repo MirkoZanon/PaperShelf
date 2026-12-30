@@ -111,10 +111,10 @@ def index(lines: list, groups: list | None = None, title: bool = True) -> dict:
         return x
     seen = set()
     for i, l in enumerate(lines):
-        if i in out["code"] or i in table or not l.strip() or (title and i == 0 and l.startswith("# ")) or l == "\x0c":
+        if i in out["code"] or i in table or not l.strip() or (title and i == 0 and l.startswith("# ")) or l in ("\x0c", "\x0c\x0c"):
             continue
         h = re.match(r"^(#{1,6})\s+(.*)$", l)
-        starts = h or i == 0 or blank(i - 1) or (i - 1) in table or picture(i - 1) or re.match(r"^#{1,6}\s", lines[i - 1]) or _AL.match(l) or lines[i - 1] == "\x0c"
+        starts = h or i == 0 or blank(i - 1) or (i - 1) in table or picture(i - 1) or re.match(r"^#{1,6}\s", lines[i - 1]) or _AL.match(l) or lines[i - 1] in ("\x0c", "\x0c\x0c")
         if not starts or (not h and re.match(r"^\s*(?:[-*+]|\d+[.)])\s|^<!--", l)):
             continue
         im = None if h else re.match(rf"^\s*(?:{_AL.pattern[1:]})?{_IMG.pattern}", l)
@@ -236,20 +236,45 @@ def markdown(text: str, title: bool = True, links: bool = True) -> str:
 _CSP = "default-src 'none'; img-src data: http://127.0.0.1:* http://localhost:*; style-src 'unsafe-inline'"
 
 
-def pdf(html_doc: str) -> bytes:
-    """The PDF of a page of docs.js, with its headings as bookmarks. The page numbers in the contents are the ones that the page had measured: if this browser
-    breaks the pages elsewhere, they are corrected and the PDF is made again."""
+def pdfs(files: list) -> list:
+    """The PDFs of some pages of docs.js, with their headings as bookmarks. files: [(html, runs)]; runs: for each part of the file where the page numbers begin again, which numbering
+    it belongs to (the same one in two files: the numbers go on from one to the other). The numbers that a page carries are the ones it had measured: if this browser breaks the
+    pages elsewhere, they are corrected and the PDF is made again."""
     import cv
-    html_doc = html_doc.replace('<meta charset="utf-8">', f'<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="{_CSP}">', 1)
+    csp = lambda h: h.replace('<meta charset="utf-8">', f'<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="{_CSP}">', 1)
     make = lambda h: cv.pdf_bytes(h, ("--generate-pdf-document-outline",))
-    raw = make(html_doc)
+    docs = [csp(h) for h, _r in files]
+    raws = [make(h) for h in docs]
     spots = re.compile(r'(<span class="n" data-p="([^"]*)">)(\d+)(?=</span>)')
-    if spots.search(html_doc):
-        at = _dest_pages(raw)
-        fixed = spots.sub(lambda m: m.group(1) + str(at.get("dxl-" + m.group(2).replace("&amp;", "&"), m.group(3))), html_doc)
-        if fixed != html_doc:
-            raw = make(fixed)
-    return raw
+    mark = re.compile(r"/\*([ft])(\d+)\*/(.*?)/\*-\*/")          # how many pages come before a part in its numbering, and the total
+    if not any(spots.search(h) or mark.search(h) for h in docs):
+        return raws
+    done, total = [], {}
+    for raw, (_h, runs) in zip(raws, files):
+        at, n = _dest_pages(raw), cv.pdf_pages(raw)
+        starts = [1] + [at.get(f"dxg{k}") for k in range(1, len(runs))]
+        if not n or None in starts:          # they can't be read: every number stays as it was measured
+            return raws
+        part = []
+        for k, r in enumerate(runs):
+            part.append((starts[k], total.get(r, 0), r))
+            total[r] = total.get(r, 0) + (starts[k + 1] if k + 1 < len(runs) else n + 1) - starts[k]
+        done.append((at, part))
+    for i, (h, (at, part)) in enumerate(zip(docs, done)):
+        def label(m):
+            p = at.get("dxl-" + m.group(2).replace("&amp;", "&"))
+            if not p:
+                return m.group(0)
+            start, before, _r = [x for x in part if x[0] <= p][-1]
+            return m.group(1) + str(p - start + 1 + before)
+
+        def count(m):
+            _s, before, r = part[int(m.group(2))]
+            return f"/*{m.group(1)}{m.group(2)}*/" + (str(before) if m.group(1) == "f" else f'" / {total[r]}"') + "/*-*/"
+        fixed = mark.sub(count, spots.sub(label, h))
+        if fixed != h:
+            raws[i] = make(fixed)
+    return raws
 
 
 def _dest_pages(raw: bytes) -> dict:

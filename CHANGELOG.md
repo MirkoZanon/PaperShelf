@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.58 – 2026-12-30
+- **Tabs in one file or in more**: when you save a document with tabs as PDF or Word, choose *all together*, *each tab in its own file*, *only this tab*, or *tab by tab*: which ones stay together, which begin a new file, which are left out. More files come in one .zip, and PaperShelf remembers the choice for each document.
+- **Page numbers from 1 in each tab, or one after the other**: in the same window, also tab by tab, and from one file to the next. For Preview the choice is in *Layout → Page numbers from 1 in each tab*.
+- **Contents and lists of figures and tables** show the page numbers you chose. Each file has its own references, contents and links.
+- In Word, when the numbers go on from one file to the next, the first number is the one counted by Preview: check it if Word makes more or fewer pages.
+
 ## 4.57 – 2026-12-30
 - **Links that work in the PDF and in Word**: click a citation and you go to its reference, *Fig. 1*, *Table 2* or *Fig. S1* and you go to its caption, *Section 2.1* or *Supplementary Methods* and you go to that part. They are made by themselves, also in the documents you already have, and work in Preview too. Web addresses and DOIs open in the browser.
 - **Contents, list of figures, list of tables**: in the *Insert* menu. They are made from the headings and the captions, stay up to date, have the page numbers, and each line is a link. For the contents you choose how many levels.

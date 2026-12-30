@@ -6183,14 +6183,22 @@ def doc_pdf(sid, did):
     row, st = _load_share(get_db(), sid)
     if not ((st or {}).get("docs") or {}).get(did):
         return error("That document doesn't exist any more.", 404)
-    html_doc = str((request.get_json(silent=True) or {}).get("html") or "")
-    if not html_doc.startswith("<!doctype html>"):
+    files = [f for f in (request.get_json(silent=True) or {}).get("files") or [] if isinstance(f, dict)][:200]
+    if not files or not all(str(f.get("html") or "").startswith("<!doctype html>") for f in files):
         return error("There is nothing to print.", 400)
     try:
-        raw = doclinks.pdf(html_doc)
+        raws = doclinks.pdfs([(f["html"], [_int(r) or 0 for r in f.get("runs") or [0]]) for f in files])
     except cvmod.PdfError as exc:
         return error(str(exc), 409, fallback=True)
-    return Response(raw, mimetype="application/pdf")
+    if len(raws) == 1:
+        return Response(raws[0], mimetype="application/pdf")
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for n, (f, raw) in enumerate(zip(files, raws), 1):
+            name = re.sub(r"[^\w.-]+", "_", str(f.get("name") or "")).strip("_")[:120] or "document"
+            z.writestr(f"{name}.pdf" if len({str(x.get('name')) for x in files}) == len(files) else f"{n}_{name}.pdf", raw)
+    return Response(buf.getvalue(), mimetype="application/zip")
 
 
 def _doc_package(d, st, title, fname, items, upto):
@@ -6236,29 +6244,52 @@ def doc_export(sid, did):
     names, _ = _doc_names(db, st, share_identity(db))
     title = d["title"]["v"]
     items_ = _doc_items(st)
-    word = {} if fmt == "docx" else None
     plain_head = fmt == "docx" and request.args.get("grantfmt") == "1"     # a grant proposal in the funder's format: no byline, it takes room
     tab = request.args.get("tab")
-    text = docexport.tabs_text(sharing.doc_text(d, upto if upto else None), only=_int(tab) if tab not in (None, "") else None,
-                               heads=request.args.get("tabhead") == "1", breaks=fmt == "docx" and request.args.get("tabbreak") != "0")
-    md = docexport.markdown(title, text, items_,
-                            "" if plain_head else ", ".join(names.get(a, a) for a in sharing.doc_stats(d)["authors"]), "" if plain_head else date.today().isoformat(),
-                            images={k: (i["mime"], base64.b64decode(i["b64"])) for k, i in sharing.live_images(d).items()}, inline_images=fmt == "md",
-                            style=(lambda v: v if v in citations.STYLES else "")((d.get("rs") or {}).get("v") or ""), word=word)
+    lay = (d.get("lay") or {}).get("v") or {}
+    full = sharing.doc_text(d, upto if upto else None)
+    names_ = [n for n, _b in docexport.split_tabs(full)]
+    images = {k: (i["mime"], base64.b64decode(i["b64"])) for k, i in sharing.live_images(d).items()}
+    # which tabs go in which file (Word): the choice of the window, or everything in one
+    plan = [f for f in docexport.export_plan(request.args.get("files")) if any(k < len(names_) for k in f["tabs"])] if fmt == "docx" else []
+    plan = plan or [{"tabs": _int(tab) if tab not in (None, "") else None, "restart": range(1, len(names_)) if fmt == "docx" and lay.get("ptab") else (), "start": 1}]
+
+    def made(f):
+        word = {} if fmt == "docx" else None
+        text = docexport.tabs_text(full, only=f["tabs"], heads=request.args.get("tabhead") == "1", breaks=fmt == "docx" and request.args.get("tabbreak") != "0", restart=f["restart"])
+        return word, docexport.markdown(title, text, items_,
+                                        "" if plain_head else ", ".join(names.get(a, a) for a in sharing.doc_stats(d)["authors"]), "" if plain_head else date.today().isoformat(),
+                                        images=images, inline_images=fmt == "md",
+                                        style=(lambda v: v if v in citations.STYLES else "")((d.get("rs") or {}).get("v") or ""), word=word)
+    md = made(plan[0])[1] if fmt not in ("docx", "package") else ""
     fname = re.sub(r"[^\w.-]+", "_", title).strip("_")[:60] or "document"
     if fmt == "package":
         return _doc_package(d, st, title, fname, items_, upto)
     if fmt == "docx":
         opts = {"cites": request.args.get("cites") if request.args.get("cites") in ("link", "zotero", "text") else "link", "pages": request.args.get("pages") == "1",
                 "lines": request.args.get("lines") == "1", "double": request.args.get("double") == "1",
-                "lay": (d.get("lay") or {}).get("v") or {},
-                "ixpages": {k: _int(n) for k, _c, n in (x.rpartition(":") for x in (request.args.get("ixp") or "").split(",")) if k and _int(n)}}
+                "lay": lay}
+        ixp = (request.args.get("ixp") or "").split(";")          # the page numbers of the lists, file by file
         g = (((d.get("sub") or {}).get("v") or {}).get("grant") or {})
         if request.args.get("grantfmt") == "1" and g.get("scheme"):
             import grants
             opts["fmt"] = grants.get(g["scheme"])["format"]
-        return Response(docexport.docx_bytes(md, title, {k: (i["mime"], base64.b64decode(i["b64"])) for k, i in sharing.live_images(d).items()}, word, opts), mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                        headers={"Content-Disposition": f'attachment; filename="{fname}.docx"'})
+        files = []
+        for n, f in enumerate(plan):
+            word, md = made(f)
+            opts["ixpages"] = {k: _int(v) for k, _c, v in (x.rpartition(":") for x in (ixp[n] if n < len(ixp) else "").split(",")) if k and _int(v)}
+            # numbers that go on from file to file: Word doesn't know the total
+            files.append(docexport.docx_bytes(md, title, images, word, {**opts, "start": f["start"], "lay": {**lay, "ptot": bool(lay.get("ptot")) and request.args.get("nototal") != "1"}}))
+        if len(files) == 1:
+            return Response(files[0], mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                            headers={"Content-Disposition": f'attachment; filename="{fname}.docx"'})
+        import zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for n, (f, raw) in enumerate(zip(plan, files), 1):
+                part = re.sub(r"[^\w.-]+", "_", "_".join(names_[k] or "Main" for k in f["tabs"] if k < len(names_))).strip("_")[:60]
+                z.writestr(f"{fname}_{n}_{part}.docx", raw)
+        return Response(buf.getvalue(), mimetype="application/zip", headers={"Content-Disposition": f'attachment; filename="{fname}.zip"'})
     if fmt == "txt":
         return Response(docexport.plain(md), mimetype="text/plain; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{fname}.txt"'})
     if fmt == "json":
