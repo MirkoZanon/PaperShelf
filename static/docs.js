@@ -778,10 +778,10 @@ const Docs = (() => {
       <div class="dx-tools" id="dx-tools" role="toolbar" aria-label="Formatting"><span class="dx-g"><button class="dx-olbtn" id="dx-olbtn" data-dx="outline" aria-expanded="false" title="Outline: the headings of the document, to see its structure and jump to a section">${OL_ICON}<span class="lb1">Outline</span></button>${W && edMode() ? `<button data-dx="undo" id="dx-undo" title="Undo (${MOD}+Z): takes back your last changes, not the ones of others" disabled>↶</button><button data-dx="redo" id="dx-redo" title="Redo (${MOD}+Shift+Z)" disabled>↷</button></span><span class="dx-sep"></span>
         <span class="dx-g">${tmBtn('style', '<span id="dx-st-v">Normal text</span>', 'Style of the line: normal text, headings, quote', 'dx-stbtn')}<button data-dx="fn-menu" class="dx-fnbtn" title="Font: of the selected text or of the whole document, also in Word and PDF" aria-label="Font" aria-haspopup="true" aria-expanded="false"><span id="dx-fn-v">${docFont() || 'Default'}</span><i class="ar">▾</i></button><span class="dx-size" role="group" aria-label="Size of the text"><button data-dx="sz-down" title="Smaller: the selected text, or the word with the cursor (${MOD}+Shift+,)" aria-label="Smaller size">A−</button><button data-dx="sz-menu" aria-expanded="false" title="Size of the text in points, also in Word and PDF" aria-haspopup="true"><span id="dx-sz-v">12</span><i class="ar">▾</i></button><button data-dx="sz-up" title="Larger: the selected text, or the word with the cursor (${MOD}+Shift+.)" aria-label="Larger size">A+</button></span></span><span class="dx-sep"></span>
         <span class="dx-g"><button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="under" title="Underline (${MOD}+U)"><u>U</u></button>${tmBtn('more', '', 'Strikethrough and code', 'dx-car')}<span class="dx-split"><button data-dx="hl-last" title="Highlight the selected text in this color">${HL_ICON}<i id="dx-hlbar" style="background:${COL[lastCol('hl')]}"></i></button><button data-dx="hl-menu" aria-expanded="false" class="dx-car" title="Highlight colors" aria-label="Highlight colors">▾</button></span><span class="dx-split"><button data-dx="tc-last" title="Write the selected text in this color"><b>A</b><i id="dx-tcbar" style="background:${TEXT_COLORS[lastCol('tc')]}"></i></button><button data-dx="tc-menu" aria-expanded="false" class="dx-car" title="Text colors" aria-label="Text colors">▾</button></span><button data-dx="box-menu" id="dx-bxbtn" aria-haspopup="dialog" aria-expanded="false" title="Box: a contour around the selected words or the whole paragraph, to make them stand out" aria-label="Box around the text">${BOX_ICON}<i class="ar">▾</i></button></span><span class="dx-sep"></span>
-        <span class="dx-g">${tmBtn('align', `<span id="dx-al-v">${alIcon('left')}</span>`, 'Alignment')}${tmBtn('list', LIST_ICON, 'Lists: bullets, numbers, letters, Roman numerals, checklist')}<button data-dx="layout" aria-haspopup="dialog" aria-expanded="false" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper" aria-label="Layout">${LAY_ICON}<span class="lb1">Layout</span><i class="ar">▾</i></button>${refsBtn()}</span><span class="dx-sep"></span>
+        <span class="dx-g">${tmBtn('align', `<span id="dx-al-v">${alIcon('left')}</span>`, 'Alignment')}${tmBtn('list', LIST_ICON, 'Lists: bullets, numbers, letters, Roman numerals, checklist')}<button data-dx="layout" aria-haspopup="dialog" aria-expanded="false" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper, page and line numbers" aria-label="Layout">${LAY_ICON}<span class="lb1">Layout</span><i class="ar">▾</i></button>${refsBtn()}</span><span class="dx-sep"></span>
         <span class="dx-g">${tmBtn('insert', `${ic('plus')}<span class="lb3">Insert</span>`, 'Insert a table, a picture, a link, a page break, the bibliography or a tab')}${tmBtn('table', `${ic('table')}<span class="lb3">Table</span>`, 'Rows and columns of the table with the cursor', 'dx-ctx', true)}${tmBtn('pic', `${ic('image')}<span class="lb3">Size</span>`, 'Width of the picture with the cursor', 'dx-ctx', true)}</span><span class="dx-sep dx-incap"></span>
         <span class="dx-g dx-incap"><button data-fmt="cite" title="Cite a paper of your library" aria-label="Cite">${ic('book')}<span class="lb3">Cite</span></button><button data-fmt="comment" title="Comment on the selected text, or suggest another wording for it (${MOD}+Alt+M)" aria-label="Comment">${ic('chat')}<span class="lb3">Comment</span></button></span>` : `${refsBtn()}</span>`}
-        <span class="dx-g dx-gend">${W && !edMode() && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="${TAB_TIP}">${ic('plus')}<span>Tab</span></button>` : ''}<button class="dx-count dx-words" data-dx="count" aria-haspopup="dialog" aria-expanded="false" title="Words and characters of the document, and of the text you have selected"><span id="dx-count-t">– words</span></button><span class="dx-zoom" role="group" aria-label="Zoom"><button data-dx-zoom="-1" title="Zoom out" aria-label="Zoom out">−</button><button data-dx-zoom="0" class="dx-zoom-v" title="Zoom, only on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Zoom in" aria-label="Zoom in">+</button></span>${tmBtn('view', `${ic('eye')}<span class="lb1">View</span>`, 'What you see on this screen: who wrote what, formatting marks, zoom', 'dx-vwbtn')}</span></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
+        <span class="dx-g dx-gend">${W && !edMode() && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="${TAB_TIP}">${ic('plus')}<span>Tab</span></button>` : ''}<button class="dx-count dx-words" data-dx="count" aria-haspopup="dialog" aria-expanded="false" title="Words, characters and pages of the document, and words of the text you have selected"><span id="dx-count-t">– words</span><span id="dx-count-p"></span></button><span class="dx-zoom" role="group" aria-label="Zoom"><button data-dx-zoom="-1" title="Zoom out" aria-label="Zoom out">−</button><button data-dx-zoom="0" class="dx-zoom-v" title="Zoom, only on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Zoom in" aria-label="Zoom in">+</button></span>${tmBtn('view', `${ic('eye')}<span class="lb1">View</span>`, 'What you see on this screen: who wrote what, formatting marks, zoom', 'dx-vwbtn')}</span></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
       <div class="dx-main"><nav class="dx-ol" id="dx-ol" aria-label="Outline of the document" hidden></nav><div class="dx-page" id="dx-page"></div>${D.split ? '' : '<aside class="dx-side" id="dx-side"></aside>'}</div>
       <div class="dx-float" id="dx-float"></div></div>`;
     applyZoom(); watchTools(); paintPage(); paintSide(); paintNow(); fitStick(); countSoon(); if (D.refsOpen) refsOpen();
@@ -1553,11 +1553,12 @@ const Docs = (() => {
       const pv = pageView(), LF = layFormat(), SF = sheetFormat(), spc = ownSpacing(), paper = D.R.lay?.paper === 'letter' ? 'US Letter' : 'A4';
       if (isGrant() && !D.gRes) grantCheck('pv');
       const spcs = [['', 'Default'], ['1', 'Single'], ['1.5', '1.5'], ['2', 'Double']].map(([v, l]) => `<option value="${v}" ${v === spc ? 'selected' : ''}>${l}</option>`).join('');
-      pg.innerHTML = `<div class="dx-pvbar">${hasTabs(R) ? `<label class="dx-chk" title="Show every tab, one after the other, as the exported document has them"><input type="checkbox" id="dx-alltabs" ${D.allTabs ? 'checked' : ''}> All tabs</label>` : ''}<label class="dx-chk" title="Show the document on separate pages, as in the PDF"><input type="checkbox" id="dx-pv" ${pv ? 'checked' : ''}> Page view (${SF ? 'funder’s format' : paper})</label>${W ? `<button class="btn small" data-dx="layout" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper">Layout…</button>` : ''}
+      pg.innerHTML = `<div class="dx-pvbar">${hasTabs(R) ? `<label class="dx-chk" title="Show every tab, one after the other, as the exported document has them"><input type="checkbox" id="dx-alltabs" ${D.allTabs ? 'checked' : ''}> All tabs</label>` : ''}<label class="dx-chk" title="Show the document on separate pages, as in the PDF"><input type="checkbox" id="dx-pv" ${pv ? 'checked' : ''}> Page view (${SF ? 'funder’s format' : paper})</label>${W ? `<button class="btn small" data-dx="layout" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper, page and line numbers">Layout…</button>` : ''}
         ${pv && !SF && !LF.sp ? `<label class="dx-chk">Line spacing <select id="dx-spc" class="input">${spcs}</select></label>` : ''}
-        ${pv ? `<span class="dx-pgn muted small" id="dx-pgn" aria-live="polite"></span><span class="muted small">${SF ? esc(SF.text) : `${paper}, ${LF.t / 10} cm margins, ${LF.pt} pt`}. Pages as in the PDF; ${SF ? 'Word or LaTeX' : 'Word'} may break a line earlier or later.</span>` : ''}</div>
-        ${pv ? `<style>${sheetCss()}</style><div class="dx-sheetwrap"><div class="dx-sheetbox" id="dx-sheetbox"><div class="dx-sheet" id="dx-sheet">${previewHtml(R.B, R.title, {all: D.allTabs, heads: tabHeads(), sheet: true})}</div></div></div>` : previewHtml(R.B, R.title, {all: D.allTabs})}`;
-      if (pv) markPages();
+        ${pv && W ? `<label class="dx-chk" title="Page numbers, also in Word and PDF. Where they go is in Layout"><input type="checkbox" id="dx-pnum" ${R.lay?.pnum === 'none' ? '' : 'checked'}> Page numbers</label><label class="dx-chk" title="A number next to each line, also in Word and PDF. More choices in Layout"><input type="checkbox" id="dx-lnum" ${R.lay?.lnum ? 'checked' : ''}> Line numbers</label>` : ''}
+        ${pv ? `<span class="muted small">${SF ? esc(SF.text) : `${paper}, ${LF.t / 10} cm margins, ${LF.pt} pt`}. Pages as in the PDF; ${SF ? 'Word or LaTeX' : 'Word'} may break a line earlier or later.</span>` : ''}</div>
+        ${pv ? `<style>${sheetCss()}</style><div class="dx-sheetwrap"><div class="dx-sheetbox" id="dx-sheetbox"><div class="dx-sheet" id="dx-sheet">${previewHtml(R.B, R.title, {all: D.allTabs, heads: tabHeads(), sheet: true})}</div></div></div>` : previewHtml(R.B, R.title, {all: D.allTabs})}<div class="dx-rail" id="dx-rail" aria-hidden="true"><div class="dx-railt"><i><b></b></i></div></div>`;
+      if (pv) markPages(); railSoon();
     }
     paintLegend();
   }
@@ -1636,40 +1637,159 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     }
     const block = e.nodeType === 1 && !/^inline/.test(getComputedStyle(e).display), g = mk('span', block ? 'bl' : 'fl'); e.before(g); return g;
   }
+  // the inside of a page in px. W: the browser prints on a whole number of pixels and scales the page to the paper, so a little more fits in the height too
+  function pageBox() {
+    const F = sheetFormat() || layFormat(), mm = 96 / 25.4, W0 = (F.w - F.l - F.r) * mm, W = Math.ceil(W0), PH = F.h * mm;
+    return {F, mm, W, H: (F.h - F.t - F.b) * mm * W / W0, PH, step: PH + PGUT, top: F.t * mm};
+  }
+  function unpage(art) {      // the text as it was before paginate
+    art.querySelectorAll('.dx-gap').forEach(e => e.remove()); art.normalize();
+    art.querySelectorAll('table, tr').forEach(e => { e.style.breakBefore = e.style.breakInside = ''; e.classList.remove('again'); });
+    art.classList.remove('dx-paged');
+  }
+  // sets the text in columns as large as a page and says how many there are (n), what begins each one (at) and where every line of text is (lines). The columns stay: unpage or the caller takes them away
+  function paginate(art, W, H) {
+    unpage(art);
+    art.style.cssText = `width:${W}px;height:${H}px;columns:auto;column-width:${W}px;column-gap:${CGAP}px;column-fill:auto`; art.classList.add('dx-paged');
+    let {n, at} = pageBreaks(art, W);
+    for (let k = 0; k < 300; k++) {      // a table that goes on: printed pages repeat its header row, columns do not
+      const b = at.find(x => { const t = x.n.tagName === 'TR' && x.n.closest('table'), up = t && x.n.previousElementSibling; return t && t.tHead && !t.tHead.contains(x.n) && !x.n.classList.contains('again') && !up?.classList.contains('again') && (up || !t.style.breakBefore); });
+      if (!b) break;
+      const t = b.n.closest('table'), hh = [...t.tHead.rows].reduce((h, x) => h + x.offsetHeight, 0);
+      if (!b.n.previousElementSibling) t.style.breakBefore = 'column';      // not even one row under the header: the header goes with it
+      else if (hh > H / 4) { b.n.classList.add('again'); continue; }      // too tall a header is not repeated
+      else [...t.tHead.rows].forEach((x, i) => { const c = x.cloneNode(true); c.classList.add('dx-gap', 'again'); if (!i) c.style.breakBefore = 'column'; c.setAttribute('aria-hidden', 'true'); b.n.before(c); });
+      if ([...b.n.getClientRects()].reduce((h, r) => h + r.height, 0) > H - hh) b.n.style.breakInside = 'auto';      // a row longer than a page
+      ({n, at} = pageBreaks(art, W));
+    }
+    return {n, at, lines: lineNums() ? textLines(art, W) : []};
+  }
+  // the lines of text of the columns: page c, y and height h inside it, and the text node n (its rectangle top, left) where the line begins. As in Word, tables have none
+  function textLines(art, W) {
+    const o = art.getBoundingClientRect(), rg = document.createRange(), out = []; let L = null;
+    const walk = node => { for (const n of node.childNodes) {
+      if (n.nodeType === 1) { if (!/^(TABLE|IMG|BR)$/.test(n.tagName)) walk(n); continue; }
+      if (n.nodeType !== 3 || !n.data.trim()) continue;
+      rg.selectNodeContents(n);
+      for (const r of rg.getClientRects()) {
+        if (!r.width || !r.height) continue; const c = Math.max(0, Math.floor((r.left - o.left + CGAP / 2) / (W + CGAP))), y = r.top - o.top;
+        if (L && L.c === c && Math.min(L.y + L.h, y + r.height) - Math.max(L.y, y) > Math.min(L.h, r.height) / 2) { if (r.height > L.h) { L.y = y; L.h = r.height; } continue; }      // the same line: bold, a superscript…
+        out.push(L = {c, y, h: r.height, n, top: r.top, left: r.left});
+      }
+    } };
+    walk(art); return out;
+  }
+  // line numbers of the document: 'all' one after the other, 'page' again from 1 on every page; with 5 only 5, 10, 15…
+  const lineNums = () => { const m = /^(all|page)(5?)$/.exec(D.R?.lay?.lnum || ''); return m ? {page: m[1] === 'page', by: m[2] ? 5 : 1} : null; };
+  function numberLines(lines, from = 0) {      // -> [[line, number]], only the ones to write
+    const N = lineNums(); let k = N?.page ? 0 : from, c = -1; if (!N) return [];
+    return lines.map(l => { if (N.page && l.c !== c) { c = l.c; k = 0; } return [l, ++k]; }).filter(x => x[1] % N.by === 0);
+  }
+  /* The same pages without showing them, to count them while writing and to write the line numbers in the PDF.
+     -> {n, parts: [{page, line}], what comes before each tab, html} */
+  async function measurePages({all = true, print = false} = {}) {
+    if (isGrant() && !D.gRes) { await grantCheck('pv'); if (!D.gRes) return null; }
+    const css = sheetCss(), html = previewHtml(D.R.B, D.R.title, {all, heads: tabHeads(), sheet: true}), key = [D.id, css, lineNums()?.by, html].join('\n'), M = D.pgMem || (D.pgMem = {}), was = M[all];
+    if (was?.key === key && !print) return was;
+    const {W, H} = pageBox(), box = document.createElement('div'); box.className = 'dx-measure'; box.setAttribute('aria-hidden', 'true'); box.inert = true;
+    box.innerHTML = `<style>${css}</style><div class="dx-sheet" id="dx-sheet">${html}</div>`; document.body.appendChild(box);
+    try {
+      const wait = [...box.querySelectorAll('img')].map(i => i.decode().catch(() => {})); if (wait.length) await Promise.race([Promise.all(wait), new Promise(r => setTimeout(r, 6000))]);
+      const t0 = performance.now(), art = $('.dx-prev', box), {n, lines} = paginate(art, W, H), x0 = art.getBoundingClientRect().left;
+      const parts = [...art.querySelectorAll('.dx-tabpart')].map(p => ({page: Math.max(0, Math.floor(((p.getClientRects()[0]?.left ?? x0) - x0 + CGAP / 2) / (W + CGAP))), line: lines.filter(l => p.compareDocumentPosition(l.n) & 2).length}));
+      const out = {key, n, parts, ms: performance.now() - t0};
+      if (print) { markLines(lines); unpage(art); art.removeAttribute('style'); out.html = art.outerHTML; } else M[all] = out;
+      return out;
+    } finally { box.remove(); }
+  }
+  // the numbers written in the text itself, for the PDF: each one hangs in the margin of its line. It goes before the first space of the line, where it can't change how the line breaks
+  function markLines(lines) {
+    const rg = document.createRange();
+    const at = (n, i) => { for (; i < n.length; i++) { rg.setStart(n, i); rg.setEnd(n, i + 1); const r = [...rg.getClientRects()].find(x => x.width); if (r) return r; } return null; };
+    const from = (n, l) => { let lo = 0, hi = n.length - 1; while (lo < hi) { const m = (lo + hi) >> 1, r = at(n, m); if (!r || r.left > l.left + pageBox().W + CGAP / 2 || (r.top >= l.top - 1 && r.left >= l.left - 1)) hi = m; else lo = m + 1; } return lo; };
+    const todo = numberLines(lines).map(([l, k]) => {
+      const i = from(l.n, l), t = l.n.data; let j = i; while (j < t.length && /\s/.test(t[j])) j++; while (j < t.length && !/\s/.test(t[j])) j++;
+      const r = at(l.n, Math.max(i, j - 1)); return {n: l.n, j: r && Math.abs(r.top - l.top) < 2 ? j : i + 1, k};      // a word longer than the line: after its first letter
+    });
+    for (const {n, j, k} of todo.reverse()) { const e = document.createElement('span'); e.className = 'dx-ln'; e.innerHTML = `<i>${k}</i>`; n.splitText(j).before(e); }
+  }
+  const PNUM = {'': ['bottom', 'center'], br: ['bottom', 'right'], tc: ['top', 'center'], tr: ['top', 'right']};
+  const pageNum = () => { const L = D.R.lay || {}; return L.pnum === 'none' ? null : {at: PNUM[L.pnum || ''] || PNUM[''], tot: !!L.ptot}; };
   function markPages() {
     const sh = $('#dx-sheet', D.host), art = sh && $('.dx-prev', sh); if (!art) return;
-    const F = sheetFormat() || layFormat(), mm = 96 / 25.4, W0 = (F.w - F.l - F.r) * mm, W = Math.ceil(W0), H = (F.h - F.t - F.b) * mm * W / W0, PH = F.h * mm, step = PH + PGUT, top = F.t * mm;      // W: the browser prints on a whole number of pixels and scales the page to the paper, so a little more fits in the height too
-    const numbered = !hasTabs(D.R) || D.allTabs || curTab().key === D.R.tabs[0].key;      // a later tab on its own: its page numbers in the PDF depend on the tabs before it
+    const {F, mm, W, H, PH, step, top} = pageBox(), id = D.id, tab = curTab()?.key;
+    const later = hasTabs(D.R) && !D.allTabs ? D.R.tabs.findIndex(t => t.key === tab) : 0;      // a later tab on its own: its numbers go on from the tabs before it, as in the PDF
     sh.style.cssText = `width:${F.w}mm;padding:${F.t}mm ${F.r}mm 0 ${F.l}mm`;
+    let whole = later > 0 ? null : {n: 0, parts: []}, last = null;
+    const numbers = () => {      // over the sheets: the number of each page and of each line
+      const {n, lines} = last, P = pageNum(), g = $('.dx-nums', sh); if (!g || !whole) return; const b0 = whole.parts[later]?.page || 0, tot = whole.n || n, up = P?.at[0] === 'top';
+      g.innerHTML = (P ? Array.from({length: n}, (_, k) => `<b style="top:${k * step + (up ? F.t * mm / 2 : PH - F.b * mm / 2)}px;text-align:${P.at[1]};padding:0 ${F.r}mm 0 ${F.l}mm">${b0 + k + 1}${P.tot ? ' / ' + tot : ''}</b>`).join('') : '')
+        + numberLines(lines, whole.parts[later]?.line || 0).map(([l, k]) => `<u style="top:${(l.c * step + top + l.y + .8 * (l.h - 10.67)).toFixed(1)}px;width:${F.l - 4}mm">${k}</u>`).join('');
+    };
     const run = () => {
-      sh.style.transform = ''; $('.dx-pgs', sh)?.remove(); art.querySelectorAll('.dx-gap').forEach(e => e.remove()); art.normalize();
-      art.querySelectorAll('table, tr').forEach(e => { e.style.breakBefore = e.style.breakInside = ''; e.classList.remove('again'); });
-      art.style.cssText = `width:${W}px;height:${H}px;columns:auto;column-width:${W}px;column-gap:${CGAP}px;column-fill:auto`; art.classList.add('dx-paged');
-      let {n, at} = pageBreaks(art, W);
-      for (let k = 0; k < 300; k++) {      // a table that goes on: printed pages repeat its header row, columns do not
-        const b = at.find(x => { const t = x.n.tagName === 'TR' && x.n.closest('table'), up = t && x.n.previousElementSibling; return t && t.tHead && !t.tHead.contains(x.n) && !x.n.classList.contains('again') && !up?.classList.contains('again') && (up || !t.style.breakBefore); });
-        if (!b) break;
-        const t = b.n.closest('table'), hh = [...t.tHead.rows].reduce((h, x) => h + x.offsetHeight, 0);
-        if (!b.n.previousElementSibling) t.style.breakBefore = 'column';      // not even one row under the header: the header goes with it
-        else if (hh > H / 4) { b.n.classList.add('again'); continue; }      // too tall a header is not repeated
-        else [...t.tHead.rows].forEach((x, i) => { const c = x.cloneNode(true); c.classList.add('dx-gap', 'again'); if (!i) c.style.breakBefore = 'column'; c.setAttribute('aria-hidden', 'true'); b.n.before(c); });
-        if ([...b.n.getClientRects()].reduce((h, r) => h + r.height, 0) > H - hh) b.n.style.breakInside = 'auto';      // a row longer than a page
-        ({n, at} = pageBreaks(art, W));
-      }
+      sh.style.transform = ''; $('.dx-pgs', sh)?.remove();
+      const {n, at, lines} = paginate(art, W, H); last = {n, lines};
       art.classList.remove('dx-paged'); art.style.cssText = `width:${W}px`;
       const gaps = at.slice().reverse().map(b => { const e = b.n, g = pageGap(art, b); return {...b, g, u: e.nodeType === 3 ? (g.classList.contains('fl') && g.nextSibling?.nodeType === 3 ? g.nextSibling : e) : e}; }).reverse();
       const y0 = sh.getBoundingClientRect().top, rg = document.createRange();
       const now = b => { if (b.u.nodeType === 1) return b.u.getBoundingClientRect().top - y0; const t = b.u, k = Math.max(0, t.data.search(/\S/)); rg.setStart(t, k); rg.setEnd(t, k + 1); return rg.getBoundingClientRect().top - y0; };
       for (const b of gaps) for (let k = 0, h = 0; k < 3; k++) { const d = b.c * step + top + b.y - now(b); if (Math.abs(d) < .1) break; h = Math.max(0, h + d); b.g.style.height = h + 'px'; }
       const pgs = document.createElement('div'); pgs.className = 'dx-pgs'; pgs.setAttribute('aria-hidden', 'true');
-      pgs.innerHTML = Array.from({length: n}, (_, k) => `<i class="pg" style="top:${k * step}px;height:${PH}px"></i>${k ? `<i class="cut" style="top:${k * step - PGUT - F.b * mm}px;height:${PGUT + (F.b + F.t) * mm}px;--b:${F.b}mm;--t:${F.t}mm"></i>` : ''}${numbered ? `<b style="top:${k * step + PH - F.b * mm / 2}px">${k + 1}</b>` : ''}`).join('');
-      sh.appendChild(pgs); sh.style.height = n * step - PGUT + 'px';
-      const lab = $('#dx-pgn', D.host); if (lab) lab.textContent = `${n} page${n === 1 ? '' : 's'}`;
-      fitSheet(); D.olPos = null;
+      pgs.innerHTML = Array.from({length: n}, (_, k) => `<i class="pg" style="top:${k * step}px;height:${PH}px"></i>${k ? `<i class="cut" style="top:${k * step - PGUT - F.b * mm}px;height:${PGUT + (F.b + F.t) * mm}px;--b:${F.b}mm;--t:${F.t}mm"></i>` : ''}`).join('') + '<div class="dx-nums"></div>';
+      sh.appendChild(pgs); sh.style.height = n * step - PGUT + 'px'; numbers();
+      D.pgN = {k: pagesKey(), n, step}; fitSheet(); D.olPos = null; paintPages(); railSoon();
     };
-    run(); D.pvRo?.disconnect(); if (!window.ResizeObserver) return;
+    run();
+    if (!whole) measurePages().then(m => { if (m && art.isConnected && D.id === id) { whole = m; numbers(); } }).catch(() => {});
+    D.pvRo?.disconnect(); if (!window.ResizeObserver) return;
     let size = art.offsetHeight, wide = 0; const wrap = $('.dx-sheetwrap', D.host);
-    D.pvRo = new ResizeObserver(() => { if (wrap.clientWidth !== wide) { wide = wrap.clientWidth; fitSheet(); D.olPos = null; } if (art.offsetHeight === size) return; clearTimeout(D.pvT); D.pvT = setTimeout(() => { if (!art.isConnected) return; run(); size = art.offsetHeight; }, 120); }); D.pvRo.observe(art); D.pvRo.observe(wrap);      // a picture or a font came in
+    D.pvRo = new ResizeObserver(() => { if (wrap.clientWidth !== wide) { wide = wrap.clientWidth; fitSheet(); D.olPos = null; railSoon(); } if (art.offsetHeight === size) return; clearTimeout(D.pvT); D.pvT = setTimeout(() => { if (!art.isConnected) return; run(); size = art.offsetHeight; }, 120); }); D.pvRo.observe(art); D.pvRo.observe(wrap);      // a picture or a font came in
+  }
+  /* ---- how many pages, next to the number of words. Preview has them on screen; while writing they are counted a moment after the last change */
+  const pagesKey = () => D.id + '|' + (seeAll() ? '*' : curTab()?.key), onPages = () => D.mode === 'preview' && !D.view && !!$('#dx-sheet', D.host);
+  let pagesT = 0, pagesRun = 0;
+  function pagesSoon() {
+    clearTimeout(pagesT); if (onPages() || !D.R || D.view) return paintPages();
+    pagesT = setTimeout(async () => {
+      if (!D.R || !D.host || !document.contains(D.host) || D.view || onPages() || pagesRun) return; if (D.composing) return pagesSoon();
+      const k = pagesKey(); pagesRun = 1;
+      try { const m = await measurePages({all: seeAll()}); if (m && D.R && pagesKey() === k && !onPages()) { D.pgN = {k, n: m.n}; D.pgMs = m.ms; paintPages(); } } catch (e) { /* no number is better than a wrong one */ } finally { pagesRun = 0; }
+      if (D.R && pagesKey() !== k) pagesSoon();
+    }, Math.min(8000, Math.max(700, (D.pgMs || 0) * 12)));      // a long document is counted less often
+  }
+  // the page in the middle of the window
+  function pageNow() {
+    const box = $('#dx-sheetbox', D.host), sh = $('#dx-sheet', D.host), P = D.pgN; if (!box || !P?.step) return 1; const sc = scroller(), {st, hi} = railRange(sc); if (st <= 2) return 1; if (st >= hi - 2) return P.n;
+    const a = $('#dx-stick', D.host)?.getBoundingClientRect().bottom || 0, y = a + (scTop(sc) + sc.clientHeight - a) * .45, z = box.offsetHeight / sh.offsetHeight || 1;
+    return Math.min(P.n, Math.max(1, Math.floor((y - box.getBoundingClientRect().top) / (P.step * z)) + 1));
+  }
+  function paintPages() {
+    const el = $('#dx-count-p', D.host); if (!el || !D.R) return; const P = D.pgN, ok = P && P.k === pagesKey() && !D.view;
+    const t = !ok ? '' : onPages() ? ` · page ${pageNow().toLocaleString()} of ${P.n.toLocaleString()}` : ` · ${P.n.toLocaleString()} page${P.n === 1 ? '' : 's'}`; if (el.textContent === t) return;
+    const fit = el.textContent.length !== t.length; el.textContent = t; if (fit) fitTools();
+  }
+  /* ---- the cursor on the right of Preview: how far down the document I am. Always there, also where the computer hides its scroll bars; it can be dragged */
+  function railRange(sc = scroller()) {      // st: how far it is scrolled, hi: where the end of the text is on screen
+    const pg = $('#dx-page', D.host), max = sc.scrollHeight - sc.clientHeight, end = sc.scrollTop + pg.getBoundingClientRect().bottom - scTop(sc) - sc.clientHeight; return {st: sc.scrollTop, hi: Math.max(0, Math.min(max, end))};
+  }
+  let railRaf = 0, railT = 0;
+  function railSoon(moved) {
+    if (moved) { const r = $('#dx-rail', D.host); if (r) { r.classList.add('on'); clearTimeout(railT); railT = setTimeout(() => $('#dx-rail', D.host)?.classList.remove('on'), 1100); } }
+    if (!railRaf) railRaf = requestAnimationFrame(() => { railRaf = 0; if (D.R && D.host && document.contains(D.host)) paintRail(); });
+  }
+  function paintRail() {
+    const rail = $('#dx-rail', D.host); if (!rail) return; const sc = scroller(), {st, hi} = railRange(sc), tr = rail.firstChild, th = tr.firstChild, H = sc.clientHeight - ($('#dx-stick', D.host)?.offsetHeight || 0) - 96;
+    rail.hidden = hi < 8 || H < 90; if (rail.hidden) return paintPages();
+    const h = Math.max(38, H * sc.clientHeight / (hi + sc.clientHeight)), f = Math.min(1, Math.max(0, st / hi));
+    tr.style.height = H + 'px'; th.style.height = h + 'px'; th.style.top = (H - h) * f + 'px';
+    th.firstChild.textContent = onPages() && D.pgN ? `${pageNow()} / ${D.pgN.n}` : Math.round(f * 100) + '%'; paintPages();
+  }
+  function railDown(e) {
+    const tr = e.target.closest?.('.dx-railt'); if (!tr || e.button) return; e.preventDefault();
+    const sc = scroller(), th = tr.firstChild, h = th.offsetHeight, on = th.contains(e.target), off = on ? e.clientY - th.getBoundingClientRect().top : h / 2;
+    const to = y => { const {hi} = railRange(sc), b = tr.getBoundingClientRect(); sc.scrollTop = Math.min(1, Math.max(0, (y - off - b.top) / Math.max(1, b.height - h))) * hi; railSoon(true); };
+    const mv = x => to(x.clientY), up = () => { tr.classList.remove('drag'); tr.removeEventListener('pointermove', mv); tr.removeEventListener('pointerup', up); tr.removeEventListener('pointercancel', up); };
+    tr.setPointerCapture(e.pointerId); tr.classList.add('drag'); tr.addEventListener('pointermove', mv); tr.addEventListener('pointerup', up); tr.addEventListener('pointercancel', up); if (!on) to(e.clientY);
   }
   const autosize = ta => { if (ta.rich) return;      // the box is collapsed to measure it: keep the scroll position or the page jumps while typing
     const sc = scroller(), top = sc.scrollTop;
@@ -1778,22 +1898,25 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
   }
   function docText() { const ta = $('#dx-text', D.host); return ta && !ta.comp ? ta.value : (D.R?.B?.text || ''); }
   let countT = 0;
-  function countSoon() { clearTimeout(countT); countT = setTimeout(updateCount, 150); }
+  function countSoon() { clearTimeout(countT); countT = setTimeout(updateCount, 150); pagesSoon(); }
   function updateCount() {
     if (!D.host || !D.R) return; const el = $('#dx-count-t', D.host); if (!el) return;
-    const all = countOf(docText()), sel = countOf(selectedText());
+    const every = seeAll(), all = countOf(every ? stripTabs(D.R.F.text) : docText()), sel = countOf(selectedText());
     D.lastSel = selectedText() || D.lastSel; const n = x => x.toLocaleString();
     if (D.side === 'grant') { clearTimeout(D.gT); D.gT = setTimeout(() => { if (!document.activeElement?.dataset?.glim && D.R) { D.gKey = null; paintSide(); } }, 900); }
     if (D.side === 'submit') { clearTimeout(D.subT); D.subT = setTimeout(() => { if (!document.activeElement?.dataset?.lim && D.R) { D.subKey = null; paintSide(); } }, 900); }
-    el.textContent = (sel.words ? `${n(sel.words)} of ${n(all.words)} words` : `${n(all.words)} word${all.words === 1 ? '' : 's'}`) + (hasTabs(D.R) ? ' in tab' : '');
+    el.textContent = (sel.words ? `${n(sel.words)} of ${n(all.words)} words` : `${n(all.words)} word${all.words === 1 ? '' : 's'}`) + (hasTabs(D.R) && !every ? ' in tab' : '');
     if (el.textContent.length !== el.dataset.n?.length) { el.dataset.n = el.textContent; fitTools(); }
   }
   function countMenu(btn) {
     const txt = selectedText(), sel = countOf(txt), n = x => x.toLocaleString(), multi = hasTabs(D.R), some = sel.words || sel.chars;
     const C = [...(multi ? [['All tabs', countOf(stripTabs(D.R.F.text))]] : []), [multi ? 'This tab' : 'Document', countOf(docText())], ...(some ? [['Selected', sel]] : [])];
     const R = [['Words', c => n(c.words)], ['Characters', c => n(c.chars)], ['Without spaces', c => n(c.noSp)], ['Sentences', c => n(c.sentences)], ['Paragraphs', c => n(c.paras)], ['Reading time', c => c.read ? '~' + c.read + ' min' : '–']];
-    popOpen(btn, 'dx-wcpop', 'Word count', `<table><thead><tr><th><b>Word count</b></th>${C.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${R.map(([l, f]) => `<tr><td>${l}</td>${C.map(c => `<td>${f(c[1])}</td>`).join('')}</tr>`).join('')}</tbody></table>
-      <p class="muted small">Citations and formatting marks are not counted.${some ? '' : ' Select some text to count it separately.'}</p>`, {keep: true, dialog: true});
+    const pop = popOpen(btn, 'dx-wcpop', 'Word count', `<table><thead><tr><th><b>Word count</b></th>${C.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${R.map(([l, f]) => `<tr><td>${l}</td>${C.map(c => `<td>${f(c[1])}</td>`).join('')}</tr>`).join('')}<tr><td>Pages</td>${C.map(c => `<td data-pgs="${c[0]}">${c[0] === 'Selected' ? '–' : '…'}</td>`).join('')}</tr></tbody></table>
+      <p class="muted small">Citations and formatting marks are not counted.${some ? '' : ' Select some text to count it separately.'} Pages are those of Preview and PDF.</p>`, {keep: true, dialog: true});
+    (async () => {      // one after the other
+      for (const td of pop?.querySelectorAll('[data-pgs]') || []) { const k = td.dataset.pgs; if (k === 'Selected') continue; const m = await measurePages({all: k === 'All tabs'}).catch(() => null); if (!td.isConnected) return; td.textContent = m ? n(m.n) : '–'; }
+    })();
   }
   function fitStick() {   // the side panel sticks right under the two bars
     if (!D.host) return; const st = $('#dx-stick', D.host), dx = $('.dx', D.host); if (st && dx) dx.style.setProperty('--dx-sh', st.offsetHeight + 'px');
@@ -2291,22 +2414,28 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     const L = D.R?.lay || {}, [w, h] = L.paper === 'letter' ? [215.9, 279.4] : [210, 297], m = L.margin || 25;
     return {w, h, t: m, r: m, b: m, l: m, pt: L.pt || 12, font: FONTS[L.font] || "Georgia, 'Times New Roman', serif", sp: L.spacing || 0};
   }
+  let laySave = Promise.resolve();
+  function setLay(lay) {
+    const id = D.id, url = `${base()}/${q(id)}`; laySave = laySave.then(async () => {      // one after the other, so the last choice is the one that stays
+      try { await api(url, {method: 'PUT', body: {lay}}); if (D.id !== id || !D.R) return; D.R.lay = lay; if (D.mode === 'preview') paintPage(); else tblTools(); pagesSoon(); }
+      catch (err) { toast(err.message, 'error'); if (D.id === id && D.R && D.mode === 'preview') paintPage(); }
+    });
+  }
   function layoutMenu(btn) {      // each choice is saved at once
-    const id = D.id, G = !!sheetFormat(), L0 = D.R.lay || {};
-    const row = (k, l, opts, dflt) => `<label for="ly-${k}">${l}</label><select class="input" id="ly-${k}" data-ly="${k}" ${G ? 'disabled' : ''}><option value="">${dflt}</option>${opts.map(([v, t]) => `<option value="${v}" ${String(L0[k] ?? '') === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+    const G = !!sheetFormat(), L0 = D.R.lay || {};
+    const row = (k, l, opts, dflt, dis = G) => `<label for="ly-${k}">${l}</label><select class="input" id="ly-${k}" data-ly="${k}" ${dis ? 'disabled' : ''}><option value="">${dflt}</option>${opts.map(([v, t]) => `<option value="${v}" ${String(L0[k] ?? '') === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
     const pop = popOpen(btn, 'dx-lypop', 'Layout of the document', `<div class="dx-row"><b>Layout</b><span class="grow"></span><small class="muted">Whole document, for everyone in it</small></div>
-      <div class="ly-g">${row('font', 'Font', Object.keys(FONTS).map(f => [f, f]), 'Default')}${row('pt', 'Size', [9, 10, 11, 12, 13, 14].map(x => [x, x + ' pt']), 'Default (12 pt)')}${row('spacing', 'Line spacing', [[1, 'Single'], [1.15, '1.15'], [1.5, '1.5'], [2, 'Double']], 'Default')}${row('margin', 'Margins', [[15, 'Narrow (1.5 cm)'], [20, 'Medium (2 cm)'], [25, 'Normal (2.5 cm)'], [30, 'Wide (3 cm)']], 'Default (2.5 cm)')}${row('paper', 'Paper', [['A4', 'A4'], ['letter', 'US Letter']], 'Default (A4)')}</div>
+      <div class="ly-g">${row('font', 'Font', Object.keys(FONTS).map(f => [f, f]), 'Default')}${row('pt', 'Size', [9, 10, 11, 12, 13, 14].map(x => [x, x + ' pt']), 'Default (12 pt)')}${row('spacing', 'Line spacing', [[1, 'Single'], [1.15, '1.15'], [1.5, '1.5'], [2, 'Double']], 'Default')}${row('margin', 'Margins', [[15, 'Narrow (1.5 cm)'], [20, 'Medium (2 cm)'], [25, 'Normal (2.5 cm)'], [30, 'Wide (3 cm)']], 'Default (2.5 cm)')}${row('paper', 'Paper', [['A4', 'A4'], ['letter', 'US Letter']], 'Default (A4)')}
+      ${row('pnum', 'Page numbers', [['br', 'Bottom right'], ['tc', 'Top centre'], ['tr', 'Top right'], ['none', 'None']], 'Bottom centre', false)}${row('lnum', 'Line numbers', [['all', 'Every line'], ['all5', 'Every 5 lines'], ['page', 'Every line, from 1 on each page'], ['page5', 'Every 5 lines, from 1 on each page']], 'None', false)}</div>
+      <label class="ly-c"><input type="checkbox" data-ly="ptot" ${L0.ptot ? 'checked' : ''}><span>Total next to the page number (1 / 12)</span></label>
       <label class="ly-c"><input type="checkbox" data-ly="align" ${L0.align ? 'checked' : ''}><span>Justified text</span></label>
       <label class="ly-c"><input type="checkbox" data-ly="indent" ${L0.indent ? 'checked' : ''}><span>Indent the first line of paragraphs</span></label>
-      <p class="muted small">${isGrant() ? 'In the funder’s page format, only justified text and the indent count: the rest is set by the funder.' : 'Size, margins and paper show in Preview, Word and PDF.'}</p>`, {keep: true, dialog: true});
-    if (!pop) return; let last = Promise.resolve();
+      <p class="muted small">${isGrant() ? 'In the funder’s page format, only the numbers, justified text and the indent count: the rest is set by the funder.' : 'Size, margins, paper and numbers show in Preview, Word and PDF.'}</p>`, {keep: true, dialog: true});
+    if (!pop) return;
     pop.addEventListener('change', e => {
       if (!e.target.dataset.ly) return; const lay = {};
       pop.querySelectorAll('[data-ly]').forEach(x => { const k = x.dataset.ly, v = x.type === 'checkbox' ? x.checked : x.value; if (v) lay[k] = k === 'align' ? 'justify' : /^(pt|spacing|margin)$/.test(k) ? +v : v; });
-      last = last.then(async () => {      // one after the other, so the last choice is the one that stays
-        try { await api(`${base()}/${q(id)}`, {method: 'PUT', body: {lay}}); if (D.id !== id || !D.R) return; D.R.lay = lay; if (D.mode === 'preview') paintPage(); else tblTools(); }
-        catch (err) { toast(err.message, 'error'); }
-      });
+      setLay(lay);
     });
   }
   /* ---- bold, italic, underline, strikethrough, colors: marks around the selected text, line by line (a mark never runs over a line, a heading's # or a table cell) */
@@ -3508,8 +3637,10 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     await flushAll();
     if (kind === 'pdf') {
       const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups for PaperShelf to print.', 'error'); return; }
-      const html = previewHtml(D.R.B, D.R.title, {all: true, heads: tabHeads(), sheet: true}), F = sheetFormat() || layFormat();
-      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>${Notes.LIST_CSS}@page{size:${F.w}mm ${F.h}mm;margin:${F.t}mm ${F.r}mm ${F.b}mm ${F.l}mm;@bottom-center{content:counter(page)}}body{max-width:700px;margin:40px auto;padding:0 20px}@media print{body{max-width:none;margin:0;padding:0}}${sheetCss()}</style><div id="dx-sheet">${html}</div><script>setTimeout(()=>print(),300)<\/script>`);
+      const F = sheetFormat() || layFormat(), P = pageNum(), nums = lineNums() ? (await measurePages({print: true}).catch(() => null))?.html : '', html = nums || previewHtml(D.R.B, D.R.title, {all: true, heads: tabHeads(), sheet: true});
+      // nothing is printed in the margin of a page: with line numbers the page has a thin left margin and the text begins further in, on the same width and scale (see pageBox), so that its lines and pages stay the same
+      let left = F.l, sheet = ''; if (nums) { const {W, mm} = pageBox(), W0 = (F.w - F.l - F.r) * mm, in0 = Math.round((F.l - 3) * mm), K = W + in0; left = F.w - F.r - Math.max(K * W0 / W, K - .99) / mm; sheet = `@media print{#dx-sheet{width:${W}px;margin-left:${in0}px}}`; }
+      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>${Notes.LIST_CSS}@page{size:${F.w}mm ${F.h}mm;margin:${F.t}mm ${F.r}mm ${F.b}mm ${left}mm;${P ? `@${P.at.join('-')}{content:counter(page)${P.tot ? '" / "counter(pages)' : ''};font:10pt Georgia,"Times New Roman",serif;color:#555;padding-left:${F.l - left}mm}` : ''}}#dx-sheet{position:relative}${sheet}#dx-sheet .dx-ln{position:absolute;left:${4 - F.l}mm;width:${F.l - 8}mm;text-align:right;text-indent:0;white-space:nowrap}#dx-sheet .dx-ln i{font:normal 8pt/1 Georgia,"Times New Roman",serif;color:#777}body{max-width:700px;margin:40px auto;padding:0 20px}@media print{body{max-width:none;margin:0;padding:0}}${sheetCss()}</style><div id="dx-sheet">${html}</div><script>setTimeout(()=>print(),300)<\/script>`);
       w.document.close(); return;
     }
     if (kind === 'docx') return wordDialog();
@@ -3519,9 +3650,9 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
   const download = url => { const a = document.createElement('a'); a.href = url; document.body.appendChild(a); a.click(); a.remove(); };
   function wordDialog() {
     let P = {}; try { P = JSON.parse(localStorage.getItem('papershelf-wordopts') || '{}'); } catch (e) { /* ignore */ }
-    const m = modal(`<h3>Word document</h3>
-      <label class="dx-mopt"><input type="checkbox" id="wd-pages" ${P.pages ? 'checked' : ''}> Page numbers (bottom centre)</label>
-      <label class="dx-mopt"><input type="checkbox" id="wd-lines" ${P.lines ? 'checked' : ''}> Line numbers (as many journals ask for review)</label>
+    const L = D.R.lay || {}, m = modal(`<h3>Word document</h3>
+      <label class="dx-mopt"><input type="checkbox" id="wd-pages" ${L.pnum === 'none' ? '' : 'checked'}> <span>Page numbers <span class="muted small">(where they go is in Layout)</span></span></label>
+      <label class="dx-mopt"><input type="checkbox" id="wd-lines" ${L.lnum || P.lines ? 'checked' : ''}> Line numbers (as many journals ask for review)</label>
       <label class="dx-mopt"><input type="checkbox" id="wd-double" ${P.double ? 'checked' : ''}> Double line spacing</label>
       ${hasTabs(D.R) ? `<div class="dx-row"><b>Tabs</b></div>
       <label class="dx-mopt"><input type="radio" name="wd-tabs" value="all" checked> <span>All ${D.R.tabs.length} tabs, one after the other</span></label>
@@ -3673,6 +3804,9 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
       if (Math.abs(wh) >= 40) { const d = wh < 0 ? 1 : -1; wh = 0; setZoom(d); }
     }, {passive: false});
     window.addEventListener('scroll', outlineScroll, {passive: true, capture: true});
+    window.addEventListener('scroll', e => { if (D.mode === 'preview' && $('#dx-rail', D.host) && (e.target === document || e.target === scroller())) railSoon(true); }, {passive: true, capture: true});
+    window.addEventListener('resize', () => { if (D.mode === 'preview') railSoon(); });
+    host.addEventListener('pointerdown', railDown);
     host.addEventListener('mousedown', e => { if (e.target.closest('.dx-ol-f, .dx-ol-all')) e.preventDefault(); });      // folding a section leaves the cursor in the text
     host.addEventListener('keydown', e => {      // ← and → on an entry of the outline fold and open it
       if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -3731,6 +3865,10 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     host.addEventListener('change', e => {
       if (e.target.id === 'dx-alltabs') { D.allTabs = e.target.checked; paintPage(); paintSide(); return; }
       if (e.target.id === 'dx-pv') { setPageView(e.target.checked); paintPage(); return; }
+      if (e.target.id === 'dx-pnum' || e.target.id === 'dx-lnum') {      // on again: as it was before
+        const k = e.target.id.slice(3), lay = {...(D.R.lay || {})}, on = e.target.checked, M = D.numWas || (D.numWas = {}), was = M[D.id + k]; if (!on) M[D.id + k] = lay[k];
+        const v = on ? was || (k === 'lnum' ? 'all' : '') : k === 'pnum' ? 'none' : ''; if (v) lay[k] = v; else delete lay[k]; setLay(lay); return;
+      }
       if (e.target.id === 'dx-spc') { D.spacing = e.target.value; try { localStorage.setItem('papershelf-spacing', e.target.value); } catch (err) { /* ignore */ } paintPage(); return; }
     });
     host.addEventListener('select', e => { if (inTx(e.target)) D.sel = selection(); });

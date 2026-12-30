@@ -205,8 +205,11 @@ def clean_layout(raw) -> dict:
         out["indent"] = True
     if raw.get("font") in LAY_FONTS:
         out["font"] = raw["font"]
-    if raw.get("paper") in ("A4", "letter"):
-        out["paper"] = raw["paper"]
+    for k, ok in (("paper", ("A4", "letter")), ("pnum", ("br", "tc", "tr", "none")), ("lnum", ("all", "all5", "page", "page5"))):      # paper, where the page numbers go (nothing: bottom centre), line numbers
+        if raw.get(k) in ok:
+            out[k] = raw[k]
+    if raw.get("ptot") is True:      # the total next to the page number
+        out["ptot"] = True
     for k, ok in (("pt", (9, 10, 11, 12, 13, 14)), ("spacing", (1, 1.15, 1.5, 2)), ("margin", (15, 20, 25, 30))):
         try:
             v = float(raw.get(k) or 0)
@@ -843,8 +846,10 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
     mt, mr, mb, ml = (mm.get("margins") or [25.4, 23, 25.4, 23])
     mar = (f'<w:pgMar w:top="{tw(mt)}" w:right="{tw(mr)}" w:bottom="{tw(mb)}" w:left="{tw(ml)}" w:header="{tw(min(mt, 12.5) * .6)}" w:footer="{tw(min(mb, 12.5) * .6)}" w:gutter="0"/>' if mm else
            '<w:pgMar w:top="1440" w:right="1304" w:bottom="1440" w:left="1304" w:header="708" w:footer="708" w:gutter="0"/>')
-    sect = ('<w:sectPr>' + ('<w:footerReference w:type="default" r:id="rIdFtr"/>' if opts.get("pages") else '') + pg + mar
-            + ('<w:lnNumType w:countBy="1" w:restart="continuous"/>' if opts.get("lines") else '') + '</w:sectPr>')
+    pn, ln = lay.get("pnum") or "", lay.get("lnum") or "all"
+    hf = "head" if pn in ("tc", "tr") else "foot"          # the page number goes in the header or in the footer
+    sect = ('<w:sectPr>' + (f'<w:{hf}erReference w:type="default" r:id="rIdFtr"/>' if opts.get("pages") else '') + pg + mar
+            + (f'<w:lnNumType w:countBy="{5 if ln.endswith("5") else 1}" w:restart="{"newPage" if ln.startswith("page") else "continuous"}"/>' if opts.get("lines") else '') + '</w:sectPr>')
     doc = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {ns}><w:body>{"".join(body)}{sect}</w:body></w:document>')
     ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
@@ -874,12 +879,12 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
           '<Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Default Extension="gif" ContentType="image/gif"/><Default Extension="webp" ContentType="image/webp"/>'
           '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
           '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
-          + ('<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' if opts.get("pages") else '') + '</Types>')
+          + (f'<Override PartName="/word/{hf}er1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{hf}er+xml"/>' if opts.get("pages") else '') + '</Types>')
     rels = ('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
     drels = ('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
              '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
-             + ('<Relationship Id="rIdFtr" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' if opts.get("pages") else '')
+             + (f'<Relationship Id="rIdFtr" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{hf}er" Target="{hf}er1.xml"/>' if opts.get("pages") else '')
              + "".join(f'<Relationship Id="rIdImg{k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/img{k}.{mt.split("/")[1].replace("jpeg", "jpeg")}"/>' for k, (mt, _) in enumerate(media, 1))
              + '</Relationships>')
     buf = io.BytesIO()
@@ -889,9 +894,11 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         z.writestr("word/document.xml", doc)
         z.writestr("word/styles.xml", styles)
         if opts.get("pages"):
-            z.writestr("word/footer1.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ' + ns + '><w:p><w:pPr><w:jc w:val="center"/></w:pPr>'
-                       '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>'
-                       '<w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>')
+            field = lambda f: (f'<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> {f} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+                               '<w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>')
+            tag = "hdr" if hf == "head" else "ftr"
+            z.writestr(f"word/{hf}er1.xml", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:{tag} {ns}><w:p><w:pPr><w:jc w:val="{"right" if pn in ("br", "tr") else "center"}"/></w:pPr>'
+                       + field("PAGE") + ('<w:r><w:t xml:space="preserve"> / </w:t></w:r>' + field("NUMPAGES") if lay.get("ptot") else "") + f"</w:p></w:{tag}>")
         z.writestr("word/_rels/document.xml.rels", drels)
         for k, (mt, raw) in enumerate(media, 1):
             z.writestr(f"word/media/img{k}.{mt.split('/')[1]}", raw)

@@ -2,6 +2,14 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.50 – 2026-12-30
+- **Where you are in Preview**: a cursor on the right of the text, always visible, shows how far down the document you are. While you scroll it says the page (*4 / 10*). Drag it, or click on its line, to move quickly.
+- **How many pages**: next to the number of words, at the top of a document. In *Edit* and *Suggest* you see the total; in *Preview* also the page you are on. Click it for the pages of the tab and of the whole document.
+- **Line numbers**: tick *Line numbers* at the top of Preview. In *Layout* you can choose every line or every 5, one after the other or from 1 on each page. As in Word, lines in tables have no number.
+- **Page numbers**: they can be turned off at the top of Preview. In *Layout* you choose where they go (bottom centre, bottom right, top centre, top right) and whether to add the total (*1 / 12*).
+- Both belong to the document: everyone in it sees them, and they are in Preview, PDF and Word. The Word window now starts from these choices, so page numbers are on unless you turned them off. Everybody needs this version to see them.
+- In a document with tabs, a tab on its own now shows the page numbers it has in the whole document.
+
 ## 4.49 – 2026-12-30
 - **Everything is encrypted by itself**: also the documents and groups you already had. PaperShelf no longer asks which ones.
 - **With other people**: a document or group is encrypted as soon as everybody in it has opened the new PaperShelf. Until then it works as before, and *Settings → Groups → Encryption* says who is missing. In its window you can also choose not to wait.

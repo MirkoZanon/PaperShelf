@@ -2703,7 +2703,14 @@ body.pdf-window .app { display: none; } body.pdf-window { background: var(--bg);
 .dx-sheet { position: relative; box-sizing: border-box; isolation: isolate; color-scheme: light; } .dx-sheet > .dx-prev { position: relative; z-index: 1; } .dx-prev.dx-paged .dx-pb { break-after: column !important; } .dx-prev.dx-paged .dx-tabpart + .dx-tabpart { break-before: column !important; }
 .dx-pgs { position: absolute; inset: 0; pointer-events: none; user-select: none; } .dx-pgs > * { position: absolute; left: 0; right: 0; } .dx-pgs .pg { background: #fff; box-shadow: 0 1px 7px rgba(0,0,0,.28); }
 .dx-pgs .cut { z-index: 2; box-sizing: border-box; border: solid #fff; border-width: var(--b) 0 var(--t); background: linear-gradient(rgba(0,0,0,.16), transparent 7px) var(--dx-desk) padding-box; }
-.dx-pgs b { z-index: 3; text-align: center; font: 10pt/1 Georgia, "Times New Roman", serif; margin-top: -5pt; color: #555; }
+.dx-nums > * { position: absolute; left: 0; z-index: 3; box-sizing: border-box; font: 10pt/1 Georgia, "Times New Roman", serif; color: #555; } .dx-nums b { right: 0; margin-top: -5pt; } .dx-nums u { font-size: 8pt; color: #777; text-align: right; text-decoration: none; }
+.dx-measure { position: fixed; left: 0; top: 0; width: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; } @media print { .dx-measure { display: none; } }
+/* the cursor on the right of Preview: how far down the document one is */
+.dx-rail { position: absolute; top: 10px; bottom: 10px; right: 7px; width: 14px; z-index: 5; } .dx-rail[hidden] { display: none; }
+.dx-railt { position: sticky; top: calc(var(--dx-sh, 110px) + 10px); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; } .dx-railt::before { content: ''; position: absolute; inset: 0 5px; border-radius: 4px; background: color-mix(in srgb, var(--text) 10%, transparent); }
+.dx-railt i { position: absolute; left: 3px; right: 3px; border-radius: 5px; background: color-mix(in srgb, var(--text) 42%, var(--panel)); cursor: grab; transition: background .12s; } .dx-railt:hover i, .dx-railt.drag i { background: var(--accent); } .dx-railt.drag, .dx-railt.drag i { cursor: grabbing; }
+.dx-railt b { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); padding: 5px 9px; border-radius: 8px; background: var(--text); color: var(--bg, #fff); font-size: 12.5px; line-height: 1.2; font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .15s; } .dx-rail.on b, .dx-railt:hover b, .dx-railt.drag b { opacity: 1; }
+@media (max-width: 1000px) { .dx-rail { right: 1px; } } @media print { .dx-rail { display: none; } }
 #dx-sheet .dx-gap { user-select: none; } #dx-sheet .dx-gap.bl { display: block; } #dx-sheet .dx-gap.fl { float: left; width: 100%; } #dx-sheet .dx-gap.row td { padding: 0; border-width: 0; }
 
 /* ------------------------------------------------------------ Scientific CV (Researchers → your profile → CV) */
@@ -3081,7 +3088,7 @@ body.ref-open .dx-modebar { display: none; }
 .dx-tools .dx-tm > button[aria-expanded="true"] { background: var(--hover); } .dx-tools .dx-tm > button.dx-stbtn { width: 108px; justify-content: space-between; } #dx-al-v { display: inline-flex; }
 .dx-tools .dx-g > button.dx-fnbtn { justify-content: space-between; }
 .dx-tools .dx-ctx { color: var(--accent); background: var(--accent-soft); }
-.dx-tools.fit1 .lb1, .dx-tools.fit2 > .dx-gend > .dx-zoom, .dx-tools.fit3 .lb3, .dx-tools.fit4 .dx-words { display: none; }
+.dx-tools.fit1 .lb1, .dx-tools.fit2 > .dx-gend > .dx-zoom, .dx-tools.fit3 .lb3, .dx-tools.fit3 #dx-count-p, .dx-tools.fit4 .dx-words { display: none; }
 .dx-tools.fit2 .dx-fnbtn { width: 92px; } .dx-tools.fit2 .dx-sep { margin: 0 1px; } .dx-tools.fit3 .dx-g > button, .dx-tools.fit3 .dx-tm > button { padding-left: 5px; padding-right: 5px; }
 .dx-pop.dx-tmpop { left: 0; right: auto; min-width: 190px; background: var(--bg, #fff); }
 .dx-tools .dx-tmpop > button { width: 100%; justify-content: flex-start; gap: 9px; padding: 7px 10px; } .dx-tools .dx-tmpop > button[hidden] { display: none; }
