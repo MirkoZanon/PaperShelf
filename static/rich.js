@@ -485,12 +485,12 @@ const Rich = (() => {
     }
     view.dom.addEventListener('input', e => { if (!e.dxRich) e.stopPropagation(); });      // the browser's own event comes before the text is read: ours follows
     // the whole text stays in the page, not only the part on screen: the browser's search and the outline need it
-    const full = () => { if (view.state.doc.length < 250000) { view.viewState.printing = true; view.requestMeasure(); } }; full();
+    let whole = false; const full = () => { if (whole || view.state.doc.length < 250000) { view.viewState.printing = true; view.requestMeasure(); } }; full();
     const afterPrint = () => setTimeout(full, 700); window.addEventListener('afterprint', afterPrint);
 
     /* ---- the same words as a <textarea> */
     ta = view.contentDOM; const D = (k, g, s) => Object.defineProperty(ta, k, {configurable: true, get: g, set: s}), len = () => view.state.doc.length, clamp = p => Math.max(0, Math.min(len(), p | 0));
-    ta.rich = true; ta.view = view;
+    ta.rich = true; ta.view = view; ta.whole = on => { if (on === whole) return; whole = on; if (view.state.doc.length >= 250000) { view.viewState.printing = on; view.requestMeasure(); } };      // find.js reads all of it, however long
     const swap = (from, to, ins, sel) => view.dispatch({changes: {from, to, insert: view.state.toText(ins)}, ...(sel ? {selection: sel} : {}), annotations: ext.of(true)});
     D('value', () => info(view.state).text, v => {
       const old = info(view.state).text; v = String(v); if (old === v) return;

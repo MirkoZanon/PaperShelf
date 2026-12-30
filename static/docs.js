@@ -606,7 +606,7 @@ const Docs = (() => {
     try {
       const r = await api(`${base()}/${q(id)}`);
       if (!keep || id !== D.id) { D.tab = null; D.tabAt = null; D.tabIn = null; D.tabState = {}; D.allTabs = false; D.cmOpen = new Set(); D.ed = null; D.edDraft = ''; }
-      if (id !== D.id) { D.refsHtml = ''; D.refsKey = null; refsSeq++; }
+      if (id !== D.id) { D.refsHtml = ''; D.refsKey = null; refsSeq++; Fd.close(false); }
       D.id = id; D.composing = false; D.late = false; D.rsug.clear(); D.gRes = null; D.gKey = null; D.gOpen = null; D.can = r.can_write; D.sq = new Map(); D.mode = keep ? D.mode : 'write'; D.view = null; D.selCm = null;
       D.hist = {undo: [], redo: []};
       D.R = {me: r.me, ok: r.ok || r.me, ops: {}, have: {}, full: {}, shown: {}, sent: 0, max: 0, B: null, title: r.title, arch: r.arch, gone: r.gone, canDelete: r.can_delete, byName: r.by_name, comments: [], snaps: [], papers: [], people: [], text0: ''};
@@ -618,7 +618,7 @@ const Docs = (() => {
     } catch (err) { toast(err.message, 'error'); D.id = null; await loadList(); paintList(); }
   }
   function closeDoc() {
-    chipsOff();
+    chipsOff(); Fd.close(false);
     flushAll().finally(() => { stopPoll(); D.id = null; D.R = null; D.view = null; hideBubble(); closeBox(true); if (D.onBack) { const f = D.onBack; D.onBack = null; D.host = null; f(); return; } loadList().then(paintList); });
   }
   async function flushNow() { clearTimeout(D.flushT); for (let i = 0; i < 3 && D.R && ((D.R.ops[D.R.ok] || []).length > D.R.sent || D.flushing); i++) { if (!D.flushing) await flush(); else await new Promise(r => setTimeout(r, 300)); } }
@@ -761,7 +761,7 @@ const Docs = (() => {
   }
   function paint() {
     if (!D.host) return; chipsOff(); dropBox();
-    const R = D.R, W = D.can;
+    const R = D.R, W = D.can, findBack = Fd.again();
     root().innerHTML = `<div class="dx m-${D.mode}"><div class="dx-stick" id="dx-stick">
       <div class="dx-bar">
         ${D.standalone ? '' : `<button class="btn small" data-dx="back" title="All documents">${ic('caret')}<span>Documents</span></button>`}
@@ -781,10 +781,10 @@ const Docs = (() => {
         <span class="dx-g">${tmBtn('align', `<span id="dx-al-v">${alIcon('left')}</span>`, 'Alignment')}${tmBtn('list', LIST_ICON, 'Lists: bullets, numbers, letters, Roman numerals, checklist')}<button data-dx="layout" aria-haspopup="dialog" aria-expanded="false" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper, page and line numbers" aria-label="Layout">${LAY_ICON}<span class="lb1">Layout</span><i class="ar">▾</i></button>${refsBtn()}</span><span class="dx-sep"></span>
         <span class="dx-g">${tmBtn('insert', `${ic('plus')}<span class="lb3">Insert</span>`, 'Insert a table, a picture, a link, a page break, the bibliography or a tab')}${tmBtn('table', `${ic('table')}<span class="lb3">Table</span>`, 'Rows and columns of the table with the cursor', 'dx-ctx', true)}${tmBtn('pic', `${ic('image')}<span class="lb3">Size</span>`, 'Width of the picture with the cursor', 'dx-ctx', true)}</span><span class="dx-sep dx-incap"></span>
         <span class="dx-g dx-incap"><button data-fmt="cite" title="Cite a paper of your library" aria-label="Cite">${ic('book')}<span class="lb3">Cite</span></button><button data-fmt="comment" title="Comment on the selected text, or suggest another wording for it (${MOD}+Alt+M)" aria-label="Comment">${ic('chat')}<span class="lb3">Comment</span></button></span>` : `${refsBtn()}</span>`}
-        <span class="dx-g dx-gend">${W && !edMode() && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="${TAB_TIP}">${ic('plus')}<span>Tab</span></button>` : ''}<button class="dx-count dx-words" data-dx="count" aria-haspopup="dialog" aria-expanded="false" title="Words, characters and pages of the document, and words of the text you have selected"><span id="dx-count-t">– words</span><span id="dx-count-p"></span></button><span class="dx-zoom" role="group" aria-label="Zoom"><button data-dx-zoom="-1" title="Zoom out" aria-label="Zoom out">−</button><button data-dx-zoom="0" class="dx-zoom-v" title="Zoom, only on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Zoom in" aria-label="Zoom in">+</button></span>${tmBtn('view', `${ic('eye')}<span class="lb1">View</span>`, 'What you see on this screen: who wrote what, formatting marks, zoom', 'dx-vwbtn')}</span></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
+        <span class="dx-g dx-gend">${W && !edMode() && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="${TAB_TIP}">${ic('plus')}<span>Tab</span></button>` : ''}<button class="dx-findbtn" data-dx="find" title="Find in this document (${MOD}+F)" aria-label="Find in this document">${Find.LENS}</button><button class="dx-count dx-words" data-dx="count" aria-haspopup="dialog" aria-expanded="false" title="Words, characters and pages of the document, and words of the text you have selected"><span id="dx-count-t">– words</span><span id="dx-count-p"></span></button><span class="dx-zoom" role="group" aria-label="Zoom"><button data-dx-zoom="-1" title="Zoom out" aria-label="Zoom out">−</button><button data-dx-zoom="0" class="dx-zoom-v" title="Zoom, only on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Zoom in" aria-label="Zoom in">+</button></span>${tmBtn('view', `${ic('eye')}<span class="lb1">View</span>`, 'What you see on this screen: who wrote what, formatting marks, zoom', 'dx-vwbtn')}</span></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
       <div class="dx-main"><nav class="dx-ol" id="dx-ol" aria-label="Outline of the document" hidden></nav><div class="dx-page" id="dx-page"></div>${D.split ? '' : '<aside class="dx-side" id="dx-side"></aside>'}</div>
       <div class="dx-float" id="dx-float"></div></div>`;
-    applyZoom(); watchTools(); paintPage(); paintSide(); paintNow(); fitStick(); countSoon(); if (D.refsOpen) refsOpen();
+    applyZoom(); watchTools(); paintPage(); paintSide(); paintNow(); fitStick(); countSoon(); if (D.refsOpen) refsOpen(); findBack();
   }
   /* ---- the tab bar: one page per section, contribution or part, all in the same document */
   function tabsBarHtml() {
@@ -1245,6 +1245,42 @@ const Docs = (() => {
     D.olPin = key + '|' + i; D.olPinT = Date.now(); D.olMark = null; paintOutline();
     if (p) { $('.dx-olflash', pg)?.remove(); const f = document.createElement('i'); f.className = 'dx-olflash'; f.style.cssText = `top:${p.y - 3}px;height:${p.h + 6}px`; f.addEventListener('animationend', () => f.remove()); pg.appendChild(f); }
   }
+  /* ---- find in the document (find.js): the lens in the toolbar, or Ctrl/⌘ + F */
+  const Fd = Find.create({
+    page: () => D.host && $('#dx-page', D.host), stick: () => D.host && $('#dx-stick', D.host), scroller, top: () => scTop(scroller()), measure,
+    plain: () => { const ta = $('#dx-text', D.host); return ta && !ta.rich ? ta : null; },
+    whole: on => { if (D.host) $('#dx-text', D.host)?.whole?.(on); },
+    caret() {      // where I am: the cursor in the text, or what is selected in the page
+      const ta = $('#dx-text', D.host); if (ta && !ta.rich) return ta.selectionStart; if (ta) { const x = ta.view.domAtPos(ta.selectionStart); return x.node.nodeType === 3 ? {node: x.node, off: x.offset} : null; }
+      const s = getSelection(); if (!s.rangeCount) return null; const r = s.getRangeAt(0); return r.startContainer.nodeType === 3 && $('#dx-page', D.host)?.contains(r.startContainer) ? {node: r.startContainer, off: r.startOffset} : null;
+    },
+    others() {      // the tabs that are not on screen, as Preview shows them
+      const R = D.R; if (!R || !hasTabs(R) || seeAll() || D.view) return []; const res = resolveCites(oneRefs(R.F.text)), P = splitTabsText(res.text), k = curTab().key;
+      return R.tabs.map((t, i) => ({key: t.key, name: tabLabel(t), html: P[i] && t.key !== k ? prevWrap('', mdHtml(P[i].body), res.used, i === R.tabs.length - 1) : ''})).filter(t => t.html);
+    },
+    async go(key) { if (D.mode === 'suggest') await flushAll(); if (D.R?.tabs.some(t => t.key === key)) selectTab(key, {focus: false}); },
+    done(at) {      // closed: what was found is selected, ready to be changed
+      const ta = D.host && $('#dx-text', D.host), src = D.host && $('#dx-src[contenteditable]', D.host); if (!D.R) return;
+      if (ta) {
+        if (Array.isArray(at)) ta.setSelectionRange(at[0], at[1]);
+        else if (at?.startContainer.isConnected && ta.contains(at.startContainer) && !at.startContainer.parentElement.closest('.dx-r-refs')) { const a = ta.view.posAtDOM(at.startContainer, at.startOffset), b = ta.view.posAtDOM(at.endContainer, at.endOffset); ta.setSelectionRange(a, Math.max(a, b)); }
+        if (D.can) ta.focus({preventScroll: true}); D.sel = selection(); tblTools(); return;
+      }
+      src?.focus({preventScroll: true}); if (at?.startContainer?.isConnected) { const s = getSelection(); s.removeAllRanges(); s.addRange(at.cloneRange()); }
+    }
+  });
+  const findHere = () => !!(D.R && D.host && document.contains(D.host) && $('#dx-page', D.host)?.getClientRects().length) && !$('.modal-wrap') && !(typeof Reader !== 'undefined' && Reader.isOpen()) && !(typeof Help !== 'undefined' && Help.isOpen());
+  function findOpen() {      // some words selected in the text are what one looks for
+    popOff(); hideBubble(); closePop(); const f = document.activeElement, ta = $('#dx-text', D.host), s = ta && !ta.rich ? (f === ta ? ta.value.slice(ta.selectionStart, ta.selectionEnd) : '') : $('#dx-page', D.host).contains(getSelection().anchorNode) ? String(getSelection()) : '', t = s.trim();
+    Fd.open(t && t.length <= 120 && !/\n/.test(t) ? t : '');
+  }
+  document.addEventListener('keydown', e => {      // before the text and the browser
+    if (e.isComposing || e.altKey) return; const mod = e.metaKey || e.ctrlKey, is = (k, c) => e.key.toLowerCase() === k || (e.code === c && !/^[a-z]$/i.test(e.key));
+    if (mod && !e.shiftKey && is('f', 'KeyF') && findHere()) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) findOpen(); return; }
+    if (!Fd.on() || !findHere()) return;
+    if ((mod && is('g', 'KeyG')) || (e.key === 'F3' && !mod)) { e.preventDefault(); e.stopPropagation(); Fd.step(e.shiftKey ? -1 : 1); }
+    else if (e.key === 'Escape' && !Fd.has(e.target) && !D.pop && !popNow && !box && !$('.dx-pop', D.host) && (e.target === document.body || e.target.closest?.('#dx-page'))) { e.preventDefault(); e.stopPropagation(); Fd.close(); }
+  }, true);
   /* ---- zoom: how large the text of the documents is on this screen (kept on this computer, never written in the document) */
   const ZOOMS = [75, 90, 100, 110, 125, 150, 175, 200];
   const zoomNow = () => { let z = D.zoom; if (!z) { try { z = +localStorage.getItem('papershelf-doczoom'); } catch (e) { /* ignore */ } } return ZOOMS.includes(z) ? z : 100; };
@@ -1385,7 +1421,7 @@ const Docs = (() => {
   let refListT = null;
   function refListSoon(ms = 350) { clearTimeout(refListT); refListT = setTimeout(paintRefList, ms); }
   function paintRefList() {
-    const pg = $('#dx-page', D.host); if (!pg || !D.R) return;
+    const pg = D.host && $('#dx-page', D.host); if (!pg || !D.R) return;
     const edit = !D.view && (D.mode === 'write' || D.mode === 'suggest'), F = D.R.F.text, refs = edit ? refOrder(resolveCites(F).used) : [], W = D.can && D.mode === 'write';
     const t = hasTabs(D.R) ? curTab() : null, placed = hasRefs(F), here = placed && hasRefs(D.R.B.text) && !(t && t.s > 0 && hasRefs(F.slice(0, t.s)));
     const html = (head, btn) => `<div class="dx-erh">${head ? '<h2>References</h2>' : ''}<span class="muted small">${ic('lock')}Written from your citations${D.can ? '. To correct one, edit the paper in your library' : ''}</span>${W ? btn : ''}</div>`
@@ -3908,7 +3944,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     host.addEventListener('input', e => { if (inTx(e.target)) { chipsOff(true); remoteSoon(); } if (e.target.matches?.('[data-rbox]')) D.repDraft = e.target.value; if (e.target.matches?.('[data-ebox]')) D.edDraft = e.target.value; });
     host.addEventListener('keydown', e => { if (e.target.matches?.('[data-rbox]') && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('[data-dx-rsend]', host)?.click(); }
       if (e.target.matches?.('[data-ebox]') && !e.isComposing && (e.key === 'Escape' || e.key === 'Enter' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); e.stopPropagation(); $(e.key === 'Escape' ? '[data-dx-edcancel]' : '[data-dx-edsave]', host)?.click(); } });
-    host.addEventListener('mousedown', e => { if (e.target.closest('.dx-words, .dx-zoom, [data-dx=comment-add], [data-dx=suggest-add]')) e.preventDefault(); });   // keep the selection
+    host.addEventListener('mousedown', e => { if (e.target.closest('.dx-words, .dx-zoom, .dx-findbtn, [data-dx=comment-add], [data-dx=suggest-add]')) e.preventDefault(); });   // keep the selection
     host.addEventListener('dblclick', e => { const b = e.target.closest('.dx-tab.on [data-dx-tab]'); if (b && D.can && D.R && !D.R.gone) { e.preventDefault(); renameTab(D.R.tabs.findIndex(t => t.key === b.dataset.dxTab)); } });
     document.addEventListener('selectionchange', () => { if (D.host && document.contains(D.host)) countSoon(); });
     host.addEventListener('input', subInput); host.addEventListener('change', subInput);
@@ -4034,6 +4070,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
       const top = t.closest('[data-dx-tabop]'); if (top) { popOff(); const i = +top.dataset.i, op = top.dataset.dxTabop; if (op === 'rename') return renameTab(i); if (op === 'delete') return deleteTab(i); return moveTab(i, op === 'left' ? -1 : 1); }
       const tm = t.closest('[data-tm]'); if (tm) { e.stopPropagation(); return tmOpen(tm, e.detail === 0); }
       if (dx === 'marks') return toggleMarks();
+      if (dx === 'find') return Fd.on() ? Fd.close() : findOpen();
       if (dx === 'outline') return toggleOutline();
       const zm = t.closest('[data-dx-zoom]')?.dataset.dxZoom; if (zm != null) return setZoom(+zm);
       if (dx === 'outline-all') return foldAll();
@@ -4141,7 +4178,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
   let bound = null;
   async function mount(host, sid, canWrite, opt = {}) {
     D.onBack = opt.onBack || null;
-    if (D.sid !== sid) { stopPoll(); D.id = null; D.R = null; D.list = null; D.view = null; D.showArch = false; }
+    if (D.sid !== sid) { Fd.close(false); stopPoll(); D.id = null; D.R = null; D.list = null; D.view = null; D.showArch = false; }
     D.sid = sid; D.host = host; D.can = canWrite; skeleton(host);
     if (!D.styles) api('/api/ref-styles').then(r => { D.styles = r.styles || []; if (D.R) paintSide(); }).catch(() => {});
     if (bound !== host) { bind(host); bound = host; }
@@ -4155,7 +4192,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
   // true while someone is writing: the lab must not redraw the page under their fingers
   const busy = sid => !!(D.R && D.id && D.sid === sid && D.host && document.body.contains(D.host));
   function leave() { if (D.standalone) return;      // the app behind a document window must not tear the document down
-    stopPoll(); flushAll(); D.id = null; D.R = null; D.view = null; D.host = null; hideBubble(); closeBox(true); document.body.classList.remove('dx-split-on'); }
+    Fd.close(false); stopPoll(); flushAll(); D.id = null; D.R = null; D.view = null; D.host = null; hideBubble(); closeBox(true); document.body.classList.remove('dx-split-on'); }
 
   // a document in a window of its own: ?doc=<group>/<document>
   const chan = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('papershelf-docs') : null;

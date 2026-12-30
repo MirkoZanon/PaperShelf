@@ -3274,3 +3274,20 @@ button.dx-dot, .dx-stick .dx-hlpop > button.dx-dot, .dx-selsub button.dx-dot { b
 .dx-cseg > span { display: block; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; } .dx-cseg { position: relative; padding-right: 70px; } .dx-cact { position: absolute; top: 4px; right: 4px; display: flex; } .dx-cact .dx-pedit { position: static; }
 .dx-pw { position: relative; } .dx-side .dx-pw .dx-paper { padding-right: 40px; } .dx-pedit { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; } .dx-pedit:hover, .dx-pedit:focus-visible { background: var(--accent-soft); color: var(--accent); }
 .dx-tawrap { position: relative; } .dx-keepsel { position: absolute; background: color-mix(in srgb, var(--accent) 30%, transparent); pointer-events: none; }
+
+/* 4.56: find in a document (find.js) */
+.dx-find { position: absolute; top: calc(100% + 6px); right: 8px; z-index: 31; box-sizing: border-box; width: max-content; padding: 5px 6px; background: var(--bg, #fff); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.18); font-size: 13px; }
+.dx-find .fr { display: flex; align-items: center; gap: 2px; } .dx-find .i { width: 16px; height: 16px; flex: none; } .dx-find .fr > .i { margin: 0 2px 0 5px; color: var(--muted); }
+.dx-find input { flex: 1 1 210px; width: 210px; min-width: 60px; height: 30px; padding: 0 6px; border: 0; background: none; outline: none; font-size: 14px; color: var(--text); }
+.dx-find:focus-within { border-color: var(--accent); } .dx-find .fn { flex: none; min-width: 58px; padding: 0 6px; text-align: right; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; } .dx-find .fn.no { color: var(--danger); }
+.dx-find button { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 30px; height: 30px; margin: 0; padding: 0 6px; border: 0; border-radius: 7px; background: none; color: var(--text); font-size: 13px; cursor: pointer; } .dx-find button:hover { background: var(--hover); }
+.dx-find button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); } .dx-find button:disabled { opacity: .35; cursor: default; background: none; } .dx-find .fs { width: 1px; height: 18px; margin: 0 4px; background: var(--border); }
+.dx-find .ft { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 0; min-width: 100%; box-sizing: border-box; margin-top: 4px; padding: 5px 4px 1px 8px; border-top: 1px solid var(--border-soft); color: var(--muted); font-size: 12.5px; } .dx-find .ft[hidden] { display: none; }
+.dx-find .ft button { height: 26px; max-width: 100%; gap: 6px; padding: 0 9px; background: var(--hover); font-size: 12.5px; } .dx-find .ft button:hover { background: var(--accent-soft); } .dx-find .ft small { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.dx-tools .dx-findbtn .i { width: 16px; height: 16px; } .finding .dx-tools .dx-findbtn { background: var(--accent-soft); color: var(--accent); }
+.finding .dx-r-keep { background: transparent; }
+::highlight(dx-find) { background-color: #ffe27a; color: #1d2026; }
+::highlight(dx-find-on) { background-color: #ff9632; color: #1d2026; }
+.dx-findl { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 4; pointer-events: none; } .dx-findl i { position: absolute; border-radius: 2px; background: rgba(255, 205, 40, .42); } .dx-findl i.on { background: rgba(255, 130, 20, .55); }
+@media (max-width: 520px) { .dx-find { left: 8px; width: auto; } .dx-find .fn { min-width: 0; } }
+@media print { .dx-find, .dx-findl { display: none !important; } }

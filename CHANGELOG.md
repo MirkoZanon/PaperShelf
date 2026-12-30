@@ -2,6 +2,13 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.56 – 2026-12-30
+- **Find in a document**: **Ctrl + F** (or ⌘ + F), or the lens in the toolbar, opens a search bar over the text. Everything found is colored and counted; **Enter** goes to the next one, **Shift + Enter** to the previous one, **Esc** closes the bar and leaves the last one selected, ready to be changed.
+- It works in Edit, Suggest and Preview, and finds the words as you see them: bold or colored text, tables, citations and references too.
+- **All the tabs**: the bar says which other tabs have the same words and how many times; click one to go there.
+- Capital letters and accents make no difference (*perche* finds *perché*), unless you press **Aa**. The button next to it finds whole words only.
+- With some words selected, Ctrl + F looks for them at once.
+
 ## 4.55 – 2026-12-30
 - **The details stay open while you write**: selecting the text of a field and letting the mouse go outside the panel closed the paper and left only the library. Now it stays open. While you are writing in a field, a click outside only leaves the field; the next one closes the paper.
 - **Nothing you are writing is lost** when PaperShelf updates the library in the meantime, for example an author without the surname yet.
