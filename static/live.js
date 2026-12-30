@@ -38,15 +38,16 @@ const Live = (() => {
     clearTimeout(S.timer);
     if (S.busy) return;
     const vis = document.visibilityState === 'visible', d = vis ? doc() : null;
+    if (vis || !doc()) Direct.scope(d ? d.sid + '/' + d.did : '');      // (a window that is only behind another keeps its lines)
     if (d || any()) {
       S.busy = true;
       try {
-        const r = await api('/api/live', {method: 'POST', body: d ? {win, vis, ...d, one: true} : {win, vis}});
+        const r = await api('/api/live', {method: 'POST', body: d ? {win, vis, ...d, one: true, rtc: Direct.mine(), direct: Direct.links()} : {win, vis}});
         const first = d ? null : S.g;
         Object.assign(S.v, r.v); Object.assign(S.online, r.online);
         for (const [sid, n] of Object.entries(r.g)) { if (first && sid in first && first[sid] !== n) S.late.add(sid); if (!d || !(sid in S.g)) S.g[sid] = n; }
         paint();
-        if (d && doc()?.did === d.did) Docs.news(S.v[d.sid]);
+        if (d && doc()?.did === d.did) { Direct.peers(r.me, r.peers || [], !!r.me); Docs.news(S.v[d.sid]); }
       } catch (e) { /* PaperShelf stopped, or is busy: ask again later */ }
       S.busy = false;
       if (S.late.size) spread();
@@ -63,6 +64,7 @@ const Live = (() => {
     if (typeof Shares !== 'undefined') Shares.check();
   }
 
+  Direct.onTell(() => { clearTimeout(S.timer); S.timer = setTimeout(ask, 60); });      // something to say to open a direct line: now
   document.addEventListener('visibilitychange', () => { S.busy = false; ask(); });
   window.addEventListener('pagehide', () => { try { navigator.sendBeacon?.('/api/live', new Blob([JSON.stringify({win, vis: false})], {type: 'application/json'})); } catch (e) { /* ignore */ } });
   document.addEventListener('DOMContentLoaded', () => { S.timer = setTimeout(ask, 1500); });

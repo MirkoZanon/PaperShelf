@@ -231,9 +231,11 @@ const Docs = (() => {
   const setStatus = s => { D.status = s; const el = $('#dx-status', D.host); if (el) { el.textContent = {saved: 'Saved', saving: 'Saving…', offline: 'Not saved yet, retrying…', read: 'Read only'}[s] || ''; el.className = 'dx-status ' + s; } };
   function schedule() {
     setStatus('saving'); clearTimeout(D.flushT);
-    D.flushT = setTimeout(flush, D.R && activeAuthors().length ? 250 : 1000);
+    const wait = D.R ? activeAuthors() : [], far = wait.some(a => !Direct.linked(a));      // somebody who gets the words through GitHub: sooner
+    D.flushT = setTimeout(flush, far ? 250 : 1000);
     if (!D.firstEdit) D.firstEdit = Date.now();
-    if (Date.now() - D.firstEdit > 5000) { clearTimeout(D.flushT); flush(); }
+    if (Date.now() - D.firstEdit > (far ? 1200 : 4000)) { clearTimeout(D.flushT); flush(); }
+    sendSoon();
   }
   async function flush() {
     const R = D.R; if (!R || D.flushing) return;
@@ -264,12 +266,9 @@ const Docs = (() => {
     const R = D.R; let changed = false;
     for (const [a, o] of Object.entries(r.ops || {})) {
       if (a === R.ok) { if (o.n > (R.ops[a] || []).length) { R.ops[a] = (R.ops[a] || []).slice(0, o.from).concat(o.ops); R.sent = R.ops[a].length; changed = true; } R.have[a] = Math.max(R.have[a] || 0, o.n); continue; }
-      if (o.ops.length) {
-        const known = (R.ops[a] || []).length;          // only what was not here before is new (an answer may repeat operations we already had)
-        R.ops[a] = (R.ops[a] || []).slice(0, o.from).concat(o.ops); R.have[a] = o.n;
-        const fresh = o.ops.slice(Math.max(0, known - o.from));
-        if (fresh.length || o.from > known) changed = true;
-        if (au(a) !== R.me) for (const op of fresh) (D.fresh || (D.fresh = [])).push({a, op, t: Date.now()});
+      if (o.ops.length) {      // what the group's copy says is final; what came directly after it stays
+        const F = R.full[a] || []; R.have[a] = o.n;
+        arrived(a, F.slice(0, o.from).concat(o.ops, F.length > o.n ? F.slice(o.n) : []), 1100);
       }
     }
     const ck = x => JSON.stringify([x.refstyle, (x.papers || []).map(p => [p.label, p.cite, p.title])]), sameCites = ck(R) === ck(r);
@@ -278,8 +277,8 @@ const Docs = (() => {
       for (const [id, qq] of D.sq) { if (qq.del) dels.add(id); else if (qq.dirty || !qq.created) { const c = (R.comments || []).find(x => x.id === id); if (c) keep.set(id, c); } }
       const out = r.comments.filter(c => !dels.has(c.id)).map(c => keep.get(c.id) || c);
       keep.forEach((c, id) => { if (!r.comments.some(x => x.id === id)) out.push(c); });
-      R.comments = out; }
-    R.pres = r.pres || []; R.left = r.left || []; R.v = r.v; R.snaps = r.snaps; R.images = r.images || []; R.papers = r.papers; R.kind = r.kind; R.people = r.people; D.can = r.can_write;
+      R.comments = out; overlay(); }
+    R.pres = (r.pres || []).map(p => withCur(p)); R.left = r.left || []; R.v = r.v; R.snaps = r.snaps; R.images = r.images || []; R.papers = r.papers; R.kind = r.kind; R.people = r.people; D.can = r.can_write;
     refListSoon();      // a detail corrected in the library changes only the list
     if (!sameCites) { const ta = $('#dx-text', D.host); if (ta?.rich) setTimeout(() => { if (ta.isConnected && !D.composing) ta.repaint(); }, 0); }
     if (JSON.stringify(R.refstyle || null) !== JSON.stringify(r.refstyle || null)) { R.refstyle = r.refstyle; changed = true; D.subKey = null; }
@@ -288,6 +287,123 @@ const Docs = (() => {
     if (r.credit) R.credit = r.credit;
     return changed;
   }
+  /* ---- letter by letter. What the others write is in R.full (the group's copy, and after it what came directly from them and is not in it yet);
+     R.ops, what the text is made of, follows it a few letters at a time, so that also a line that GitHub brought in one go is seen being written.
+     R.shown[a] = {i, n}: the first i operations are on the screen, and n steps of the next one. */
+  const opSize = op => op.k === 'i' ? op.t.length : op.r.length;
+  function opPart(op, n) {
+    if (op.k === 'd') return {...op, r: op.r.slice(0, n)};
+    if (/[\ud800-\udbff]/.test(op.t[n - 1])) n--;      // never half of an emoji
+    return n > 0 ? {...op, t: op.t.slice(0, n)} : null;
+  }
+  function arrived(a, list, ms) {
+    const R = D.R, was = R.full[a] || [], s = R.shown[a] || (R.shown[a] = {i: 0, n: 0, end: 0}), last = was[s.i - 1], now = list[s.i - 1];
+    if (last && now && !s.n && opSize(now) > opSize(last)) { s.i--; s.n = opSize(last); }      // the operation being typed has grown
+    if (s.i > list.length) { s.i = list.length; s.n = 0; }
+    R.full[a] = list; let left = -s.n; for (let i = s.i; i < list.length; i++) left += opSize(list[i]);
+    s.new = true; s.end = left > 400 || document.visibilityState !== 'visible' ? 0 : performance.now() + Math.min(ms, left * 35); play();
+  }
+  let playT = 0;
+  function play() { if (!playT && D.R && !D.composing) playT = setTimeout(playStep, 0); }
+  function playStep() {
+    playT = 0; const R = D.R; if (!R || D.composing) return;      // (it goes on when the character is there)
+    const t0 = performance.now(), gap = D.playGap || 33; let more = false, any = false;
+    for (const [a, s] of Object.entries(R.shown)) {
+      const F = R.full[a]; if (!F || !(s.new || s.i < F.length)) continue; s.new = false; any = true;
+      let left = -s.n; for (let i = s.i; i < F.length; i++) left += opSize(F[i]);
+      let k = s.end <= t0 ? left : Math.min(left, Math.ceil(left * Math.min(1, gap / (s.end - t0)))); const from = s.i;
+      while (s.i < F.length) { const n = opSize(F[s.i]) - s.n; if (k < n) { s.n += k; break; } k -= n; s.i++; s.n = 0; }
+      const part = s.n && s.i < F.length ? opPart(F[s.i], s.n) : null, out = F.slice(0, s.i); if (part) out.push(part); R.ops[a] = out;
+      if (s.i < F.length) more = true;
+      if (au(a) !== R.me) for (const op of out.slice(from)) {
+        const f = (D.fresh || (D.fresh = [])).find(f => f.a === a && f.op.c === op.c);
+        if (!f) D.fresh.push({a, op, t: Date.now()}); else if (opSize(f.op) !== opSize(op)) { f.op = op; f.t = Date.now(); }
+      }
+    }
+    if (!any) return;
+    applyRemote(true);
+    // a very long document, or a page that must be drawn again as a whole: fewer, larger steps
+    D.playGap = Math.max(edMode() ? 33 : 400, Math.min(600, (performance.now() - t0) * 2.5));
+    if (more) playT = setTimeout(playStep, D.playGap);
+  }
+
+  /* ---- the direct line with those who have this document open (direct.js). hi: what I have of yours; o: what I write (from operation f; the first s
+     are finished, the last one may still grow); c: my cursor; s: the suggestions I am writing. Everybody speaks only for themselves. */
+  D.lines = new Map(); D.rsug = new Map();      // person -> {from: the operations they already have (null: not known yet), cur, at…}; their suggestions being written
+  const idOk = x => Array.isArray(x) && x.length === 2 && Number.isInteger(x[0]) && x[0] >= 0 && typeof x[1] === 'string' && x[1].length < 60;
+  const opOk = op => !!op && typeof op === 'object' && Number.isInteger(op.c) && op.c > 0 && op.c < 1e10 && (op.k === 'i' ? typeof op.t === 'string' && !!op.t && op.t.length <= 40000 && (op.a == null || idOk(op.a))
+    : op.k === 'd' && Array.isArray(op.r) && op.r.length > 0 && op.r.length <= 400 && op.r.every(x => Array.isArray(x) && x.length === 3 && idOk(x.slice(0, 2)) && Number.isInteger(x[2]) && x[2] > 0 && x[2] <= 2e6));
+  const opIn = op => op.k === 'i' ? {k: 'i', c: op.c, a: op.a ? [op.a[0], op.a[1]] : null, t: clean(op.t), at: String(op.at || '').slice(0, 30), ...(op.p ? {p: 1} : {})} : {k: 'd', c: op.c, r: op.r.map(x => x.slice()), at: String(op.at || '').slice(0, 30)};
+  const withCur = p => { const l = D.lines.get(p.k); return l?.cur && Direct.linked(p.k) && String(l.cur.at) >= String(p.at || '') ? {...p, a: l.cur.a, at: l.cur.at} : p; };
+  const hello = k => { const l = D.lines.get(k); if (l && D.R) { l.hi = Date.now(); Direct.send(k, {t: 'hi', d: D.id, n: (D.R.have[k] || 0)}); } };
+  let sayT = 0; const sendSoon = () => { if (!sayT && D.lines.size) sayT = setTimeout(sayNow, 25); };
+  const curNow = () => { const h = here(); return h ? {a: h.a, at: h.at} : null; };
+  function sayNow() {
+    sayT = 0; const R = D.R; if (!R || !D.lines.size) return;
+    const log = R.ops[R.ok] || [], done = Math.max(R.sent, Math.min(R.fl || 0, log.length)), c = curNow();
+    for (const [k, l] of D.lines) {
+      if (l.from == null) continue; let f = Math.min(l.from, log.length), ok = true;
+      while (ok && f < log.length) {      // in pieces, when it is a lot
+        let e = f, n = 0; while (e < log.length && (e === f || n + opSize(log[e]) < 40000) && e - f < 1500) n += log[e].k === 'i' ? log[e].t.length + 60 : 60 + log[e].r.length * 40, e++;
+        const s = Math.min(e, done); ok = Direct.send(k, {t: 'o', d: D.id, f, s, o: log.slice(f, e), c}); if (ok) { l.from = Math.max(f, s); f = e; }
+      }
+      l.said = JSON.stringify(c);
+    }
+  }
+  function sayRsug(id) { if (!D.lines.size) return; (D.sugSay || (D.sugSay = new Set())).add(id); if (!D.sugSayT) D.sugSayT = setTimeout(() => {
+    D.sugSayT = 0; const ids = [...D.sugSay]; D.sugSay.clear(); if (!D.R) return;
+    const L = ids.slice(0, 40).map(id => { const c = sugOf(id); return c && c.rep != null ? {id, rep: c.rep, ins: !!c.ins, anchor: c.anchor, quote: c.quote || '', created: c.created} : {id, del: 1}; });
+    for (const k of D.lines.keys()) Direct.send(k, {t: 's', d: D.id, l: L, at: nowIso()});
+  }, 40); }
+  // the suggestions that somebody is writing, over what the group's copy says of them (until it says the same)
+  function overlay() {
+    const R = D.R; if (!R || !D.rsug.size) return;
+    for (const [id, x] of D.rsug) {
+      const c = R.comments.find(y => y.id === id);
+      if (Date.now() - x.t > 60000 || (c && (au(c.by) !== au(x.k) || c.state !== 'open' || c.at > x.at)) || D.sq.has(id)) { D.rsug.delete(id); continue; }
+      if (x.del) { if (c) R.comments = R.comments.filter(y => y.id !== id); }
+      else if (c) Object.assign(c, {rep: x.rep, ins: x.ins, anchor: x.anchor, quote: x.quote});
+      else R.comments.push({id, body: '', by: au(x.k), name: peopleName(x.k), mine: au(x.k) === R.me, created: x.created, at: x.at, parent: null, state: 'open', rep: x.rep, ins: x.ins, anchor: x.anchor, quote: x.quote});
+    }
+  }
+  // what came directly is stored here too, once it is finished: GitHub brings it again later
+  function keepSoon(k) { const l = D.lines.get(k); if (l && !l.keepT) l.keepT = setTimeout(() => { l.keepT = 0; keepNow(k, l); }, 800); }
+  async function keepNow(k, l) {
+    const R = D.R, F = R?.full[k]; if (!F || D.lines.get(k) !== l) return; const from = R.have[k] || 0, to = Math.min(l.done || 0, F.length, from + 1500); if (to <= from) return;
+    try {
+      const r = await api(`${base()}/${q(D.id)}/peer`, {method: 'POST', body: {key: k, from, ops: F.slice(from, to)}}); if (D.R !== R) return;
+      R.have[k] = Math.max(R.have[k] || 0, Math.min(r.n, to)); if (R.v === r.v0 && r.v === r.v0 + 1) R.v = r.v;      // that change is the one I made: nothing to ask for
+      if (r.n >= to && (l.done || 0) > to) keepSoon(k);
+    } catch (err) { /* GitHub will bring it */ }
+  }
+  function heard(k, m, p) {
+    const R = D.R, l = D.lines.get(k); if (!R || !l || m.d !== D.id || R.gone) return;
+    if (m.t === 'hi') { if (Number.isInteger(m.n) && m.n >= 0) { l.from = m.n; if (D.can) { sayNow(); for (const c of mineSug()) if (D.sq.get(c.id)?.dirty) sayRsug(c.id); } } return; }
+    if (m.c && (m.c.a == null || idOk(m.c.a)) && typeof m.c.at === 'string') {
+      l.cur = {a: m.c.a || null, at: m.c.at.slice(0, 30)}; const i = R.pres.findIndex(x => x.k === k), P = {n: p.name, reader: !!p.reader, ...(R.pres[i] || {}), k, on: true, ...l.cur};
+      if (i < 0) R.pres.push(P); else R.pres[i] = P; if (m.t === 'c') remoteSoon();
+    }
+    if (p.reader) return;                 // who only reads changes nothing
+    if (m.t === 'o' && Array.isArray(m.o) && Number.isInteger(m.f) && m.f >= 0 && m.o.length <= 2000 && m.o.every(opOk)) {
+      const F = R.full[k] || [], have = R.have[k] || 0;
+      if (m.f > F.length) { if (Date.now() - (l.hi || 0) > 1000) hello(k); return; }      // something before it is missing: again from what I have
+      if (m.f + m.o.length <= have) return;
+      const at = Math.max(m.f, have); arrived(k, F.slice(0, at).concat(m.o.slice(at - m.f).map(opIn)), 130);
+      if (Number.isInteger(m.s)) { l.done = Math.max(l.done || 0, Math.min(m.s, R.full[k].length)); if (l.done > have) keepSoon(k); }
+    } else if (m.t === 's' && Array.isArray(m.l)) {
+      for (const x of m.l.slice(0, 40)) {
+        if (!x || !/^[0-9a-f]{16}$/.test(x.id) || (!x.del && !(typeof x.rep === 'string' && x.rep.length <= 20000 && (x.anchor == null || (Array.isArray(x.anchor) && x.anchor.length === 2 && x.anchor.every(idOk)))))) continue;
+        D.rsug.set(x.id, {k, t: Date.now(), at: String(m.at || '').slice(0, 30), del: !!x.del, rep: x.del ? '' : clean(x.rep), ins: !!x.ins, anchor: x.anchor || null, quote: String(x.quote || '').slice(0, 400), created: String(x.created || '').slice(0, 30)});
+      }
+      if (D.sugPaint) return; D.sugPaint = requestAnimationFrame(() => { D.sugPaint = 0; if (!D.R) return; overlay(); if (edMode() && !sugRich()) { remoteSoon(); sideLazy(); } else if (sugRich()) applyRemote(true); else { clearTimeout(D.sugPageT); D.sugPageT = setTimeout(() => D.R && applyRemote(true), 300); } });
+    }
+  }
+  Direct.handle({open: k => { D.lines.set(k, {from: null, cur: null, done: 0}); hello(k); if (D.R) paintNow(); }, close: k => { D.lines.delete(k); if (D.R && D.host) { schedLeft(); paintNow(); } }, msg: heard});
+  const schedLeft = () => { if ((D.R.ops[D.R.ok] || []).length > D.R.sent) schedule(); };      // the line fell: what they may have missed goes the other way
+  setInterval(() => {      // the cursor, when it moves without writing
+    if (!D.lines.size || !D.R || document.visibilityState !== 'visible') return; const c = curNow(), j = JSON.stringify(c); if (!c) return;
+    for (const [k, l] of D.lines) if (l.from != null && l.said !== j && Direct.send(k, {t: 'c', d: D.id, c})) l.said = j;
+  }, 150);
   async function setRefStyle(id) {
     try { await api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {style: id}}); await pull(); D.view = null; paint(); }
     catch (err) { toast(err.message, 'error'); }
@@ -491,13 +607,13 @@ const Docs = (() => {
       const r = await api(`${base()}/${q(id)}`);
       if (!keep || id !== D.id) { D.tab = null; D.tabAt = null; D.tabIn = null; D.tabState = {}; D.allTabs = false; D.cmOpen = new Set(); D.ed = null; D.edDraft = ''; }
       if (id !== D.id) { D.refsHtml = ''; D.refsKey = null; refsSeq++; }
-      D.id = id; D.gRes = null; D.gKey = null; D.gOpen = null; D.can = r.can_write; D.sq = new Map(); D.mode = keep ? D.mode : 'write'; D.view = null; D.selCm = null;
+      D.id = id; D.composing = false; D.late = false; D.rsug.clear(); D.gRes = null; D.gKey = null; D.gOpen = null; D.can = r.can_write; D.sq = new Map(); D.mode = keep ? D.mode : 'write'; D.view = null; D.selCm = null;
       D.hist = {undo: [], redo: []};
-      D.R = {me: r.me, ok: r.ok || r.me, ops: {}, have: {}, sent: 0, max: 0, B: null, title: r.title, arch: r.arch, gone: r.gone, canDelete: r.can_delete, byName: r.by_name, comments: [], snaps: [], papers: [], people: [], text0: ''};
-      for (const [a, o] of Object.entries(r.ops)) { D.R.ops[a] = o.ops; D.R.have[a] = o.n; }
+      D.R = {me: r.me, ok: r.ok || r.me, ops: {}, have: {}, full: {}, shown: {}, sent: 0, max: 0, B: null, title: r.title, arch: r.arch, gone: r.gone, canDelete: r.can_delete, byName: r.by_name, comments: [], snaps: [], papers: [], people: [], text0: ''};
+      for (const [a, o] of Object.entries(r.ops)) { D.R.ops[a] = o.ops; D.R.have[a] = o.n; if (a !== D.R.ok) { D.R.full[a] = o.ops; D.R.shown[a] = {i: o.ops.length, n: 0, end: 0}; } }
       D.R.sent = (D.R.ops[D.R.ok] || []).length; absorb({...r, ops: {}}); rebuild();
       if (D.standalone) document.title = r.title + ' – PaperShelf';
-      paint(); if (!r.gone) { startPoll(); setTimeout(pull, 600); }
+      paint(); D.fresh = []; if (!r.gone) { startPoll(); setTimeout(pull, 600); for (const k of Direct.links()) if (D.lines.has(k)) hello(k); }
       if (!box) draftBack();
     } catch (err) { toast(err.message, 'error'); D.id = null; await loadList(); paintList(); }
   }
@@ -531,7 +647,8 @@ const Docs = (() => {
   function lastSpot(a, B = D.R.B) {
     const log = D.R.ops[a] || [], op = log[log.length - 1], p = presOf(a);
     if (p && p.reader) return null;                       // somebody who only reads has no cursor
-    if (p && (!op || Date.parse(p.at) >= Date.parse(op.at))) return p.a ? (visAfter(B, p.a) ?? (B.tab ? null : 0)) : (B.head ? null : 0);   // in a tab: only when they are in that tab
+    const behind = op && p?.a && !B.idx.has(p.a[0] + '|' + p.a[1]) && D.R.F.idx.get(p.a[0] + '|' + p.a[1]) == null;      // the cursor is after letters that are still being written here
+    if (p && !behind && (!op || Date.parse(p.at) >= Date.parse(op.at))) return p.a ? (visAfter(B, p.a) ?? (B.tab ? null : 0)) : (B.head ? null : 0);   // in a tab: only when they are in that tab
     if (!op) return null;
     if (op.k === 'i') { const n = Array.from(op.t).length; return visAfter(B, [op.c + n - 1, a]); }
     return op.r.length ? visBefore(B, [op.r[0][0], op.r[0][1]]) : null;
@@ -683,7 +800,7 @@ const Docs = (() => {
       return `<span class="dx-tab ${on ? 'on' : ''}"${W ? ' draggable="true"' : ''}><button role="tab" aria-selected="${on}" data-dx-tab="${esc(t.key)}" title="${on && W ? 'Double-click to rename. Drag to move it.' : W ? `${esc(tabLabel(t))}. Drag to move it.` : esc(tabLabel(t))}">${esc(tabLabel(t))}${n ? `<span class="lab-n" title="${n} open comment${n > 1 ? 's' : ''}">${n}</span>` : ''}${ppl.slice(0, 3).map(a => `<i class="dx-tabwho" style="--c:${auHue(a)}" title="${esc(peopleName(a))} is in this tab"></i>`).join('')}</button>${on && W ? `<button class="dx-tabmore" data-dx="tab-menu" data-i="${i}" title="Rename, move or delete this tab" aria-label="Tab options">⋯</button>` : ''}</span>`;
     }).join('') : ''}${W ? `<button class="dx-tabadd" data-dx="tab-add" title="Add a tab: a separate page of this document">+</button>` : ''}</div>`;
   }
-  function paintTabs() { const el = $('#dx-tabsbar', D.host); if (el && D.R) { el.innerHTML = tabsBarHtml(); fitStick(); } }
+  function paintTabs() { const el = $('#dx-tabsbar', D.host); if (el && D.R) { el.innerHTML = el._h = tabsBarHtml(); fitStick(); } }
   // the tabs as one text again: the first tab may have no line of its own; every tab line is followed by a line break
   const joinTabs = parts => parts.map((p, i) => (p.line != null ? p.line + '\n' : (i ? tabLine('Main') + '\n' : '')) + p.body).join('\n');
   const tabParts = () => { const R = D.R, F = R.F; return R.tabs.map(t => ({key: t.key, line: t.m >= 0 ? F.text.slice(t.m, t.le) : null, body: F.text.slice(t.s, t.e)})); };
@@ -791,13 +908,13 @@ const Docs = (() => {
     const el = $('#dx-now', D.host); if (!el || !D.R) return;
     const act = activeAuthors(), my = myPara(), h = act.slice(0, 3).map(a => {
       const typing = typingNow(a), sp = lastSpot(a), sec = sp == null ? '' : sectionAt(sp), at = whereIs(a, my);
-      return `<button type="button" class="dx-live ${at?.near ? 'warn' : typing ? 'typing' : ''}" ${at ? `data-dx-pres="${at.off}"` : ''} title="${at ? 'Go to where they are: ' : ''}${esc(peopleName(a))}${typing ? ' is writing' : presOf(a)?.on ? (presOf(a).reader ? ' is reading this document' : ' has this document open') : ' was here a moment ago'}"><span class="dx-live-p">${av(au(a), peopleName(a), 22)}</span><span class="dx-live-t"><b>${esc(peopleName(a).split(' ')[0])}</b>${at?.near ? ' is writing in your paragraph' : typing ? ' is writing' : presOf(a)?.reader ? ' is reading' : ' is here'}${sec ? ` · ${esc(sec)}` : ''}</span></button>`;
+      return `<button type="button" class="dx-live ${at?.near ? 'warn' : typing ? 'typing' : ''}" ${at ? `data-dx-pres="${at.off}"` : ''} title="${at ? 'Go to where they are: ' : ''}${esc(peopleName(a))}${typing ? ' is writing' : presOf(a)?.on ? (presOf(a).reader ? ' is reading this document' : ' has this document open') : ' was here a moment ago'}${Direct.linked(a) ? ' (direct connection: each letter arrives at once)' : ''}"><span class="dx-live-p">${av(au(a), peopleName(a), 22)}</span><span class="dx-live-t"><b>${esc(peopleName(a).split(' ')[0])}</b>${at?.near ? ' is writing in your paragraph' : typing ? ' is writing' : presOf(a)?.reader ? ' is reading' : ' is here'}${sec ? ` · ${esc(sec)}` : ''}</span></button>`;
     }).join('') + (act.length > 3 ? `<span class="muted small">+${act.length - 3}</span>` : '');
     if (el._h !== h) { el._h = h; el.innerHTML = h; }
   }
   function paintNow() {
     if (!$('#dx-now', D.host) || !D.R) return;
-    if (!$('.dx-tabpop', D.host)) paintTabs();
+    if (!$('.dx-tabpop', D.host) && $('#dx-tabsbar', D.host)?._h !== tabsBarHtml()) paintTabs();      // (written again only when it changes: a click must find its button)
     paintFloat(); outlineSoon(); refListSoon();
   }
   /* ---- always at hand, bottom of the page: the Preview switch. Who is working where is in the bar at the top (it warns when it is your paragraph) */
@@ -819,7 +936,8 @@ const Docs = (() => {
     const mine = myPara(), by = mine && activeAuthors(90000).find(a => whereIs(a, mine)?.near), warn = by ? peopleName(by).split(' ')[0] : '';
     const key = warn ? warn + (mine ? mine[0] : '') : ''; if (key && key !== D.warned) toast(`${warn} is writing in this paragraph. Your edits will merge, but you may want to wait or move on.`); D.warned = key;
     const W = D.can, prev = D.mode === 'preview' || (D.mode === 'marks' && W);
-    el.innerHTML = `<div class="dx-modebar">${prev ? '' : `<div class="seg dx-modes" role="group" aria-label="How you write"><button data-dx-mode="write" class="${D.mode === 'write' ? 'on' : ''}" title="${W ? 'Write directly in the document' : 'Read the document'}">${W ? 'Edit' : 'Read'}</button>${W ? `<button data-dx-mode="suggest" class="${D.mode === 'suggest' ? 'on' : ''}" title="Keep writing in the document: every change you make is recorded as a suggestion that the others can accept or reject">Suggest</button>` : ''}${W ? '' : `<button data-dx-mode="marks" class="${D.mode === 'marks' ? 'on' : ''}" title="Read with comments and suggestions in the text">Review</button>`}</div>`}<button class="dx-fab ${prev ? 'on' : ''}" data-dx="fab" title="${prev ? 'Back to the text you were editing' : 'See the formatted document (tables, pictures, citations)'} (${MOD}+Alt+P${D.mode === 'preview' ? ' or Esc' : ''})">${prev ? (D.can ? 'Back to editing' : 'Back to the text') : 'Preview'}</button></div>`;
+    const bar = `<div class="dx-modebar">${prev ? '' : `<div class="seg dx-modes" role="group" aria-label="How you write"><button data-dx-mode="write" class="${D.mode === 'write' ? 'on' : ''}" title="${W ? 'Write directly in the document' : 'Read the document'}">${W ? 'Edit' : 'Read'}</button>${W ? `<button data-dx-mode="suggest" class="${D.mode === 'suggest' ? 'on' : ''}" title="Keep writing in the document: every change you make is recorded as a suggestion that the others can accept or reject">Suggest</button>` : ''}${W ? '' : `<button data-dx-mode="marks" class="${D.mode === 'marks' ? 'on' : ''}" title="Read with comments and suggestions in the text">Review</button>`}</div>`}<button class="dx-fab ${prev ? 'on' : ''}" data-dx="fab" title="${prev ? 'Back to the text you were editing' : 'See the formatted document (tables, pictures, citations)'} (${MOD}+Alt+P${D.mode === 'preview' ? ' or Esc' : ''})">${prev ? (D.can ? 'Back to editing' : 'Back to the text') : 'Preview'}</button></div>`;
+    if (el._h !== bar || !el.firstChild) { el._h = bar; el.innerHTML = bar; }
     placeFloat(); remoteLayer();
   }
   function scroller() { for (let e = D.host; e && e !== document.body; e = e.parentElement) { const o = getComputedStyle(e).overflowY; if (o === 'auto' || o === 'scroll') return e; } return document.scrollingElement; }
@@ -1566,8 +1684,9 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     return {id: [B.vis[i - 1].c, B.vis[i - 1].a], y: ta.spot(ta.comp ? ta.comp.at(i) : B.off[i]).top};
   }
   // a remote change arrived: new text, keep the cursor where it was (by character, not by number)
-  function applyRemote() {
-    const R = D.R, old = R.B;
+  function applyRemote(light = false) {
+    if (D.composing) { D.late = true; return; }      // an accent or a character being composed: the text stays as it is until it is there
+    const R = D.R, old = R.B, side = () => light ? sideLazy() : paintSide();
     const ta = $('#dx-text', D.host), focus = ta && document.activeElement === ta;
     let selA = null, selB = null;
     if (ta && D.mode === 'write') {
@@ -1575,14 +1694,12 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
       selA = s ? [old.vis[s - 1].c, old.vis[s - 1].a] : null; selB = e ? [old.vis[e - 1].c, old.vis[e - 1].a] : null;
     }
     if (ta?.comp && D.mode === 'suggest') {
-      const C = ta.comp, keep = [ta.selectionStart, ta.selectionEnd].map(p => keepAt(C, p)), see = firstSeen(ta, old); rebuild(); if (D.view) { paintSide(); paintNow(); return; }
-      if (D.composing) { D.late = true; paintSide(); return; }
-      if (focus) showSug(...keep); else showSug(); if (see) scroller().scrollTop += ta.spot(inBox(ta, R.B.off[visAfter(R.B, see.id) ?? 0])).top - see.y; paintSide(); paintNow(); return;
+      const C = ta.comp, keep = [ta.selectionStart, ta.selectionEnd].map(p => keepAt(C, p)), see = firstSeen(ta, old); rebuild(); if (D.view) { side(); paintNow(); return; }
+      if (focus) showSug(...keep); else showSug(); if (see) scroller().scrollTop += ta.spot(inBox(ta, R.B.off[visAfter(R.B, see.id) ?? 0])).top - see.y; side(); paintNow(); return;
     }
     const caret = D.mode === 'suggest' ? captureCaret() : null, prevText = old.text; rebuild();
-    if (D.view) { paintSide(); paintNow(); return; }
+    if (D.view) { side(); paintNow(); return; }
     if (ta && D.mode === 'write') {
-      if (D.composing) { D.late = true; paintSide(); return; }
       if (ta.value !== R.B.text) {
         const sct = scroller(), sc = sct.scrollTop, top = ta.scrollTop, see = ta.rich ? firstSeen(ta, old) : null; ta.value = R.B.text; autosize(ta);
         const pos = id => id ? (visAfter(R.B, id) ?? 0) : 0;
@@ -1590,7 +1707,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
         if (ta.rich) { if (see) sct.scrollTop += ta.spot(R.B.off[visAfter(R.B, see.id) ?? 0]).top - see.y; } else { ta.scrollTop = top; if (sct.scrollTop !== sc) sct.scrollTop = sc; }
       }
     } else if (prevText !== R.B.text || D.mode !== 'write') { if (D.mode === 'suggest' && $('#dx-src', D.host)) repaintSuggest(caret); else paintPage(); }
-    paintSide(); paintNow();
+    side(); paintNow();
   }
 
   /* ------------------------------------------------------------- side panel */
@@ -2901,11 +3018,11 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     const c = {id, body: '', by: R.me, name: peopleName(R.me), mine: true, created: nowIso(), at: nowIso(), parent: null, state: 'open', rep, ins: !!ins,
                anchor: ins ? (a > 0 ? [[B.vis[a - 1].c, B.vis[a - 1].a], [B.vis[a - 1].c, B.vis[a - 1].a]] : (B.head ? [B.head, B.head] : null)) : anchorFor(B, a, b),
                quote: ins ? (a > 0 ? B.vis[a - 1].ch : '') : selText({a, b}).slice(0, 300)};
-    R.comments.push(c); D.sq.set(id, {created: false, dirty: true, del: false}); schedSug(); return c;
+    R.comments.push(c); D.sq.set(id, {created: false, dirty: true, del: false}); schedSug(); sayRsug(id); return c;
   }
-  function touchSug(c) { const q = D.sq.get(c.id) || {created: true, dirty: false, del: false}; q.dirty = true; D.sq.set(c.id, q); schedSug(); }
+  function touchSug(c) { sayRsug(c.id); const q = D.sq.get(c.id) || {created: true, dirty: false, del: false}; q.dirty = true; D.sq.set(c.id, q); schedSug(); }
   function dropSug(id) {
-    D.R.comments = D.R.comments.filter(c => c.id !== id); const q = D.sq.get(id);
+    sayRsug(id); D.R.comments = D.R.comments.filter(c => c.id !== id); const q = D.sq.get(id);
     if (q && !q.created) D.sq.delete(id); else { D.sq.set(id, {created: true, dirty: true, del: true}); schedSug(); }
   }
   function strike(x, y) {          // mark base text [x, y) as deleted by one of my suggestions (joining a neighbouring one)
@@ -3080,7 +3197,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     const want = new Map(sn.l.map(x => [x.id, x])); for (const c of mineSug()) if (!want.has(c.id)) dropSug(c.id);
     for (const x of sn.l) {
       const c = sugOf(x.id); if (c) { if (c.rep !== x.rep || JSON.stringify(c.anchor) !== JSON.stringify(x.anchor)) { Object.assign(c, {anchor: x.anchor, rep: x.rep, ins: x.ins, quote: x.quote}); touchSug(c); } continue; }
-      const id = hex16(), old = x.id; D.R.comments.push({id, body: x.body || '', by: D.R.me, name: peopleName(D.R.me), mine: true, created: nowIso(), at: nowIso(), parent: null, state: 'open', rep: x.rep, ins: x.ins, anchor: x.anchor, quote: x.quote}); D.sq.set(id, {created: false, dirty: true, del: false}); schedSug();
+      const id = hex16(), old = x.id; D.R.comments.push({id, body: x.body || '', by: D.R.me, name: peopleName(D.R.me), mine: true, created: nowIso(), at: nowIso(), parent: null, state: 'open', rep: x.rep, ins: x.ins, anchor: x.anchor, quote: x.quote}); D.sq.set(id, {created: false, dirty: true, del: false}); schedSug(); sayRsug(id);
       const h = sugHist(); for (const g of [...h.undo, ...h.redo, sn]) { for (const y of g.l) if (y.id === old) y.id = id; if (g.caret?.ins === old) g.caret.ins = id; }
     }
     showSug(sn.caret); paintSideSoon(); setStatus('saving');
@@ -3596,7 +3713,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
     host.addEventListener('compositionend', e => { if (D.mode === 'suggest' && D.comp && e.target.closest?.('#dx-src')) { const c = D.comp; D.comp = null; const data = clean(e.data || ''); repaintSuggest(null); if (c.s && c.e) applyEdit(c.s, c.e, data); } });
     host.addEventListener('compositionstart', e => { if (inTx(e.target)) { clearTimeout(D.compT); D.composing = true; } });
     host.addEventListener('compositionend', e => {
-      if (!inTx(e.target)) return; const ta = theTx(e.target), done = () => { D.composing = false; if (!D.R || !ta.isConnected) return; if (ta.comp) { sugInput(ta, diffEdits(ta.comp.text, ta.value), 'input.type'); if (D.late) { D.late = false; showSug(keepAt(D.C, ta.selectionStart)); } return; } editTo(ta.value); autosize(ta); if (D.late) { D.late = false; applyRemote(); } if (ta.rich) { paintNow(); D.sel = selection(); } };
+      if (!inTx(e.target)) return; const ta = theTx(e.target), done = () => { D.composing = false; if (!D.R || !ta.isConnected) return; if (ta.comp) { sugInput(ta, diffEdits(ta.comp.text, ta.value), 'input.type'); if (D.late) { D.late = false; applyRemote(); } play(); return; } editTo(ta.value); autosize(ta); if (D.late) { D.late = false; applyRemote(); } play(); if (ta.rich) { paintNow(); D.sel = selection(); } };
       clearTimeout(D.compT); if (ta.rich) D.compT = setTimeout(done, 80); else done();      // Rich reads the last letter a moment later
     });
     host.addEventListener('mouseup', e => { if ((D.mode === 'marks' || D.mode === 'suggest') && e.target.closest('#dx-src') && !e.target.closest('[data-cmref]')) setTimeout(showBubble, 10); });
@@ -3750,6 +3867,7 @@ ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color
       const cmr = t.closest('[data-cmref]')?.dataset.cmref; if (cmr) { D.selCm = cmr.split(' ')[0]; D.side = 'comments'; if ($('#dx-text', host)?.rich) remoteSoon(); else paintPage(); paintSide(); $(`.dx-c[data-cm="${CSS.escape(D.selCm)}"]`, host)?.scrollIntoView({block: 'nearest', behavior: 'smooth'}); return; }
     });
   }
+  let lazyT = 0; const sideLazy = () => { if (!lazyT) lazyT = setTimeout(() => { lazyT = 0; if (D.R && D.host) paintSide(); }, 700); };      // while others write: now and then
   let sideT = null; const paintSideSoon = () => { clearTimeout(sideT); sideT = setTimeout(paintSide, 400); };
 
   window.addEventListener('pagehide', () => closeBox(true));      // the window is closed or loaded again: the comment not sent waits for the document

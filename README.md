@@ -170,9 +170,10 @@ export to Word / Markdown / text / PDF. Documents also hold tables and pictures,
 an edit, a deletion or an insertion; they show inline and as cards to accept or reject. Who is writing, and where, is
 shown live; the document can be opened in its own window or side by side with the library (the library alone, in a
 panel with an adjustable width). The creator can delete a document: only a marker is published, the others keep a read-only copy until they
-remove it from their computer. It is near real time: what someone writes reaches the others in about 2–3 seconds, through the
-members' gists (slower while somebody types for many minutes without a break, because GitHub limits how often an account can
-write). Nothing leaves the members' own gists.
+remove it from their computer. **Live, letter by letter**: when people have the same document open, their windows
+connect directly to each other (WebRTC, encrypted) and every letter goes straight across. The members' gists stay the saved copy, and carry the text
+by themselves where a network blocks direct connections (then it arrives a few seconds later, slower while somebody types for many
+minutes without a break, because GitHub limits how often an account can write).
 
 **Who is online** – a green dot in the Lab, in the group's page and in the lists of documents marks the people who have
 PaperShelf on their screen, and the lists show who is in which document. Readers appear too if they have connected a GitHub
@@ -372,7 +373,11 @@ Your library is never touched.
   the code only to the people you invite. PaperShelf only reads the gists of the editors of the groups
   you joined, and of the readers who show that they are online: a second small gist (“PaperShelf online”) says
   whether PaperShelf is on your screen, which shared document you have open and what you wrote in the last moments. You can
-  turn it off in Settings → Groups. Invitations by e-mail open in your own e-mail app; PaperShelf sends no e-mails and stores no addresses.
+  turn it off in Settings → Groups.
+- While you have a shared document open, PaperShelf connects directly to the others who have it open, so they could see your internet
+  address (IP), as in a video call. The addresses are exchanged encrypted, each readable only by the person it is for. To find its own public
+  address your browser asks a STUN server of Google or Cloudflare, which sees that address and nothing of your documents. The setting above turns this off too.
+- Invitations by e-mail open in your own e-mail app; PaperShelf sends no e-mails and stores no addresses.
 - Invitations by GitHub username go through a small **public** gist per person (“PaperShelf mailbox”): everybody can see that
   the person uses PaperShelf and who invited them, while the title and the code are encrypted for their computers. You can
   turn it off in Settings → Groups, which deletes it.

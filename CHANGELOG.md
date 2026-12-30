@@ -2,6 +2,14 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.46 – 2026-12-30
+- **Letter by letter**: in a shared document you now see the others write as they type, with their cursor moving along. This works in *Edit* and in *Suggest*, both in documents of a group and in those shared with single people.
+- **How**: when two people have the same document open, their computers connect directly to each other, encrypted, within about ten seconds. GitHub keeps the saved copy as before. Hold the mouse on a person's name at the top of the document to see if the connection is direct.
+- **If the network doesn't allow it** (some universities and companies block direct connections), the text travels through GitHub as before, a few seconds later, but now it also appears letter by letter instead of in blocks.
+- **Your internet address**: with a direct connection, the people in the document could see your computer's internet address (IP), as in a video call. To avoid it, turn off *Show the people of my groups when I am online* in *Settings → Groups*.
+- Everybody in the document needs this version. An older one keeps working at the old speed.
+- Fixed: text that arrived while you were typing an accented letter could be deleted.
+
 ## 4.45 – 2026-12-30
 - **Boxes around the text**: the new button after the text colors draws a contour to make some text stand out. Select a few words to put it around them, or click in a paragraph, a list or a table to put it around all of it.
 - **Four shapes** (rectangle, rounded rectangle, oval, line on the side), six colors, with or without a light background. You see it while you write; the same menu changes or removes it.

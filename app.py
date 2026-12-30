@@ -6179,10 +6179,35 @@ def live_ping():
     """A PaperShelf window says what it shows and gets who is online in each group, and which groups have something new."""
     b = request.get_json(silent=True) or {}
     sid, did = str(b.get("sid") or "")[:20], str(b.get("did") or "")[:40]
-    LIVE.ping(str(b.get("win") or "")[:20], b.get("vis") is True, sid, did, b.get("a") if sharing._id_ok(b.get("a")) else None, str(b.get("at") or "")[:30])
+    direct = [str(k)[:60] for k in b["direct"][:20]] if isinstance(b.get("direct"), list) else []
+    LIVE.ping(str(b.get("win") or "")[:20], b.get("vis") is True, sid, did, b.get("a") if sharing._id_ok(b.get("a")) else None, str(b.get("at") or "")[:30],
+              livemod.clean_rtc(b.get("rtc")), direct)
+    if b.get("one") and sid:       # a document: also who can be reached directly
+        ident = LIVE.h.identity()
+        more = {"me": f"{ident['user']}~{ident['tag']}" if ident else "", "peers": LIVE.peers(sid, did) if ident else []}
+    else:
+        more = {}
     ids = [sid] if b.get("one") and sid else [x["sid"] for x in LIVE.groups()]
     return jsonify(v={i: LIVE.v.get(i, 0) for i in ids}, g={i: LIVE.g.get(i, 0) for i in ids},
-                   online={i: [{k: p[k] for k in ("id", "name", "reader", "did")} for p in LIVE.online(i)] for i in ids})
+                   online={i: [{k: p[k] for k in ("id", "name", "reader", "did")} for p in LIVE.online(i)] for i in ids}, **more)
+
+
+@app.post("/api/shares/<sid>/docs/<did>/peer")
+def doc_peer(sid, did):
+    """What somebody else wrote reached this window directly (static/direct.js): keep it here too, before GitHub brings it."""
+    b = request.get_json(silent=True) or {}
+    key, frm, ops = str(b.get("key") or ""), b.get("from"), b.get("ops")
+    g, ident = next((x for x in LIVE.groups() if x["sid"] == sid), None), LIVE.h.identity()
+    if not g or not ident or not livemod.KEY_RE.match(key) or key == f"{ident['user']}~{ident['tag']}" or sharing.au_base(key) not in g["members"]:
+        return error("This person can't write in this document.", 403)
+    if not isinstance(frm, int) or frm < 0 or not isinstance(ops, list):
+        return error("Not valid.")
+    v0 = LIVE.v.get(sid, 0)
+    LIVE.h.apply(sid, did, key, frm, ops[:2000])
+    db = get_db()
+    _row, st = _load_share(db, sid)
+    n = len(((((st or {}).get("docs") or {}).get(did) or {}).get("ops") or {}).get(key) or [])
+    return jsonify(ok=True, n=n, v0=v0, v=LIVE.v.get(sid, 0))
 
 
 def live_loop():

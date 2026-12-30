@@ -6,12 +6,17 @@ short file per computer:
 
     {"papershelf_live": 1, "user": "alice", "tag": "1a2b3c4d", "name": "Alice", "at": 1780000000, "on": true,
      "where": {"sid": group, "did": document, "a": [character the cursor is after]},
+     "rtc": {"win": window, "pk": public key, "sig": {"bob~5e6f7a8b": "encrypted for bob"}},
      "rev": {group: number},                       it changes when Alice's complete copy of the group has something new of hers
      "docs": {group: {document: {log: {"from": n, "ops": [...]}}}}}     what she wrote in the last moments
 
 The others look at it every second or two while they work with her (an unchanged file costs nothing: GitHub answers 304), and get
 the complete copy only when "rev" says there is something in it. The complete copy stays the only record: whatever is missed here
 arrives with it. Nothing is written or read while no PaperShelf window is visible.
+
+Those who have the same document open also try to open a direct line between their two windows (static/direct.js): then each letter goes
+straight from one to the other, and GitHub only has to keep the record. "rtc" is what the two windows need to find each other; the
+network addresses in it are encrypted, so that only the person they are for can read them.
 
 The address of the small gist travels in the group ("live" in the state). A reader is in no list of the group: they tell its
 creator with a comment, as those who join do. GitHub says who owns a gist, so nobody can appear online as somebody else.
@@ -30,10 +35,25 @@ import sharing
 DESCRIPTION = "PaperShelf online (managed by the PaperShelf app – who is online and the latest edits)"
 FRESH = 300            # seconds after which somebody who says nothing is no longer online
 HEARTBEAT = 110
+DIRECT_EVERY = 15      # seconds between two writes of the small file when everybody who is in the document gets the words directly
 MAX_TAIL = 250_000     # characters of recent edits in the small file; what is longer travels with the complete copy
 TAG_RE = re.compile(r"^[a-z0-9]{3,12}$")
 FILE_RE = re.compile(r"^live-([a-z0-9]{3,12})\.json$")
+KEY_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})~[a-z0-9]{3,12}$")
+B64_RE = re.compile(r"^[A-Za-z0-9+/]+={0,2}$")
 log = logging.getLogger("papershelf")
+
+
+def clean_rtc(x):
+    """What a window needs to be reached directly by the others (see static/direct.js), checked, or None."""
+    if not isinstance(x, dict) or not re.match(r"^[a-z0-9]{4,20}$", str(x.get("win") or "")):
+        return None
+    pk = x.get("pk")
+    if not isinstance(pk, str) or len(pk) > 200 or not B64_RE.match(pk):
+        return None
+    sig = x.get("sig") if isinstance(x.get("sig"), dict) else {}
+    ok = {k: v for k, v in list(sig.items())[:40] if KEY_RE.match(str(k)) and isinstance(v, str) and len(v) <= 12_000 and B64_RE.match(v)}
+    return {"win": x["win"], "pk": pk, "sig": dict(list(ok.items())[:8])}
 
 
 def clean(raw, user: str, tag: str):
@@ -46,11 +66,12 @@ def clean(raw, user: str, tag: str):
         return None
     at = d.get("at")
     out = {"user": user, "tag": tag, "name": " ".join(str(d.get("name") or "").split())[:60], "on": d.get("on") is True,
-           "at": at if isinstance(at, (int, float)) and not isinstance(at, bool) and 0 <= at < 1e11 else 0, "where": None, "rev": {}, "docs": {}}
+           "at": at if isinstance(at, (int, float)) and not isinstance(at, bool) and 0 <= at < 1e11 else 0, "where": None, "rtc": None, "rev": {}, "docs": {}}
     w = d.get("where")
     if isinstance(w, dict) and sharing.ID_RE.match(str(w.get("sid") or "")) and re.match(r"^[a-f0-9]{8,32}$", str(w.get("did") or "")):
         a = w.get("a")
         out["where"] = {"sid": w["sid"], "did": w["did"], "a": [a[0], a[1]] if sharing._id_ok(a) else None, "t": str(w.get("t") or "")[:30]}
+        out["rtc"] = clean_rtc(d.get("rtc"))
     for sid, r in list((d.get("rev") if isinstance(d.get("rev"), dict) else {}).items())[:300]:
         if sharing.ID_RE.match(str(sid)) and isinstance(r, int):
             out["rev"][sid] = r
@@ -78,21 +99,21 @@ class Live:
         self.v, self.g = {}, {}            # group -> how many times something changed (anything / other than documents)
         self.edited, self.cur, self.sent, self.pub = {}, {}, {}, {}      # my logs: (sid, did, log) -> numbers of operations
         self.rev, self.rev_sent = {}, {}
-        self.last, self.last_on, self.last_where, self.last_write, self.hold = None, False, None, -1e9, 0.0
+        self.last, self.last_on, self.last_where, self.last_rtc, self.last_write, self.hold = None, False, None, None, -1e9, 0.0
         self.cache, self.cache_t = None, -1e9
         self.polled = {}
         self.mine = None                   # (user, tag) of this computer
 
     # ------------------------------------------------------------- what the windows tell
-    def ping(self, win, vis, sid=None, did=None, a=None, at=""):
+    def ping(self, win, vis, sid=None, did=None, a=None, at="", rtc=None, direct=()):
         with self.lock:
             old = self.ui.get(win)
-            self.ui[win] = {"t": time.monotonic(), "vis": bool(vis), "sid": sid, "did": did, "a": a, "at": at}
+            self.ui[win] = {"t": time.monotonic(), "vis": bool(vis), "sid": sid, "did": did, "a": a, "at": at, "rtc": rtc, "direct": set(direct)}
             if vis:
                 self.seen_ui = time.monotonic()
             if len(self.ui) > 30:
                 self.ui = {k: v for k, v in self.ui.items() if time.monotonic() - v["t"] < 300}
-        if not old or old["vis"] != bool(vis) or old["did"] != did:
+        if not old or old["vis"] != bool(vis) or old["did"] != did or self._new_rtc(old["rtc"], rtc):
             self.wake.set()
             if vis:
                 self.look.set()
@@ -104,7 +125,14 @@ class Live:
         """The document open in a visible window, or None."""
         with self.lock:
             c = [w for w in self.ui.values() if w["vis"] and w["sid"] and w["did"] and time.monotonic() - w["t"] < 25]
-        return max(c, key=lambda w: w["t"]) if c else None
+        return max(c, key=lambda w: (w["at"] or "", w["t"])) if c else None        # of two windows, the one whose cursor moved last
+
+    @staticmethod
+    def _new_rtc(old, new) -> bool:
+        """Is there something in `new` that the others have not seen yet? (What only disappears can wait.)"""
+        if not new:
+            return False
+        return not old or old["pk"] != new["pk"] or any(old["sig"].get(k) != v for k, v in new["sig"].items())
 
     # ------------------------------------------------------------- what the app tells
     def bump(self, sid, other=False):
@@ -172,12 +200,20 @@ class Live:
                       "did": w["did"] if w else "", "a": w["a"] if w else None, "t": w["t"] if w else ""}
         return sorted(out.values(), key=lambda x: (x["reader"], x["name"].lower()))
 
+    def peers(self, sid, did) -> list:
+        """Every computer that has this document open now, my other ones too: [{k, name, reader, rtc}]."""
+        g = next((x for x in self.groups() if x["sid"] == sid), None)
+        with self.lock:
+            recs = [r for r in self.recs.values() if r["where"] and r["where"]["sid"] == sid and r["where"]["did"] == did]
+        return sorted(({"k": f"{r['user']}~{r['tag']}", "name": g["names"].get(r["user"]) or r["name"] or r["user"], "reader": r["user"] not in g["members"], "rtc": r["rtc"]}
+                       for r in recs if g and self._fresh(r) and (r["user"] in g["live"] or r["user"] == g["me"])), key=lambda x: x["k"])
+
     def known(self, user) -> bool:
         with self.lock:
             return any(k[0] == user for k in self.recs)
 
     # ------------------------------------------------------------- telling the others
-    def _due(self, on, where, groups):
+    def _due(self, on, where, groups, h=None):
         since, gap = time.monotonic() - self.last_write, sharing.BUDGET.gap()
         if on != self.last_on:
             return since >= 1
@@ -187,12 +223,20 @@ class Live:
         key = (where or {}).get("sid"), (where or {}).get("did")
         if key != ((self.last_where or {}).get("sid"), (self.last_where or {}).get("did")):
             return since >= (max(gap, 1.5) if any(busy.values()) else 8)
+        if where and any(busy.values()) and self._new_rtc(self.last_rtc, h and h["rtc"]):
+            return since >= max(gap, 1.0)                    # somebody is waiting for this to open the direct line
+        direct = h["direct"] if h else set()
+        others = [p["k"] for p in self.peers(where["sid"], where["did"])] if where and direct else []
+        fed = (where["sid"], where["did"]) if others and direct.issuperset(others) else None      # everybody who is in it already has the words
         with self.lock:
-            ops = any(busy.get(k[0]) and self.cur.get(k, 0) > self.sent.get(k, 0) for k in self.edited)
+            new = [k for k in self.edited if busy.get(k[0]) and self.cur.get(k, 0) > self.sent.get(k, 0)]
+            ops = any(k[:2] != fed for k in new)
             rev = any(busy.get(s) and r != self.rev_sent.get(s) for s, r in self.rev.items())
         if ops or rev:
             return since >= gap
-        if where and where.get("a") != (self.last_where or {}).get("a") and any(p["did"] == where["did"] for p in busy.get(where["sid"], [])):
+        if new:
+            return since >= max(gap, DIRECT_EVERY)
+        if where and not fed and where.get("a") != (self.last_where or {}).get("a") and any(p["did"] == where["did"] for p in busy.get(where["sid"], [])):
             return since >= max(3.0, gap * 2)
         return since >= HEARTBEAT
 
@@ -209,7 +253,7 @@ class Live:
             return
         h = self.here() if on else None
         where = {"sid": h["sid"], "did": h["did"], "a": h["a"], "t": h["at"]} if h and any(g["sid"] == h["sid"] for g in groups) else None
-        if not leaving and not self._due(on, where, groups):
+        if not leaving and not self._due(on, where, groups, h):
             return
         gh = sharing.GitHub(ident["token"], timeout=4 if leaving else 15)
         gid = self.h.get_gist(ident["user"])
@@ -238,6 +282,9 @@ class Live:
                 short.append(((sid, did, key), frm + len(ops)))
         body = {"papershelf_live": 1, "user": ident["user"], "tag": ident["tag"], "name": ident["name"], "at": round(sharing.github_time()),
                 "on": on, "where": where, "rev": rev, "docs": docs}
+        rtc = h["rtc"] if where else None
+        if rtc:
+            body["rtc"] = rtc
         text = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
         self.last_write = time.monotonic()
         r = gh._req("PATCH", f"{sharing.API}/gists/{gid}", headers=gh._headers(), json={"files": {f"live-{ident['tag']}.json": {"content": text}}})
@@ -250,7 +297,7 @@ class Live:
             self.hold = time.monotonic() + (2 if r.status_code == 409 else 60)
             return
         with self.lock:
-            self.last_on, self.last_where, self.rev_sent = on, where, rev
+            self.last_on, self.last_where, self.last_rtc, self.rev_sent = on, where, rtc, rev
             for k, n in short:
                 self.sent[k] = max(self.sent.get(k, 0), n)
             for k in cur:
