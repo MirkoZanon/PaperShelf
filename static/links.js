@@ -61,7 +61,7 @@ const Links = (() => {
     const give = (e, id) => { let k = id; for (let n = 2; ids.has(k); n++) k = `${id}-${n}`; ids.add(k); e.id = ID + k; const p = e.closest('.dx-tabpart'); I.at.set(k, p ? parts.indexOf(p) : -1); return k; };
     art.querySelectorAll('.dx-refs > li').forEach(li => { if (li.dataset.ref) give(li, 'ref-' + li.dataset.ref); });
     const title = art.firstElementChild?.matches('h1') ? art.firstElementChild : null;
-    const ixs = [...art.querySelectorAll('.dx-ix')], ixHead = new Set(ixs.map(x => near(x, 'previousElementSibling')).filter(e => e && e !== title && /^H[1-6]$/.test(e.tagName)));
+    const ixs = [...art.querySelectorAll('.dx-ix')], ixHead = new Set(ixs.map(x => near(x, 'previousElementSibling')).filter(e => e && e !== title && (/^H[1-6]$/.test(e.tagName) || e.matches('.dx-tabh'))));
     // headings and captions, in the order of the text
     const seen = new Set(), heads = [];
     for (const e of art.querySelectorAll('h1, h2, h3, h4, h5, h6, p, .dx-tabh')) {

@@ -383,6 +383,33 @@ def split_tabs(text: str) -> list:
     return [(n, "\n".join(b)) for n, b in out] or [("", "")]
 
 
+# the same rules as in static/docs.js (sameTitle, autoRefs, ownHead): a title is never written twice
+_REFS_WORDS = re.compile(r"(?:list of |cited )?references?(?: list| cited)?|bibliograph(?:y|ies)|works cited|cited (?:works|literature)|literature(?: cited)?|riferimenti(?: bibliografici)?|bibliografia|referenze")
+
+
+def _title_key(t: str) -> str:
+    t = re.sub(r"\{[^{}\n]*\}|<[^<>\n]*>", "", t or "").lower()
+    return re.sub(r"^\d+(?: \d+)* (?=\D)", "", re.sub(r"[\W_]+", " ", t).strip())
+
+
+def _refs_title(t: str) -> bool:
+    return bool(_REFS_WORDS.fullmatch(_title_key(t)))
+
+
+def same_title(a: str, b: str) -> bool:
+    return bool(_title_key(a)) and (_title_key(a) == _title_key(b) or (_refs_title(a) and _refs_title(b)))
+
+
+def _place_refs(bodies: list) -> list:
+    """[(name, body)]: without a place for the bibliography, a tab called References with nothing in it (or only its title) is the place."""
+    if any(REFS_RE.search(b) for _n, b in bodies):
+        return bodies
+    for i, (name, body) in enumerate(bodies):
+        if _refs_title(name) and (not body.strip() or ("\n" not in body.strip() and _refs_title(body))):
+            return bodies[:i] + [(name, body.rstrip() + "\n\n<!-- references -->")] + bodies[i + 1:]
+    return bodies
+
+
 def tabs_text(text: str, only=None, heads: bool = False, breaks: bool = False, restart=()) -> str:
     """The text to export: every tab (or only one, or a list of them), with the tab names as headings if asked, a page break between tabs if asked.
     restart: the tabs where the page numbers begin again from 1 (always on a new page)."""
@@ -392,11 +419,10 @@ def tabs_text(text: str, only=None, heads: bool = False, breaks: bool = False, r
     pick = range(len(parts)) if only is None else [k for k in ([only] if isinstance(only, int) else only) if 0 <= k < len(parts)] or range(len(parts))
     named = any((m := doclinks.IX_RE.match(l)) and m.group(3) for l in text.split("\n"))          # a list leaves some tabs out: it has to know which text is of which tab
     out, again = "", False
-    for k in pick:
-        name, body = parts[k]
+    for k, (name, body) in zip(pick, _place_refs([parts[k] for k in pick])):
         again = again or k in restart          # an empty tab is left out: the next one begins again in its place
         body = body.strip("\n")
-        if heads and name:
+        if heads and name and not same_title(name, next((l for l in body.split("\n") if l.strip()), "")):          # not over the same title
             body = f"# {name}\n\n{body}"
         if body.strip():
             sep = NEW_NUMBERS if again else PAGE_BREAK if breaks else ""
@@ -457,9 +483,9 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
         if word is not None and lines:
             lines[0] = re.sub(r"^(\d+\. |- )", lambda m: m.group(1) + "\u2065B\u2065", lines[0], count=1)
             lines[-1] += "\u2065E\u2065"
-        last = next((x for x in reversed(body.split("\n")) if x.strip()), "") if place else ""
+        last = next((x for x in reversed(body.split("\n")) if x.strip() and not x.startswith(doclinks.IN_TAB)), "")
         lv = [len(m) for m in re.findall(r"^(#{1,6})\s", body, re.M)]          # a title as the main ones
-        L += ([] if re.match(r"#{1,6}\s", last) else ["#" * min(lv or [2]) + " References", ""]) + lines + [""]          # under a title of the writer's own, no other title
+        L += ([] if _refs_title(last) or (place and re.match(r"#{1,6}\s", last)) else ["#" * min(lv or [2]) + " References", ""]) + lines + [""]          # under a title of the writer's own, no other title
     if place and after.strip():
         L += [after.strip("\n"), ""]
     if word is None:
