@@ -78,6 +78,7 @@ ID_RE = re.compile(r"^[a-f0-9]{12}$")
 GIST_DESCRIPTION = "PaperShelf shared labels (managed by the PaperShelf app – titles and DOIs only)"
 JOIN_PREFIX = "PaperShelf sharing:"
 META_KEYS = ("doi", "title", "authors", "year", "journal", "journal_abbr", "volume", "issue", "pages", "publisher", "arxiv_id", "url", "type")
+META_EXTRA = ("isbn", "edition", "editors")      # 4.55: only when there is something, so the papers of older versions stay the same
 
 
 class ShareError(Exception):
@@ -128,6 +129,7 @@ def clean_meta(meta: dict) -> dict:
                 out[k] = None
         else:
             out[k] = str(v or "")[:600 if k == "title" else 300]
+    out.update({k: str(meta[k])[:300] for k in META_EXTRA if meta.get(k)})
     return out
 
 

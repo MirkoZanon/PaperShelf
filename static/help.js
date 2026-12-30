@@ -36,7 +36,7 @@ const Help = (() => {
         <li><b>Many</b>: paste several lines, or <b>⋯ → Add many at once</b>.</li>
         <li><b>PDF files</b>: drop them anywhere on the window; the DOI inside fills in the details.</li>
         <li><b>From the browser</b>: drag the two buttons from <b>Settings → General → Browser buttons</b> to your bookmarks bar.</li>
-        <li>Wrong details? Edit any field, or <b>↻ Update metadata</b>. The same DOI is never added twice.</li></ul>
+        <li>Wrong details? Open the paper → <b>Edit details</b>: each type (article, book, chapter…) has its own fields, and the names of authors already in your library are suggested as you type. Or <b>↻ Update metadata</b>. The same DOI is never added twice.</li></ul>
       <h4>Abstracts</h4>
       <p>PaperShelf looks for the abstract of every paper you add and shows it in the paper's details. For papers already in the library: <b>✓ Abstracts</b> above the list looks for all the missing ones. It uses public sources (arXiv, Europe PMC / PubMed, Crossref, OpenAlex, Semantic Scholar), the publisher's page and your PDF. Some papers have none, such as letters and editorials.</p>
       <h4>Labels</h4>
@@ -47,7 +47,7 @@ const Help = (() => {
       <h4>Library views</h4>
       <ul><li><b>Reading list</b>: what you read or want to read. Opening a PDF moves a paper to <i>Reading now</i>; <b>✓ Read</b> takes it off the list but keeps it in the Library. <b>Drag the papers</b> into the order you want to read them, also from <i>To read</i> to <i>Reading now</i>, or right-click → <b>↕ Move</b>.</li>
         <li><b>All papers</b>: everything, with the Map and the review Table. <b>Discover</b>: suggestions.</li>
-        <li><b>No grouping</b> above the list can group papers by label or by label combination.</li></ul>
+        <li><b>No grouping</b> above the list can group papers by label, by label combination or by author.</li></ul>
       <h4>Keywords, search, status</h4>
       <ul><li><b>Keywords</b> are filled in automatically; click one to filter. <b>✎</b> next to <i>Keywords</i> merges or renames variants across the whole library.</li>
         <li><b>Search</b> (${kbd('/')}) looks in titles, authors, notes <b>and inside your PDFs</b>. Several words must all appear; "quotes" for a phrase.</li>

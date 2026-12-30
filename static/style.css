@@ -145,7 +145,7 @@ main { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
 .fld input:focus, .fld textarea:focus, .fld select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .fld textarea[data-f=title] { font-weight: 600; font-size: 15px; }
 .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
-.grid3 .span2 { grid-column: span 2; }
+.grid3 .span2 { grid-column: span 2; } .grid3 .span3 { grid-column: 1 / -1; }
 .kw-edit { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 6px; }
 .kw-edit .chip { display: inline-flex; align-items: center; gap: 3px; color: var(--text); font-size: 12.5px; padding: 2px 4px 2px 8px; }
 .kw-edit .chip button { border: 0; background: none; cursor: pointer; color: var(--muted); padding: 0 3px; }
@@ -2629,6 +2629,11 @@ body.pdf-window .app { display: none; } body.pdf-window { background: var(--bg);
 
 /* 3.13 authors as rows */
 .au-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; margin-bottom: 6px; align-items: center; }
+.au-row { position: relative; }
+.au-menu { position: absolute; z-index: 30; top: 100%; left: 24px; right: 40px; margin-top: 3px; max-height: 236px; overflow-y: auto; background: linear-gradient(var(--panel), var(--panel)), var(--bg); border: 1px solid var(--border); border-radius: 9px; box-shadow: 0 10px 28px rgba(15,20,30,.18); padding: 4px; }
+.au-menu [data-auk] { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 9px; border-radius: 6px; cursor: pointer; font-size: 13.5px; }
+.au-menu [data-auk]:hover, .au-menu .on { background: var(--accent-soft); } .au-menu small { color: var(--muted); flex: none; }
+.en-isbn { display: block; color: var(--danger, #c0392b); margin-top: 3px; } .en-isbn[hidden] { display: none; } .en-more { margin-bottom: 4px; }
 .au-row .input { width: 100%; min-width: 0; }
 .au-row.bad [data-au=family] { border-color: var(--danger, #c0392b); }
 .au-b { padding: 4px 7px; line-height: 1; height: 30px; display: inline-flex; align-items: center; }

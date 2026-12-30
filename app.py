@@ -81,11 +81,11 @@ if sys.stdout is None or sys.stderr is None:  # started without a console (Windo
         sys.stdout = sys.stderr = open(os.devnull, "w")
 
 TEXT_FIELDS = ["title", "journal", "journal_abbr", "volume", "issue", "pages", "publisher", "type", "doi",
-               "arxiv_id", "url", "abstract", "pdf_url", "notes", "status"]
+               "arxiv_id", "url", "abstract", "pdf_url", "notes", "status", "isbn", "edition", "editors"]
 JSON_FIELDS = ["authors", "keywords"]
 STATUSES = {"to_read", "reading", "read"}
 META_FIELDS = ["title", "authors", "year", "journal", "journal_abbr", "volume", "issue", "pages", "publisher",
-               "type", "doi", "arxiv_id", "url", "abstract", "pdf_url"]
+               "type", "doi", "arxiv_id", "url", "abstract", "pdf_url", "isbn", "edition", "editors"]
 CITATION_FIELDS = ["openalex_id", "refs", "related", "cited_by_count"]
 SECRET_SETTINGS = {"sync_token", "openalex_key", "core_key", "share_token", "share_accounts", "inbox", "inbox_pending", "vault"}
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
@@ -174,6 +174,8 @@ NEW_PAPER_COLUMNS = {
     "queue": "REAL",
     # 4.12: "new …" = its abstract is to be looked for, otherwise when it was last looked for
     "abstract_at": "TEXT NOT NULL DEFAULT ''",
+    # 4.55: details of books and chapters; editors = "Smith, Anna; Jones, B."
+    "isbn": "TEXT NOT NULL DEFAULT ''", "edition": "TEXT NOT NULL DEFAULT ''", "editors": "TEXT NOT NULL DEFAULT ''",
 }
 NEW_GROUP_COLUMNS = {"uid": "TEXT", "updated_at": "TEXT NOT NULL DEFAULT ''", "color": "TEXT NOT NULL DEFAULT ''",
                      "review": "TEXT NOT NULL DEFAULT ''"}
@@ -1198,7 +1200,7 @@ def refresh_paper(pid):
     if not p:
         return error("Paper not found", 404)
     body = request.get_json(silent=True) or {}
-    query = (body.get("input") or "").strip() or p["doi"] or p["arxiv_id"] or p["url"] or p["title"]
+    query = (body.get("input") or "").strip() or p["doi"] or p["arxiv_id"] or p["isbn"] or p["url"] or p["title"]
     try:
         meta = metadata.resolve(query, get_settings(db)["email"])
     except metadata.MetadataError as exc:
@@ -3978,7 +3980,7 @@ def _my_author(st, ident) -> str | None:
 
 
 def _share_meta(p: dict) -> dict:
-    return {k: p.get(k) for k in sharing.META_KEYS}
+    return {k: p.get(k) for k in sharing.META_KEYS + sharing.META_EXTRA}
 
 
 def _local_index(db):

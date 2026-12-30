@@ -74,6 +74,35 @@ def _nlm(s: str) -> str:
     return re.sub(r"\s+", " ", (s or "").replace(".", "")).strip()
 
 
+def editors_of(p) -> list:
+    """The editors of a book, kept as "Smith, Anna; Jones, B.", in the shape of the authors."""
+    v = p.get("editors") or ""
+    out = []
+    for x in str(v).split(";"):
+        fam, _, giv = x.partition(",")
+        if fam.strip():
+            out.append({"family": fam.strip(), "given": giv.strip()})
+    return out
+
+
+def edition_text(raw) -> str:
+    """"2", "2nd ed." or "Second edition" -> "2nd" / "Second"; a first edition is not said."""
+    s = re.sub(r"[\s,.]*\b(ed|edn|edition)\b\.?$", "", str(raw or "").strip(), flags=re.I).strip()
+    if s.lower() in ("1", "1st", "first"):
+        return ""
+    if s.isdigit():
+        n = int(s)
+        return s + ("th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th"))
+    return s
+
+
+def _and(names, last=" & ", many=None) -> str:
+    """A, B & C"""
+    if len(names) < 2:
+        return "".join(names)
+    return ", ".join(names[:-1]) + ((many or last) if len(names) > 2 else last) + names[-1]
+
+
 class _Ctx:
     def __init__(self, p):
         self.title = " ".join((p.get("title") or "Untitled").split())
@@ -92,6 +121,10 @@ class _Ctx:
         self.article = self.typ == "article" and bool(self.journal)
         self.preprint = self.typ == "preprint"
         self.contained = self.typ in ("conference", "chapter") and bool(self.journal)
+        self.editors = editors_of(p) if self.contained else []
+        self.eds = "eds" if len(self.editors) > 1 else "ed"
+        self.edition = edition_text(p.get("edition")) if self.typ in ("book", "chapter") else ""
+        self.version = str(p.get("edition") or "").strip() if self.typ == "dataset" else ""
         self.source = self.journal or self.publisher  # e.g. arXiv / bioRxiv for preprints
 
 
@@ -130,6 +163,8 @@ def style_apa(p):
     def title():
         if c.preprint and c.arxiv:
             o(c.title, "i")(f" (arXiv:{c.arxiv}).")
+        elif italic_title and (c.edition or c.version or (c.typ == "report" and c.iss)):
+            o(c.title, "i")(f" ({c.edition} ed.)." if c.edition else f" (Version {re.sub(r'(?i)^v(ersion|er)?[. ]*(?=[0-9])', '', c.version)})." if c.version else f" (Report No. {c.iss}).")
         else:
             o(_end(c.title), "i" if italic_title else "")
 
@@ -149,9 +184,13 @@ def style_apa(p):
             o(f", {c.pages}")
         o(".")
     elif c.contained:
-        o(" In ")(c.journal, "i")
-        if c.pages:
-            o(f" (pp. {c.pages})")
+        o(" In ")
+        if c.editors:
+            o(_and([ini_fam(a) for a in c.editors], " & ", ", & ") + (" (Eds.), " if len(c.editors) > 1 else " (Ed.), "))
+        o(c.journal, "i")
+        paren = ", ".join(x for x in (f"{c.edition} ed." if c.edition else "", f"pp. {c.pages}" if c.pages else "") if x)
+        if paren:
+            o(f" ({paren})")
         o(".")
         if c.publisher and c.publisher.lower() not in c.journal.lower():
             o(" " + _end(c.publisher))
@@ -188,13 +227,15 @@ def style_nature(p):
     elif c.preprint:
         o(_end(c.title) + f" Preprint at {c.link}" + (f" ({c.year})." if c.year else "."))
     elif c.contained:
-        o(_end(c.title) + " in ")(c.journal, "i")
+        o(_end(c.title) + " in ")(c.journal, "i")(f" {c.edition} edn" if c.edition else "")
+        if c.editors:
+            o(f" ({c.eds}{'' if len(c.editors) > 1 else '.'} {_and([fam_ini(a) for a in c.editors])})")
         if c.pages:
             o(f" {c.pages}")
         paren = ", ".join(x for x in (c.publisher, c.year) if x)
         o(f" ({paren})." if paren else ".")
     else:
-        o(c.title, "i")
+        o(c.title, "i")(f" {c.edition} edn" if c.edition else "")
         paren = ", ".join(x for x in (c.publisher, c.year) if x)
         o(f" ({paren})." if paren else ".")
     return o.segs
@@ -218,11 +259,14 @@ def _science_like(p, max_authors):
         o(" [Preprint]" + (f" ({c.year})." if c.year else ".") + (f" {c.link}." if c.link else ""))
     elif c.contained:
         o(c.title + ", in ")(c.journal, "i")
-        o(f" ({', '.join(x for x in (c.publisher, c.year) if x)})" if (c.publisher or c.year) else "")
+        if c.editors:
+            o(", " + ", ".join(ini_fam(a) for a in c.editors) + f", {c.eds.capitalize()}.")
+        paren = ", ".join(x for x in (c.publisher, f"{c.edition} ed." if c.edition else "", c.year) if x)
+        o(f" ({paren})" if paren else "")
         o(f", pp. {c.pages}." if c.pages else ".")
     else:
         o(c.title, "i")
-        paren = ", ".join(x for x in (c.publisher, c.year) if x)
+        paren = ", ".join(x for x in (c.publisher, f"{c.edition} ed." if c.edition else "", c.year) if x)
         o(f" ({paren})." if paren else ".")
     return o.segs
 
@@ -257,12 +301,14 @@ def style_cell(p):
     elif c.preprint:
         o(_end(c.title) + f" Preprint at {c.source or 'a preprint server'}.")
     elif c.contained:
-        o(_end(c.title) + " In ")(c.journal, "i")
+        o(_end(c.title) + " In ")(c.journal, "i")(f", {c.edition} ed." if c.edition else "")
+        if c.editors:
+            o(", " + _and([fam_ini_compact(a) for a in c.editors], " and ", ", and ") + f", {c.eds}.")
         if c.publisher:
             o(f" ({c.publisher})")
         o(f", pp. {c.pages}." if c.pages else ".")
     else:
-        o(c.title, "i")(f" ({c.publisher})." if c.publisher else ".")
+        o(c.title, "i")(f", {c.edition} ed." if c.edition else "")(f" ({c.publisher})." if c.publisher else ".")
     if c.link:
         o(f" {c.link}.")
     return o.segs
@@ -283,12 +329,14 @@ def style_royalsociety(p):
     elif c.preprint:
         o(_end(c.title) + " ")(c.source or "Preprint", "i")(".")
     elif c.contained:
-        o(_end(c.title) + " In ")(c.journal, "i")
+        o(_end(c.title) + " In ")(c.journal, "i")(f", {c.edition} edn" if c.edition else "")
+        if c.editors:
+            o(f" ({c.eds} " + ", ".join(fam_nlm(a) for a in c.editors) + ")")
         o(f", pp. {c.pages}." if c.pages else ".")
         if c.publisher:
             o(" " + _end(c.publisher))
     else:
-        o(_end(c.title), "i")
+        o(_end(c.title), "i")(f" {c.edition} edn." if c.edition else "")
         if c.publisher:
             o(" " + _end(c.publisher))
     if c.doi:
@@ -317,12 +365,14 @@ def style_jneurosci(p):
         if c.doi:
             o(f" doi: {c.doi}.")
     elif c.contained:
-        o(_end(c.title) + f" In: {c.journal}")
+        o(_end(c.title) + f" In: {c.journal}" + (f", {c.edition} ed." if c.edition else ""))
+        if c.editors:
+            o(" (" + ", ".join(fam_nlm(a) for a in c.editors) + f", {c.eds})")
         o(f", pp {c.pages}." if c.pages else ".")
         if c.publisher:
             o(" " + _end(c.publisher))
     else:
-        o(_end(c.title))
+        o(_end(c.title))(f" {c.edition} ed." if c.edition else "")
         if c.publisher:
             o(" " + _end(c.publisher))
     return o.segs
@@ -342,11 +392,14 @@ def style_elife(p):
     elif c.preprint:
         o(_end(c.title) + " ")(c.source or "Preprint", "i")(".")
     elif c.contained:
-        o(_end(c.title) + " In: ")(c.journal, "i")
+        o(_end(c.title) + " In: ")
+        if c.editors:
+            o(", ".join(fam_nlm(a) for a in c.editors) + (", editors. " if len(c.editors) > 1 else ", editor. "))
+        o(c.journal, "i")(f". {c.edition} ed" if c.edition else "")
         o(f". {_end(c.publisher)}" if c.publisher else ".")
         o(f" p. {c.pages}." if c.pages else "")
     else:
-        o(_end(c.title), "i")
+        o(_end(c.title), "i")(f" {c.edition} ed." if c.edition else "")
         if c.publisher:
             o(" " + _end(c.publisher))
     if c.doi:
@@ -375,12 +428,13 @@ def style_vancouver(p):
     elif c.preprint:
         o(f"{c.title} [Preprint]. {c.source or 'Preprint server'}" + (f"; {c.year}." if c.year else "."))
     elif c.contained:
-        o(_end(c.title) + f" In: {_end(c.journal)}")
+        eds = ", ".join(fam_nlm(a) for a in c.editors) + (", editors. " if len(c.editors) > 1 else ", editor. ") if c.editors else ""
+        o(_end(c.title) + f" In: {eds}{_end(c.journal)}" + (f" {c.edition} ed." if c.edition else ""))
         o(f" {c.publisher};" if c.publisher else "")
         o(f" {c.year}." if c.year else "")
         o(f" p. {c.pages}." if c.pages else "")
     else:
-        o(_end(c.title))
+        o(_end(c.title))(f" {c.edition} ed." if c.edition else "")
         o(f" {c.publisher};" if c.publisher else "")
         o(f" {c.year}." if c.year else "")
     if c.doi:
@@ -698,6 +752,10 @@ def bibtex_entry(p, used: set, tags=None) -> str:
         f("booktitle", container)
     elif typ == "preprint" and container:
         f("howpublished", container)
+    elif typ == "book":
+        f("series", container)
+    f("editor", " and ".join(f"{a['family']}, {a['given']}" if a["given"] else f"{{{a['family']}}}" for a in editors_of(p)))
+    f("edition", edition_text(p.get("edition")) if typ in ("book", "chapter") else "")
     f("year", p.get("year"))
     f("volume", p.get("volume"))
     f("number", p.get("issue"))
@@ -706,6 +764,7 @@ def bibtex_entry(p, used: set, tags=None) -> str:
     if p.get("arxiv_id"):
         f("eprint", p["arxiv_id"], raw=True)
         f("archivePrefix", "arXiv", raw=True)
+    f("isbn", p.get("isbn"), raw=True)
     f("doi", p.get("doi"), raw=True)
     f("url", p.get("url"), raw=True)
     f("keywords", ", ".join(list(p.get("keywords") or []) + list(tags or [])))
@@ -752,6 +811,10 @@ def ris(papers, tags_for=None) -> str:
         if len(pages) > 1:
             add("EP", pages[1])
         add("PB", p.get("publisher"))
+        for a in editors_of(p):
+            add("A2", f"{a['family']}, {a['given']}".rstrip(", "))
+        add("ET", p.get("edition"))
+        add("SN", p.get("isbn"))
         add("DO", p.get("doi"))
         add("UR", p.get("url"))
         add("AB", p.get("abstract"))
@@ -780,10 +843,12 @@ def csl_json(papers) -> str:
               "title": p.get("title") or ""}
         if _authors(p):
             it["author"] = [{"family": a["family"], "given": a.get("given", "")} for a in _authors(p)]
+        if editors_of(p):
+            it["editor"] = editors_of(p)
         if p.get("year"):
             it["issued"] = {"date-parts": [[int(p["year"])]]}
         for key, field in (("container-title", "journal"), ("container-title-short", "journal_abbr"),
-                           ("volume", "volume"), ("issue", "issue"), ("page", "pages"), ("publisher", "publisher"),
+                           ("volume", "volume"), ("issue", "issue"), ("page", "pages"), ("publisher", "publisher"), ("ISBN", "isbn"), ("edition", "edition"),
                            ("DOI", "doi"), ("URL", "url"), ("abstract", "abstract"), ("note", "notes")):
             if p.get(field):
                 it[key] = str(p[field])
@@ -801,7 +866,7 @@ def csv_export(papers, group_paths: dict | None = None, style="apa") -> str:
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["Title", "Authors", "Year", "Journal/Source", "Volume", "Issue", "Pages", "DOI", "URL",
-                "Keywords", "Labels", "Status", "Starred", "Times cited", "PDF file", "Notes", "Reference", "Added"])
+                "Keywords", "Labels", "Status", "Starred", "Times cited", "PDF file", "Notes", "Reference", "Added", "ISBN"])
     for p in papers:
         w.writerow([
             p.get("title", ""), "; ".join(fam_ini(a) for a in _authors(p)), p.get("year") or "",
@@ -809,6 +874,6 @@ def csv_export(papers, group_paths: dict | None = None, style="apa") -> str:
             p.get("url", ""), "; ".join(p.get("keywords") or []),
             "; ".join(group_paths.get(g, "") for g in p.get("group_ids") or []),
             p.get("status", ""), "yes" if p.get("starred") else "", p.get("cited_by_count") or "",
-            p.get("pdf_path", ""), p.get("notes", ""), cite_text(p, style), p.get("added_at", ""),
+            p.get("pdf_path", ""), p.get("notes", ""), cite_text(p, style), p.get("added_at", ""), p.get("isbn", ""),
         ])
     return "﻿" + buf.getvalue()  # BOM so Excel/Numbers read accents correctly

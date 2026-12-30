@@ -7,14 +7,17 @@ const truncate = (s, n) => (s || '').length > n ? s.slice(0, n - 1) + '…' : (s
 const STATUS_LABEL = {to_read: 'To read', reading: 'Reading', read: 'Read'};
 const TYPE_LABEL = {article: 'Journal article', preprint: 'Preprint', conference: 'Conference paper', chapter: 'Book chapter',
   book: 'Book', thesis: 'Thesis', report: 'Report', dataset: 'Dataset', webpage: 'Web page', other: 'Other'};
-const firstFamily = p => (p.authors[0]?.family || '').toLowerCase();
+// by the surname of an author, then the first name, then the year; papers without authors at the end
+const byAuthor = pick => (a, b) => { const x = pick(a.authors), y = pick(b.authors), o = {sensitivity: 'base'};
+  return !x?.family - !y?.family || (x?.family || '').localeCompare(y?.family || '', undefined, o) || (x?.given || '').localeCompare(y?.given || '', undefined, o) || (a.year || 0) - (b.year || 0) || a.title.localeCompare(b.title); };
 // "My order": the place given by dragging; a paper never moved has the one of when it was added, so new papers are at the top
 const queueKey = p => p.queue ?? -Date.parse(p.added_at) / 1000 - p.id * 1e-6;
 const SORTS = {
   added_desc: ['Recently added', (a, b) => b.added_at.localeCompare(a.added_at) || b.id - a.id],
   year_desc: ['Year (newest first)', (a, b) => (b.year || 0) - (a.year || 0) || a.title.localeCompare(b.title)],
   year_asc: ['Year (oldest first)', (a, b) => (a.year || 9999) - (b.year || 9999) || a.title.localeCompare(b.title)],
-  author: ['First author A–Z', (a, b) => firstFamily(a).localeCompare(firstFamily(b)) || (a.year || 0) - (b.year || 0)],
+  author: ['First author A–Z', byAuthor(L => L[0])],
+  last_author: ['Last author A–Z', byAuthor(L => L[L.length - 1])],
   title: ['Title A–Z', (a, b) => a.title.localeCompare(b.title)],
   mine: ['My order (drag the papers)', (a, b) => queueKey(a) - queueKey(b) || b.id - a.id],
 };
@@ -41,7 +44,7 @@ function loadPrefs() {
     state.collapsed = new Set(p.collapsed || []);
     if (['list', 'map', 'discover'].includes(p.mode)) state.mode = p.mode;
     if (p.tab === 'people' || p.tab === 'lab') state.tab = p.tab;
-    state.libScope = p.libScope === 'library' ? 'library' : (p.libScope === 'reading' ? 'reading' : null); state.navMore = !!p.navMore; state.kwOpen = p.kwOpen !== false; state.details = !!p.details; state.arrange = p.arrange || {}; state.grpMode = p.grpMode === 'combo' ? 'combo' : 'each'; state.grpClosed = new Set(p.grpClosed || []); state.grpRank = p.grpRank || {}; state.shareRank = p.shareRank || []; state.closed = new Set(p.v >= 2 ? (p.closed || []) : []); state.sidePin = p.sidePin || {};  // v2.2.1: sections open again once
+    state.libScope = p.libScope === 'library' ? 'library' : (p.libScope === 'reading' ? 'reading' : null); state.navMore = !!p.navMore; state.kwOpen = p.kwOpen !== false; state.details = !!p.details; state.arrange = p.arrange || {}; state.grpMode = ['combo', 'first', 'authors'].includes(p.grpMode) ? p.grpMode : 'each'; state.grpClosed = new Set(p.grpClosed || []); state.grpRank = p.grpRank || {}; state.shareRank = p.shareRank || []; state.closed = new Set(p.v >= 2 ? (p.closed || []) : []); state.sidePin = p.sidePin || {};  // v2.2.1: sections open again once
   } catch (e) { /* storage unavailable */ }
 }
 function savePrefs() {
@@ -173,7 +176,8 @@ function setBusy(btn, busy, label) {
 
 /* ------------------------------------------------------------------ data */
 async function loadLibrary() {
-  const d = await api('/api/library');
+  let d, n;
+  do { n = saves; d = await api('/api/library'); } while (n !== saves);      // a detail was saved in the meantime: this copy is already old
   state.papers = d.papers; state.groups = d.groups; state.shares = byRank((d.shares || []).filter(x => x.kind !== 'doc')); state.docShares = (d.shares || []).filter(x => x.kind === 'doc'); state.settings = d.settings; state.dataDir = d.data_dir;
   applyLook(state.settings.look, state.settings.accent);
   state.styles = d.styles || []; state.platform = d.platform || ''; state.version = d.version || ''; $('#brand-v').textContent = state.version; state.appDir = d.app_dir || '';
@@ -197,8 +201,7 @@ function paperById(id) { return state.papers.find(p => p.id === id); }
 
 function renderAll() {
   renderSidebar(); renderList(); renderMode();
-  const editing = $('#detail-body').contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-  if (state.openId && !editing) renderDetail();
+  if (state.openId && !inDetail()) { if (pressIn) drawLater = true; else renderDetail(); }
   Abstracts.watch();
 }
 
@@ -328,7 +331,7 @@ async function assign(gid, ids, action = 'add') {
 /* ------------------------------------------------------------------ filtering */
 function haystack(p) {
   return [p.title, p.authors.map(a => `${a.given} ${a.family}`).join(' '), p.journal, p.year, p.doi,
-    p.keywords.join(' '), p.abstract, p.notes, p.publisher].join(' ').toLowerCase();
+    p.keywords.join(' '), p.abstract, p.notes, p.publisher, p.isbn, (p.isbn || '').replace(/[\s-]/g, ''), p.editors].join(' ').toLowerCase();
 }
 // two pages over the same library: the Reading list (to read + reading now) and the whole Library
 const areaPapers = () => state.area === 'reading' ? state.papers.filter(p => p.status !== 'read') : state.papers;
@@ -649,11 +652,11 @@ function groupedHtml(list) {
   const scol = sid => lcol((state.shares || []).find(x => x.id === sid)?.color) || NOCOL;
   const stripe = cols => cols.length <= 1 ? (cols[0] || NOCOL) : `linear-gradient(to bottom, ${cols.map((c, i) => `${c} ${i * 100 / cols.length}% ${(i + 1) * 100 / cols.length}%`).join(', ')})`;
   const nRead = arr => arr.filter(p => p.status === 'reading').length;
-  const section = (key, title, icon, arr, {depth = 0, sub = '', inner = '', count = null, cols = [], rd = 0} = {}) => {
+  const section = (key, title, icon, arr, {depth = 0, sub = '', inner = '', count = null, cols = [], rd = 0, fixed = false} = {}) => {
     if (!arr.length && !inner) return '';
     const closed = C.has(key), n = count ?? arr.length;
     const body = closed ? '' : (arr.length ? `<div class="grp-rows">${readingFirst(arr).map(p => rowHtml(p)).join('')}</div>` : '') + inner;
-    return `<div class="grp ${closed ? 'closed' : ''} ${depth ? 'nested' : ''}" style="--gc:${cols[0] || NOCOL};--stripe:${stripe(cols)};--rc:${cols[0] && cols[0] !== NOCOL ? cols[0] : 'var(--accent)'}"><div class="grp-head" data-grp="${esc(key)}" draggable="true" title="Click to fold · drag to move this group"><span class="grp-car">${closed ? '▸' : '▾'}</span>${icon}<span class="grp-name">${title}</span><span class="grp-n">${n}</span>${rd ? `<span class="grp-rd" title="Papers you are reading in this group">📖 ${rd} reading</span>` : ''}${sub ? `<span class="grp-sub">${sub}</span>` : ''}</div>${body}</div>`;
+    return `<div class="grp ${closed ? 'closed' : ''} ${depth ? 'nested' : ''}" style="--gc:${cols[0] || NOCOL};--stripe:${stripe(cols)};--rc:${cols[0] && cols[0] !== NOCOL ? cols[0] : 'var(--accent)'}"><div class="grp-head" data-grp="${esc(key)}" ${fixed ? 'title="Click to fold"' : 'draggable="true" title="Click to fold · drag to move this group"'}><span class="grp-car">${closed ? '▸' : '▾'}</span>${icon}<span class="grp-name">${title}</span><span class="grp-n">${n}</span>${rd ? `<span class="grp-rd" title="Papers you are reading in this group">📖 ${rd} reading</span>` : ''}${sub ? `<span class="grp-sub">${sub}</span>` : ''}</div>${body}</div>`;
   };
   // your own order (dragging a group's title) first, then the natural one
   const R = state.grpRank || (state.grpRank = {});
@@ -666,7 +669,15 @@ function groupedHtml(list) {
   const shareIcon = sid => { const x = (state.shares || []).find(y => y.id === sid); return labelIcon(x?.color, x?.role === 'member' ? 'link' : 'inbox'); };
   const shareIds = p => withShares ? (p.share_ids || []).filter(sid => (state.shares || []).some(x => x.id === sid)) : [];
   let html = '';
-  if (state.grpMode === 'combo') {
+  if (state.grpMode === 'first' || state.grpMode === 'authors') {
+    // by author, A–Z (the bar above says how); with all the authors, the ones of a single paper would be hundreds of groups: their papers are together at the end
+    const all = Entry.people(list, state.grpMode === 'first' ? 'first' : 'all'), show = state.grpMode === 'first' ? all : all.filter(x => x.papers.length > 1), inOne = new Set(show.flatMap(x => x.papers));
+    const icon = ic('user');
+    for (const x of show) { push(readingFirst(x.papers)); html += section('a:' + x.key, esc(x.name), icon, x.papers, {rd: nRead(x.papers), fixed: true}); }
+    const rest = list.filter(p => !inOne.has(p)), named = rest.filter(p => p.authors.some(a => a.family)), none = rest.filter(p => !named.includes(p));
+    push(readingFirst(named)); html += section('a:rest', 'Authors with one paper', icon, named, {rd: nRead(named), fixed: true});
+    push(readingFirst(none)); html += section('a:none', 'Without authors', icon, none, {rd: nRead(none), fixed: true});
+  } else if (state.grpMode === 'combo') {
     // each paper once, under the exact combination of its labels (personal + shared)
     const allowed = scope ? descendants(scope) : null;
     const buckets = new Map();
@@ -723,8 +734,8 @@ function groupedHtml(list) {
     html = ranked(items);
   }
   rowHide = null; rowHideS = null;
-  state.visible = order;
-  return `<div class="grp-bar muted small">${list.length} paper${list.length === 1 ? '' : 's'} in ${state.grpMode === 'combo' ? 'groups of labels – each paper once' : 'labels – a paper with several labels appears in each'} · <button class="linklike" data-grp-all="close">fold all</button> · <button class="linklike" data-grp-all="open">unfold all</button> · drag a group's title to move it${Object.keys(state.grpRank || {}).length ? ' · <button class="linklike" data-grp-reset>reset order</button>' : ''}</div>` + html;
+  state.visible = order; const byAu = ['first', 'authors'].includes(state.grpMode);
+  return `<div class="grp-bar muted small">${list.length} paper${list.length === 1 ? '' : 's'} ${byAu ? (state.grpMode === 'first' ? 'by first author' : 'by author – a paper appears under each author who has more than one') : state.grpMode === 'combo' ? 'in groups of labels – each paper once' : 'in labels – a paper with several labels appears in each'} · <button class="linklike" data-grp-all="close">fold all</button> · <button class="linklike" data-grp-all="open">unfold all</button>${byAu ? '' : " · drag a group's title to move it"}${!byAu && Object.keys(state.grpRank || {}).length ? ' · <button class="linklike" data-grp-reset>reset order</button>' : ''}</div>` + html;
 }
 
 /* ------------------------------------------------------------------ detail */
@@ -757,6 +768,9 @@ function groupChecks(p, pid = null, depth = 0) {
 }
 function linkFor(p) { return p.doi ? `https://doi.org/${p.doi}` : p.url; }
 
+const inDetail = () => $('#detail-body').contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);      // a field is being written
+let pressIn = false, drawLater = false;      // the mouse is pressed inside the details: they are drawn again after the click, not under it
+let saves = 0, saveQ = Promise.resolve();
 function openDetail(id) {
   if (!paperById(id)) return;
   state.openId = id;
@@ -765,7 +779,7 @@ function openDetail(id) {
   $$('.row').forEach(r => r.classList.toggle('open', +r.dataset.id === id));
 }
 function closeDetail() {
-  state.openId = null;
+  state.openId = null; delete $('#detail-body').dataset.paper;
   $('#detail').classList.remove('open'); document.body.classList.remove('detail-open', 'ref-open');
   $$('.row.open').forEach(r => r.classList.remove('open'));
 }
@@ -774,7 +788,16 @@ function renderDetail() {
   if (!p) { closeDetail(); return; }
   const link = linkFor(p);
   const authorsText = p.authors.map(a => a.given ? `${a.family}, ${a.given}` : a.family).join('\n');
-  $('#detail-body').innerHTML = detailHead(p) + detailRest(p, link, authorsText);
+  const box = $('#detail-body'), same = box.dataset.paper === String(p.id);
+  // drawn again while it is being changed: what is written and not saved yet stays (a name without its surname, a list just pasted, the field with the cursor)
+  const names = L => JSON.stringify(L.filter(a => a.family).map(a => [a.given || '', a.family])), n = same ? $$('#au-rows .au-row').length : 0;
+  const rows = same && (n > Math.max(1, p.authors.length) || readAuthors().some(a => !a.family)) && names(readAuthors()) === names(p.authors) ? $('#au-rows') : null;
+  const kept = same ? ['#au-paste', '#kw-input'].map(s => [s, $(s)?.value]).filter(x => x[1]) : [];
+  const act = same && inDetail() && document.activeElement.dataset.f && document.activeElement.tagName !== 'SELECT' ? document.activeElement : null, cur = act && {f: act.dataset.f, v: act.value, a: act.selectionStart, b: act.selectionEnd};
+  box.innerHTML = detailHead(p) + detailRest(p, link, authorsText); box.dataset.paper = p.id;
+  if (rows) $('#au-rows').replaceWith(rows);
+  kept.forEach(([s, v]) => { $(s).value = v; if (s === '#au-paste') $('.au-bulk').open = true; });
+  if (cur) { const x = $(`[data-f="${cur.f}"]`, box); if (x) { x.focus({preventScroll: true}); if (x.value !== cur.v) document.execCommand('selectAll'), document.execCommand('insertText', false, cur.v); try { x.setSelectionRange(cur.a, cur.b); } catch (e) { /* not a text */ } } }
   $('#d-edit').addEventListener('toggle', e => { state.editOpen = e.target.open; });
   loadCitation(p.id);
   Smart.labelSuggestions(p);
@@ -817,7 +840,7 @@ function detailRest(p, link, authorsText) {
     <div class="fld"><span>Keywords</span><div class="kw-edit">${p.keywords.map((k, i) => `<span class="chip">${esc(k)}<button data-kwdel="${i}" title="Remove">×</button></span>`).join('')}<input id="kw-input" placeholder="Add keyword + Enter"></div></div>
     <div class="fld"><span class="fld-row">Reference <select id="cite-style" title="Citation style (also used for exports)">${state.styles.map(s => `<option value="${s.id}" ${s.id === state.settings.default_style ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></span><div class="cite-box" id="cite-box"><span class="muted">…</span></div></div>
     ${citationSection(p)}
-    <details class="fld d-sec" id="d-edit" ${state.editOpen ? 'open' : ''}><summary>✎ Edit details <span class="muted small">title, authors, journal, DOI…</span></summary>
+    <details class="fld d-sec" id="d-edit" ${state.editOpen ? 'open' : ''}><summary>✎ Edit details <span class="muted small">title, authors, type, DOI…</span></summary>
     <label class="fld"><span>Title</span><textarea data-f="title" rows="2">${esc(p.title)}</textarea></label>
     <div class="fld" id="au-fld"><span>Authors <em>– one person per row: first name(s) or initials, then surname. The first row is the first author.</em></span>
       <div id="au-rows">${authorRows(p.authors)}</div>
@@ -827,18 +850,7 @@ function detailRest(p, link, authorsText) {
       <label class="fld"><span>Year</span><input data-f="year" inputmode="numeric" value="${esc(p.year ?? '')}"></label>
       <label class="fld span2"><span>Type</span><select data-f="type">${Object.entries(TYPE_LABEL).map(([k, v]) => `<option value="${k}" ${p.type === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     </div>
-    <div class="grid3">
-      <label class="fld span2"><span>Journal / book / source</span><input data-f="journal" value="${esc(p.journal)}"></label>
-      <label class="fld"><span>Abbreviation</span><input data-f="journal_abbr" value="${esc(p.journal_abbr || '')}" placeholder="e.g. J. Neurosci."></label>
-    </div>
-    <div class="grid3">
-      <label class="fld"><span>Volume</span><input data-f="volume" value="${esc(p.volume)}"></label>
-      <label class="fld"><span>Issue</span><input data-f="issue" value="${esc(p.issue)}"></label>
-      <label class="fld"><span>Pages</span><input data-f="pages" value="${esc(p.pages)}"></label>
-    </div>
-    <label class="fld"><span>Publisher</span><input data-f="publisher" value="${esc(p.publisher)}"></label>
-    <label class="fld"><span>DOI</span><input data-f="doi" value="${esc(p.doi)}" placeholder="10.xxxx/…"></label>
-    <label class="fld"><span>URL</span><input data-f="url" value="${esc(p.url)}"></label>
+    <div id="en-fields">${Entry.fields(p)}</div>
     </details>
     <div class="d-foot"><div class="d-foot-btns"><button class="btn small" data-act="refresh">↻ Update metadata</button><button class="btn small danger" data-act="delete">Delete paper</button></div>
       Added ${esc(new Date(p.added_at).toLocaleString())}${p.read_at ? ` · read ${esc(new Date(p.read_at).toLocaleDateString())}` : ''}${Smart.footNote(p)}${p.pdf_exists ? `<br>PDF: ${esc(p.pdf_path)} · <button class="linklike" data-act="detach">unlink PDF</button>` : ''}</div>`;
@@ -854,10 +866,12 @@ function flashSaved() {
   $('#saved').classList.add('show');
   clearTimeout(savedTimer); savedTimer = setTimeout(() => $('#saved').classList.remove('show'), 1400);
 }
-async function savePaper(id, changes, {rerender = true} = {}) {
+// one after the other, so that an older answer never comes after a newer one
+function savePaper(id, changes, opts) { saves++; return saveQ = saveQ.then(() => savePaperNow(id, changes, opts)); }
+async function savePaperNow(id, changes, {rerender = true} = {}) {
   try {
     const d = await api(`/api/papers/${id}`, {method: 'PUT', body: changes});
-    upsertPaper(d.paper); renderSidebar(); renderList(); Abstracts.watch();
+    saves++; upsertPaper(d.paper); renderSidebar(); renderList(); Abstracts.watch();
     if (state.openId === id) { if (rerender) renderDetail(); else { loadCitation(id); const h = $('#detail-body .d-head'); if (h) h.outerHTML = detailHead(d.paper); } flashSaved(); }
     return d.paper;
   } catch (err) { toast(err.message, 'error'); return null; }
@@ -921,8 +935,8 @@ async function copyCitation(id) {
 async function refreshMeta(id) {
   const p = paperById(id);
   const input = await askText('Update metadata', {
-    label: 'Looks up the details again. Leave as is to re-check, or paste a DOI, link or title to replace them. Your notes, status, labels and keywords are kept.',
-    value: p.doi || p.arxiv_id || p.url || p.title, ok: 'Look up'});
+    label: 'Looks up the details again. Leave as is to re-check, or paste a DOI, ISBN, link or title to replace them. Your notes, status, labels and keywords are kept.',
+    value: p.doi || p.arxiv_id || p.isbn || p.url || p.title, ok: 'Look up'});
   if (input === null) return;
   const t = toast('Looking up details…', 'info', 0);
   try {
@@ -2028,8 +2042,12 @@ function bind() {
     if (a) { const keys = $$('#list [data-grp]').map(x => x.dataset.grp); if (a.dataset.grpAll === 'close') keys.forEach(k => state.grpClosed.add(k)); else { keys.forEach(k => state.grpClosed.delete(k)); state.grpClosed.clear(); } savePrefs(); renderList(); }
   });
   // clicking anywhere outside the details panel closes it (rows open another paper instead)
+  // …but not while a field is being written: that click only leaves the field. Nor when the mouse was pressed inside, as when a text is selected and the mouse goes out
+  let from = false, writing = false;
+  document.addEventListener('pointerdown', e => { from = pressIn = !!e.target.closest?.('#detail'); writing = inDetail(); }, true);
+  ['pointerup', 'pointercancel', 'dragend'].forEach(n => document.addEventListener(n, () => setTimeout(() => { pressIn = false; if (drawLater) { drawLater = false; if (state.openId && !inDetail()) renderDetail(); } }, 0), true));
   document.addEventListener('click', e => {
-    if (!state.openId || !e.isTrusted) return;
+    if (!state.openId || !e.isTrusted || from || (writing && e.detail)) return;
     const t = e.target;
     if (t.closest('#detail, .row, .modal-wrap, .toast, .color-pop, .menu, .ctx-menu, #toasts, .reader, #reader, .help-panel, #help')) return;
     if (topModal() || Reader.isOpen() || Help.isOpen()) return;
@@ -2258,7 +2276,7 @@ function bind() {
 
   // Detail panel
   $('#close-detail').addEventListener('click', closeDetail);
-  const body = $('#detail-body');
+  const body = $('#detail-body'); Entry.bind(body);
   body.addEventListener('change', e => {
     const id = state.openId; if (!id) return;
     if (e.target.id === 'cite-style') { setDefaultStyle(e.target.value).then(() => loadCitation(id)); return; }
@@ -2273,13 +2291,15 @@ function bind() {
     const f = e.target.dataset.f; if (!f) return;
     let v = e.target.value;
     if (f === 'authors') v = parseAuthors(v);
+    if (f === 'type') Entry.retype(paperById(id), v);
+    if (f === 'editors') { v = Entry.editors(v); e.target.value = v; }
     if (f === 'year') v = parseInt(v, 10) || null;
     savePaper(id, {[f]: v}, {rerender: false});
   });
   body.addEventListener('keydown', e => {
     if (e.target.id === 'kw-input' && e.key === 'Enter') {
       e.preventDefault();
-      const words = e.target.value.split(/[;,]/).map(s => s.trim()).filter(Boolean); if (!words.length) return;
+      const words = e.target.value.split(/[;,]/).map(s => s.trim()).filter(Boolean); if (!words.length) return; e.target.value = '';
       const p = paperById(state.openId); const have = new Set(p.keywords.map(k => k.toLowerCase()));
       savePaper(p.id, {keywords: [...p.keywords, ...words.filter(w => !have.has(w.toLowerCase()))]}).then(() => $('#kw-input')?.focus());
     }

@@ -2,6 +2,14 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.55 – 2026-12-30
+- **The details stay open while you write**: selecting the text of a field and letting the mouse go outside the panel closed the paper and left only the library. Now it stays open. While you are writing in a field, a click outside only leaves the field; the next one closes the paper.
+- **Nothing you are writing is lost** when PaperShelf updates the library in the meantime, for example an author without the surname yet.
+- **Each type has its own fields**: a *Book* has publisher, edition, **ISBN**, number of pages and series; a *Book chapter* has the book title and the editors; a *Thesis* the university, a *Report* its number, and so on. They change as soon as you choose the type. What was already written in other fields is kept, under *Other details*.
+- **Edition and editors in the references**, in all the styles, and with the ISBN in the exports (Zotero, BibTeX, RIS). The ISBN is filled in when you add a book, and *Update metadata* can start from it.
+- **Group by author**: in the menu *No grouping* choose *By first author* or *By author (all of them)*. "M. Rossi" and "Marco Rossi" go together when there is no doubt. You can also sort by last author.
+- **Names suggested while you type an author**, from the authors already in your library: click one, or use the arrows and Enter, and both the first name and the surname are filled in.
+
 ## 4.54 – 2026-12-30
 - **Suggestions follow the selected text**: with *Cite* open, select something in the document and the suggestions change by themselves: first the papers that have those words (a name and a year, a title), then the ones that fit. Nothing is written in the search box any more, also when you open *Cite* with some text selected.
 - **One click to cite**: click anywhere on a paper in *Cite*, also one from your library, and it is cited. Its details are behind a small pencil in the corner. The papers of the citation you clicked have small icons too: pencil and bin.

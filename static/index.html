@@ -110,7 +110,7 @@
       <div class="grow"></div>
       <label class="check" id="incl-sub-wrap" style="display:none"><input type="checkbox" id="incl-sub"> include sub-labels</label>
       <div class="view-opts">
-        <label class="vo" title="Show the papers as one list, or grouped by label"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="6.5" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3.5" y="13.5" width="17" height="6.5" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><select id="arr-sel"><option value="list">No grouping</option><option value="each">By label</option><option value="combo">By label combination</option></select></label>
+        <label class="vo" title="Show the papers as one list, or grouped by label or by author"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="6.5" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3.5" y="13.5" width="17" height="6.5" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><select id="arr-sel"><option value="list">No grouping</option><option value="each">By label</option><option value="combo">By label combination</option><option value="first">By first author</option><option value="authors">By author (all of them)</option></select></label>
         <label class="vo" title="Sort"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><select id="sort"></select></label>
         <label class="vo vo-toggle" title="Show keywords and more under each paper"><input type="checkbox" id="details-toggle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 11h10M4 16h16M4 20.5h7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Details</span></label>
       </div>
@@ -141,6 +141,7 @@
 <script src="/static/iconize.js"></script>
 <script src="/static/drag.js"></script>
 <script src="/static/app.js"></script>
+<script src="/static/entry.js"></script>
 <script src="/static/graph.js"></script>
 <script src="/static/discover.js"></script>
 <script src="/static/reader.js"></script>

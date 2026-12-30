@@ -208,6 +208,7 @@ def empty_meta() -> dict:
         "pages": "", "publisher": "", "type": "article", "doi": "", "arxiv_id": "", "url": "",
         "abstract": "", "keywords": [], "pdf_url": "", "notes": "", "journal_abbr": "",
         "openalex_id": "", "refs": [], "related": [], "cited_by_count": None,
+        "isbn": "", "edition": "", "editors": "",
     }
 
 
@@ -272,6 +273,13 @@ def _from_crossref(msg: dict) -> dict:
     m["pages"] = str(msg.get("page") or msg.get("article-number") or "")
     m["publisher"] = msg.get("publisher") or ""
     m["type"] = _CR_TYPES.get(msg.get("type", ""), "article")
+    if m["type"] in ("book", "chapter", "conference"):
+        isbns = [x for x in (clean_isbn(str(i)) for i in msg.get("ISBN") or []) if x]
+        m["isbn"] = next((x for x in isbns if len(x) == 13), isbns[0] if isbns else "")
+        m["edition"] = str(msg.get("edition-number") or "")
+    if m["type"] in ("chapter", "conference"):
+        m["editors"] = "; ".join(", ".join(x for x in ((e.get("family") or "").strip(), (e.get("given") or "").strip()) if x)
+                                 for e in msg.get("editor") or [] if e.get("family"))
     m["doi"] = msg.get("DOI") or ""
     m["url"] = f"https://doi.org/{m['doi']}" if m["doi"] else (msg.get("URL") or "")
     m["abstract"] = _clean_abstract(msg.get("abstract"))
@@ -1018,6 +1026,7 @@ def from_isbn(isbn: str, email: str = "") -> dict:
                 m = _from_crossref(items[0])
                 if m["type"] not in ("book", "chapter"):
                     m["type"] = "book"
+                m["isbn"] = isbn
                 return m
     except NetworkError:
         nets += 1
@@ -1032,7 +1041,7 @@ def from_isbn(isbn: str, email: str = "") -> dict:
                 m["year"] = _year_in(b.get("publish_date"))
                 m["publisher"] = ", ".join(p.get("name", "") for p in (b.get("publishers") or [])[:2] if p.get("name"))
                 m["pages"] = str(b.get("number_of_pages") or "")
-                m["type"] = "book"
+                m["type"], m["isbn"] = "book", isbn
                 m["url"] = b.get("url") or f"https://openlibrary.org/isbn/{isbn}"
                 m["keywords"] = merge_keywords([s.get("name", "") for s in (b.get("subjects") or [])[:12] if isinstance(s, dict)])
                 return m
@@ -1051,7 +1060,7 @@ def from_isbn(isbn: str, email: str = "") -> dict:
                     m["year"] = _year_in(v.get("publishedDate"))
                     m["publisher"] = v.get("publisher") or ""
                     m["abstract"] = clean_text(v.get("description") or "", " ")[:2000]
-                    m["type"] = "book"
+                    m["type"], m["isbn"] = "book", isbn
                     m["url"] = v.get("infoLink") or ""
                     m["keywords"] = merge_keywords(v.get("categories") or [])
                     return m
