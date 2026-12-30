@@ -41,7 +41,7 @@ const Rich = (() => {
     each(/!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)(?:\{(\d{1,3})%\})?/g, (m, a, b) => { out.push({f: a, t: b, k: 'atom', w: 'img', id: m[2], alt: m[1], pc: +m[3] || 0}); blank(a, b); });
     if (cell) { each(/<br>/g, (m, a, b) => { out.push({f: a, t: b, k: 'atom', w: 'br'}); blank(a, b); }); each(/\\(?=\|)/g, (m, a, b) => { out.push({f: a, t: b, k: 'esc'}); }); }
     each(/`([^`\n]+)`/g, (m, a, b) => { const p = {s: 'code'}; out.push({f: a, t: a + 1, k: 'open', p}, {f: b - 1, t: b, k: 'close', p}); blank(a, b); });
-    each(/\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:|doi:)[^)\s]*)\)/g, (m, a, b) => { const p = {s: 'link', url: m[2]}, u = a + 1 + m[1].length; out.push({f: a, t: a + 1, k: 'open', p}, {f: u, t: b, k: 'close', p, url: 1}); blank(a, a + 1); blank(u, b); });
+    each(/\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:|doi:|#)[^)\s]*)\)/g, (m, a, b) => { const p = {s: 'link', url: m[2]}, u = a + 1 + m[1].length; out.push({f: a, t: a + 1, k: 'open', p}, {f: u, t: b, k: 'close', p, url: 1}); blank(a, a + 1); blank(u, b); });
     each(/\[([^\]\n]{0,60}?-?@[^\]\n]{1,2000})\](?!\()/g, (m, a, b) => { out.push({f: a, t: b, k: 'atom', w: 'cite', raw: m[0]}); blank(a, b); });
     each(/(^|[^\w@.\-\/\u0001])@([A-Za-z][A-Za-z0-9]*)(?![\w@])/g, (m, a, b) => { const f = a + m[1].length; out.push({f, t: b, k: 'atom', w: 'cite', raw: '@' + m[2]}); });
     let c = key === line ? -1 : caret;
@@ -55,7 +55,7 @@ const Rich = (() => {
     for (const x of out) if (x.p) x.p[x.k] = x;
     if (memo.size > 6000) memo.clear(); memo.set(mk, out); return out;
   }
-  const SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/, AL = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
+  const IX = new RegExp(`^${Links.IX_SRC}\\s*$`), SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/, AL = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
   /* tables: lines with a bar at both ends, the second one of dashes. The bars are hidden and every cell is drawn as a box, but the text stays
      the text: cursors, comments and suggestions work inside a cell as everywhere else. */
   const isRow = l => /^\s*\|.*\|\s*$/.test(l) && !/^\s*\|\s*$/.test(l), isSep = l => /^\s*\|[\s:|-]+\|\s*$/.test(l) && l.includes('-'), MID = /^\s*\|(\s*:?-{3,}:?\s*\|?)+\s*$/;
@@ -134,6 +134,7 @@ const Rich = (() => {
       if (!s.trim()) { al = ''; continue; }
       if (/^<!-- page break -->\s*$/.test(s)) { add({f: 0, t: s.length, k: 'atom', w: 'pb'}); al = ''; continue; }
       if (/^<!-- references -->\s*$/.test(s)) { add({f: 0, t: s.length, k: 'atom', w: 'refs'}); al = ''; continue; }
+      { const x = IX.exec(s); if (x) { add({f: 0, t: s.length, k: 'atom', w: 'ix', ix: x[1], n: x[2] || ''}); al = ''; continue; } }
       if (/^<!--.*-->\s*$/.test(s)) { x.cls = 'dx-r-dim'; al = ''; continue; }
       if (/^\s*(-{3,}|\*{3,})\s*$/.test(s)) { add({f: 0, t: s.length, k: 'atom', w: 'hr'}); al = ''; continue; }
       let p = 0, m;
@@ -184,6 +185,7 @@ const Rich = (() => {
       if (k.w === 'img') return new Item(`i${k.id}|${k.pc}|${k.alt}`, view => { const e = el('img', 'dx-r-img'); e.alt = k.alt; e.src = opts.img(k.id); if (k.pc) e.style.width = Math.min(100, Math.max(5, k.pc)) + '%'; e.addEventListener('load', () => view.requestMeasure()); e.addEventListener('error', () => { e.classList.add('gone'); view.requestMeasure(); }); return e; });
       if (k.w === 'br') return new Item('br', () => document.createElement('br'));
       if (k.w === 'refs') return new Item('refs', view => { const e = el('div', 'dx-r-refs', ''); opts.refs?.(e); if (window.ResizeObserver) new ResizeObserver(() => view.requestMeasure()).observe(e); return e; }, true);      // the bibliography: docs.js fills it
+      if (k.w === 'ix') return new Item('ix' + k.ix + k.n, view => { const e = el('div', 'dx-r-refs dx-r-ix', ''); e.dataset.ix = k.ix; e.dataset.n = k.n; opts.refs?.(e); if (window.ResizeObserver) new ResizeObserver(() => view.requestMeasure()).observe(e); return e; }, true);      // the contents, the lists of figures and tables: docs.js too
       if (k.w === 'bx') return new Item('bx', () => el('span', 'dx-r-bxe', ''));
       if (k.w === 'pb') return new Item('pb', () => el('span', 'dx-r-pb', 'Page break'));
       return new Item('hr', () => el('span', 'dx-r-hr', ''));

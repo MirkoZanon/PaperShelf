@@ -5341,6 +5341,7 @@ def lab_overview():
 
 # --------------------------------------------------------------------------- shared documents
 import docexport
+import doclinks
 import refsuggest  # noqa: E402
 
 _DOC_SYNC = {}   # share id -> time of the last update triggered by an open document
@@ -6176,6 +6177,30 @@ def doc_snap(sid, did):
     return _doc_cm_call(sid, did, lambda db, st, au, b: sharing.add_snap(st, au, _display_name(db), did, b.get("label")))
 
 
+@app.post("/api/shares/<sid>/docs/<did>/pdf")
+def doc_pdf(sid, did):
+    """The PDF of a document, from the page that Preview shows (docs.js: pdfHtml), made by the browser of this computer. Its links and the page numbers of its contents work."""
+    row, st = _load_share(get_db(), sid)
+    if not ((st or {}).get("docs") or {}).get(did):
+        return error("That document doesn't exist any more.", 404)
+    files = [f for f in (request.get_json(silent=True) or {}).get("files") or [] if isinstance(f, dict)][:200]
+    if not files or not all(str(f.get("html") or "").startswith("<!doctype html>") for f in files):
+        return error("There is nothing to print.", 400)
+    try:
+        raws = doclinks.pdfs([(f["html"], [_int(r) or 0 for r in f.get("runs") or [0]]) for f in files])
+    except cvmod.PdfError as exc:
+        return error(str(exc), 409, fallback=True)
+    if len(raws) == 1:
+        return Response(raws[0], mimetype="application/pdf")
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for n, (f, raw) in enumerate(zip(files, raws), 1):
+            name = re.sub(r"[^\w.-]+", "_", str(f.get("name") or "")).strip("_")[:120] or "document"
+            z.writestr(f"{name}.pdf" if len({str(x.get('name')) for x in files}) == len(files) else f"{n}_{name}.pdf", raw)
+    return Response(buf.getvalue(), mimetype="application/zip")
+
+
 def _doc_package(d, st, title, fname, items, upto):
     """A zip for reference managers and Pandoc: the text with [@keys], the references as BibTeX, RIS and CSL-JSON (the same keys everywhere)."""
     import io, zipfile
@@ -6198,7 +6223,7 @@ def _doc_package(d, st, title, fname, items, upto):
     refs_here = lambda t: docexport.REFS_RE.sub("", docexport.REFS_RE.sub("::: {#refs}\n:::", t, count=1))          # Pandoc writes the bibliography there
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("document.md", f"# {title}\n\n{refs_here(docexport.WIDTH_RE.sub(lambda m: m.group(1) + '{width=' + m.group(2) + '%}', docexport.layout_md(text))).strip()}\n")
+        z.writestr("document.md", f"# {title}\n\n{refs_here(docexport.WIDTH_RE.sub(lambda m: m.group(1) + '{width=' + m.group(2) + '%}', docexport.layout_md(doclinks.markdown(text, title=False)))).strip()}\n")
         z.writestr("references.bib", "\n\n".join(bib) + "\n")
         z.writestr("references.ris", citations.ris(papers))
         z.writestr("references.json", citations.csl_json(papers))
@@ -6244,13 +6269,15 @@ def doc_export(sid, did):
         opts = {"cites": request.args.get("cites") if request.args.get("cites") in ("link", "zotero", "text") else "link", "pages": request.args.get("pages") == "1",
                 "lines": request.args.get("lines") == "1", "double": request.args.get("double") == "1",
                 "lay": lay}
+        ixp = (request.args.get("ixp") or "").split(";")          # the page numbers of the lists, file by file
         g = (((d.get("sub") or {}).get("v") or {}).get("grant") or {})
         if request.args.get("grantfmt") == "1" and g.get("scheme"):
             import grants
             opts["fmt"] = grants.get(g["scheme"])["format"]
         files = []
-        for f in plan:
+        for n, f in enumerate(plan):
             word, md = made(f)
+            opts["ixpages"] = {k: _int(v) for k, _c, v in (x.rpartition(":") for x in (ixp[n] if n < len(ixp) else "").split(",")) if k and _int(v)}
             # numbers that go on from file to file: Word doesn't know the total
             files.append(docexport.docx_bytes(md, title, images, word, {**opts, "start": f["start"], "lay": {**lay, "ptot": bool(lay.get("ptot")) and request.args.get("nototal") != "1"}}))
         if len(files) == 1:

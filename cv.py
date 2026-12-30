@@ -3251,7 +3251,7 @@ class PdfError(Exception):
     pass
 
 
-def pdf_bytes(html_doc: str) -> bytes:
+def pdf_bytes(html_doc: str, more: tuple = ()) -> bytes:
     exe = _chromium()
     if not exe:
         raise PdfError("No Chrome, Edge or Brave found to make the PDF.")
@@ -3260,7 +3260,7 @@ def pdf_bytes(html_doc: str) -> bytes:
         src.write_text(html_doc, "utf-8")
         cmd = [exe, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
                f"--user-data-dir={Path(td) / 'profile'}", "--no-pdf-header-footer", "--print-to-pdf-no-header",
-               f"--print-to-pdf={out}", "--virtual-time-budget=4000", src.as_uri()]
+               f"--print-to-pdf={out}", "--virtual-time-budget=4000", *more, src.as_uri()]
         if os.name != "nt" and hasattr(os, "geteuid") and os.geteuid() == 0:
             cmd.insert(1, "--no-sandbox")
         try:

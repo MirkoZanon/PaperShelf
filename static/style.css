@@ -2674,6 +2674,7 @@ body.pdf-window .app { display: none; } body.pdf-window { background: var(--bg);
 .fl-num select { width: auto; padding: 5px 28px 5px 9px; font-size: 13px; } .dx-files [hidden] { display: none !important; } .fl-sum { margin: 6px 0 0; }
 .fl-list { margin: 8px 0; border: 1px solid var(--border-soft); border-radius: 10px; max-height: 260px; overflow: auto; } .fl-row { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 3px 10px; font-size: 13px; } .fl-row.new { border-top: 2px solid var(--accent); }
 .fl-row label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; cursor: pointer; } .fl-row label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .fl-row.off label span { color: var(--muted); } .fl-row select { flex: 0 0 auto; width: 250px; max-width: 58%; padding: 5px 28px 5px 9px; font-size: 13px; }
+@media (max-width: 520px) { .fl-row { flex-wrap: wrap; gap: 2px 10px; padding: 7px 10px; } .fl-row select { flex: 1 1 100%; max-width: none; } }
 .dx-free { border-left: 3px solid var(--accent); padding-left: 8px; }
 
 .dx-lim { display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); align-items: center; gap: 4px 6px; font-size: 13px; padding: 9px 0; border-bottom: 1px solid var(--border-soft); } .dx-lim:last-of-type { border-bottom: 0; }
@@ -3295,3 +3296,12 @@ button.dx-dot, .dx-stick .dx-hlpop > button.dx-dot, .dx-selsub button.dx-dot { b
 .dx-findl { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 4; pointer-events: none; } .dx-findl i { position: absolute; border-radius: 2px; background: rgba(255, 205, 40, .42); } .dx-findl i.on { background: rgba(255, 130, 20, .55); }
 @media (max-width: 520px) { .dx-find { left: 8px; width: auto; } .dx-find .fn { min-width: 0; } }
 @media print { .dx-find, .dx-findl { display: none !important; } }
+
+/* links inside a document, the contents and the lists of figures and tables (links.js; on a sheet and in the PDF their style is in sheetCss) */
+.dx-prev a { color: var(--accent, #1f4e9e); } .dx-prev.lnk-plain a, .dx-prev a.dx-ixe { color: inherit; } .dx-prev .dx-xr, .dx-prev .dx-xu, .dx-prev .dx-ixe { text-decoration: none; } .dx-prev .dx-xr:hover, .dx-prev .dx-xu:hover, .dx-prev .dx-ixe:hover .t { text-decoration: underline; }
+.dx-ix { margin: 0 0 1.4em; } .dx-ix.none, .dx-ix.nonum .d, .dx-ix.nonum .n { display: none; } .dx-ixh { font-size: 1.25em; font-weight: 700; margin: 0 0 .5em; } .dx-ixe { display: flex; margin: .28em 0; }
+.dx-ixe.l1, .dx-ixr.l1 { padding-left: 1.4em; } .dx-ixe.l2, .dx-ixr.l2 { padding-left: 2.8em; } .dx-ixe.l3, .dx-ixr.l3 { padding-left: 4.2em; } .dx-ixe.l4, .dx-ixr.l4 { padding-left: 5.6em; }
+.dx-r-ix .dx-ixr { margin: .2em 0; font-size: .95em; } .dx-r-ix .dx-erh label { font: 12.5px var(--dx-ui, Inter, system-ui, sans-serif); color: var(--muted); } .dx-r-ix .dx-erh select { width: auto; padding: 1px 4px; }
+.dx-here { background: color-mix(in srgb, var(--accent, #2f6fd6) 18%, transparent); transition: background .6s; }
+.dx-lkl { max-height: 300px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; padding: 6px; margin: 4px 0 10px; } .dx-lkl .tm-h { font-size: 12px; font-weight: 650; color: var(--muted); padding: 6px 8px 2px; }
+.dx-lk { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 7px; padding: 6px 8px; color: inherit; font: inherit; font-size: 14px; cursor: pointer; } .dx-lk:hover { background: color-mix(in srgb, currentColor 7%, transparent); } .dx-lk.on { background: color-mix(in srgb, var(--accent, #2f6fd6) 18%, transparent); font-weight: 600; } .dx-lk.l1 { padding-left: 22px; } .dx-lk.l2 { padding-left: 36px; } .dx-lk.l3, .dx-lk.l4 { padding-left: 50px; }
