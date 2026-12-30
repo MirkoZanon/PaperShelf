@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.59 – 2026-12-30
+- **Page numbers in the contents, always**: the contents and the lists of figures and tables show their page numbers in Preview also when *Page view* or *Page numbers* are off, and now while you write too. The same in PDF and Word.
+- **Which tabs are in the contents**: in a document with tabs, the box of the contents (in Edit) has a check mark for each tab. Take one off and its headings are left out, in Preview, PDF, Word, Markdown and text. The same for the lists of figures and tables. The choice follows a tab that is renamed or moved.
+- **Fixed: "Page numbers" in Preview deselected itself**. After switching it on and off quickly it could not be selected any more. Two quick changes in *Layout* no longer cancel each other either.
+- In Word, contents with some tabs left out are a list of links with page numbers instead of an automatic table of contents, because Word would put all the headings back.
+
 ## 4.58 – 2026-12-30
 - **Tabs in one file or in more**: when you save a document with tabs as PDF or Word, choose *all together*, *each tab in its own file*, *only this tab*, or *tab by tab*: which ones stay together, which begin a new file, which are left out. More files come in one .zip, and PaperShelf remembers the choice for each document.
 - **Page numbers from 1 in each tab, or one after the other**: in the same window, also tab by tab, and from one file to the next. For Preview the choice is in *Layout → Page numbers from 1 in each tab*.

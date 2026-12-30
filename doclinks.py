@@ -2,14 +2,16 @@
 
 A caption is a paragraph that begins with "Figure 1.", "Table S2 -", "Supplementary Fig. 3:"... or that is next to its picture or table. "Fig. 1" in the text goes
 to it, "Section 2.1" to the heading with that number; [words](#fig-1) is a link made by hand. A line with only <!-- contents -->, <!-- list of figures --> or
-<!-- list of tables --> is that list, made each time from the headings and the captions.
+<!-- list of tables --> is that list, made each time from the headings and the captions; "without: Methods | Notes" at its end: the tabs that are left out.
 """
 from __future__ import annotations
 
 import re
 import unicodedata
+from urllib.parse import unquote
 
-IX_RE = re.compile(r"^<!-- (contents|list of figures|list of tables)(?: ([1-4]))? -->[ \t]*$")
+IX_RE = re.compile(r"^<!-- (contents|list of figures|list of tables)(?: ([1-4]))?(?: without: ([^\n>]+?))? -->[ \t]*$")
+IN_TAB = "\ue030"          # before the text of a tab, between two of these: its name (docexport.tabs_text), when a list leaves some tabs out
 IX_NAME = {"contents": "Contents", "list of figures": "List of figures", "list of tables": "List of tables"}
 S = "[ \u00a0]"
 SUPP = rf"(?:Supplementary|Supplemental|Supplementare|Suppl\.?|Supp\.?|Extended{S}Data|Online|Appendix)"
@@ -71,9 +73,24 @@ def _cut(t: str, n: int = 180) -> str:
     return re.sub(r"\s+\S*$", "", t[:n]) + "\u2026" if len(t) > n else t
 
 
-def index(lines: list, groups: list | None = None, title: bool = True) -> dict:
+def untab(lines: list) -> tuple:
+    """The lines without the names of the tabs that tabs_text put there -> (lines, the tab of each line; None: after the last tab)."""
+    out, tabs, tab, skip = [], [], None, False
+    for l in lines:
+        if len(l) > 1 and l[0] == l[-1] == IN_TAB:
+            tab, skip = None if l[1:-1] == IN_TAB else l[1:-1], True
+        elif not (skip and not l.strip()):
+            out.append(l)
+            tabs.append(tab)
+            skip = False
+        else:
+            skip = False
+    return out, tabs
+
+
+def index(lines: list, groups: list | None = None, title: bool = True, tabs: list | None = None) -> dict:
     """What the lines have: {toc: [(id, level, text)], fig: [(id, label, text)], tab, other, at: {line: id}, ids, own: the headings right above a list, num, name}.
-    title: the first "# " line is the title of the document."""
+    title: the first "# " line is the title of the document. tabs: the tab of each line (untab) -> tabs: {id: name}."""
     out = {"toc": [], "fig": [], "tab": [], "other": [], "at": {}, "ids": set(), "own": set(), "num": {}, "name": {}, "code": set()}
     n, code = len(lines), False
     table = set()
@@ -143,14 +160,19 @@ def index(lines: list, groups: list | None = None, title: bool = True) -> dict:
     if out["toc"]:          # a document may begin with "##"
         lo = min(x[1] for x in out["toc"])
         out["toc"] = [(a, b - lo, c) for a, b, c in out["toc"]]
+    out["tabs"] = {x: tabs[i] for i, x in out["at"].items() if tabs[i] is not None} if tabs else {}
     return out
 
 
 def entries(ix: dict, m) -> list:
     """[(id, level, label, text)] of the list that an IX_RE match asks for."""
+    off = {unquote(x.strip()).strip() for x in (m.group(3) or "").split("|")} if m.group(3) else set()
+    keep = lambda x: x[0] not in ix["tabs"] or ix["tabs"][x[0]] not in off
     if m.group(1) == "contents":
-        return [(a, b, "", c) for a, b, c in ix["toc"] if b < int(m.group(2) or 3)]
-    return [(a, 0, b, c) for a, b, c in ix["fig" if m.group(1) == "list of figures" else "tab"]]
+        toc = [x for x in ix["toc"] if keep(x)]
+        lo = min([x[1] for x in toc] or [0])          # the first level is that of the headings that are in it
+        return [(a, b - lo, "", c) for a, b, c in toc if b - lo < int(m.group(2) or 3)]
+    return [(a, 0, b, c) for a, b, c in ix["fig" if m.group(1) == "list of figures" else "tab"] if keep((a,))]
 
 
 def mentions(s: str, ix: dict, frm: int = 0) -> list:
@@ -216,7 +238,8 @@ def markdown(text: str, title: bool = True, links: bool = True) -> str:
     lines = (text or "").split("\n")
     if not any(IX_RE.match(l) for l in lines) and "](#" not in text:
         return text
-    ix = index(lines, title=title)
+    lines, tabs = untab(lines)
+    ix = index(lines, title=title, tabs=tabs)
     used, out = set(), []
     lines = link_lines(lines, ix, lambda to, w: (used.add(to[1:]) or f"[{w}]({to})" if links else w) if to[0] == "#" else w if w == to else f"[{w}]({to})", auto=False)
     lists = [(i, IX_RE.match(l)) for i, l in enumerate(lines) if IX_RE.match(l)]

@@ -390,6 +390,7 @@ def tabs_text(text: str, only=None, heads: bool = False, breaks: bool = False, r
     if len(parts) == 1 and not TAB_LINE.match((text or "").split("\n", 1)[0]):
         return text or ""
     pick = range(len(parts)) if only is None else [k for k in ([only] if isinstance(only, int) else only) if 0 <= k < len(parts)] or range(len(parts))
+    named = any((m := doclinks.IX_RE.match(l)) and m.group(3) for l in text.split("\n"))          # a list leaves some tabs out: it has to know which text is of which tab
     out, again = "", False
     for k in pick:
         name, body = parts[k]
@@ -399,8 +400,12 @@ def tabs_text(text: str, only=None, heads: bool = False, breaks: bool = False, r
             body = f"# {name}\n\n{body}"
         if body.strip():
             sep = NEW_NUMBERS if again else PAGE_BREAK if breaks else ""
+            if named:
+                body = f"{doclinks.IN_TAB}{name}{doclinks.IN_TAB}\n\n{body}"
             out += (f"\n\n{sep}\n\n" if sep else "\n\n") + body if out else body
             again = False
+    if named and out:
+        out += f"\n\n{doclinks.IN_TAB * 3}\n"
     return out + "\n"
 
 
@@ -859,13 +864,13 @@ def _index(ix: dict, m, own: bool, pages: dict | None) -> list:
     run = lambda t, b=False: f'<w:r>{"<w:rPr><w:b/></w:rPr>" if b else ""}<w:t xml:space="preserve">{escape(t)}</w:t></w:r>'
     mark = lambda t: f'<w:r><w:fldChar w:fldCharType="{t}"/></w:r>'
     out = [] if own else [f'<w:p><w:pPr><w:pStyle w:val="IndexTitle"/><w:keepNext/></w:pPr>{run(doclinks.IX_NAME[m.group(1)])}</w:p>']
-    first = ix["top"]
+    first, field = ix["top"], toc and not m.group(3)          # with some tabs left out it is a list of links: Word would put all the headings again
     for k, (x, lvl, label, text) in enumerate(E):
         num = "" if pages is None else "<w:r><w:tab/></w:r>" + _fld(f"PAGEREF {_W['marks'][x]} \\h", run(str(pages.get(x) or "")))
         body = f'<w:hyperlink w:anchor="{_W["marks"][x]}" w:history="1">' + (run(label + ".", True) + run(" " + text if text else "") if label else run(text)) + num + "</w:hyperlink>"
-        if toc and k == 0:          # a table of contents of Word: it can be updated there
+        if field and k == 0:          # a table of contents of Word: it can be updated there
             body = mark("begin") + f'<w:r><w:instrText xml:space="preserve"> TOC \\o "{first}-{min(4, first + int(m.group(2) or 3) - 1)}" \\h \\z{"" if pages is not None else " \\n"} </w:instrText></w:r>' + mark("separate") + body
-        if toc and k == len(E) - 1:
+        if field and k == len(E) - 1:
             body += mark("end")
         out.append(f'<w:p><w:pPr><w:pStyle w:val="{f"TOC{lvl + 1}" if toc else "TableofFigures"}"/></w:pPr>{body}</w:p>')
     return out
@@ -885,7 +890,8 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         k = next((j for j, l in enumerate(lines) if l.strip()), None)
         if k is not None and lines[k].strip() == f"# {title}".strip():
             lines = lines[k + 1:]
-    ix = doclinks.index(lines, _W.get("groups"), title=False)
+    lines, tabs = doclinks.untab(lines)
+    ix = doclinks.index(lines, _W.get("groups"), title=False, tabs=tabs)
     ix["top"] = min([min(4, len(m.group(1))) for i, l in enumerate(lines) if i in ix["at"] and i not in ix["own"] for m in [re.match(r"^(#{1,6})\s", l)] if m] or [1])          # the main headings
     _W.update(links=[], marks={x: f"_PS{k}" for k, x in enumerate(ix["at"].values(), 1)})
     lines = doclinks.link_lines(lines, ix, lambda to, words: _W["links"].append(to) or f"\u2066{len(_W['links']) - 1}\u2066{words}\u2069", auto=(opts.get("lay") or {}).get("lnk") != "off")
@@ -953,7 +959,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             continue
         im = doclinks.IX_RE.match(ln)
         if im:
-            new = _index(ix, im, any(k < i and not "".join(lines[k + 1:i]).strip() for k in ix["own"]), (opts.get("ixpages") or {}) if opts.get("pages") else None)
+            new = _index(ix, im, any(k < i and not "".join(lines[k + 1:i]).strip() for k in ix["own"]), opts.get("ixpages") or {})
             if brk and new:
                 new[0], brk = _break_before(new[0]) if brk is True else new[0], False
             body, run, empty, i = body + new, False, 0, i + 1
