@@ -1175,6 +1175,39 @@ def doc_append(st, author, did, frm, ops) -> int:
     return len(log)
 
 
+def swap_labels(st, author, key, did, swap: dict) -> bool:
+    """[@Anon2020] becomes [@Rossi2020] in the text and in the author's own open suggestions: swap = {old label: new label}. The operations go
+    in a log of their own (`key`), because the author's window may be adding to the usual one right now."""
+    d = doc_of(st, did)
+    if is_gone(d) or not swap:
+        return False
+    rx = re.compile(r"(?<![\w@./])@(" + "|".join(sorted(map(re.escape, swap), key=len, reverse=True)) + r")(?![\w@])")
+    done = False
+    for c in _cm_view(d)["comments"]:
+        if c["by"] == author and c["state"] == "open" and c.get("rep") and rx.search(c["rep"]):
+            edit_doc_comment(st, author, did, c["id"], rep=rx.sub(lambda m: "@" + swap[m[1]], c["rep"]))
+            done = True
+    live = [(i, ch) for i, ch, dead in doc_nodes(d) if not dead]
+    found = list(rx.finditer("".join(ch for _i, ch in live)))
+    if not found:
+        return done
+    c, at, ops = max([_op_end(o) for lg in d["ops"].values() for o in lg] or [0]) + 1, _now(), []
+    for m in found:
+        new, runs = swap[m[1]], []
+        ops.append({"k": "i", "c": c, "a": list(live[m.start()][0]), "t": new, "at": at})
+        c += len(new)
+        for (n, a), _ch in live[m.start(1):m.end(1)]:
+            if runs and runs[-1][1] == a and runs[-1][0] + runs[-1][2] == n:
+                runs[-1][2] += 1
+            else:
+                runs.append([n, a, 1])
+        ops.append({"k": "d", "c": c, "r": runs, "at": at})
+        c += 1
+    for k in range(0, len(ops), 2000):
+        doc_append(st, key, did, len(d["ops"].get(key) or []), ops[k:k + 2000])
+    return True
+
+
 def doc_presence(st, opkey, did, anchor):
     """Report where this computer's cursor is (the character before it), or None. Informative only."""
     d = doc_of(st, did)

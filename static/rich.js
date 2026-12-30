@@ -163,10 +163,13 @@ const Rich = (() => {
   const el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text != null) e.textContent = text; return e; };
 
   function create(parent, opts) {
-    const can = !opts.readOnly, ext = Annotation.define(), setMarks = StateEffect.define(), redraw = StateEffect.define(), setStruck = StateEffect.define(), setSize = StateEffect.define();
+    const can = !opts.readOnly, ext = Annotation.define(), setMarks = StateEffect.define(), setCiteMarks = StateEffect.define(), redraw = StateEffect.define(), setStruck = StateEffect.define(), setSize = StateEffect.define(), setKeep = StateEffect.define();
     const K = StateField.define({create: () => opts.struck || [], update(v, tr) { for (const e of tr.effects) if (e.is(setStruck)) return e.value; return tr.docChanged ? v.map(([a, b]) => [tr.changes.mapPos(a, 1), tr.changes.mapPos(b, -1)]).filter(([a, b]) => b > a) : v; }});
     // the border being dragged: {f: the table, w: its columns, rf, h: a row and its height}, shown before it is written
     const Z = StateField.define({create: () => null, update(v, tr) { for (const e of tr.effects) if (e.is(setSize)) return e.value; return v && tr.docChanged ? {...v, f: tr.changes.mapPos(v.f, 1), ...(v.rf != null ? {rf: tr.changes.mapPos(v.rf, 1)} : {})} : v; }});
+    // the selection stays visible while one works outside the text (searching a paper to cite, for one): the browser shows it only where the keyboard is
+    const KEEP = Decoration.mark({class: 'dx-r-keep', inclusive: true}), kept = (on, st) => { const m = st.selection.main; return {on, d: on && !m.empty ? Decoration.set([KEEP.range(m.from, m.to)]) : Decoration.none}; };
+    const A = StateField.define({create: st => kept(false, st), update(v, tr) { let on = v.on; for (const e of tr.effects) if (e.is(setKeep)) on = e.value; return on !== v.on || (on && (tr.selection || tr.docChanged)) ? kept(on, tr.state) : v; }, provide: f => Prec.low(EditorView.decorations.from(f, v => v.d))});
     // a citation, or the address of a link, with the cursor inside is shown as it is written, to change it
     const openAt = (k, sel) => k.k === 'line' ? false : sel.from > k.f && sel.to < k.t;
     const widget = (k, cites) => {
@@ -175,7 +178,9 @@ const Rich = (() => {
         if (k.box && can) e.addEventListener('mousedown', ev => { ev.preventDefault(); const at = view.posAtDOM(e), s = view.state.doc.lineAt(at), m = /^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]/.exec(s.text); if (m) view.dispatch({changes: {from: s.from + m[0].length - 2, to: s.from + m[0].length - 1, insert: m[1] === ' ' ? 'x' : ' '}, userEvent: 'input.box'}); });
         return e;
       }, !!k.box);
-      if (k.w === 'cite') { const c = cites.get(k.f) || {t: k.raw}; return new Item('c' + c.t + k.raw, view => { const e = el('span', 'dx-r-cite' + (c.bad ? ' bad' : ''), c.t); e.title = (c.title || k.raw) + (can ? ' – double-click to edit' : ''); if (can) e.addEventListener('dblclick', ev => { ev.preventDefault(); const at = view.posAtDOM(e); view.dispatch({selection: {anchor: at + k.raw.length - (k.raw[0] === '[' ? 1 : 0)}}); view.focus(); }); return e; }); }
+      if (k.w === 'cite') { const c = cites.get(k.f) || {t: k.raw}; return new Item('c' + c.t + k.raw, view => { const L = c.n > 1 ? [/(?<=;)/, /(?<=,)/].map(r => c.t.split(r)).find(x => x.length === c.n) : null, e = el('span', 'dx-r-cite' + (c.bad ? ' bad' : ''), L ? null : c.t); if (L) for (const x of L) e.appendChild(el('span', 'p', x));      // each paper of a citation by itself
+        e.title = (c.title || k.raw) + (can ? ' – click to change it, double-click to write in it' : ''); if (can && opts.onCite) e.addEventListener('click', ev => { if (ev.button || ev.detail > 1 || ev.shiftKey || !view.state.selection.main.empty) return; const at = view.posAtDOM(e); view.dispatch({selection: {anchor: at + k.raw.length}}); view.focus(); opts.onCite(at, L ? [...e.children].indexOf(ev.target.closest('.p')) : -1); });
+        if (can) e.addEventListener('dblclick', ev => { ev.preventDefault(); const at = view.posAtDOM(e); view.dispatch({selection: {anchor: at + k.raw.length - (k.raw[0] === '[' ? 1 : 0)}}); view.focus(); }); return e; }); }
       if (k.w === 'img') return new Item(`i${k.id}|${k.pc}|${k.alt}`, view => { const e = el('img', 'dx-r-img'); e.alt = k.alt; e.src = opts.img(k.id); if (k.pc) e.style.width = Math.min(100, Math.max(5, k.pc)) + '%'; e.addEventListener('load', () => view.requestMeasure()); e.addEventListener('error', () => { e.classList.add('gone'); view.requestMeasure(); }); return e; });
       if (k.w === 'br') return new Item('br', () => document.createElement('br'));
       if (k.w === 'refs') return new Item('refs', view => { const e = el('div', 'dx-r-refs', ''); opts.refs?.(e); if (window.ResizeObserver) new ResizeObserver(() => view.requestMeasure()).observe(e); return e; }, true);      // the bibliography: docs.js fills it
@@ -187,7 +192,7 @@ const Rich = (() => {
     const styleMark = p => { const key = p.s + (p.c || ''); let d = markOf.get(key); if (!d) markOf.set(key, d = Decoration.mark(p.s === 'tc' ? {attributes: {style: `color:${COLORS[p.c]}`}} : p.s === 'sz' ? {attributes: {class: 'dx-sz', style: `font-size:calc(${p.c} * var(--dx-pt, 1pt))`}} : p.s === 'fn' ? {attributes: {class: 'dx-fn', style: `font-family:${FONTS[p.c]}`}} : {class: p.s === 'bx' ? `dx-ibox ${Notes.boxCls(p.c)}` : `dx-r-${p.s}${p.s === 'hl' ? ' hl-' + p.c : ''}`})); return d; };
     const lineMark = x => { const key = x.cls + (x.al || '') + (x.ind || 0) + (x.wide || ''); let d = lineOf.get(key); if (!d) lineOf.set(key, d = Decoration.line({attributes: {class: x.cls + (x.al ? ' al-' + x.al : ''), ...(x.ind || x.wide ? {style: `--ind:${x.ind || 0}${x.wide ? ';--lw:2.4em' : ''}`} : {})}})); return d; };
     function read(state) {
-      const text = state.doc.toString(), sel = state.selection.main, S = scan(text, sel.empty ? sel.head : -1, state.field(K)), cites = opts.cites ? opts.cites(S.toks.filter(k => k.w === 'cite'), text) : new Map(), all = [], hid = [];
+      const text = state.doc.toString(), sel = state.selection.main, S = scan(text, sel.empty ? sel.head : -1, state.field(K)), cut = state.field(K), cites = opts.cites ? opts.cites(S.toks.filter(k => k.w === 'cite' && ((k.gone = cut.some(([a, b]) => a <= k.f && b >= k.t)) || true)), text) : new Map(), all = [], hid = [];
       S.toks = S.toks.filter(k => k.w !== 'cite' || cites.has(k.f));      // not one of our papers and not written as a citation: plain text
       for (const x of S.lines) if (x.cls || x.al) all.push(lineMark(x).range(x.f));
       for (const k of S.toks) {
@@ -218,6 +223,12 @@ const Rich = (() => {
       create: () => Decoration.none,
       update(v, tr) { v = v.map(tr.changes); for (const e of tr.effects) if (e.is(setMarks)) v = e.value; return v; },
       provide: f => Prec.high(EditorView.decorations.from(f))
+    });
+    // the same marks around the citations they cover: these are drawn in their own way, so a mark of a higher rank leaves them out
+    const MC = StateField.define({
+      create: () => Decoration.none,
+      update(v, tr) { v = v.map(tr.changes); for (const e of tr.effects) if (e.is(setCiteMarks)) v = e.value; return v; },
+      provide: f => Prec.low(EditorView.decorations.from(f))
     });
     const info = state => state.field(F);
 
@@ -455,7 +466,7 @@ const Rich = (() => {
     const tell = (type, inputType, ch, ev) => { const e = new InputEvent(type, {bubbles: true, inputType}); e.dxRich = true; e.dxChanges = ch; e.dxEvent = ev; ta.dispatchEvent(e); };
     const hand = name => (e) => { opts[name]?.(e); return e.defaultPrevented; };
     const view = new EditorView({parent, state: EditorState.create({doc: opts.text || '', extensions: [
-      K, Z, F, M, guard, EditorView.lineWrapping, EditorState.lineSeparator.of('\n'), EditorState.readOnly.of(!can), EditorView.editable.of(can),
+      K, Z, F, M, MC, A, EditorView.focusChangeEffect.of((_st, on) => setKeep.of(!on && document.activeElement !== ta)), guard, EditorView.lineWrapping, EditorState.lineSeparator.of('\n'), EditorState.readOnly.of(!can), EditorView.editable.of(can),
       Prec.highest(EditorView.domEventHandlers({keydown: hand('onKey'), paste: hand('onPaste'), drop: hand('onDrop'), copy: e => copy(e), cut: e => copy(e, true)})),
       Prec.high(keymap.of(keys)), keymap.of(standardKeymap),
       EditorView.contentAttributes.of({id: 'dx-text', class: 'dx-text dx-rich', spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences', 'aria-label': 'Document text', ...(can ? {} : {tabindex: '0'})}),
@@ -514,6 +525,8 @@ const Rich = (() => {
     // the styles at the cursor, for the buttons of the toolbar; the formatted piece of one style around it
     ta.stylesAt = p => { const {toks, lines} = info(view.state), s = new Set(), x = lines.find(l => p <= l.t); for (const k of toks) if (k.k === 'open' && k.t <= p && p <= k.p.close.f) { if (k.p.s === 'bi') { s.add('bold'); s.add('italic'); } else s.add(k.p.s); } if (x?.block) s.add(x.block === 'h' ? 'h' + x.lvl : x.block); return s; };
     ta.pairAt = (p, st) => { const k = info(view.state).toks.find(x => x.k === 'open' && x.t <= p && p <= x.p.close.f && (x.p.s === st || (x.p.s === 'bi' && (st === 'bold' || st === 'italic')))); return k ? {from: k.f, start: k.t, end: k.p.close.f, to: k.p.close.t, both: k.p.s === 'bi', url: k.p.url} : null; };
+    // the citation that is being changed (its pieces begin at the places of `at`), and the one paper of it that was clicked: i, in the piece at f
+    ta.pickCite = (at, f, i) => { for (const e of ta.querySelectorAll('.dx-r-cite')) { const p = at.length ? view.posAtDOM(e) : -1; e.classList.toggle('open', at.includes(p)); [...e.children].forEach((x, n) => x.classList.toggle('on', p === f && n === i)); } };
     ta.struckIn = (a, b) => view.state.field(K).some(([x, y]) => x <= b && y >= a);      // does a suggestion delete something there?
     ta.boxAt = (a, b = a) => { const x = info(view.state).boxes.find(k => k.o.f <= b && k.c.t >= a); return x || null; };
     // the size (st 'sz') or the font ('fn') given to the text at a place ('': none); fwd: the text that begins there, past the marks in between
@@ -683,13 +696,14 @@ const Rich = (() => {
     // items: {s, e, cls, style} for a piece of the text, {at, key, cls, style, name} for a cursor
     let last = null;
     ta.mark = items => {
-      const key = JSON.stringify(items); if (last && last.key === key && last.doc === view.state.doc) return; const n = len(), toks = info(view.state).toks, out = [];
+      const key = JSON.stringify(items); if (last && last.key === key && last.doc === view.state.doc) return; const n = len(), toks = info(view.state).toks, out = [], around = [], C = toks.filter(k => k.w === 'cite' && !k.shown);
       for (const x of items) {
+        if (x.s < x.e && x.e <= n) for (const k of C) if (k.f >= x.s && k.t <= x.e) around.push(Decoration.mark({inclusive: true, attributes: {class: x.cls, ...(x.style ? {style: x.style} : {}), ...(x.ref ? {'data-cmref': x.ref} : {})}}).range(k.f, k.t));
         if (x.at != null) { let p = snap(view.state, clamp(x.at), 0); const k = toks.find(y => !y.shown && y.k !== 'bar' && y.f < p && p < y.t); if (k) p = k.t; out.push(Decoration.widget({side: -1, widget: new Item(x.key + x.cls + x.style, () => { const e = el('span', x.cls); e.setAttribute('style', x.style); if (x.name) e.dataset.n = x.name; e.setAttribute('aria-hidden', 'true'); return e; })}).range(p)); }
         else if (x.line != null) out.push(Decoration.line({attributes: {class: x.cls, ...(x.ref ? {'data-cmref': x.ref} : {})}}).range(view.state.doc.lineAt(clamp(x.line + (view.state.doc.sliceString(x.line, x.line + 1) === '\n' ? 1 : 0))).from));
         else if (x.s < x.e && x.e <= n) out.push(Decoration.mark({attributes: {class: x.cls, ...(x.style ? {style: x.style} : {}), ...(x.ref ? {'data-cmref': x.ref} : {})}}).range(x.s, x.e));
       }
-      view.dispatch({effects: setMarks.of(Decoration.set(out, true)), annotations: ext.of(true)}); last = {key, doc: view.state.doc};
+      view.dispatch({effects: [setMarks.of(Decoration.set(out, true)), setCiteMarks.of(Decoration.set(around, true))], annotations: ext.of(true)}); last = {key, doc: view.state.doc};
     };
     ta.unseen = (a, b) => { const t = info(view.state); let p = a; if (t.text[p] === '\n') p++; for (const k of t.toks) if (!k.shown && k.k !== 'atom' && k.f <= p && k.t > p) p = k.t; return p >= b; };      // only hidden marks
     ta.repaint = () => view.dispatch({effects: redraw.of(null), annotations: ext.of(true)});

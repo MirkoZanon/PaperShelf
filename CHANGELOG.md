@@ -2,6 +2,15 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.53 – 2026-12-30
+- **Click a citation to change it**: in *Edit* and *Suggest*, *Cite* opens on that citation and lists its papers one by one, each with **Edit details** and **Remove**. The one you clicked is marked, in the list and in the text.
+- **Citations of several papers**: **Backspace** after (Rossi, 2019; Smith, 2020) takes away only the last paper, or the one you clicked, not all of them. Select the whole citation to delete it in one go. Double-click still lets you write in it, for example to add a page.
+- **Edit a paper from Cite**: the pencil next to a paper opens its details (authors, year, title…), so a citation such as *Anon.* can be corrected at once.
+- **Citations follow the correction**: when the first author or the year of a paper changes, its short name in the text ([@Anon2020]) changes too, in all the documents of the group. Until now the citation could stop working.
+- **The selected text stays highlighted** while you look for a paper in *Cite* or in the library.
+- **Cite searches the selected text**: select a name, a title or a few words and open *Cite*. If no paper has all those words, you see the ones that fit the text best.
+- Fix: a citation deleted, added or commented on now shows it in the text, as the words around it do.
+
 ## 4.52 – 2026-12-30
 - **New line inside a list item**: in a document, **Shift + Enter** in a list goes to a new line of the same item, lined up with its text. **Enter** still makes the next item, also from the second line of one.
 - **Deleting a bullet or a number** (Backspace at the beginning of an item) no longer takes the text out of the list: it stays lined up with the item above. Backspace again joins it to the line above. To leave the list, press Enter on an empty item or line, or Shift + Tab on a line without a bullet.

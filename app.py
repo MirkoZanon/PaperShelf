@@ -1023,6 +1023,7 @@ def _resync_shared_meta(db, pids):
             if meta == e.get("meta"):
                 continue
             new = sharing.item_key(meta)
+            before = docexport.labels(_doc_items(st))
             if new != key:
                 shared_by_other = db.execute("SELECT COUNT(*) FROM paper_shares WHERE share_id=? AND item_key=? AND paper_id<>?", (sid, key, p["id"])).fetchone()[0]
                 if not shared_by_other:
@@ -1031,11 +1032,31 @@ def _resync_shared_meta(db, pids):
                 db.execute("UPDATE paper_shares SET item_key=? WHERE paper_id=? AND share_id=?", (new, p["id"], sid))
             else:
                 sharing.add_item(st, author, meta)
+            _follow_labels(st, author, ident, before, {key: new})
             _save_share(db, sid, st)
             touched.add(sid)
     db.commit()
     for sid in touched:
         publish_soon(sid)
+
+
+def _follow_labels(st, author, ident, before, moved):
+    """A citation is written with a label made of the first author and the year (@Anon2020). When these are corrected the label changes, and here
+    the citations in the documents follow. before: the labels as they were; moved: {old key: new key} of a paper that has another key now."""
+    now_ = docexport.labels(_doc_items(st))
+    swap = {}
+    for k, old in before.items():
+        new = now_.get(k) or now_.get(moved.get(k))
+        if new and new != old:
+            swap[old] = new
+    if not swap:
+        return
+    key = f"{author}~{ident['tag']}cite"
+    for did in st.get("docs") or {}:
+        try:
+            sharing.swap_labels(st, author, key, did, swap)
+        except sharing.ShareError as exc:      # a full document: its citations stay as they were
+            app.logger.warning("labels of the citations: %s", exc)
 
 
 def _names(au) -> str:
@@ -6023,9 +6044,11 @@ def doc_refs_fill(sid, did):
         meta = dict(e.get("meta") or {})
         meta.update({k: (int(v) if k == "year" else v) for k, v in f.items()})
         new = sharing.item_key(sharing.clean_meta(meta))
+        before = docexport.labels(_doc_items(st))
         if new != key:
             sharing.remove_item(st, author, key)
         sharing.add_item(st, author, meta)
+        _follow_labels(st, author, share_identity(db), before, {key: new})
         _doc_saved(db, sid, st)
     return _doc_payload(db, sid, did, {a: 10 ** 9 for a in ((_load_share(db, sid)[1] or {}).get("docs", {}).get(did, {}).get("ops") or {})})
 
