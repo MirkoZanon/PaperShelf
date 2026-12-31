@@ -106,7 +106,13 @@ const Clip = (() => {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     doc.querySelectorAll('style,script').forEach(x => x.remove());
     const frag = doc.body.querySelector('[id^="docs-internal-guid"]') ? doc.body : doc.body;
-    return blocks(frag);
+    const F = [];      // formulas of web pages (KaTeX, MathJax, Wikipedia) carry how they are written in LaTeX
+    for (const x of doc.querySelectorAll('annotation[encoding="application/x-tex"], math[alttext]')) {
+      if (!x.isConnected) continue; const box = x.closest('.katex-display, .mwe-math-element') || x.closest('.katex, mjx-container') || x.closest('math') || x, dsp = box.matches('.katex-display, [display="true"], [display="block"]') || x.closest('math')?.getAttribute('display') === 'block';
+      const tex = (x.tagName.toLowerCase() === 'math' ? x.querySelector('annotation[encoding="application/x-tex"]')?.textContent || x.getAttribute('alttext') : x.textContent).trim().replace(/^\{\\(?:displaystyle|textstyle)\s*([\s\S]*)\}$/, '$1'); if (!tex) continue;
+      F.push(Maths.write(tex, dsp && !box.closest('td,th'))); box.replaceWith(doc.createTextNode(`\ue000${F.length - 1}\ue001`));
+    }
+    const md = blocks(frag); return F.length ? md.replace(/\ue000(\d+)\ue001/g, (all, n) => F[n]).replace(/([^\s])[ \t]*(\$\$[^\n$]+\$\$)/g, '$1\n$2').replace(/(\$\$[^\n$]+\$\$)[ \t]*(?=\S)/g, '$1\n') : md;
   }
 
   /* ---------- plain text (Excel, bullets drawn by hand) ---------- */

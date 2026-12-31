@@ -456,6 +456,8 @@ _AFTER = {"refs", "ack", "contrib", "compete", "funding", "data", "code", "ethic
 
 def words_of(t: str) -> int:
     """Words as a journal counts them: the text itself, without the markup, the citations, the picture links, the notes in [brackets]."""
+    import docexport
+    t = docexport.math_out(t, lambda _x: " x ")[0]          # a formula is one word
     t = re.sub(r"<!--.*?-->", " ", _ALIGN.sub(r"\1", t or ""), flags=re.S)
     t = re.sub(r"\{box:[\w ]+\}|\{/box\}", "", t)
     t = _IMG.sub(" ", t.replace("\u2060", "").replace("<br>", " "))

@@ -6231,7 +6231,7 @@ def _doc_package(d, st, title, fname, items, upto):
     return Response(buf.getvalue(), mimetype="application/zip", headers={"Content-Disposition": f'attachment; filename="{fname}-references.zip"'})
 
 
-@app.get("/api/shares/<sid>/docs/<did>/export")
+@app.route("/api/shares/<sid>/docs/<did>/export", methods=["GET", "POST"])          # POST: with the formulas as MathML, for Word
 def doc_export(sid, did):
     """The document as Markdown, plain text or Word, with the citations written out and a list of references."""
     db = get_db()
@@ -6268,7 +6268,7 @@ def doc_export(sid, did):
     if fmt == "docx":
         opts = {"cites": request.args.get("cites") if request.args.get("cites") in ("link", "zotero", "text") else "link", "pages": request.args.get("pages") == "1",
                 "lines": request.args.get("lines") == "1", "double": request.args.get("double") == "1",
-                "lay": lay}
+                "lay": lay, "math": ((request.get_json(silent=True) or {}).get("math") or {}) if request.method == "POST" else {}}
         ixp = (request.args.get("ixp") or "").split(";")          # the page numbers of the lists, file by file
         g = (((d.get("sub") or {}).get("v") or {}).get("grant") or {})
         if request.args.get("grantfmt") == "1" and g.get("scheme"):

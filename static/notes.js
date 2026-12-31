@@ -37,10 +37,13 @@ const Notes = (() => {
   let cur = null; // {id, m, data, filter, showHidden, editing}
 
   /* ---------------------------------------------------------------- markdown (escaped first: no HTML runs) */
+  let mathOut = Maths.html;      // or as MathML, for what is copied
+  const MATH_G = new RegExp(Maths.SRC, 'gu'), unesc = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   function inline(t) {
-    const codes = [], imgs = [];
+    const codes = [], imgs = [], maths = [];
     t = t.replace(/!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)(?:\{(\d{1,3})%\})?/g, (_, alt, id, w) => { imgs.push(`<img class="dx-img" data-img="${id}"${w ? ` style="width:${Math.min(100, Math.max(5, +w))}%"` : ''} alt="${alt.replace(/"/g, '&quot;')}">`); return `\u0001${imgs.length - 1}\u0001`; });
     t = t.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
+    if (t.includes('$')) t = t.replace(MATH_G, (...a) => { const k = Maths.make(Object.assign([a[0], a[1], a[2]], {index: 0})); maths.push(mathOut(unesc(k.tex), k.dsp) + (k.dsp ? '\u0005' : '')); return `\u0003${maths.length - 1}\u0003`; });      // \u0005: a line that ends by itself (md)
     t = t.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (all, label, url) => {
       let u = url.replace(/&amp;/g, '&');
       if (/^#[^"<>]+$/.test(u)) return `<a data-xr="${esc(u.slice(1))}">${label}</a>`;      // a place of the document (links.js)
@@ -58,7 +61,7 @@ const Notes = (() => {
     t = t.replace(/\{((?:[5-9]|[1-9]\d)(?:\.5)?)pt\}(.+?)\{\/pt\}/g, (_, n, x) => `<span class="dx-sz" style="font-size:calc(${n} * var(--dx-pt, 1pt))">${x}</span>`);      // --dx-pt: a point on this screen (docs.js)
     t = t.replace(BOX_RE, (_, b, x) => `<span class="dx-ibox ${boxCls(b)}">${x}</span>`);
     t = t.replace(FONT_RE, (_, f, x) => `<span class="dx-fn" style="font-family:${FONTS[f]}">${x}</span>`);
-    return t.replace(/\u2060/g, '').replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`).replace(/\u0001(\d+)\u0001/g, (_, i) => imgs[+i]);
+    return t.replace(/\u2060/g, '').replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`).replace(/\u0001(\d+)\u0001/g, (_, i) => imgs[+i]).replace(/\u0003(\d+)\u0003/g, (_, i) => maths[+i]);
   }
   /* the types of lists of the documents: a mark after the bullet or the number, "1. {list:i} text" is shown as "i. text" and "- {list:arrow} text" with
      an arrow. The number stays a number, so adding items, levels and older versions work as before. The same names are in docexport.py. */
@@ -99,7 +102,8 @@ const Notes = (() => {
   const ALIGN = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
   const alOf = t => { const m = ALIGN.exec(t); return m ? [` class="al-${m[1]}"`, t.slice(m[0].length)] : ['', t]; };
   // spaces: the documents show the spaces as they were typed: the empty lines after the first one, the indentation, the levels of a list
-  function md(src, {spaces = false} = {}) {
+  function md(src, {spaces = false, mathml = false} = {}) {
+    if (mathml) { const was = mathOut; mathOut = Maths.mathml; try { return md(src, {spaces}); } finally { mathOut = was; } }
     const src0 = String(src || '').replace(/\r\n/g, '\n'), boxes = new Map(src0.includes('<!-- box: ') ? boxLines(src0.split('\n')).flatMap(b => [[b.a, `<div class="dx-box ${boxCls(b.spec)}">`], [b.b, '</div>']]) : []);
     const lines = src0.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split('\n');
     const cont = spaces ? contLines(src0.split('\n')) : [];
@@ -178,7 +182,7 @@ const Notes = (() => {
     }
     if (inCode) out.push('<pre><code>' + code.join('\n') + '</code></pre>');
     fPara(); fList(); fQuote();
-    return out.join('\n');
+    return out.join('\n').replace(/<br>(?=<span class="dx-math dsp")/g, '').replace(/\u0005(?:<br>)?/g, '');
   }
   const plain = s => String(s || '').replace(/\{(left|center|right|justify)\}[ \t]*/g, '').replace(/\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g, '$2')
     .replace(/\{(?:box:[\w ]+|\/box)\}|^<!-- (?:box: [\w ]+|\/box) -->\n?/gm, '').replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, '$1').replace(/\*\*|__|~~|==|`|<\/?u>/g, '').replace(/^#{1,6}\s+/gm, '').replace(/^\s*>\s?/gm, '');

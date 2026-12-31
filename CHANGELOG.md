@@ -2,6 +2,13 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.68 – 2026-12-31
+- **Formulas in documents**: **Insert ▸ Formula** (**Ctrl/⌘ + Alt + E**) opens a small window with buttons for fractions, powers, sums, integrals, Greek letters, matrices and some ready examples; you see the formula while you make it. If you know LaTeX you can write it there, or directly in the text: `$x^2$`.
+- **In the text or on its own line**, with a number if you like: *Eq. 1* or *Equation (1)* in the text becomes a link to it. Click a formula to change or delete it. They also work in tables, lists, titles and in Suggest.
+- **The same in Preview and PDF**, and in **Word** they are Word's own equations, that you can go on changing there.
+- **Formulas pasted from a web page** or written with `\( \)` and `\[ \]` are recognised. Amounts like $5 and $10 stay normal text.
+- Who has an older version sees a formula as it is written in LaTeX, and nothing is lost.
+
 ## 4.67 – 2026-12-31
 - **Figures and tables renumber themselves**: put a new figure between 1 and 2 and the old 2 becomes 3, in its caption and everywhere the text says “Fig. 2”, “Figs. 2 and 3” or “Figs. 1–4”, in all the tabs. The same when you move one or delete one (what the text said about it becomes “Fig. ?”). It works in Edit, one **Ctrl/⌘ + Z** takes it all back, and “Fig. 2 of Smith (2020)” is not touched.
 - **Insert ▸ Renumber figures and tables** puts in order a document whose numbers were already mixed up. **Layout** has a check mark to turn the automatic numbers off.

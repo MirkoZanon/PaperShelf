@@ -12,8 +12,48 @@ import zipfile
 from xml.sax.saxutils import escape
 import citations
 import doclinks
+import mathml
 
 CITE_RE = re.compile(r"\[([^\]\n]{0,60}?-?@[^\]\n]{1,2000})\](?!\()")
+
+
+# formulas: $E = mc^2$ in the text, $$...$$ on a line of its own, with \tag{1} for its number. The same rules are in static/maths.js
+_C = r"(?:\\[^\n]|[^$\\\n])"
+MATH_RE = re.compile(r"\$\$(?!\s*\$)(" + _C + r"+?)\$\$|(?<![\w\\$])\$(?![\s$])(?![^$\\\n]*?[^\W\d_]{3,}\s+[^\W\d_]{2,}[^$\\\n]*\$)(" + _C + r"+?)(?<!\s)\$(?![\d$])")
+_MATH_OR_CODE = re.compile(r"`[^`\n]+`|" + MATH_RE.pattern)
+MATH_TOK = re.compile("\u2067(\\d+)\u2068([^\u2067\u2068\n]*)\u2067")          # a formula put aside: its place in the list, its number
+
+
+def math_out(text: str, keep=None, base: int = 0) -> tuple:
+    """The text with a token for each formula (not in code) -> (text, [(as written, the formula without its number, on its own line, its number)]). keep: a function of these four that gives what to write instead; base: the place of the first one."""
+    if "$" not in (text or ""):
+        return text or "", []
+    out, L, code = [], [], False
+    for line in text.split("\n"):
+        if re.match(r"^\s*```", line):
+            code = not code
+        elif not code and "$" in line:
+            row = line.lstrip().startswith("|")
+
+            def one(m):
+                if m.group(0)[0] == "`":
+                    return m.group(0)
+                tex = (m.group(1) or m.group(2)).strip()
+                if row:          # a bar in the cell of a table
+                    tex = tex.replace("\\|", "|")
+                tag = doclinks.TAG.search(tex)
+                x = (m.group(0), doclinks.TAG.sub("", tex, count=1).strip(), m.group(1) is not None, tag.group(1).strip() if tag and m.group(1) else "")
+                if keep:
+                    return keep(x)
+                L.append(x)
+                return f"\u2067{base + len(L) - 1}\u2068{x[3]}\u2067"
+            line = _MATH_OR_CODE.sub(one, line)
+        out.append(line)
+    return "\n".join(out), L
+
+
+def math_back(text: str, L: list) -> str:
+    return MATH_TOK.sub(lambda m: L[int(m.group(1))][0], text) if L else text
 
 
 def _family(a) -> str:
@@ -451,9 +491,10 @@ def export_plan(raw: str) -> list:
 def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", images: dict | None = None, inline_images: bool = False, style: str = "", word: dict | None = None) -> str:
     """word: a dict that is filled for the Word export (citation tokens, the cited keys); the text then carries tokens that docx_bytes turns into links or fields."""
     groups = [] if word is not None else None
+    text, maths = math_out(text)          # nothing here reads inside a formula
     body, cited = resolve(text, items, style, groups)
     if word is not None:
-        word.update(groups=groups, cited=cited, items=items)
+        word.update(groups=groups, cited=cited, items=items, maths=maths)
     if inline_images:
         body = LIST_RE.sub(r"\1\2\3", layout_md(body))          # Markdown has only one type of numbers and of bullets
         body = WIDTH_RE.sub(lambda m: (lambda i: f'<img src="data:{images[i.group(2)][0]};base64,{base64.b64encode(images[i.group(2)][1]).decode()}" alt="{escape(i.group(1), {chr(34): "&quot;"})}" width="{m.group(2)}%">'
@@ -490,7 +531,11 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
     if place and after.strip():
         L += [after.strip("\n"), ""]
     if word is None:
-        L = [doclinks.markdown("\n".join(L), links=inline_images)]
+        L = [math_back(doclinks.markdown("\n".join(L), links=inline_images), maths)]
+    else:          # in the title of a reference
+        s, more = math_out("\n".join(L), base=len(maths))
+        maths.extend(more)
+        L = [s]
     return "\n".join(L).replace(JOIN, "") if inline_images else "\n".join(L)
 
 
@@ -506,6 +551,7 @@ def _script(m) -> str:
 
 
 def plain(md: str) -> str:
+    md, maths = math_out(md)
     md = no_layout("\n".join(l for l in md.split("\n") if l not in (PAGE_BREAK, NEW_NUMBERS)), labels=True)
     s = re.sub(r"^\s*\|.*\|\s*$", lambda m: m.group(0).replace("<br>", " "), md, flags=re.M)
     s = IMG_RE.sub(lambda m: f"[picture: {m.group(1)}]" if m.group(1) else "[picture]", s)
@@ -517,12 +563,12 @@ def plain(md: str) -> str:
     s = re.sub(r"^#{1,6}\s*", "", s, flags=re.M)
     s = re.sub(r"(\*\*|__)(.+?)\1", r"\2", s)
     s = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"\1", s)
-    return re.sub(r"\[([^\]]+)\]\((https?://[^)]+)\)", r"\1 (\2)", s).replace(JOIN, "")
+    return math_back(re.sub(r"\[([^\]]+)\]\((https?://[^)]+)\)", r"\1 (\2)", s).replace(JOIN, ""), maths)
 
 
 # ---- Word (.docx) written by hand: a zip of a few XML files
 _W: dict = {}          # the Word export being built: groups, mode ("link" | "zotero" | "text"), items, cited
-_TOK = re.compile("\u2063(\\d+)\u2063|\u2064(\\d+)\u2064|\u2065([BE])\u2065|\u2066(\\d+)\u2066|(\u2069)")
+_TOK = re.compile("\u2063(\\d+)\u2063|\u2064(\\d+)\u2064|\u2065([BE])\u2065|\u2066(\\d+)\u2066|(\u2069)|\u2067(\\d+)\u2068[^\u2067\u2068]*\u2067")
 
 
 def _fld(instr: str, result_xml: str) -> str:
@@ -570,6 +616,10 @@ _FILL = {"yellow": "FFF59D", "green": "BFF0C2", "blue": "BFE0FF", "pink": "FFC9E
 def _runs(s: str, fmt: dict | None = None) -> str:
     """The Word runs of a piece of text; fmt: the formatting around it (a mark inside another one adds to it)."""
     fmt, out = fmt or {}, []
+    own = _own_line(s) if "\u2067" in s else None
+    if own is not None and not _W["maths"][own][3]:
+        x = _math(own, fmt)
+        return f"<m:oMathPara>{x}</m:oMathPara>" if x.startswith("<m:") else x
     for part in _INLINE.split(s):
         if not part:
             continue
@@ -630,6 +680,8 @@ def _leaf(s: str, fmt: dict) -> str:
             out.append(f'<w:hyperlink w:anchor="{_W["marks"][to[1:]]}" w:history="1">' if to[0] == "#" else f'<w:hyperlink r:id="rIdLnk{m.group(4)}" w:history="1">')
         elif m.group(5) is not None:
             out.append("</w:hyperlink>")
+        elif m.group(6) is not None:
+            out.append(_math(int(m.group(6)), fmt))
         elif _W.get("mode") == "zotero":
             if m.group(3) == "B":
                 out.append('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ADDIN ZOTERO_BIBL {"uncited":[],"omitted":[],"custom":[]} CSL_BIBLIOGRAPHY </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>')
@@ -638,6 +690,35 @@ def _leaf(s: str, fmt: dict) -> str:
     if pos < len(s):
         out.append(_run(s[pos:], fmt))
     return "".join(out)
+
+
+def _math(n: int, fmt: dict, tag: bool = True) -> str:
+    """A formula in a line of text; tag: with its number after it, when it has one."""
+    raw, tex, dsp, no = _W["maths"][n]
+    val = lambda k: (re.search(r'w:val="(\w+)"', fmt.get(k) or "") or [None, ""])[1]
+    x = mathml.omml(str((_W.get("mathml") or {}).get(("$$" if dsp else "$") + tex) or ""), val("color"), val("sz"))
+    return (x or _run(tex, {**fmt, "rFonts": 'w:ascii="Cambria Math" w:hAnsi="Cambria Math"'})) + (_run(f"  ({no})", fmt) if no and tag else "")
+
+
+def _own_line(s: str):
+    """A line with only a formula of the $$ kind: its place in the list, or None."""
+    m = MATH_TOK.fullmatch(s.strip())
+    return int(m.group(1)) if m and _W["maths"][int(m.group(1))][2] else None
+
+
+def _equation(n: int, width: int, mark: str, k: int) -> str:
+    """A numbered formula: in the middle of the line, with its number on the right (a table without borders, as everybody does in Word). mark, k: the bookmark for its links."""
+    side = 850
+    cell = lambda w, x: f'<w:tc><w:tcPr><w:tcW w:w="{w}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>{x}</w:tc>'
+    par = lambda al, x: f'<w:p><w:pPr><w:spacing w:before="60" w:after="60"/><w:ind w:firstLine="0"/><w:jc w:val="{al}"/></w:pPr>{x}</w:p>'
+    no = _run(f'({_W["maths"][n][3]})', {})
+    if mark:
+        no = f'<w:bookmarkStart w:id="{k}" w:name="{mark}"/>{no}<w:bookmarkEnd w:id="{k}"/>'
+    f = _math(n, {}, False)
+    return (f'<w:tbl ><w:tblPr><w:tblW w:w="{width}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>'
+            f'<w:tblGrid><w:gridCol w:w="{side}"/><w:gridCol w:w="{width - 2 * side}"/><w:gridCol w:w="{side}"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>'
+            + cell(side, "<w:p/>") + cell(width - 2 * side, par("center", f"<m:oMathPara>{f}</m:oMathPara>" if f.startswith("<m:") else f)) + cell(side, par("right", no))
+            + '</w:tr></w:tbl><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="120" w:lineRule="exact"/></w:pPr></w:p>')
 
 
 def _rpr(fmt: dict) -> str:
@@ -951,7 +1032,7 @@ def _index(ix: dict, m, own: bool, pages: dict | None) -> list:
     E, toc = doclinks.entries(ix, m), m.group(1) == "contents"
     if not E:
         return []
-    run = lambda t, b=False: f'<w:r>{"<w:rPr><w:b/></w:rPr>" if b else ""}<w:t xml:space="preserve">{escape(t)}</w:t></w:r>'
+    run = lambda t, b=False: _leaf(t, {"b": ""} if b else {})
     mark = lambda t: f'<w:r><w:fldChar w:fldCharType="{t}"/></w:r>'
     out = [] if own else [f'<w:p><w:pPr><w:pStyle w:val="IndexTitle"/><w:keepNext/></w:pPr>{run(doclinks.IX_NAME[m.group(1)])}</w:p>']
     first, field = ix["top"], toc and not m.group(3)          # with some tabs left out it is a list of links: Word would put all the headings again
@@ -973,7 +1054,10 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
     images = images or {}
     opts = opts or {}
     _W.clear()
-    _W.update(word or {}, mode=opts.get("cites") or "link")
+    _W.update(word or {}, mode=opts.get("cites") or "link", mathml=opts.get("math") if isinstance(opts.get("math"), dict) else {})
+    if "$" in title:
+        title, more = math_out(title, base=len(_W.get("maths") or []))
+        _W["maths"] = (_W.get("maths") or []) + more
     lines = md.split("\n")
     if lines and lines[0].startswith("# "):
         lines = lines[1:]
@@ -1162,6 +1246,12 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             body.append(_para(f"*{by.group(1)}*", lay.get("ttl") or ""))
             i += 1
             continue
+        eq = _own_line(ln) if "\u2067" in ln else None
+        if eq is not None and _W["maths"][eq][3]:          # a numbered formula; the paragraph goes on after it
+            x = _equation(eq, twips - (2 * BOX_PAD if box else 0), _W["marks"].get(ix["at"].get(i), ""), 200000 + i)
+            body.append(_break_before(x) if brk is True else x)
+            brk, i = False, i + 1
+            continue
         am = ALIGN_RE.match(ln)
         ln = ALIGN_RE.sub(r"\1", ln)
         block = bool(_BLOCK.match(ln))
@@ -1203,7 +1293,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                    lambda m: f'<w:p><w:pPr>{m.group(1) or ""}<w:spacing w:before="{m.group(2) or 0}" w:after="0"/>{m.group(3) or ""}</w:pPr></w:p>', "<w:p></w:p>" if x == "<w:p/>" else x)
             if x == "<w:p/>" or x.startswith("<w:p>") else x.replace("</w:tbl><w:p/>", '</w:tbl><w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p>') for x in body]
     ns = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
-          'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"')
+          f'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:m="{mathml.NS}"')
     tw = lambda mm: int(round(float(mm) * 56.693))
     pg = '<w:pgSz w:w="12240" w:h="15840"/>' if letter else '<w:pgSz w:w="11906" w:h="16838"/>'
     mt, mr, mb, ml = (mm.get("margins") or [25.4, 23, 25.4, 23])

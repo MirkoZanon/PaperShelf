@@ -6,6 +6,7 @@
 |---|---|---|
 | [PDF.js](https://mozilla.github.io/pdf.js/) 4.10.38 (Mozilla) | `static/vendor/pdfjs/` | Apache License 2.0 – full text in `static/vendor/pdfjs/LICENSE` |
 | [CodeMirror](https://codemirror.net/) 6 (Marijn Haverbeke and others), with its small dependencies | `static/vendor/codemirror/` | MIT License – full text in `static/vendor/codemirror/LICENSE` |
+| [KaTeX](https://katex.org/) 0.19.6 (Khan Academy and other contributors), with its fonts | `static/vendor/katex/` | MIT License – full text in `static/vendor/katex/LICENSE` |
 
 ## Installed automatically from PyPI (not included in this repository)
 

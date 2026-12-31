@@ -22,6 +22,11 @@ NUM = r"(?:[A-Z]{1,2}[.\-]?)?\d{1,3}(?:\.\d{1,3})?"
 PAN = r"(?:[a-zA-Z](?:[\-\u2013][a-zA-Z])?(?!\w))?"
 CAP = re.compile(rf"^\s*(?:({SUPP}){S}+)?({NAMES}){S}*({NUM})([a-zA-Z]?)(?!\w){S}*((?:[.:|)\u2013\u2014\-]+(?=[\s\u00a0]|$))?){S}*", re.I)
 REF = re.compile(rf"(?<![\w\u2010-])(?:({SUPP}){S}+)?({NAMES}){S}*({NUM}){PAN}((?:{S}*(?:,{S}*(?:and|e){S}|,|and{S}|&|e{S}|to{S}|a{S}|\u2013|-){S}*(?:{NUM}){PAN})*)(?!\w)", re.I)
+TAG = re.compile(r"\\tag\*?\s*\{([^{}]*)\}")          # the number of a formula
+_EQLINE = re.compile("^\\s*(?:\u2067\\d+\u2068([^\u2067\u2068]+)\u2067|\\$\\$.*" + TAG.pattern + ".*\\$\\$)\\s*$")          # a numbered formula on its line: put aside by docexport.py, or as it is written
+_MATH = re.compile("\u2067\\d+\u2068[^\u2067\u2068]*\u2067")
+EQN = r"\([A-Za-z]{0,2}[.\-]?\d{1,3}(?:[.\-]\d{1,3})?[a-z]?\)"
+EQ = re.compile(rf"(?<![\w\u2010-])(?:Equations?|Equazion[ei]|Eqn?s?\.?){S}*{EQN}(?:{S}*(?:,{S}*(?:and|e){S}|,|and{S}|&|e{S}|to{S}|a{S}|\u2013|-){S}*{EQN})*", re.I)
 MORE = re.compile(rf"({NUM}){PAN}", re.I)
 SEC = re.compile(rf"(?<![\w\u2010-])(?:Sections?|Sect?s?\.|Sezione|Sezioni|Chapters?|\u00a7{{1,2}}){S}*(\d{{1,2}}(?:\.\d{{1,2}}){{0,4}})(?!\w)", re.I)
 SUPSEC = re.compile(rf"(?<!\w)(?:Supplementary|Supplemental|Supporting){S}(?:Materials?|Methods|Information|Results|Discussion|References)(?:{S}and{S}Methods)?(?!\w)", re.I)
@@ -49,6 +54,11 @@ def key_of(supp, word: str, num: str) -> str:
         s = supp.lower()
         n = ("ed" if s.startswith("ext") else "a" if s.startswith("app") else "" if s.startswith("online") else "s") + n
     return f"{k}-{n.replace('.', '-')}" if k else ""
+
+
+def eq_id(tag: str) -> str:
+    n = re.sub(r"[^a-z0-9]+", "-", tag.lower()).strip("-")
+    return "eq-" + n if n else ""
 
 
 def plain(t: str, groups: list | None = None) -> str:
@@ -130,6 +140,14 @@ def index(lines: list, groups: list | None = None, title: bool = True, tabs: lis
     for i, l in enumerate(lines):
         if i in out["code"] or i in table or not l.strip() or (title and i == 0 and l.startswith("# ")) or l in ("\x0c", "\x0c\x0c"):
             continue
+        eq = _EQLINE.match(l)
+        if eq:
+            tag = (eq.group(1) or eq.group(2) or "").strip()
+            k = eq_id(tag)
+            if k and k not in seen:
+                seen.add(k)
+                out["other"].append((give(i, k), f"Equation {tag}", ""))
+            continue
         h = re.match(r"^(#{1,6})\s+(.*)$", l)
         starts = h or i == 0 or blank(i - 1) or (i - 1) in table or picture(i - 1) or re.match(r"^#{1,6}\s", lines[i - 1]) or _AL.match(l) or lines[i - 1] in ("\x0c", "\x0c\x0c")
         if not starts or (not h and re.match(r"^\s*(?:[-*+]|\d+[.)])\s|^<!--", l)):
@@ -151,7 +169,7 @@ def index(lines: list, groups: list | None = None, title: bool = True, tabs: lis
         t = _cut(re.sub(r"\s+", " ", re.sub(r"\s+#+\s*$", "", text)).strip())
         if not t:
             continue
-        x = out["at"].get(i) or give(i, "sec-" + slug(t))
+        x = out["at"].get(i) or give(i, "sec-" + slug(_cut(re.sub(r"\s+", " ", _MATH.sub("", t)).strip())))
         out["toc"].append((x, len(h.group(1)), t))
         m = re.match(r"^(\d{1,2}(?:\.\d{1,2})*)[.)]?\s", t)
         if m:
@@ -189,6 +207,9 @@ def mentions(s: str, ix: dict, frm: int = 0) -> list:
         put(m.start(), end, key_of(m.group(1), m.group(2), m.group(3)))
         for k in MORE.finditer(m.group(4)):
             put(end + k.start(), end + k.end(), key_of(m.group(1), m.group(2), k.group(1)))
+    for m in EQ.finditer(s):          # Eq. (1), Eqs. (2) and (3)
+        for j, k in enumerate(re.finditer(EQN, m.group(0), re.I)):
+            put(m.start() + (k.start() if j else 0), m.start() + k.end(), eq_id(k.group(0)[1:-1]))
     for m in SEC.finditer(s):
         put(m.start(), m.end(), ix["num"].get(m.group(1)))
     for m in SUPSEC.finditer(s):
@@ -256,7 +277,7 @@ def markdown(text: str, title: bool = True, links: bool = True) -> str:
     return "\n".join(out)
 
 
-_CSP = "default-src 'none'; img-src data: http://127.0.0.1:* http://localhost:*; style-src 'unsafe-inline'"
+_CSP = "default-src 'none'; img-src data: http://127.0.0.1:* http://localhost:*; style-src 'unsafe-inline'; font-src data:"
 
 
 def pdfs(files: list) -> list:

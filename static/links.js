@@ -14,6 +14,7 @@ const Links = (() => {
   const NUM = '(?:[A-Z]{1,2}[.\\-]?)?\\d{1,3}(?:\\.\\d{1,3})?', PAN = '(?:[a-zA-Z](?:[\\-\\u2013][a-zA-Z])?(?![\\w]))?', S = '[ \\u00a0]';
   const CAP = new RegExp(`^\\s*(?:(${SUPP})${S}+)?(${NAMES})${S}*(${NUM})([a-zA-Z]?)(?![\\w])[ \\u00a0]*((?:[.:|)\\u2013\\u2014\\-]+(?=[\\s\\u00a0]|$))?)[ \\u00a0]*`, 'i');
   const REF = new RegExp(`(?<![\\w\\u2010-])(?:(${SUPP})${S}+)?(${NAMES})${S}*(${NUM})${PAN}((?:${S}*(?:,${S}*(?:and|e)${S}|,|and${S}|&|e${S}|to${S}|a${S}|\\u2013|-)${S}*(?:${NUM})${PAN})*)(?![\\w])`, 'gi');
+  const EQN = '\\([A-Za-z]{0,2}[.\\-]?\\d{1,3}(?:[.\\-]\\d{1,3})?[a-z]?\\)', EQ = new RegExp(`(?<![\\w\\u2010-])(?:Equations?|Equazion[ei]|Eqn?s?\\.?)${S}*${EQN}(?:${S}*(?:,${S}*(?:and|e)${S}|,|and${S}|&|e${S}|to${S}|a${S}|\\u2013|-)${S}*${EQN})*`, 'gi'), EQ1 = /\(([A-Za-z]{0,2}[.\-]?\d{1,3}(?:[.\-]\d{1,3})?[a-z]?)\)/gi;
   const MORE = new RegExp(`(${NUM})${PAN}`, 'gi');
   const SEC = new RegExp(`(?<![\\w\\u2010-])(?:Sections?|Sect?s?\\.|Sezione|Sezioni|Chapters?|\\u00a7{1,2})${S}*(\\d{1,2}(?:\\.\\d{1,2}){0,4})(?![\\w])`, 'gi');
   const SUPSEC = /(?<![\w])(?:Supplementary|Supplemental|Supporting)[ \u00a0](?:Materials?|Methods|Information|Results|Discussion|References)(?:[ \u00a0]and[ \u00a0]Methods)?(?![\w])/gi;
@@ -42,13 +43,16 @@ const Links = (() => {
   const strip = s => s.replace(/\ue010\d+\ue011/g, '').replace(/[\ue010-\ue012]/g, ''), clean = strip;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
+  // the words of an element, with its formulas in simple letters (or without them, for its id: the same in doclinks.py)
+  function wordsOf(e, bare) { if (!e.querySelector('.dx-math')) return e.textContent; e = e.cloneNode(true); e.querySelectorAll('.dx-math').forEach(x => { x.textContent = bare ? '' : Maths.text(x.getAttribute('aria-label')); }); return e.textContent; }
   const only = (e, sel) => e && e.querySelector(sel) && !clean(e.textContent).trim();
   const isShow = e => !!e && (e.matches?.('.dx-tbl') || e.matches?.('.dx-img') || only(e, '.dx-img'));      // a picture or a table by itself
   const near = (e, d) => { do e = e[d]; while (e && e.matches('.dx-empty')); return e; };
   // the text of a paragraph after its pictures, up to the first line break: {text, node (where it begins)}
   function lead(p) {
-    const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT); let t = '', n, node = null, img = false;
+    const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT); let t = '', n, node = null, img = false, fm = null;
     while ((n = w.nextNode())) {
+      const x = n.parentElement.closest('.dx-math'); if (x && p.contains(x)) { if (x !== fm) { fm = x; t += Maths.text(x.getAttribute('aria-label')); } continue; }
       if (n.nodeType === 3) { t += n.data; if (!node && n.data.trim()) node = n; }
       else if (n.tagName === 'IMG') { if (t.trim()) break; img = true; t = ''; node = null; }
       else if (n.tagName === 'BR' && t.trim()) break;
@@ -69,6 +73,7 @@ const Links = (() => {
       const first = m[0].slice(0, m[0].length - m[4].length); put(m.index, m.index + first.length, keyOf(m[1], m[2], m[3]));
       for (const k of m[4].matchAll(MORE)) { const a = m.index + first.length + k.index; put(a, a + k[0].length, keyOf(m[1], m[2], k[1])); }
     }
+    for (const m of s.matchAll(EQ)) for (const [j, k] of [...m[0].matchAll(EQ1)].entries()) put(m.index + (j ? k.index : 0), m.index + k.index + k[0].length, 'eq-' + k[1].toLowerCase().replace(/[^a-z0-9]+/g, '-'));      // Eq. (1), Eqs. (2)–(4); with the formulas of maths.js
     for (const m of s.matchAll(SEC)) put(m.index, m.index + m[0].length, I.secNum.get(m[1]));
     for (const m of s.matchAll(SUPSEC)) put(m.index, m.index + m[0].length, I.secName.get(m[0].toLowerCase().replace(/\u00a0/g, ' ')));
     return hits;
@@ -138,11 +143,13 @@ const Links = (() => {
           if (!H) continue;
         } else if (!H) continue;
       }
-      if (!H && !T) continue; const t = cut(clean(e.textContent).replace(/\s+/g, ' ').trim()); if (!t || ixHead.has(e)) continue;
-      const id = e.id ? e.id.slice(ID.length) : give(e, 'sec-' + slug(t)), lvl = T ? 0 : e.tagName === 'H2' ? 9 : Math.max(1, +e.tagName[1] - 2); I.toc.push({id, lvl, text: t}); heads.push(e);
+      if (!H && !T) continue; const t = cut(clean(wordsOf(e)).replace(/\s+/g, ' ').trim()); if (!t || ixHead.has(e)) continue;
+      const id = e.id ? e.id.slice(ID.length) : give(e, 'sec-' + slug(cut(clean(wordsOf(e, true)).replace(/\s+/g, ' ').trim()))), lvl = T ? 0 : e.tagName === 'H2' ? 9 : Math.max(1, +e.tagName[1] - 2); I.toc.push({id, lvl, text: t}); heads.push(e);
       const n = /^(\d{1,2}(?:\.\d{1,2})*)[.)]?\s/.exec(t); if (n && !secNum.has(n[1])) secNum.set(n[1], id);
       const nm = t.replace(/^[\d.]+\s+/, '').toLowerCase(); if (!secName.has(nm)) secName.set(nm, id);
     }
+    // the numbered formulas
+    art.querySelectorAll('.dx-math[data-tag]').forEach(e => { const k = Maths.idOf(e.dataset.tag); if (!k || seen.has(k) || e.closest('.dx-refs, .dx-ix')) return; seen.add(k); I.other.push({id: give(e, k), label: `Equation ${e.dataset.tag}`, text: cut(Maths.text(e.getAttribute('aria-label')), 80)}); });
     if (I.toc.length) { const lo = Math.min(...I.toc.map(x => x.lvl)), top = Math.min(...I.toc.filter(x => x.lvl).map(x => x.lvl)); I.toc.forEach(x => { x.lvl = (x.lvl === 9 ? top : x.lvl) - lo; }); }      // a document may begin with "##"; the title that PaperShelf writes over the bibliography (h2) is a main one
     const link = (id, cls) => { const a = el('a', cls); a.setAttribute('href', '#' + ID + id); return a; };
     // the links written in the text: to a place that is not there any more, only the words stay
@@ -153,7 +160,7 @@ const Links = (() => {
       if (p && !p.matches('.dx-empty, .dx-pb')) a.classList.add('dx-ft'); if (n && !n.matches('.dx-empty, .dx-pb')) b.classList.add('dx-fb');
     }
     // citations (docs.js: \ue010 number \ue011 words \ue012) and what is written in the text
-    const work = [], w = document.createTreeWalker(art, NodeFilter.SHOW_TEXT), skip = 'a, code, pre, .dx-ix, .dx-refs, h1, h2, h3, h4, h5, h6, .dx-tabh';
+    const work = [], w = document.createTreeWalker(art, NodeFilter.SHOW_TEXT), skip = 'a, code, pre, .dx-math, .dx-ix, .dx-refs, h1, h2, h3, h4, h5, h6, .dx-tabh';
     for (let n; (n = w.nextNode());) if (n.data.trim()) work.push(n);
     const labels = new Set([...art.querySelectorAll('.dx-cap')].map(e => lead(e).node));
     for (const n of work) {
@@ -186,7 +193,7 @@ const Links = (() => {
 .dx-prev.cap-band .dx-cap.cu,.dx-prev.cap-band .dx-cap.co{background:var(--dx-capb,#eef1f3);padding:.45em .7em;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .dx-prev{--dx-fg:1.9em} .dx-prev.gap-l{--dx-fg:3em} .dx-prev.gap-xl{--dx-fg:4.5em} .dx-prev:not(.gap-no) .dx-ft.dx-ft{margin-top:var(--dx-fg)} .dx-prev:not(.gap-no) .dx-fb.dx-fb{margin-bottom:var(--dx-fg)} .dx-prev:not(.gap-no):not(.cap-text) .dx-cap.dx-ft{margin-top:calc(var(--dx-fg)*1.15)} .dx-prev:not(.gap-no):not(.cap-text) .dx-cap.dx-fb{margin-bottom:calc(var(--dx-fg)*1.15)}
 .dx-prev:not(.gap-no) .dx-tbl.dx-ft table{margin-top:0} .dx-prev:not(.gap-no) .dx-tbl.dx-fb table{margin-bottom:0} .dx-prev:not(.gap-no) .dx-ft>.dx-img:first-child{margin-top:0}`;
-  const CSS = CAP_CSS + ` .dx-xr,.dx-xu,.dx-ixe{text-decoration:none} .dx-ix{margin:0 0 1.2em} .dx-ix.none{display:none} .dx-ixh{font-weight:bold;font-size:1.25em;margin:0 0 .5em;break-after:avoid}
+  const CSS = CAP_CSS + Maths.CSS + ` .dx-xr,.dx-xu,.dx-ixe{text-decoration:none} .dx-ix{margin:0 0 1.2em} .dx-ix.none{display:none} .dx-ixh{font-weight:bold;font-size:1.25em;margin:0 0 .5em;break-after:avoid}
 .dx-prev a.dx-ixe{color:inherit} .dx-ixe{display:flex;align-items:baseline;margin:.28em 0;text-indent:0;text-align:left;break-inside:avoid} .dx-ixe .t{flex:0 1 auto;min-width:0} .dx-ixe .t b{font-weight:bold} .dx-ixe .d{flex:1 1 1.5em;min-width:1.5em;margin:0 .4em;border-bottom:1.5px dotted #999} .dx-ixe .n{flex:none;min-width:1.7em;text-align:right}
 .dx-ixe.l1{padding-left:1.4em} .dx-ixe.l2{padding-left:2.8em} .dx-ixe.l3{padding-left:4.2em} .dx-ixe.l4{padding-left:5.6em}`;
   if (typeof document !== 'undefined') { const st = document.createElement('style'); st.textContent = CAP_CSS; document.head.appendChild(st); }      // for Preview without pages

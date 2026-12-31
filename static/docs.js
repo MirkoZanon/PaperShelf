@@ -220,7 +220,8 @@ const Docs = (() => {
     try { for (let k = g.e.length - 1; k >= 0; k--) { const r = invertEntry(g.e[k]); if (r.entry.del.length || r.entry.ins.length) inv.push(r.entry); if (r.caret != null) caret = r.caret; } }
     finally { D.histBusy = false; }
     if (inv.length) to.push({t: 0, e: inv}); else { updUndoBtns(); return undo(redo); }   // nothing of it was left (somebody removed it already): go on to the step before
-    numSoon(false); schedule(); ta.value = R.B.text; autosize(ta); if (caret != null) ta.setSelectionRange(caret, caret); ta.focus({preventScroll: true});
+    numSoon(false); schedule(); ta.value = R.B.text; autosize(ta); if (caret != null && ta.rich) { const k = ta.mathAt(caret); if (k && caret > k.f) caret = k.t; }      // not inside a formula: it would show how it is written
+    if (caret != null) ta.setSelectionRange(caret, caret); ta.focus({preventScroll: true});
     paintSide(); remoteSoon(); updUndoBtns(); D.sel = selection();
   }
   function rebuild(upto) { const R = D.R; R.F = build(R.ops, upto); R.B = viewOf(R.F); R.max = Math.max(R.max || 0, maxCtr(R.ops)); if (D.auth) paintMirror(); }
@@ -672,7 +673,7 @@ const Docs = (() => {
     more: () => [['data-fmt="sup"', 'x<sup>2</sup>', 'Superscript', MOD + '+.'], ['data-fmt="sub"', 'x<sub>2</sub>', 'Subscript', MOD + '+,'], ['data-fmt="strike"', '<s>S</s>', 'Strikethrough'], ['data-fmt="code"', '<code>&lt;/&gt;</code>', 'Code']],
     align: () => ALIGNS.map(([k, l]) => [`data-al="${k}"`, alIcon(k), l]),
     list: () => [['', '', 'Bulleted list', '-'], ...LISTS.filter(x => x[0].startsWith('ul')), ['', '', 'Numbered list', '1.'], ...LISTS.filter(x => x[0].startsWith('ol')), ['data-lt="task"', '☐', 'Checklist', '- [ ]']].map(x => /^(ul|ol):/.test(x[0]) ? [`data-lt="${x[0]}" aria-label="${x[2]}"`, x[1], '', '', x[2]] : x),
-    insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-fmt="diagram"', DG_ICON, 'Diagram…', '', 'Draw a flowchart or a scheme with shapes and arrows. It goes in the document as a picture, and can be opened again and changed'], ['data-fmt="link"', ic('link'), 'Link…', '', 'To a figure, a table, a section or something supplementary of this document, or to a web address'], ['data-dx="page-break"', PB_ICON, 'Page break'], ['data-dx-ix="contents"', LIST_ICON, 'Contents', '', 'The index of the document, made from its headings: always up to date, each line is a link'], ['data-dx-ix="list of figures"', ic('image'), 'List of figures', '', 'Made from the captions, as “Figure 1. Its title”'], ['data-dx-ix="list of tables"', ic('table'), 'List of tables', '', 'Made from the captions, as “Table 1. Its title”'], ...(D.mode === 'write' ? [['data-dx="renum"', '<b>1·2</b>', 'Renumber figures and tables', '', 'Numbers the captions again in the order of the text, from 1, together with every “Fig. 2” in the text']] : []), ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
+    insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-fmt="diagram"', DG_ICON, 'Diagram…', '', 'Draw a flowchart or a scheme with shapes and arrows. It goes in the document as a picture, and can be opened again and changed'], ['data-fmt="math"', '<i class="mx-ic">∑</i>', 'Formula…', MOD + '+Alt+E', 'A mathematical formula: with buttons, or written in LaTeX. Click one in the text to change it'], ['data-fmt="link"', ic('link'), 'Link…', '', 'To a figure, a table, a section or something supplementary of this document, or to a web address'], ['data-dx="page-break"', PB_ICON, 'Page break'], ['data-dx-ix="contents"', LIST_ICON, 'Contents', '', 'The index of the document, made from its headings: always up to date, each line is a link'], ['data-dx-ix="list of figures"', ic('image'), 'List of figures', '', 'Made from the captions, as “Figure 1. Its title”'], ['data-dx-ix="list of tables"', ic('table'), 'List of tables', '', 'Made from the captions, as “Table 1. Its title”'], ...(D.mode === 'write' ? [['data-dx="renum"', '<b>1·2</b>', 'Renumber figures and tables', '', 'Numbers the captions again in the order of the text, from 1, together with every “Fig. 2” in the text']] : []), ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
     table: () => [['data-tbl="addrow"', '+', 'Row below'], ['data-tbl="addcol"', '+', 'Column after'], ['data-tbl="delrow"', '−', 'Delete this row'], ['data-tbl="delcol"', '−', 'Delete this column'], ['data-tbl="fmt"', '', 'Line up the columns'], ['data-dx-cap="tab"', ic('pen'), 'Caption…', '', 'The name, the title and the explanation of the table, over it'], ['data-tbl="auto"', '↔', 'Automatic sizes', '', 'Drag the borders of the table to resize its columns and rows. This gives them their automatic sizes back'], ['data-tbl="deltable"', ic('trash'), 'Delete the table']],
     pic: () => [...[25, 50, 75, 100].map(w => [`data-imw="${w}"`, '', `${w}% of the text`]), ['data-imw="0"', '', 'Its own size'], ...(isDg(imgAt($('#dx-text', D.host))?.id) ? [['data-dx="dg-edit"', DG_ICON, 'Edit the diagram…']] : []), ['data-dx-cap="fig"', ic('pen'), 'Caption…', '', 'The name, the title and the explanation of the picture, under it']],
     view: () => [['data-dx="authors"', ic('users'), 'Who wrote what', D.auth ? '✓' : ''], ['data-dx="pasted"', ic('clipboard'), 'Pasted text', D.pasted ? '✓' : '', 'Text that came in by pasting or dropping, as reported by each writer&#39;s own PaperShelf'], ...((D.mode === 'write' || (D.mode === 'suggest' && D.can)) && typeof Rich !== 'undefined' && Rich ? [['data-dx="marks"', '<b>**</b>', 'Formatting marks', plainBox() ? '✓' : '', 'Show the formatting marks (**bold**, # title) in the text, as it is saved. Off: you see the formatting itself.']] : []), ...($('.dx-words', D.host)?.offsetParent ? [] : [['data-dx="count"', ic('note'), 'Word count']])],
@@ -780,7 +781,7 @@ const Docs = (() => {
         <span class="dx-g">${tmBtn('style', '<span id="dx-st-v">Normal text</span>', 'Style of the line: normal text, headings, quote', 'dx-stbtn')}<button data-dx="fn-menu" class="dx-fnbtn" title="Font: of the selected text or of the whole document, also in Word and PDF" aria-label="Font" aria-haspopup="true" aria-expanded="false"><span id="dx-fn-v">${docFont() || 'Default'}</span><i class="ar">▾</i></button><span class="dx-size" role="group" aria-label="Size of the text"><button data-dx="sz-down" title="Smaller: the selected text, or the word with the cursor (${MOD}+Shift+,)" aria-label="Smaller size">A−</button><button data-dx="sz-menu" aria-expanded="false" title="Size of the text in points, also in Word and PDF" aria-haspopup="true"><span id="dx-sz-v">12</span><i class="ar">▾</i></button><button data-dx="sz-up" title="Larger: the selected text, or the word with the cursor (${MOD}+Shift+.)" aria-label="Larger size">A+</button></span></span><span class="dx-sep"></span>
         <span class="dx-g"><button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="under" title="Underline (${MOD}+U)"><u>U</u></button>${tmBtn('more', '', 'Superscript, subscript, strikethrough and code', 'dx-car')}<span class="dx-split"><button data-dx="hl-last" title="Highlight the selected text in this color">${HL_ICON}<i id="dx-hlbar" style="background:${COL[lastCol('hl')]}"></i></button><button data-dx="hl-menu" aria-expanded="false" class="dx-car" title="Highlight colors" aria-label="Highlight colors">▾</button></span><span class="dx-split"><button data-dx="tc-last" title="Write the selected text in this color"><b>A</b><i id="dx-tcbar" style="background:${TEXT_COLORS[lastCol('tc')]}"></i></button><button data-dx="tc-menu" aria-expanded="false" class="dx-car" title="Text colors" aria-label="Text colors">▾</button></span><button data-dx="box-menu" id="dx-bxbtn" aria-haspopup="dialog" aria-expanded="false" title="Box: a contour around the selected words or the whole paragraph, to make them stand out" aria-label="Box around the text">${BOX_ICON}<i class="ar">▾</i></button></span><span class="dx-sep"></span>
         <span class="dx-g">${tmBtn('align', `<span id="dx-al-v">${alIcon('left')}</span>`, 'Alignment')}${tmBtn('list', LIST_ICON, 'Lists: bullets, numbers, letters, Roman numerals, checklist')}<button data-dx="layout" aria-haspopup="dialog" aria-expanded="false" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper, page and line numbers" aria-label="Layout">${LAY_ICON}<span class="lb1">Layout</span><i class="ar">▾</i></button>${refsBtn()}</span><span class="dx-sep"></span>
-        <span class="dx-g">${tmBtn('insert', `${ic('plus')}<span class="lb3">Insert</span>`, 'Insert a table, a picture, a link, a page break, the contents, the bibliography or a tab')}${tmBtn('table', `${ic('table')}<span class="lb3">Table</span>`, 'Rows and columns of the table with the cursor', 'dx-ctx', true)}${tmBtn('pic', `${ic('image')}<span class="lb3">Size</span>`, 'Width of the picture with the cursor', 'dx-ctx', true)}</span><span class="dx-sep dx-incap"></span>
+        <span class="dx-g">${tmBtn('insert', `${ic('plus')}<span class="lb3">Insert</span>`, 'Insert a table, a picture, a formula, a link, a page break, the contents, the bibliography or a tab')}${tmBtn('table', `${ic('table')}<span class="lb3">Table</span>`, 'Rows and columns of the table with the cursor', 'dx-ctx', true)}${tmBtn('pic', `${ic('image')}<span class="lb3">Size</span>`, 'Width of the picture with the cursor', 'dx-ctx', true)}</span><span class="dx-sep dx-incap"></span>
         <span class="dx-g dx-incap"><button data-fmt="cite" title="Cite a paper of your library" aria-label="Cite">${ic('book')}<span class="lb3">Cite</span></button><button data-fmt="comment" title="Comment on the selected text, or suggest another wording for it (${MOD}+Alt+M)" aria-label="Comment">${ic('chat')}<span class="lb3">Comment</span></button></span>` : `${refsBtn()}</span>`}
         <span class="dx-g dx-gend">${W && !edMode() && !R.gone && !hasTabs(R) ? `<button class="dx-count" data-dx="tab-add" title="${TAB_TIP}">${ic('plus')}<span>Tab</span></button>` : ''}<button class="dx-findbtn" data-dx="find" title="Find in this document (${MOD}+F)" aria-label="Find in this document">${Find.LENS}</button><button class="dx-count dx-words" data-dx="count" aria-haspopup="dialog" aria-expanded="false" title="Words, characters and pages of the document, and words of the text you have selected"><span id="dx-count-t">– words</span><span id="dx-count-p"></span></button><span class="dx-zoom" role="group" aria-label="Zoom"><button data-dx-zoom="-1" title="Zoom out" aria-label="Zoom out">−</button><button data-dx-zoom="0" class="dx-zoom-v" title="Zoom, only on this screen: click to go back to 100%. The document, Word and PDF don't change.">100%</button><button data-dx-zoom="1" title="Zoom in" aria-label="Zoom in">+</button></span>${tmBtn('view', `${ic('eye')}<span class="lb1">View</span>`, 'What you see on this screen: who wrote what, formatting marks, zoom', 'dx-vwbtn')}</span></div><div class="dx-leg" id="dx-leg" hidden></div><div id="dx-tabsbar">${tabsBarHtml()}</div></div>
       <div class="dx-main"><nav class="dx-ol" id="dx-ol" aria-label="Outline of the document" hidden></nav><div class="dx-page" id="dx-page"></div>${D.split ? '' : '<aside class="dx-side" id="dx-side"></aside>'}</div>
@@ -952,7 +953,7 @@ const Docs = (() => {
   function richBox(parent, C) {
     const W = D.can;
     return Rich.create(parent, {text: C ? C.text : D.R.B.text, struck: C?.struck, readOnly: !W, placeholder: W ? 'Start writing…  Use the toolbar for titles, bold and lists, and [@ to cite a paper.' : '', img: id => `${base()}/${q(D.id)}/images/${id}`,
-      cites: citeLabels, refs: () => refListSoon(0), html: md => boxStyled(mdHtml(md)).replace(/calc\(([\d.]+) \* var\(--dx-pt, 1pt\)\)/g, '$1pt'), onKey, onPaste, onDrop, onCite: openCite, named: namedIn, onSelect: () => { if (D.R) { D.sel = selection(); citeNowSoon(); refsSoon(300); capSoon(); } }, resize: () => D.mode === 'write', onSize: () => { paintSideSoon(); tblTools(); }, top: () => $('#dx-stick', D.host)?.getBoundingClientRect().height || 0});
+      cites: citeLabels, refs: () => refListSoon(0), html: md => boxStyled(Notes.md(md, {spaces: true, mathml: true})).replace(/calc\(([\d.]+) \* var\(--dx-pt, 1pt\)\)/g, '$1pt'), onKey, onPaste, onDrop, onCite: openCite, onMath: formula, named: namedIn, onSelect: () => { if (D.R) { D.sel = selection(); citeNowSoon(); refsSoon(300); capSoon(); } }, resize: () => D.mode === 'write', onSize: () => { paintSideSoon(); tblTools(); }, top: () => $('#dx-stick', D.host)?.getBoundingClientRect().height || 0});
   }
   // what a citation looks like in the text: numbered over the whole document, as in Preview. Map: where it is -> {t, title, bad}
   // Citations side by side share one parenthesis, as in Preview: [@a] [@b] is (A, 2020; B, 2019). from, to: only the ones in that piece.
@@ -1124,7 +1125,7 @@ const Docs = (() => {
     return out;
   }
   // a heading without its marks: alignment, bold, colors, links, citations
-  const headText = t => t.replace(AL_MARK, '').replace(/!\[([^\]]*)\]\([^)]*\)(\{\d{1,3}%\})?/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s*\[[^\]\n]*@[^\]\n]*\]/g, '')
+  const headText = t => Maths.plain(t).replace(AL_MARK, '').replace(/!\[([^\]]*)\]\([^)]*\)(\{\d{1,3}%\})?/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s*\[[^\]\n]*@[^\]\n]*\]/g, '')
     .replace(/<\/?(?:u|su[bp])>|==(\{(green|blue|pink|orange|yellow)\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|\{\/(?:pt|font|box)\}|\*\*|~~|`/g, '').replace(/(^|[^\w*])[*_](\S(?:.*?\S)?)[*_](?![\w*])/g, '$1$2').replace(/\s+#+\s*$/, '').trim();
   const olWanted = () => { try { return localStorage.getItem('papershelf-outline') === '1'; } catch (e) { return !!D.olOn; } };
   const olShown = () => !D.view && (D.olSide ? olWanted() : !!D.olPop);
@@ -1707,7 +1708,7 @@ hr{border:0;border-top:1px solid var(--dx-line,#bbb);margin:1.6em 0}`;
     const SF = sheetFormat(), F = SF || layFormat(), sp = F.sp || +ownSpacing(), lh = SF ? 1.15 : sp ? +(1.2 * sp).toFixed(3) : 1.5;
     const rules = `{color:#111;font:${F.pt}pt/${lh} ${F.font};text-rendering:geometricPrecision;-webkit-text-size-adjust:none}
 .dx-prev{font:inherit;color:inherit;max-width:none;margin:0;orphans:2;widows:2;overflow-wrap:break-word}
-:where(.dx-prev *){all:revert;box-sizing:border-box}
+:where(.dx-prev :not(.katex):not(.katex *)){all:revert;box-sizing:border-box}
 h1,h2,h3,h4,h5,h6{break-after:avoid}
 ${SF ? 'h1{font-size:1.45em;margin:0 0 .4em} h2{font-size:1.3em;margin:.8em 0 .3em} h3{font-size:1.3em;margin:.8em 0 .3em} h4{font-size:1.12em;margin:.8em 0 .3em} h5{font-size:1.02em;margin:.6em 0 .25em} h6{font-size:1.02em;margin:.6em 0 .25em} p{margin:0 0 .35em}'
     : PAGE_LOOK}
@@ -1754,7 +1755,7 @@ ${Links.CSS}`;
         } else if (n.nodeType === 1) {
           const tag = n.tagName; if (tag === 'BR' || n.classList.contains('dx-pb')) continue;
           const r = [...n.getClientRects()].find(q0 => q0.height); if (!r) continue;
-          if (tag === 'IMG' || n.classList.contains('dx-ind')) { if (col(r) > c) { add(n, 0, r); c = col(r); } }
+          if (tag === 'IMG' || n.classList.contains('dx-ind') || n.classList.contains('dx-math')) { if (col(r) > c) { add(n, 0, r); c = col(r); } }
           else if (tag === 'TR') { if (col(r) > c) { add(n, 0, r); c = col(r); } c = Math.max(c, ...[...n.children].map(td => walk(td, c))); }
           else c = Math.max(c, walk(n, c));
         }
@@ -1808,7 +1809,7 @@ ${Links.CSS}`;
   function textLines(art, W) {
     const o = art.getBoundingClientRect(), rg = document.createRange(), out = []; let L = null;
     const walk = node => { for (const n of node.childNodes) {
-      if (n.nodeType === 1) { if (!/^(TABLE|IMG|BR)$/.test(n.tagName)) walk(n); continue; }
+      if (n.nodeType === 1) { if (!/^(TABLE|IMG|BR)$/.test(n.tagName) && !n.classList.contains('dx-math')) walk(n); continue; }
       if (n.nodeType !== 3 || !n.data.trim()) continue;
       rg.selectNodeContents(n);
       for (const r of rg.getClientRects()) {
@@ -1836,6 +1837,7 @@ ${Links.CSS}`;
     box.innerHTML = `<style>${css}</style><div class="dx-sheet" id="dx-sheet">${html}</div>`; document.body.appendChild(box);
     try {
       const wait = [...box.querySelectorAll('img')].map(i => i.decode().catch(() => {})); if (wait.length) await Promise.race([Promise.all(wait), new Promise(r => setTimeout(r, 6000))]);
+      if (html.includes('class="dx-math')) { void box.offsetWidth; await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 3000))]); }      // the letters of the formulas
       const t0 = performance.now(), art = $('.dx-prev', box), {n, lines, parts} = paginate(art, W, H), x0 = art.getBoundingClientRect().left;
       const ixp = {}; art.querySelectorAll('.dx-ixe .n').forEach(e => { const id = e.dataset.p, to = art.querySelector('#' + CSS.escape(Links.ID + id)), r = to && [...to.getClientRects()].find(q0 => q0.height); if (r) ixp[id] = Math.max(0, Math.floor((r.left - x0 + CGAP / 2) / (W + CGAP))) + 1; });
       const out = {key, n, parts, ixp, ms: performance.now() - t0};      // ixp: the place (from 1) of the page of each entry of the lists; the number to write is that of pageLabel or of fileLabels
@@ -2040,7 +2042,7 @@ ${Links.CSS}`;
   /* ---- words and characters, of everything and of the selection ---- */
   const stripMd = t => noMarks(t).replace(/\u2060/g, '').replace(/<br>/g, ' ').replace(/<\/?u>|\{\/?(red|orange|green|blue|purple|grey|gray|yellow|pink|pt|[\d.]+pt|(?:font|box)(?::[\w ]+)?)?\}/g, '').replace(/\[@[^\]]*\]/g, ' ').replace(/^\s*(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '').replace(/[*_`|~]/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
   function countOf(raw) {
-    const t = stripMd(raw), words = (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’\-.,]*/gu) || []).length;
+    const t = stripMd(Maths.plain(raw, () => ' x ')), words = (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’\-.,]*/gu) || []).length;
     const chars = Array.from(String(raw || '').replace(/\n/g, ' ')).length, noSp = Array.from(t.replace(/\s/g, '')).length;
     return {words, chars, noSp, sentences: (t.match(/[^.!?\n]+[.!?]+(\s|$)/g) || []).length || (words ? 1 : 0),
             paras: t.split(/\n\s*\n/).filter(x => x.trim()).length, read: Math.max(words ? 1 : 0, Math.round(words / 230))};
@@ -2666,6 +2668,29 @@ ${Links.CSS}`;
     m.el.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('input')) { ev.preventDefault(); const one = Ls.querySelectorAll('[data-to]'); if (!to && !url() && one.length === 1) to = one[0].dataset.to; go(); } });
     setTimeout(() => (words ? Q : T).focus(), 40);
   }
+  /* ---- formulas (maths.js): a new one at the cursor, or the one that was clicked. In the text it is $…$; on its own line $$…$$, with \tag{1} for its number */
+  function formula() {
+    const ta = $('#dx-text', D.host); if (!ta || !D.can) return; const s = ta.selectionStart, e = ta.selectionEnd, v = ta.value;
+    const at = (t, p) => t.rich ? t.mathAt(p) : Maths.find(t.value).find(k => k.f <= p && p <= k.t), k = s === e ? at(ta, s) : null, sel = v.slice(s, e), inT = !!(ta.rich ? ta.cell(s) : Clip.tableAt(v, s));
+    if (/\n/.test(sel)) return toast('Select words of one line only.', 'info');
+    const one = sel && Maths.find(sel).length === 1 && Maths.find(sel)[0].raw === sel.trim() ? Maths.find(sel)[0] : null, x = k || one, src = k ? v.slice(k.f, k.t) : ''; if (sel && !x && /[$@]|\]\(|\*\*|\{/.test(sel)) return toast('Select only the letters of the formula.', 'info');
+    const tags = Maths.find(D.R.F.text + '\n' + v).filter(y => y.dsp).map(y => Maths.tagOf(y.tex)).filter(Boolean), mine = x ? Maths.tagOf(x.tex) : '';
+    const go = (ins, dsp) => {
+      const b = $('#dx-text', D.host); if (!b || !D.R) return; const t = b.value; let f = b.selectionStart, to = b.selectionEnd, y = null;
+      if (k) { y = at(b, f); if (!y || t.slice(y.f, y.t) !== src) y = Maths.find(t).find(z => z.raw === src); if (!y) return toast('That formula is not in the document any more.', 'info'); f = y.f; to = y.t; }      // somebody else may have written in the meantime
+      if (inT) ins = ins.replace(/(\\?)\|([a-z]?)/gi, (all, b, c) => (b ? '\\Vert' : '\\vert') + (c ? ' ' + c : ''));      // a bar would begin a new cell
+      const ls = t.lastIndexOf('\n', f - 1) + 1, nl = t.indexOf('\n', to), le = nl < 0 ? t.length : nl;
+      if (!ins) { if (t[f - 1] === Maths.J) f--; if (dsp && !t.slice(ls, f).trim() && !t.slice(to, le).trim() && nl >= 0) to = nl + 1; put(b, [{at: f, del: to - f, ins: ''}], f); }
+      else if (dsp && !(y && x.dsp)) {      // on a line of its own, where the cursor is: the text goes on under it. In a list it stays in its item
+        const L = t.slice(ls, le), pad = /^(\s*)(?:[-*+]|\d+[.)])\s/.exec(L), ind = pad ? pad[1] + '  ' : ''; if (!y && (pad || /^#{1,6}\s|^\s*>/.test(L))) f = to = le;
+        while (f > ls && /[ \t]/.test(t[f - 1])) f--; while (to < le && /[ \t]/.test(t[to])) to++;
+        const a = t.slice(ls, f).trim() ? '\n' + ind : '', z = to < le ? '\n' + ind : nl < 0 ? '\n' : ''; put(b, [{at: f, del: to - f, ins: a + ins + z}], f + a.length + ins.length + (z || !t.slice(to, le) ? 1 : 0));
+      } else { const a = !dsp && /[\w\\$]/.test(t[f - 1] || '') ? Maths.J : '', z = !dsp && /[\d$]/.test(t[to] || '') ? Maths.J : ''; put(b, [{at: f, del: to - f, ins: a + ins + z}], f + (a + ins + z).length); }
+      D.sel = selection(); paintSideSoon(); autoSoon(0); tblTools();
+    };
+    Maths.edit({tex: x ? x.tex : sel.trim(), dsp: x ? x.dsp : !v.slice(v.lastIndexOf('\n', s - 1) + 1).split('\n', 1)[0].trim(), was: !!k, line: !inT, next: String(1 + Math.max(0, ...tags.map(y => /^\d+$/.test(y) ? +y : 0))), used: tags.filter(y => y !== mine), save: go, del: () => go('', x.dsp),
+      done: () => { const b = $('#dx-text', D.host); b?.focus({preventScroll: true}); }});
+  }
   /* ---- captions and links while writing. A picture or a table without a caption has a small button for it; the form of the caption is shown in its place in the text, and it
      becomes text ("**Figure 1. Title.** Explanation") only when it is filled: leaving it empty leaves the picture or the table alone. */
   let ixText = null, autoT = 0;
@@ -2688,7 +2713,7 @@ ${Links.CSS}`;
   // where the caption or the heading of an id is, in the text of its tab
   function srcOf(v, id) {
     let o = 0, code = false; const base = id.replace(/-\d+$/, ''), heads = []; let hit = -1;
-    v.split('\n').forEach(l => { const at = o; o += l.length + 1; if (/^\s*```/.test(l)) { code = !code; return; } if (code || hit >= 0) return; const h = /^#{1,6}\s+(.*)$/.exec(l), pic = l.replace(/^.*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?/, ''); if (Links.capOf(h ? h[1] : pic, !h)?.key === id) hit = at; else if (h) heads.push([at, 'sec-' + Links.slug(stripMd('x ' + h[1]).slice(2))]); });
+    v.split('\n').forEach(l => { const at = o; o += l.length + 1; if (/^\s*```/.test(l)) { code = !code; return; } if (code || hit >= 0) return; const h = /^#{1,6}\s+(.*)$/.exec(l), pic = l.replace(/^.*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?/, ''); if (Links.capOf(h ? h[1] : pic, !h)?.key === id) hit = at; else if (h) heads.push([at, 'sec-' + Links.slug(stripMd('x ' + Maths.plain(h[1], () => '')).slice(2))]); else if (id.startsWith('eq-') && Maths.find(l).some(k => k.dsp && Maths.idOf(Maths.tagOf(k.tex)) === id)) hit = at; });
     if (hit >= 0) return hit; const E = heads.find(x => x[1] === id); if (E) return E[0];
     const same = heads.filter(x => x[1] === base), n = +/-(\d+)$/.exec(id)?.[1]; return same.length ? same[Math.min(same.length, n || 1) - 1][0] : -1;
   }
@@ -3055,6 +3080,7 @@ ${Links.CSS}`;
     { const t0 = $('#dx-text', D.host); if (t0 && D.can && INL[kind] && t0.selectionEnd > t0.selectionStart) return inlineMark(kind); }
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return;
     if (kind === 'link') return linkDialog();
+    if (kind === 'math') return formula();
     if (ta.rich && ta.selectionStart === ta.selectionEnd && INL[kind]) {      // nothing selected, as in Word: at the end of a bold piece go on without bold, inside a word the whole word
       const p = ta.selectionStart, x = ta.pairAt(p, kind), v0 = ta.value;
       if (x && p === x.end && !x.both) { ta.setSelectionRange(x.to, x.to); ta.focus(); D.sel = selection(); return tblTools(); }
@@ -4249,6 +4275,7 @@ ${Links.CSS}`;
     const M = lineNums() ? await measurePages({print: true, only}).catch(() => null) : null, nums = M?.html || '', S = P && pp ? pp.segs : [], own = S.length > 1 || (S.length && (S[0].from || S[0].tot !== pp.n));
     let html = Links.fill(nums || previewHtml(D.R.B, D.R.title, {all: true, heads: tabHeads(), sheet: true, only}), pp?.ix), css = '';
     // nothing is printed in the margin of a page: with line numbers the page has a thin left margin and the text begins further in, on the same width and scale (see pageBox), so that its lines and pages stay the same
+    const kx = html.includes('class="katex') ? await Maths.css() : '';      // the letters of the formulas go with the page
     let left = F.l, sheet = ''; if (nums) { const {W, mm} = pageBox(), W0 = (F.w - F.l - F.r) * mm, in0 = Math.round((F.l - 3) * mm), K = W + in0; left = F.w - F.r - Math.max(K * W0 / W, K - .99) / mm; sheet = `@media print{#dx-sheet{width:${W}px;margin-left:${in0}px}}`; }
     const num = (no, tot) => `@${P.at.join('-')}{content:counter(${no}) ${P.tot ? tot : ''};font:10pt Georgia,"Times New Roman",serif;color:#555;padding-left:${F.l - left}mm}`;
     if (own) {
@@ -4258,7 +4285,7 @@ ${Links.CSS}`;
       if (go.length) end.insertAdjacentHTML('beforeend', go.join(''));      // links that nobody sees: with them the PDF says on which page each part begins
       css = `html{counter-reset:${S.map((x, j) => `dxs${j} /*f${j}*/${x.from}/*-*/`).join(' ')}}` + S.map((x, j) => `@page dxs${j}{counter-increment:dxs${j};${num('dxs' + j, `/*t${j}*/" / ${x.tot}"/*-*/`)}}`).join(''); html = t.innerHTML;
     }
-    return {runs: S.length ? S.map(x => x.run.i) : [0], html: `<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>${Notes.LIST_CSS}@page{size:${F.w}mm ${F.h}mm;margin:${F.t}mm ${F.r}mm ${F.b}mm ${left}mm;${P && !own ? num('page', '" / "counter(pages)') : ''}}${css}#dx-sheet{position:relative}${sheet}#dx-sheet .dx-ln{position:absolute;left:${4 - F.l}mm;width:${F.l - 8}mm;text-align:right;text-indent:0;white-space:nowrap}#dx-sheet .dx-ln i{font:normal 8pt/1 Georgia,"Times New Roman",serif;color:#777}body{max-width:700px;margin:40px auto;padding:0 20px}@media print{body{max-width:none;margin:0;padding:0}}${sheetCss()}</style><div id="dx-sheet">${html}</div>`};
+    return {runs: S.length ? S.map(x => x.run.i) : [0], html: `<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>${Notes.LIST_CSS}${kx}@page{size:${F.w}mm ${F.h}mm;margin:${F.t}mm ${F.r}mm ${F.b}mm ${left}mm;${P && !own ? num('page', '" / "counter(pages)') : ''}}${css}#dx-sheet{position:relative}${sheet}#dx-sheet .dx-ln{position:absolute;left:${4 - F.l}mm;width:${F.l - 8}mm;text-align:right;text-indent:0;white-space:nowrap}#dx-sheet .dx-ln i{font:normal 8pt/1 Georgia,"Times New Roman",serif;color:#777}body{max-width:700px;margin:40px auto;padding:0 20px}@media print{body{max-width:none;margin:0;padding:0}}${sheetCss()}</style><div id="dx-sheet">${html}</div>`};
   }
   const layPlan = () => { const all = (D.R.tabs || []).map((_, i) => i); return [{tabs: all, restart: tabRestart() ? all.slice(1) : [], goon: false}]; };      // everything together, with the numbers of Layout
   function pdfDialog() {
@@ -4296,6 +4323,12 @@ ${Links.CSS}`;
     if (kind === 'docx') return wordDialog();
     let P = {}; try { P = JSON.parse(localStorage.getItem('papershelf-wordopts') || '{}'); } catch (e) { /* ignore */ }
     download(`${base()}/${q(D.id)}/export?format=${kind}${hasTabs(D.R) && P.tabhead ? '&tabhead=1' : ''}`);
+  }
+  async function downloadWith(url, body) {      // the same for a file that needs more than an address
+    try {
+      const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'The file could not be made.');
+      const u = URL.createObjectURL(await r.blob()), a = document.createElement('a'); a.href = u; a.download = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '')?.[1] || 'document.docx'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+    } catch (err) { toast(err.message, 'error'); }
   }
   const download = url => { const a = document.createElement('a'); a.href = url; document.body.appendChild(a); a.click(); a.remove(); };
   /* ---- which tabs go in which file, and where the page numbers begin again: the same part of the window for Word and PDF. Remembered for each document on this computer.
@@ -4379,7 +4412,8 @@ ${Links.CSS}`;
       const tabq = hasTabs(D.R) ? `${filesq}${o.tabhead ? '&tabhead=1' : ''}${o.tabbreak === false ? '&tabbreak=0' : ''}` : '';
       try { localStorage.setItem('papershelf-wordopts', JSON.stringify(o)); } catch (e) { /* ignore */ }
       m.close(true); let ixp = ''; if (hasIx(D.R.F.text)) { const M = await filePages(plan).catch(() => null); if (M) ixp = '&ixp=' + q(M.map(f => Object.entries(f.ix).map(([k, n]) => k + ':' + n).join(',')).join(';')); }
-      download(`${base()}/${q(D.id)}/export?format=docx&cites=${o.cites}${o.pages ? '&pages=1' : ''}${o.lines ? '&lines=1' : ''}${o.double ? '&double=1' : ''}${isGrant() && o.grant !== false ? '&grantfmt=1' : ''}${tabq}${ixp.length < 12000 ? ixp : ''}`);
+      const maths = Maths.all([D.R.F.text, ...(D.R.papers || []).map(p => p.ref || '')].join('\n')), get = Object.keys(maths).length ? u => downloadWith(u, {math: maths}) : download;      // Word's own equations are made from these (mathml.py)
+      get(`${base()}/${q(D.id)}/export?format=docx&cites=${o.cites}${o.pages ? '&pages=1' : ''}${o.lines ? '&lines=1' : ''}${o.double ? '&double=1' : ''}${isGrant() && o.grant !== false ? '&grantfmt=1' : ''}${tabq}${ixp.length < 12000 ? ixp : ''}`);
     };
   }
 
@@ -4420,7 +4454,8 @@ ${Links.CSS}`;
     if (!inTx(e.target) || !D.can || e.dxDone) return; e.dxDone = true;
     const ta = theTx(e.target), own = e.clipboardData.getData('text/x-papershelf');      // copied from a document of PaperShelf: with its marks, as it was
     if (own && ta.rich) { e.preventDefault(); ta.type(own, 'input.paste'); return; }
-    const c = Clip.fromClipboard(e.clipboardData);
+    const c = Clip.fromClipboard(e.clipboardData), fm = c.md && Maths.norm(c.md);
+    if (fm && fm !== c.md) { e.preventDefault(); return pasteMd(ta, fm); }      // formulas with \\[ \\] or on more lines
     if (c.image) { e.preventDefault(); return insertImage(c.image); }
     if (!c.md || c.md === (e.clipboardData.getData('text/plain') || '')) return;          // plain text: the browser does it
     e.preventDefault(); pasteMd(ta, c.md);
@@ -4481,6 +4516,7 @@ ${Links.CSS}`;
       if (inTx(e.target) && (e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyZ' || (e.code === 'KeyY' && e.ctrlKey && !e.metaKey))) { e.preventDefault(); undo(e.code === 'KeyY' || e.shiftKey); return; }
       if (D.R && !D.view && (e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyP') { e.preventDefault(); togglePreview(); return; }
       if (inTx(e.target) && (e.metaKey || e.ctrlKey) && e.altKey && (e.key.toLowerCase() === 'm' || e.code === 'KeyM')) { e.preventDefault(); newBox('comment'); return; }
+      if (inTx(e.target) && D.can && (e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyE') { e.preventDefault(); formula(); return; }
       if (inTx(e.target) && D.can && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && (e.key === 'Backspace' || e.key === 'Delete') && citeBack(theTx(e.target), e.key === 'Delete' ? 1 : -1)) { e.preventDefault(); return; }
       if (inTx(e.target) && D.can && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'Enter' || (e.key === 'Backspace' && !e.shiftKey))) {
         const t = theTx(e.target); if (!(t.rich && t.cell(t.selectionStart)) && (e.key === 'Enter' ? listEnter(t, e.shiftKey) : listBack(t))) e.preventDefault();

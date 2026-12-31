@@ -43,6 +43,7 @@ const Rich = (() => {
     each(/!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)(?:\{(\d{1,3})%\})?/g, (m, a, b) => { out.push({f: a, t: b, k: 'atom', w: 'img', id: m[2], alt: m[1], pc: +m[3] || 0}); blank(a, b); });
     if (cell) { each(/<br>/g, (m, a, b) => { out.push({f: a, t: b, k: 'atom', w: 'br'}); blank(a, b); }); each(/\\(?=\|)/g, (m, a, b) => { out.push({f: a, t: b, k: 'esc'}); }); }
     each(/`([^`\n]+)`/g, (m, a, b) => { const p = {s: 'code'}; out.push({f: a, t: a + 1, k: 'open', p}, {f: b - 1, t: b, k: 'close', p}); blank(a, b); });
+    if (s.includes('$')) each(new RegExp(Maths.SRC, 'gu'), (m, a, b) => { const k = Maths.make(m); out = out.filter(x => x.k !== 'esc' || x.f < a || x.f >= b); out.push({f: a, t: b, k: 'atom', w: 'math', tex: cell ? k.tex.replace(/\\\|/g, '|') : k.tex, dsp: k.dsp}); blank(a, b); });
     each(/\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:|doi:|#)[^)\s]*)\)/g, (m, a, b) => { const p = {s: 'link', url: m[2]}, u = a + 1 + m[1].length; out.push({f: a, t: a + 1, k: 'open', p}, {f: u, t: b, k: 'close', p, url: 1}); blank(a, a + 1); blank(u, b); });
     each(/\[([^\]\n]{0,60}?-?@[^\]\n]{1,2000})\](?!\()/g, (m, a, b) => { out.push({f: a, t: b, k: 'atom', w: 'cite', raw: m[0]}); blank(a, b); });
     each(/(^|[^\w@.\-\/\u0001])@([A-Za-z][A-Za-z0-9]*)(?![\w@])/g, (m, a, b) => { const f = a + m[1].length; out.push({f, t: b, k: 'atom', w: 'cite', raw: '@' + m[2]}); });
@@ -201,6 +202,10 @@ const Rich = (() => {
         e.title = (c.title || k.raw) + (can ? ' – click to change it, double-click to write in it' : ''); if (can && opts.onCite) e.addEventListener('click', ev => { if (ev.button || ev.detail > 1 || ev.shiftKey || !view.state.selection.main.empty) return; const at = view.posAtDOM(e); view.dispatch({selection: {anchor: at + k.raw.length}}); view.focus(); opts.onCite(at, L ? [...e.children].indexOf(ev.target.closest('.p')) : -1); });
         if (can) e.addEventListener('dblclick', ev => { ev.preventDefault(); const at = view.posAtDOM(e); view.dispatch({selection: {anchor: at + k.raw.length - (k.raw[0] === '[' ? 1 : 0)}}); view.focus(); }); return e; }); }
       if (k.w === 'img') return new Item(`i${k.id}|${k.pc}|${k.alt}`, view => { const e = el('img', 'dx-r-img'); e.alt = k.alt; e.src = opts.img(k.id); if (k.pc) e.style.width = Math.min(100, Math.max(5, k.pc)) + '%'; e.addEventListener('load', () => view.requestMeasure()); e.addEventListener('error', () => { e.classList.add('gone'); view.requestMeasure(); }); return e; });
+      if (k.w === 'math') return new Item((k.dsp ? 'M' : 'm') + k.tex, view => {
+        const e = el('span', 'dx-r-math' + (k.dsp ? ' dsp' : '')); e.innerHTML = Maths.html(k.tex, k.dsp); if (!can || !opts.onMath) return e; e.title = 'Click to change the formula';
+        e.addEventListener('click', ev => { if (ev.button || ev.shiftKey || !view.state.selection.main.empty) return; const at = view.posAtDOM(e), y = info(view.state).toks.find(x => x.w === 'math' && x.f === at); if (y) { ta.setSelectionRange(y.t, y.t); opts.onMath(); } }); return e;
+      });
       if (k.w === 'br') return new Item('br', () => document.createElement('br'));
       if (k.w === 'refs') return new Item('refs', view => { const e = el('div', 'dx-r-refs', ''); opts.refs?.(e); if (window.ResizeObserver) new ResizeObserver(() => view.requestMeasure()).observe(e); return e; }, true);      // the bibliography: docs.js fills it
       if (k.w === 'ix') return new Item('ix' + k.ix + k.n + '|' + k.off, view => { const e = el('div', 'dx-r-refs dx-r-ix', ''); e.dataset.ix = k.ix; e.dataset.n = k.n; e.dataset.off = k.off; opts.refs?.(e); if (window.ResizeObserver) new ResizeObserver(() => view.requestMeasure()).observe(e); return e; }, true);      // the contents, the lists of figures and tables: docs.js too
@@ -217,7 +222,7 @@ const Rich = (() => {
       for (const x of S.lines) if (x.cls || x.al) all.push(lineMark(x).range(x.f));
       for (const k of S.toks) {
         if (k.k === 'open' && k.p.close.f > k.t) all.push(styleMark(k.p).range(k.t, k.p.close.f));
-        k.shown = (k.w === 'cite' || k.url) && openAt(k, sel); if (k.shown) { all.push(Decoration.mark({class: 'dx-r-raw'}).range(k.f, k.t)); continue; }
+        k.shown = (k.w === 'cite' || k.w === 'math' || k.url) && openAt(k, sel); if (k.shown) { all.push(Decoration.mark({class: 'dx-r-raw'}).range(k.f, k.t)); continue; }
         const r = (k.w ? Decoration.replace({widget: widget(k, cites)}) : HIDE).range(k.f, k.t); all.push(r); hid.push(r); const sk = k.w === 'cite' && cites.get(k.f)?.skip; if (sk) { const h = HIDE.range(k.t, sk); all.push(h); hid.push(h); }
       }
       const things = S.tables.length || S.toks.some(k => k.w === 'img') ? thingsOf(S, text) : [], capt = new Set(); let auto = [];
@@ -252,7 +257,7 @@ const Rich = (() => {
       update(v, tr) {
         if (tr.docChanged || tr.effects.some(e => e.is(redraw) || e.is(setStruck) || e.is(setSize))) return read(tr.state);
         if (tr.selection && v.tables.some(T => T.rows.some(r => r.cells.some(c => c.ext)))) return read(tr.state);
-        if (tr.selection) { const a = tr.startState.selection.main, b = tr.state.selection.main; if (v.toks.some(k => ((k.w === 'cite' || k.url) && openAt(k, b) !== !!k.shown) || (k.p?.s === 'italic' && k.k === 'close' && (k.f === a.head || k.f === b.head)))) return read(tr.state); }
+        if (tr.selection) { const a = tr.startState.selection.main, b = tr.state.selection.main; if (v.toks.some(k => ((k.w === 'cite' || k.w === 'math' || k.url) && openAt(k, b) !== !!k.shown) || (k.p?.s === 'italic' && k.k === 'close' && (k.f === a.head || k.f === b.head)))) return read(tr.state); }
         return v;
       },
       provide: f => [EditorView.decorations.from(f, v => v.deco), Prec.lowest(EditorView.decorations.from(f, v => v.box)), EditorView.atomicRanges.of(view => view.state.field(f).hid)]
@@ -492,7 +497,7 @@ const Rich = (() => {
       for (const k of toks) {
         if (k.f < from || k.t > to) continue; const lone = one && k.p && !(k.p.open.f >= from && k.p.close.t <= to) && !(k.k === 'open' ? k.p.close.f >= to : k.p.open.t <= from);
         s += text.slice(q, k.f); plain += text.slice(q, k.f); q = (k.w === 'cite' && cites.get(k.f)?.skip) || k.t; const c = k.w === 'cite' ? cites.get(k.f)?.t : null;
-        if (!lone) s += c || text.slice(k.f, k.t); plain += c || (k.k === 'bar' ? (k.pad || k.f === tables.find(T => k.f >= T.f && k.f <= T.t)?.rows.find(r => k.f >= r.f && k.f <= r.t)?.f || k.t - k.f > 3 || text[k.t] === '\n' ? '' : '\t') : k.w === 'br' ? ' ' : k.w === 'bx' ? '\uE000' : k.w === 'li' ? k.lab + ' ' : k.w === 'img' ? k.alt : '');
+        if (!lone) s += c || text.slice(k.f, k.t); plain += c || (k.k === 'bar' ? (k.pad || k.f === tables.find(T => k.f >= T.f && k.f <= T.t)?.rows.find(r => k.f >= r.f && k.f <= r.t)?.f || k.t - k.f > 3 || text[k.t] === '\n' ? '' : '\t') : k.w === 'br' ? ' ' : k.w === 'bx' ? '\uE000' : k.w === 'li' ? k.lab + ' ' : k.w === 'img' ? k.alt : k.w === 'math' ? text.slice(k.f, k.t) : '');
       }
       s += text.slice(q, to); plain += text.slice(q, to);
       let raw = text.slice(from, to); if (one) { let r = '', q2 = from; for (const k of toks) { if (!k.p || k.f < from || k.t > to) continue; const both = k.p.open.f >= from && k.p.close.t <= to; const closes = k.k === 'close' ? k.p.open.t <= from : k.p.close.f >= to; if (both || closes) continue; r += text.slice(q2, k.f); q2 = k.t; } raw = r + text.slice(q2, to); }
@@ -577,6 +582,7 @@ const Rich = (() => {
     ta.pairAt = (p, st) => { const k = info(view.state).toks.find(x => x.k === 'open' && x.t <= p && p <= x.p.close.f && (x.p.s === st || (x.p.s === 'bi' && (st === 'bold' || st === 'italic')))); return k ? {from: k.f, start: k.t, end: k.p.close.f, to: k.p.close.t, both: k.p.s === 'bi', url: k.p.url} : null; };
     // the citation that is being changed (its pieces begin at the places of `at`), and the one paper of it that was clicked: i, in the piece at f
     ta.pickCite = (at, f, i) => { for (const e of ta.querySelectorAll('.dx-r-cite')) { const p = at.length ? view.posAtDOM(e) : -1; e.classList.toggle('open', at.includes(p)); [...e.children].forEach((x, n) => x.classList.toggle('on', p === f && n === i)); } };
+    ta.mathAt = p => info(view.state).toks.filter(x => x.w === 'math' && x.f <= p && p <= x.t).pop() || null;      // the formula at a place, or right before it
     ta.struckIn = (a, b) => view.state.field(K).some(([x, y]) => x <= b && y >= a);      // does a suggestion delete something there?
     ta.boxAt = (a, b = a) => { const x = info(view.state).boxes.find(k => k.o.f <= b && k.c.t >= a); return x || null; };
     // the size (st 'sz') or the font ('fn') given to the text at a place ('': none); fwd: the text that begins there, past the marks in between
@@ -746,7 +752,7 @@ const Rich = (() => {
     // items: {s, e, cls, style} for a piece of the text, {at, key, cls, style, name} for a cursor
     let last = null;
     ta.mark = items => {
-      const key = JSON.stringify(items); if (last && last.key === key && last.doc === view.state.doc) return; const n = len(), toks = info(view.state).toks, out = [], around = [], C = toks.filter(k => k.w === 'cite' && !k.shown);
+      const key = JSON.stringify(items); if (last && last.key === key && last.doc === view.state.doc) return; const n = len(), toks = info(view.state).toks, out = [], around = [], C = toks.filter(k => (k.w === 'cite' || k.w === 'math') && !k.shown);
       for (const x of items) {
         if (x.s < x.e && x.e <= n) for (const k of C) if (k.f >= x.s && k.t <= x.e) around.push(Decoration.mark({inclusive: true, attributes: {class: x.cls, ...(x.style ? {style: x.style} : {}), ...(x.ref ? {'data-cmref': x.ref} : {})}}).range(k.f, k.t));
         if (x.at != null) { let p = snap(view.state, clamp(x.at), 0); const k = toks.find(y => !y.shown && y.k !== 'bar' && y.f < p && p < y.t); if (k) p = k.t; out.push(Decoration.widget({side: -1, widget: new Item(x.key + x.cls + x.style, () => { const e = el('span', x.cls); e.setAttribute('style', x.style); if (x.name) e.dataset.n = x.name; e.setAttribute('aria-hidden', 'true'); return e; })}).range(p)); }

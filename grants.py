@@ -647,6 +647,8 @@ def pages_from(at: float, md: str, fmt: dict, extra: float = 0) -> float:
 
 
 def words_of(t: str) -> int:
+    import docexport
+    t = docexport.math_out(t, lambda _x: " x ")[0]          # a formula is one word
     t = re.sub(r"<!--.*?-->", " ", no_marks(t), flags=re.S)
     t = re.sub(r"\{box:[\w ]+\}|\{/box\}", "", t)
     t = _IMG.sub(" ", t.replace("\u2060", "").replace("<br>", " "))

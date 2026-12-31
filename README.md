@@ -166,7 +166,7 @@ and the text is rebuilt from all logs in one fixed order (`sharing.py`; the brow
 `static/docs.js`, tested to give identical results). Markdown editor with a toolbar, *Preview*, *Review* (who wrote
 what, comments), comments with replies, suggestions to accept or reject, citations of the group's papers
 (`[@Smith2020]`, with an automatic list of references), named versions and a full editing history with restore,
-export to Word / Markdown / text / PDF. Documents also hold tables and pictures, suggest citations that fit the paragraph (`[@`), can show which text was pasted, and have their own search (Ctrl/⌘ + F). Suggestions work like Google Docs: switch to *Suggest* and type in the text (deletions stay struck out, new text in green), or in *Review*, select text to comment, suggest
+export to Word / Markdown / text / PDF. Documents also hold tables and pictures, suggest citations that fit the paragraph (`[@`), can show which text was pasted, and have their own search (Ctrl/⌘ + F). **Insert ▸ Formula** adds formulas with buttons or in LaTeX (`$x^2$`), numbered if you like; in Word they are Word's own equations. Suggestions work like Google Docs: switch to *Suggest* and type in the text (deletions stay struck out, new text in green), or in *Review*, select text to comment, suggest
 an edit, a deletion or an insertion; they show inline and as cards to accept or reject. Who is writing, and where, is
 shown live; the document can be opened in its own window or side by side with the library (the library alone, in a
 panel with an adjustable width). The creator can delete a document: only a marker is published, the others keep a read-only copy until they
@@ -422,6 +422,7 @@ app.py            web server (Flask), database (SQLite), API
 metadata.py       links/DOIs/titles → paper details (Crossref, OpenAlex, arXiv, PubMed, page meta tags)
 pdffinder.py      legal open-access PDF search and download
 abstracts.py      finds missing abstracts (public databases, publisher page, saved PDF)
+mathml.py         formulas of the Word export (MathML → Word equations; the editor's part is static/maths.js)
 citations.py      citation styles and exports (txt, rtf, html, BibTeX, RIS, CSL-JSON, CSV)
 sync.py           GitHub sync (plain-text library in a git repository, last-edit-wins merge)
 people.py         researcher profiles (ORCID, OpenAlex, Wikidata, PubMed roles, Google Scholar import)
