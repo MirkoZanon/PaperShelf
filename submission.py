@@ -463,7 +463,7 @@ def words_of(t: str) -> int:
     t = re.sub(r"^\[[^\]\n]*\]\s*$", " ", t, flags=re.M)         # a placeholder note on its own line
     t = re.sub(r"\{/?[a-z]*[^}\n]{0,12}\}", " ", t)                  # colour marks
     t = re.sub(r"^[#>\-\*\d\.\s|]+(?=\S)", "", t, flags=re.M)
-    t = re.sub(r"[*_`|]+", " ", t)
+    t = re.sub(r"[*_`|]+", " ", re.sub(r"</?(?:u|su[bp])>", "", t))
     return len(re.findall(r"[^\s]+", t))
 
 
@@ -515,7 +515,7 @@ def counts(text: str, style: str, atype: str = "") -> dict:
     tables = len([1 for i, l in enumerate(lines) if l.lstrip().startswith("|") and (i == 0 or not lines[i - 1].lstrip().startswith("|")) and i + 1 < len(lines) and re.match(r"^\s*\|?[\s:\-|]+\|?\s*$", lines[i + 1])])
     import docexport
     refs = {k for g in _CITE.findall(text or "") for _p, _n, k, _l in docexport._segments(g) if k} | {x[1:] for x in _BAREC.findall(text or "")}
-    return {"main_words": words_of(main_text), "main_chars": len(re.sub(r"\s+", " ", re.sub(r"[#*_`|]", "", main_text)).strip()), "total_words": words_of(text),
+    return {"main_words": words_of(main_text), "main_chars": len(re.sub(r"\s+", " ", re.sub(r"[#*_`|]|</?(?:u|su[bp])>", "", main_text)).strip()), "total_words": words_of(text),
             "figures": len(_IMG.findall(text or "")), "tables": tables, "refs": len(refs), "sections": per}
 
 

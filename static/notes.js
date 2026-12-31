@@ -49,7 +49,7 @@ const Notes = (() => {
       return `<a href="${esc(u)}" target="_blank" rel="noopener">${label}</a>`;
     });
     t = t.replace(/(^|[^"'>=\w])(https?:\/\/[^\s<]+[^\s<.,;:)\]])/g, (_, pre, u) => `${pre}<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
-    t = t.replace(/&lt;u&gt;(.+?)&lt;\/u&gt;/g, '<u>$1</u>');
+    t = t.replace(/&lt;(u|sup|sub)&gt;(.+?)&lt;\/\1&gt;/g, '<$1>$2</$1>').replace(/&lt;(sup|sub)&gt;(.+?)&lt;\/\1&gt;/g, '<$1>$2</$1>');
     t = t.replace(/\*\*\*(?!\s)([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>').replace(/\*\*(.+?)\*\*(?!\*)/g, '<strong>$1</strong>').replace(/__(.+?)__/g, '<strong>$1</strong>');
     t = t.replace(/(^|[^\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)/g, '$1<em>$2</em>');
     t = t.replace(/(^|[^\w_/])_(?!\s)(.+?)(?<!\s)_(?![\w_])/g, '$1<em>$2</em>');

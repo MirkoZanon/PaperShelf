@@ -32,7 +32,7 @@ DOI = re.compile(r"(?<![\w/])doi:\s?(10\.\d{4,9}/[^\s<>\u2063-\u2069]+[^\s<>.,;:
 _TOKENS = re.compile("\u2063\\d+\u2063|\u2064\\d+\u2064|\u2065[BE]\u2065|\u2066\\d+\u2066|\u2069")
 _AL = re.compile(r"^\s*\{(?:left|center|right|justify)\}\s?")
 _IMG = re.compile(r"(?:!\[[^\]\n]*\]\((?:img:[0-9a-f]{16}|data:[^)\n]*)\)(?:\{\d{1,3}%\})?|<img [^>\n]*>|\[picture: [^\]\n]*\])")
-_MARK = re.compile(r"</?u>|==(?:\{(?:green|blue|pink|orange|yellow)\})?|\{(?:red|orange|green|blue|purple|grey|gray)\}|\{/\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|\{/(?:pt|font|box)\}|\*\*|~~|`|\u2060")
+_MARK = re.compile(r"</?(?:u|su[bp])>|==(?:\{(?:green|blue|pink|orange|yellow)\})?|\{(?:red|orange|green|blue|purple|grey|gray)\}|\{/\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|\{/(?:pt|font|box)\}|\*\*|~~|`|\u2060")
 _SEP = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 _ABBR = re.compile(r"^\(?(?:vs|e\.g|i\.e|cf|etc|figs?|tabs?|no|nr|dr|prof|ca|approx|spp?|al|eq|ref|vol)$", re.I)
 
@@ -222,7 +222,7 @@ def link_lines(lines: list, ix: dict, wrap, auto: bool = True) -> list:
         if auto and not l.startswith("#") and "\u2064" not in l:
             frm = 0
             if i in ix["at"]:          # not the name of a figure in its own caption
-                m = re.match(rf"^(?:{_AL.pattern[1:]}|\ue020\d+\ue021|>|[*_\s]|<u>|\{{[^}}\n]*\}}|==)*", s)
+                m = re.match(rf"^(?:{_AL.pattern[1:]}|\ue020\d+\ue021|>|[*_\s]|<(?:u|su[bp])>|\{{[^}}\n]*\}}|==)*", s)
                 c = CAP.match(s[m.end():])
                 frm = m.end() + (c.end() if c else 0)
             for a, b, x in reversed(mentions(s, ix, frm)):

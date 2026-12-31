@@ -21,6 +21,7 @@ const Clip = (() => {
       else if (t === 'b' || t === 'strong' || /font-weight:\s*(bold|[6-9]00)/i.test(n.getAttribute('style') || '')) out += wrapMd(inner, '**');
       else if (t === 'i' || t === 'em' || /font-style:\s*italic/i.test(n.getAttribute('style') || '')) out += wrapMd(inner, '*');
       else if (t === 's' || t === 'strike' || t === 'del') out += wrapMd(inner, '~~');
+      else if ((t === 'sup' || t === 'sub' || /vertical-align:\s*(super|sub)\b/i.test(n.getAttribute('style') || '')) && inner.trim() && !/<\/?su[bp]>/.test(inner)) { const k = t === 'sup' || t === 'sub' ? t : /vertical-align:\s*super/i.test(n.getAttribute('style')) ? 'sup' : 'sub', i2 = inner.trim(); out += inner.match(/^\s*/)[0] + `<${k}>${i2}</${k}>` + inner.match(/\s*$/)[0]; }
       else if (t === 'code' || t === 'kbd' || t === 'tt') out += inner.trim() ? '`' + inner.trim() + '`' : '';
       else if (t === 'a' && /^https?:/i.test(n.getAttribute('href') || '') && inner.trim()) out += `[${inner.trim()}](${n.getAttribute('href')})`;
       else out += inner;

@@ -653,7 +653,7 @@ def words_of(t: str) -> int:
     t = _BAREC.sub(" x", _CITE.sub(" ", t))
     t = re.sub(r"^\s*\[[^\]\n]*\]\s*$", " ", t, flags=re.M)
     t = re.sub(r"^[#>\-\*\d\.\s|]+(?=\S)", "", t, flags=re.M)
-    t = re.sub(r"[*_`|]+", " ", t)
+    t = re.sub(r"[*_`|]+", " ", re.sub(r"</?(?:u|su[bp])>", "", t))
     return len(re.findall(r"[^\s]+", t))
 
 

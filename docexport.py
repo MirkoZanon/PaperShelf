@@ -494,13 +494,24 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
     return "\n".join(L).replace(JOIN, "") if inline_images else "\n".join(L)
 
 
+_SCRIPT = re.compile(r"<(su[bp])>(.+?)</\1>")
+_UP = str.maketrans("0123456789+-−=()n", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁼⁽⁾ⁿ")
+_DOWN = str.maketrans("0123456789+-−=()", "₀₁₂₃₄₅₆₇₈₉₊₋₋₌₍₎")
+
+
+def _script(m) -> str:
+    """Superscript and subscript in plain text: cm², H₂O; what has no small letters of its own stays as it is."""
+    t = m.group(2)
+    return t.translate(_UP if m.group(1) == "sup" else _DOWN) if re.fullmatch(r"[0-9+\-−=()n]+" if m.group(1) == "sup" else r"[0-9+\-−=()]+", t) else t
+
+
 def plain(md: str) -> str:
     md = no_layout("\n".join(l for l in md.split("\n") if l not in (PAGE_BREAK, NEW_NUMBERS)), labels=True)
     s = re.sub(r"^\s*\|.*\|\s*$", lambda m: m.group(0).replace("<br>", " "), md, flags=re.M)
     s = IMG_RE.sub(lambda m: f"[picture: {m.group(1)}]" if m.group(1) else "[picture]", s)
     s = FONT_RE.sub(lambda m: m.group(2), s)
     s = SIZE_RE.sub(lambda m: m.group(2), COLOR_RE.sub(lambda m: m.group(2), s))
-    s = re.sub(r"</?u>", "", s)
+    s = _SCRIPT.sub(_script, re.sub(r"</?u>", "", s))
     s = re.sub(r"~~(.+?)~~", r"\1", s)
     s = re.sub(r"==(?:\{(?:yellow|green|blue|pink|orange)\})?([^\n=][^\n]*?)==", r"\1", s)
     s = re.sub(r"^#{1,6}\s*", "", s, flags=re.M)
@@ -551,7 +562,7 @@ def _cite_xml(g: dict) -> str:
 # italics that begin with a bold piece: ***bold** and more*
 _IT_BOLD = r"(?<![\w*])\*(?=\*\*[^\s*])(?:\*\*[^*]+\*\*(?!\*)|\*\*[^*]+\*\*(?=\*(?!\*))|[^*])+(?<!\s)\*(?![\w*])"
 # the inline marks, the ones that can hold others first
-_INLINE = re.compile(r"(`[^`]+`|\{box:" + BOX + r"\}.+?\{/box\}|\{(?:red|orange|green|blue|purple|grey|gray)\}.+?\{/\}|\{(?:[5-9]|[1-9]\d)(?:\.5)?pt\}.+?\{/pt\}|\{font:(?:" + "|".join(LAY_FONTS) + r")\}.+?\{/font\}|==(?:\{\w+\})?.+?==|<u>.+?</u>|~~.+?~~|" + _IT_BOLD + r"|\*\*\*(?!\s)[^*]+\*\*\*"
+_INLINE = re.compile(r"(`[^`]+`|\{box:" + BOX + r"\}.+?\{/box\}|\{(?:red|orange|green|blue|purple|grey|gray)\}.+?\{/\}|\{(?:[5-9]|[1-9]\d)(?:\.5)?pt\}.+?\{/pt\}|\{font:(?:" + "|".join(LAY_FONTS) + r")\}.+?\{/font\}|==(?:\{\w+\})?.+?==|<u>.+?</u>|<sup>.+?</sup>|<sub>.+?</sub>|~~.+?~~|" + _IT_BOLD + r"|\*\*\*(?!\s)[^*]+\*\*\*"
                      r"|\*\*(?!\s)(?:\*[^*]+\*|[^*])+?\*\*(?!\*)|\*\*.+?\*\*|(?<![\w*])\*(?!\s)(?:\*\*.+?\*\*|[^*])+?(?<!\s)\*(?![\w*]))")
 _FILL = {"yellow": "FFF59D", "green": "BFF0C2", "blue": "BFE0FF", "pink": "FFC9E3", "orange": "FFD3A1"}
 
@@ -583,6 +594,8 @@ def _runs(s: str, fmt: dict | None = None) -> str:
             out.append(_runs(hm.group(2), {**fmt, "shd": f'w:val="clear" w:color="auto" w:fill="{_FILL[hm.group(1) or "yellow"]}"'}))
         elif part.startswith("<u>") and part.endswith("</u>") and len(part) > 7:
             out.append(_runs(part[3:-4], {**fmt, "u": 'w:val="single"'}))
+        elif re.fullmatch(r"<(su[bp])>.+</\1>", part):
+            out.append(_runs(part[5:-6], {**fmt, "vertAlign": f'w:val="{"superscript" if part[3] == "p" else "subscript"}"'}))
         elif part.startswith("~~") and part.endswith("~~") and len(part) > 4:
             out.append(_runs(part[2:-2], {**fmt, "strike": ""}))
         elif part.startswith("***") and not re.fullmatch(r"\*{3}[^*]+\*{3}", part) and re.fullmatch(_IT_BOLD, part):
@@ -629,7 +642,7 @@ def _leaf(s: str, fmt: dict) -> str:
 
 def _rpr(fmt: dict) -> str:
     """The run properties, in the order Word wants them."""
-    rp = "".join(f"<w:{k}{' ' + fmt[k] if fmt[k] else ''}/>" for k in ("rFonts", "b", "i", "strike", "color", "sz", "u", "bdr", "shd") if k in fmt)
+    rp = "".join(f"<w:{k}{' ' + fmt[k] if fmt[k] else ''}/>" for k in ("rFonts", "b", "i", "strike", "color", "sz", "u", "bdr", "shd", "vertAlign") if k in fmt)
     return f"<w:rPr>{rp}</w:rPr>" if rp else ""
 
 

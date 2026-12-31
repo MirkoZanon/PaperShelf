@@ -668,7 +668,7 @@ const Docs = (() => {
     ['ol::.', '1.', '1. 2. 3.'], ['ol:a:.', 'a.', 'a. b. c.'], ['ol:i:.', 'i.', 'i. ii. iii.'], ['ol:I:.', 'I.', 'I. II. III.'], ['ol::)', '1)', '1) 2) 3)'], ['ol:a:)', 'a)', 'a) b) c)'], ['ol:i:)', 'i)', 'i) ii) iii)'], ['ol:A:.', 'A.', 'A. B. C.']];
   const TM = {      // [attributes, icon, label, shortcut or note]
     style: () => STYLES.map(([k, l]) => [`data-fmt="${k}"`, '', `<span class="st-${k}">${l}</span>`, /^h[1-4]$/.test(k) ? '#'.repeat(+k[1]) : k === 'quote' ? '&gt;' : '']),
-    more: () => [['data-fmt="strike"', '<s>S</s>', 'Strikethrough'], ['data-fmt="code"', '<code>&lt;/&gt;</code>', 'Code']],
+    more: () => [['data-fmt="sup"', 'x<sup>2</sup>', 'Superscript', MOD + '+.'], ['data-fmt="sub"', 'x<sub>2</sub>', 'Subscript', MOD + '+,'], ['data-fmt="strike"', '<s>S</s>', 'Strikethrough'], ['data-fmt="code"', '<code>&lt;/&gt;</code>', 'Code']],
     align: () => ALIGNS.map(([k, l]) => [`data-al="${k}"`, alIcon(k), l]),
     list: () => [['', '', 'Bulleted list', '-'], ...LISTS.filter(x => x[0].startsWith('ul')), ['', '', 'Numbered list', '1.'], ...LISTS.filter(x => x[0].startsWith('ol')), ['data-lt="task"', '☐', 'Checklist', '- [ ]']].map(x => /^(ul|ol):/.test(x[0]) ? [`data-lt="${x[0]}" aria-label="${x[2]}"`, x[1], '', '', x[2]] : x),
     insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-fmt="link"', ic('link'), 'Link…', '', 'To a figure, a table, a section or something supplementary of this document, or to a web address'], ['data-dx="page-break"', PB_ICON, 'Page break'], ['data-dx-ix="contents"', LIST_ICON, 'Contents', '', 'The index of the document, made from its headings: always up to date, each line is a link'], ['data-dx-ix="list of figures"', ic('image'), 'List of figures', '', 'Made from the captions, as “Figure 1. Its title”'], ['data-dx-ix="list of tables"', ic('table'), 'List of tables', '', 'Made from the captions, as “Table 1. Its title”'], ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
@@ -777,7 +777,7 @@ const Docs = (() => {
       ${R.gone ? `<div class="dx-gonebar">${ic('alert')}<span><b>${esc(R.byName)}</b> deleted this document for the group. It is no longer shared or updated: this copy stays on your computer only.</span><span class="grow"></span><button class="btn small" data-dx-exp="docx">Export</button><button class="btn small danger" data-dx="purge">Remove from this computer</button></div>` : ''}
       <div class="dx-tools" id="dx-tools" role="toolbar" aria-label="Formatting"><span class="dx-g"><button class="dx-olbtn" id="dx-olbtn" data-dx="outline" aria-expanded="false" title="Outline: the headings of the document, to see its structure and jump to a section">${OL_ICON}<span class="lb1">Outline</span></button>${W && edMode() ? `<button data-dx="undo" id="dx-undo" title="Undo (${MOD}+Z): takes back your last changes, not the ones of others" disabled>↶</button><button data-dx="redo" id="dx-redo" title="Redo (${MOD}+Shift+Z)" disabled>↷</button></span><span class="dx-sep"></span>
         <span class="dx-g">${tmBtn('style', '<span id="dx-st-v">Normal text</span>', 'Style of the line: normal text, headings, quote', 'dx-stbtn')}<button data-dx="fn-menu" class="dx-fnbtn" title="Font: of the selected text or of the whole document, also in Word and PDF" aria-label="Font" aria-haspopup="true" aria-expanded="false"><span id="dx-fn-v">${docFont() || 'Default'}</span><i class="ar">▾</i></button><span class="dx-size" role="group" aria-label="Size of the text"><button data-dx="sz-down" title="Smaller: the selected text, or the word with the cursor (${MOD}+Shift+,)" aria-label="Smaller size">A−</button><button data-dx="sz-menu" aria-expanded="false" title="Size of the text in points, also in Word and PDF" aria-haspopup="true"><span id="dx-sz-v">12</span><i class="ar">▾</i></button><button data-dx="sz-up" title="Larger: the selected text, or the word with the cursor (${MOD}+Shift+.)" aria-label="Larger size">A+</button></span></span><span class="dx-sep"></span>
-        <span class="dx-g"><button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="under" title="Underline (${MOD}+U)"><u>U</u></button>${tmBtn('more', '', 'Strikethrough and code', 'dx-car')}<span class="dx-split"><button data-dx="hl-last" title="Highlight the selected text in this color">${HL_ICON}<i id="dx-hlbar" style="background:${COL[lastCol('hl')]}"></i></button><button data-dx="hl-menu" aria-expanded="false" class="dx-car" title="Highlight colors" aria-label="Highlight colors">▾</button></span><span class="dx-split"><button data-dx="tc-last" title="Write the selected text in this color"><b>A</b><i id="dx-tcbar" style="background:${TEXT_COLORS[lastCol('tc')]}"></i></button><button data-dx="tc-menu" aria-expanded="false" class="dx-car" title="Text colors" aria-label="Text colors">▾</button></span><button data-dx="box-menu" id="dx-bxbtn" aria-haspopup="dialog" aria-expanded="false" title="Box: a contour around the selected words or the whole paragraph, to make them stand out" aria-label="Box around the text">${BOX_ICON}<i class="ar">▾</i></button></span><span class="dx-sep"></span>
+        <span class="dx-g"><button data-fmt="bold" title="Bold (${MOD}+B)"><b>B</b></button><button data-fmt="italic" title="Italic (${MOD}+I)"><i>I</i></button><button data-fmt="under" title="Underline (${MOD}+U)"><u>U</u></button>${tmBtn('more', '', 'Superscript, subscript, strikethrough and code', 'dx-car')}<span class="dx-split"><button data-dx="hl-last" title="Highlight the selected text in this color">${HL_ICON}<i id="dx-hlbar" style="background:${COL[lastCol('hl')]}"></i></button><button data-dx="hl-menu" aria-expanded="false" class="dx-car" title="Highlight colors" aria-label="Highlight colors">▾</button></span><span class="dx-split"><button data-dx="tc-last" title="Write the selected text in this color"><b>A</b><i id="dx-tcbar" style="background:${TEXT_COLORS[lastCol('tc')]}"></i></button><button data-dx="tc-menu" aria-expanded="false" class="dx-car" title="Text colors" aria-label="Text colors">▾</button></span><button data-dx="box-menu" id="dx-bxbtn" aria-haspopup="dialog" aria-expanded="false" title="Box: a contour around the selected words or the whole paragraph, to make them stand out" aria-label="Box around the text">${BOX_ICON}<i class="ar">▾</i></button></span><span class="dx-sep"></span>
         <span class="dx-g">${tmBtn('align', `<span id="dx-al-v">${alIcon('left')}</span>`, 'Alignment')}${tmBtn('list', LIST_ICON, 'Lists: bullets, numbers, letters, Roman numerals, checklist')}<button data-dx="layout" aria-haspopup="dialog" aria-expanded="false" title="Layout of the whole document: justified text, font, size, line spacing, margins, paper, page and line numbers" aria-label="Layout">${LAY_ICON}<span class="lb1">Layout</span><i class="ar">▾</i></button>${refsBtn()}</span><span class="dx-sep"></span>
         <span class="dx-g">${tmBtn('insert', `${ic('plus')}<span class="lb3">Insert</span>`, 'Insert a table, a picture, a link, a page break, the contents, the bibliography or a tab')}${tmBtn('table', `${ic('table')}<span class="lb3">Table</span>`, 'Rows and columns of the table with the cursor', 'dx-ctx', true)}${tmBtn('pic', `${ic('image')}<span class="lb3">Size</span>`, 'Width of the picture with the cursor', 'dx-ctx', true)}</span><span class="dx-sep dx-incap"></span>
         <span class="dx-g dx-incap"><button data-fmt="cite" title="Cite a paper of your library" aria-label="Cite">${ic('book')}<span class="lb3">Cite</span></button><button data-fmt="comment" title="Comment on the selected text, or suggest another wording for it (${MOD}+Alt+M)" aria-label="Comment">${ic('chat')}<span class="lb3">Comment</span></button></span>` : `${refsBtn()}</span>`}
@@ -1124,7 +1124,7 @@ const Docs = (() => {
   }
   // a heading without its marks: alignment, bold, colors, links, citations
   const headText = t => t.replace(AL_MARK, '').replace(/!\[([^\]]*)\]\([^)]*\)(\{\d{1,3}%\})?/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s*\[[^\]\n]*@[^\]\n]*\]/g, '')
-    .replace(/<\/?u>|==(\{(green|blue|pink|orange|yellow)\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|\{\/(?:pt|font|box)\}|\*\*|~~|`/g, '').replace(/(^|[^\w*])[*_](\S(?:.*?\S)?)[*_](?![\w*])/g, '$1$2').replace(/\s+#+\s*$/, '').trim();
+    .replace(/<\/?(?:u|su[bp])>|==(\{(green|blue|pink|orange|yellow)\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|\{\/(?:pt|font|box)\}|\*\*|~~|`/g, '').replace(/(^|[^\w*])[*_](\S(?:.*?\S)?)[*_](?![\w*])/g, '$1$2').replace(/\s+#+\s*$/, '').trim();
   const olWanted = () => { try { return localStorage.getItem('papershelf-outline') === '1'; } catch (e) { return !!D.olOn; } };
   const olShown = () => !D.view && (D.olSide ? olWanted() : !!D.olPop);
   // every tab with its headings; the tab on screen from the text in the editor
@@ -1261,6 +1261,19 @@ const Docs = (() => {
       const R = D.R; if (!R || !hasTabs(R) || seeAll() || D.view) return []; const src = autoRefs(R.F.text), res = resolveCites(oneRefs(src)), P = splitTabsText(res.text), k = curTab().key;
       return R.tabs.map((t, i) => ({key: t.key, name: tabLabel(t), html: P[i] && t.key !== k ? prevWrap('', mdHtml(P[i].body), res.used, i === R.tabs.length - 1, src) : ''})).filter(t => t.html);
     },
+    // replacing: only in the text that can be written
+    say: (t, ok) => toast(t, ok ? 'ok' : 'info'),
+    canReplace: () => !!D.R && !!D.can && !D.view && edMode() && !!$('#dx-text', D.host),
+    spot(r) {      // a range of the page -> where it is in the text, or null: a citation, the list of references, a number that is drawn, something already struck out
+      const ta = $('#dx-text', D.host), fixed = n => { const e = n.parentElement?.closest('[contenteditable="false"], .dx-r-cite, .dx-r-refs, .dx-r-bul, .dx-r-pb'); return !ta.contains(n) || (e && ta.contains(e) && e !== ta); };
+      if (!ta?.rich || fixed(r.startContainer) || fixed(r.endContainer)) return null; const a = ta.view.posAtDOM(r.startContainer, r.startOffset), b = ta.view.posAtDOM(r.endContainer, r.endOffset);
+      return b <= a || ta.struckIn(a + 1, b - 1) || ta.value.slice(a, b).includes('\n') ? null : [a, b];
+    },
+    replace(L) {      // [[from, to, words]], in order: one step of Undo -> how many
+      const ta = $('#dx-text', D.host), S = D.mode === 'write' && D.hist?.undo; if (S?.length) S[S.length - 1].t = 0; let n = L.length;
+      if (ta.rich) n = ta.replaceIn(L); else if (editMany(L.map(([a, b, s]) => ({at: a, del: b - a, ins: s})))) { ta.value = D.R.B.text; autosize(ta); paintMirror(); remoteSoon(); }
+      if (S?.length) S[S.length - 1].t = 0; D.sel = selection(); return n;
+    },
     async go(key) { if (D.mode === 'suggest') await flushAll(); if (D.R?.tabs.some(t => t.key === key)) selectTab(key, {focus: false}); },
     done(at) {      // closed: what was found is selected, ready to be changed
       const ta = D.host && $('#dx-text', D.host), src = D.host && $('#dx-src[contenteditable]', D.host); if (!D.R) return;
@@ -1273,12 +1286,13 @@ const Docs = (() => {
     }
   });
   const findHere = () => !!(D.R && D.host && document.contains(D.host) && $('#dx-page', D.host)?.getClientRects().length) && !$('.modal-wrap') && !(typeof Reader !== 'undefined' && Reader.isOpen()) && !(typeof Help !== 'undefined' && Help.isOpen());
-  function findOpen() {      // some words selected in the text are what one looks for
+  function findOpen(rep) {      // some words selected in the text are what one looks for
     popOff(); hideBubble(); closePop(); const f = document.activeElement, ta = $('#dx-text', D.host), s = ta && !ta.rich ? (f === ta ? ta.value.slice(ta.selectionStart, ta.selectionEnd) : '') : $('#dx-page', D.host).contains(getSelection().anchorNode) ? String(getSelection()) : '', t = s.trim();
-    Fd.open(t && t.length <= 120 && !/\n/.test(t) ? t : '');
+    Fd.open(t && t.length <= 120 && !/\n/.test(t) ? t : '', rep === true);
   }
   document.addEventListener('keydown', e => {      // before the text and the browser
     if (e.isComposing || e.altKey) return; const mod = e.metaKey || e.ctrlKey, is = (k, c) => e.key.toLowerCase() === k || (e.code === c && !/^[a-z]$/i.test(e.key));
+    if (is('h', 'KeyH') && (e.metaKey ? e.shiftKey : e.ctrlKey && !e.shiftKey) && findHere()) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) findOpen(true); return; }
     if (mod && !e.shiftKey && is('f', 'KeyF') && findHere()) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) findOpen(); return; }
     if (!Fd.on() || !findHere()) return;
     if ((mod && is('g', 'KeyG')) || (e.key === 'F3' && !mod)) { e.preventDefault(); e.stopPropagation(); Fd.step(e.shiftKey ? -1 : 1); }
@@ -1702,7 +1716,7 @@ ol.rom{padding-left:3em} li.task{list-style:none;margin-left:-1.35em}
 table{border-collapse:collapse;margin:.8em 0;font-variant-numeric:tabular-nums} th{text-align:left} tr{break-inside:avoid} td,th{border:1px solid #888;padding:4px 9px;vertical-align:top} th{background:#eee} th.tg,td.tg{border-right-width:2px}
 ${TABLES}
 blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:14px;color:#444} code{background:#f2f2f2;padding:0 3px} .dx-rwarn{color:#b4541a;font-size:12px}
-mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#bfe0ff} mark.hl-pink{background:#ffc9e3} mark.hl-orange{background:#ffd3a1}
+sup,sub{font-size:.72em;line-height:0} mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#bfe0ff} mark.hl-pink{background:#ffc9e3} mark.hl-orange{background:#ffd3a1}
 .dx-refs li{margin:.3em 0} .dx-refs.by-name{list-style:none;padding-left:2em} .dx-refs.by-name li{text-indent:-2em}
 .dx-tabh{font-size:1.5em;font-weight:bold;margin:.2em 0 .6em} .dx-tabpart+.dx-tabpart{break-before:page}
 .lay-just p,.lay-just li,.lay-just blockquote{text-align:justify} .lay-ind p{text-indent:.75cm} .lay-ind blockquote p,.lay-ind p.al-center,.lay-ind p.al-right{text-indent:0}
@@ -2882,8 +2896,8 @@ ${Links.CSS}`;
     });
   }
   /* ---- bold, italic, underline, strikethrough, colors: marks around the selected text, line by line (a mark never runs over a line, a heading's # or a table cell) */
-  const INL = {bold: ['**', '**'], italic: ['*', '*'], under: ['<u>', '</u>'], strike: ['~~', '~~'], code: ['`', '`']};
-  const LAYERS = [['under', /<u>$/, /^<\/u>/, /^<u>/, /<\/u>$/], ['strike', /~~$/, /^~~/, /^~~/, /~~$/], ['code', /`$/, /^`/, /^`/, /`$/],
+  const INL = {bold: ['**', '**'], italic: ['*', '*'], under: ['<u>', '</u>'], sup: ['<sup>', '</sup>'], sub: ['<sub>', '</sub>'], strike: ['~~', '~~'], code: ['`', '`']};
+  const LAYERS = [['under', /<u>$/, /^<\/u>/, /^<u>/, /<\/u>$/], ['sup', /<sup>$/, /^<\/sup>/, /^<sup>/, /<\/sup>$/], ['sub', /<sub>$/, /^<\/sub>/, /^<sub>/, /<\/sub>$/], ['strike', /~~$/, /^~~/, /^~~/, /~~$/], ['code', /`$/, /^`/, /^`/, /`$/],
     ['hl', /==(?:\{(?:yellow|green|blue|pink|orange)\})?$/, /^==/, /^==(?:\{(?:yellow|green|blue|pink|orange)\})?/, /==$/],
     ['tc', /\{(?:red|orange|green|blue|purple|grey|gray)\}$/, /^\{\/\}/, /^\{(?:red|orange|green|blue|purple|grey|gray)\}/, /\{\/\}$/],
     ['sz', /\{[\d.]+pt\}$/, /^\{\/pt\}/, /^\{[\d.]+pt\}/, /\{\/pt\}$/],
@@ -2907,7 +2921,7 @@ ${Links.CSS}`;
     for (let go = true; go;) {      // around it
       go = false; const L = v.slice(Math.max(ls, a - 30), a), Rt = v.slice(b, Math.min(le, b + 12)), x = /\*+$/.exec(L)?.[0].length || 0, y = /^\*+/.exec(Rt)?.[0].length || 0, n = Math.min(3, x, y);
       if (n && odd(a, '*'.repeat(n === 3 ? 2 : n))) { stars(n, false, a, b); a -= n; b += n; go = true; continue; }
-      for (const [k, o, c] of LAYERS) { const p = o.exec(L)?.[0], q2 = c.exec(Rt)?.[0]; if (p && q2 && (k === 'tc' || k === 'sz' || k === 'fn' || k === 'bx' || k === 'under' || odd(a, q2))) { out.push({k, a: [a - p.length, a], b: [b, b + q2.length]}); a -= p.length; b += q2.length; go = true; break; } }
+      for (const [k, o, c] of LAYERS) { const p = o.exec(L)?.[0], q2 = c.exec(Rt)?.[0]; if (p && q2 && (k === 'tc' || k === 'sz' || k === 'fn' || k === 'bx' || k === 'under' || k === 'sup' || k === 'sub' || odd(a, q2))) { out.push({k, a: [a - p.length, a], b: [b, b + q2.length]}); a -= p.length; b += q2.length; go = true; break; } }
     }
     return {L: out, inner};
   }
@@ -2921,8 +2935,8 @@ ${Links.CSS}`;
       let p = a; for (const c of row ? v.slice(a, b).split(/(?<!\\)\|/) : [v.slice(a, b)]) { const x = p + c.length - c.trimStart().length, y = p + c.trimEnd().length; if (y > x) out.push([x, y]); p += c.length + 1; }
     }
     if (out.length > 1) {      // a selection over several lines may begin right after an opening mark or end right before a closing one: take the whole mark
-      const f = out[0], l = out[out.length - 1], L = v.slice(v.lastIndexOf('\n', f[0] - 1) + 1, f[0]), Rt = v.slice(l[1], v.indexOf('\n', l[1]) < 0 ? v.length : v.indexOf('\n', l[1])), M = '(?:\\*+|<u>|~~|`|==(?:\\{\\w+\\})?|\\{(?:red|orange|green|blue|purple|grey|gray|[\\d.]+pt|(?:font|box):[\\w ]+)\\})+';
-      const m1 = new RegExp('(?:^|[^\\w*~=`>}])(' + M + ')$').exec(L), m2 = /^((?:\*+|<\/u>|~~|`|==|\{\/(?:pt|font|box)?\})+)(?!\w)/.exec(Rt);
+      const f = out[0], l = out[out.length - 1], L = v.slice(v.lastIndexOf('\n', f[0] - 1) + 1, f[0]), Rt = v.slice(l[1], v.indexOf('\n', l[1]) < 0 ? v.length : v.indexOf('\n', l[1])), M = '(?:\\*+|<(?:u|su[bp])>|~~|`|==(?:\\{\\w+\\})?|\\{(?:red|orange|green|blue|purple|grey|gray|[\\d.]+pt|(?:font|box):[\\w ]+)\\})+';
+      const m1 = new RegExp('(?:^|[^\\w*~=`>}])(' + M + ')$').exec(L), m2 = /^((?:\*+|<\/(?:u|su[bp])>|~~|`|==|\{\/(?:pt|font|box)?\})+)(?!\w)/.exec(Rt);
       if (m1 && !/^\s*\*$/.test(L)) f[0] -= m1[1].length; if (m2) l[1] += m2[1].length;
     }
     return out;
@@ -2951,10 +2965,10 @@ ${Links.CSS}`;
     put(ta, ed, s2, Math.max(s2, e2)); paintSideSoon();
   }
   function richStyle(ta, kind, open, size) {      // the same with the marks hidden: only what is selected changes, whatever it is part of. size: for 'sz', the new size of a piece from the one it has (sizeEdits)
-    const color = open === 'none' ? 'none' : open ? (/\{(?:font:|box:)?([\w ]+)\}/.exec(open)?.[1] || (kind === 'hl' ? 'yellow' : '')) : '', h = D.hist.undo.length; let n = 0;
-    for (const k of kind === 'clear' ? ['bold', 'italic', 'under', 'strike', 'hl', 'tc', 'sz', 'fn', 'bx'] : [kind]) {
+    const color = open === 'none' ? 'none' : open ? (/\{(?:font:|box:)?([\w ]+)\}/.exec(open)?.[1] || (kind === 'hl' ? 'yellow' : '')) : '', h = D.hist.undo.length, other = {sup: 'sub', sub: 'sup'}[kind]; let n = 0;
+    for (const k of kind === 'clear' ? ['bold', 'italic', 'under', 'strike', 'sup', 'sub', 'hl', 'tc', 'sz', 'fn', 'bx'] : other && ta.covered(pieces(ta.value, ta.selectionStart, ta.selectionEnd), other) ? [other, kind] : [kind]) {
       const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, P = pieces(v, s, e); if (!P.length) return;
-      const off = kind === 'clear' || color === 'none' || (!open && ta.covered(P, k)), ed = size ? sizeEdits(ta, P, size) : ta.restyle(P, k, color, off); if (!ed.length) { if (kind !== 'clear' && !size && !off) toast('This style can’t be given to just that part. Select whole words.', 'info'); continue; }
+      const off = kind === 'clear' || k === other || color === 'none' || (!open && ta.covered(P, k)), ed = size ? sizeEdits(ta, P, size) : ta.restyle(P, k, color, off); if (!ed.length) { if (kind !== 'clear' && !size && !off) toast('This style can’t be given to just that part. Select whole words.', 'info'); continue; }
       const move = (p, end) => { let d = 0; for (const x of ed) { if (x.at > p || (end && x.at === p && !x.del)) break; d += x.ins.length - Math.min(x.del, p - x.at); } return p + d; };
       const s2 = move(s, false), e2 = move(e, true); n++; put(ta, ed, s2, Math.max(s2, e2), 'input.box.style');
     }
@@ -2969,7 +2983,7 @@ ${Links.CSS}`;
       const p = ta.selectionStart, x = ta.pairAt(p, kind), v0 = ta.value;
       if (x && p === x.end && !x.both) { ta.setSelectionRange(x.to, x.to); ta.focus(); D.sel = selection(); return tblTools(); }
       const a = p - /[\p{L}\p{N}_'’-]*$/u.exec(v0.slice(Math.max(0, p - 60), p))[0].length, b = p + /^[\p{L}\p{N}_'’-]*/u.exec(v0.slice(p, p + 60))[0].length;
-      if (x || (a < p && b > p)) {
+      if (x || (a < p && b > p && !/^su/.test(kind))) {
         const from = x ? x.start : a, to = x ? x.end : b, L0 = v0.length; ta.setSelectionRange(from, to); inlineMark(kind);
         const c = Math.max(0, p + (ta.selectionStart - from)); if (ta.value.length !== L0) ta.setSelectionRange(c, c); D.sel = selection(); return tblTools();
       }
@@ -2983,6 +2997,7 @@ ${Links.CSS}`;
       case 'bold': out = v.slice(0, s) + '**' + (sel || 'bold text') + '**' + v.slice(e); from = s + 2; to = from + (sel || 'bold text').length; break;
       case 'italic': out = v.slice(0, s) + '*' + (sel || 'italic text') + '*' + v.slice(e); from = s + 1; to = from + (sel || 'italic text').length; break;
       case 'under': out = v.slice(0, s) + '<u>underlined text</u>' + v.slice(e); from = s + 3; to = from + 15; break;
+      case 'sup': case 'sub': out = v.slice(0, s) + `<${kind}>2</${kind}>` + v.slice(e); from = s + 5; to = from + 1; break;
       case 'strike': out = v.slice(0, s) + '~~struck text~~' + v.slice(e); from = s + 2; to = from + 11; break;
       case 'code': out = v.slice(0, s) + '`' + (sel || 'code') + '`' + v.slice(e); from = s + 1; to = from + (sel || 'code').length; break;
       case 'h0': prefixLine(l => l.replace(/^(#{1,6}\s+|>\s?)/, '')); break;
@@ -3272,12 +3287,12 @@ ${Links.CSS}`;
     const st = (k, h, l) => `<button data-st="${k}" class="st" title="${l}" aria-label="${l}">${h}</button>`, car = (k, l) => `<button data-sub="${k}" class="st car" title="${l}" aria-label="${l}" aria-haspopup="true" aria-expanded="false">▾</button>`;
     el.innerHTML = st('bold', '<b>B</b>', 'Bold') + st('italic', '<i>I</i>', 'Italic') + st('under', '<u>U</u>', 'Underline')
       + `<span class="dx-selsep"></span><span class="sp"><button data-last="hl" class="st bar" title="Highlight in this color">${HL_ICON}<i></i></button>${car('hl', 'Highlight colors')}</span><span class="sp"><button data-last="tc" class="st bar" title="Write in this color"><b>A</b><i></i></button>${car('tc', 'Text colors')}</span>`
-      + `<button data-sub="sz" class="st wide" title="Size of the text" aria-haspopup="true" aria-expanded="false"><span class="v"></span><i class="ar">▾</i></button><button data-sub="more" class="st" title="Strikethrough, code, link, remove the style" aria-label="More styles" aria-haspopup="true" aria-expanded="false">⋯</button>`
+      + `<button data-sub="sz" class="st wide" title="Size of the text" aria-haspopup="true" aria-expanded="false"><span class="v"></span><i class="ar">▾</i></button><button data-sub="more" class="st" title="Superscript, subscript, strikethrough, code, link, remove the style" aria-label="More styles" aria-haspopup="true" aria-expanded="false">⋯</button>`
       + `<span class="dx-selsep"></span><button data-st="comment" class="st wide cm" title="Comment on the selected text (${MOD}+Alt+M)">${ic('chat')}Comment</button>`;
     const SUB = {
       hl: hlDots, tc: tcDots,
       sz: () => `<button data-sz="-" class="row">A−<span>Smaller</span></button><button data-sz="+" class="row">A+<span>Larger</span></button><button data-sz="0" class="row">12<span>Normal</span></button><div class="dx-szl">${SIZES.map(n => `<button data-sz="${n}">${n}</button>`).join('')}</div>`.replace('>12<', `>${basePt()}<`),
-      more: () => `<button data-st="strike" class="row"><s>S</s><span>Strikethrough</span></button><button data-st="code" class="row"><code>&lt;/&gt;</code><span>Code</span></button><button data-st="link" class="row">${ic('link')}<span>Link</span></button><button data-st="clear" class="row" title="Remove bold, italic, underline, strikethrough, colors, size and font">${ic('trash')}<span>Remove the style</span></button>`,
+      more: () => `<button data-st="sup" class="row"><span>x<sup>2</sup></span><span>Superscript</span></button><button data-st="sub" class="row"><span>x<sub>2</sub></span><span>Subscript</span></button><button data-st="strike" class="row"><s>S</s><span>Strikethrough</span></button><button data-st="code" class="row"><code>&lt;/&gt;</code><span>Code</span></button><button data-st="link" class="row">${ic('link')}<span>Link</span></button><button data-st="clear" class="row" title="Remove bold, italic, underline, strikethrough, colors, size and font">${ic('trash')}<span>Remove the style</span></button>`,
     };
     const mark = () => {
       const on = inlineState(ta), now = sizeNow(ta); el.querySelectorAll('[data-st]').forEach(b => b.classList.toggle('on', !!INL[b.dataset.st] && on(b.dataset.st)));
@@ -3826,9 +3841,9 @@ ${Links.CSS}`;
     if (!g) return toast(redo ? 'Nothing to redo.' : 'Nothing to undo.'); to.push({...sugSnap(keepAt(ta.comp, ta.selectionStart)), t: 0, kind: ''}); sugBack(g); ta.focus({preventScroll: true}); updUndoBtns();
   }
   // a suggestion in words: "Heading 2", "bold" when only the look changes; otherwise the text without its marks
-  const LOOK = [['bold', /\*\*/g], ['italic', /(?<!\*)\*(?!\*)|\*\*\*/g], ['underline', /<u>/g], ['strikethrough', /~~/g], ['highlight', /==/g], ['text color', /\{(red|orange|green|blue|purple|grey|gray)\}/g], ['link', /\]\(/g], ['code', /`/g], ['box', /\{box:/g]];
+  const LOOK = [['bold', /\*\*/g], ['italic', /(?<!\*)\*(?!\*)|\*\*\*/g], ['underline', /<u>/g], ['superscript', /<sup>/g], ['subscript', /<sub>/g], ['strikethrough', /~~/g], ['highlight', /==/g], ['text color', /\{(red|orange|green|blue|purple|grey|gray)\}/g], ['link', /\]\(/g], ['code', /`/g], ['box', /\{box:/g]];
   const PREFIX = /^(#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+|\{list:\w+\}[ \t]*)?|\s*>\s?)?(\s*\{(?:left|center|right|justify)\}(?: (?![ \t]))?)?/;
-  const words = t => t.split('\n').filter(l => !Notes.BOX_O.test(l) && !Notes.BOX_C.test(l) && !/^\s*\|[\s:|-]*-[\s:|-]*\|\s*$/.test(l)).map(l => l.replace(PREFIX, '').replace(/<br>/g, ' ').replace(/^\s*\||\|\s*$/g, '').replace(/(?<!\\)\|/g, ' · ').replace(/\*{1,3}|<\/?u>|~~|==(\{\w+\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|\{\/(?:pt|font|box)\}|`|\u2060/g, '').replace(/!\[([^\]]*)\]\(img:[^)]*\)(\{\d+%\})?/g, (_m, n) => `(picture: ${n})`).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')).join('\n');
+  const words = t => t.split('\n').filter(l => !Notes.BOX_O.test(l) && !Notes.BOX_C.test(l) && !/^\s*\|[\s:|-]*-[\s:|-]*\|\s*$/.test(l)).map(l => l.replace(PREFIX, '').replace(/<br>/g, ' ').replace(/^\s*\||\|\s*$/g, '').replace(/(?<!\\)\|/g, ' · ').replace(/\*{1,3}|<\/?(?:u|su[bp])>|~~|==(\{\w+\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|\{\/(?:pt|font|box)\}|`|\u2060/g, '').replace(/!\[([^\]]*)\]\(img:[^)]*\)(\{\d+%\})?/g, (_m, n) => `(picture: ${n})`).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')).join('\n');
   const listName = t => (/^ol/.test(t) ? 'numbered list' : 'bulleted list') + (/^(ul::|ol::\.)$/.test(t) ? '' : ` (${(LISTS.find(x => x[0] === t) || [])[2]?.toLowerCase().replace(/^i\b.*/, m => /^ol:I/.test(t) ? m.toUpperCase() : m) || 'other numbers'})`);
   const blockName = l => { const p = PREFIX.exec(l) || [], a = p[1] || '', al = /\w+/.exec(p[2] || '')?.[0]; return [/^#/.test(a) ? 'Heading ' + a.trim().length : /^\s*[-*+]\s+\[/.test(a) ? 'checklist' : listItem(a) ? listName(listItem(a).type) : />/.test(a) ? 'quote' : '', al ? (al === 'justify' ? 'justified' : al === 'center' ? 'centred' : 'aligned ' + al) : ''].filter(Boolean).join(', ') || 'normal text'; };
   function sugWords(c, now, B) {      // -> {fmt} or {del, ins}
@@ -4282,7 +4297,7 @@ ${Links.CSS}`;
   function fmtState() {      // the buttons show what the text at the cursor already has (its marks are hidden)
     const ta = $('#dx-text', D.host), sv = $('#dx-sz-v', D.host); setPt(); if (ta && sv) sv.textContent = sizeNow(ta); if (ta) paintFont(ta); if (!ta?.rich) return; let on = ta.stylesAt(ta.selectionStart);
     if (ta.selectionEnd > ta.selectionStart) { const f = inlineState(ta), b = [...on].filter(k => !INL[k]); on = new Set([...b, ...Object.keys(INL).filter(f)]); }
-    $$('.dx-tools [data-fmt]', D.host).forEach(b => { if (['bold', 'italic', 'under', 'strike', 'code', 'link'].includes(b.dataset.fmt)) b.classList.toggle('on', on.has(b.dataset.fmt)); });
+    $$('.dx-tools [data-fmt]', D.host).forEach(b => { if (['bold', 'italic', 'under', 'strike', 'sup', 'sub', 'code', 'link'].includes(b.dataset.fmt)) b.classList.toggle('on', on.has(b.dataset.fmt)); });
   }
   function tblTools() {
     fmtState(); const ta = $('#dx-text', D.host); if (!ta || !$('#dx-st-v', D.host)) return;
@@ -4358,7 +4373,7 @@ ${Links.CSS}`;
         if (inTx(e.target)) { const ta = theTx(e.target); if (!(ta.rich && ta.cell(ta.selectionEnd))) { e.preventDefault(); tabKey(ta, e.shiftKey ? -1 : 1); tblTools(); return; } }      // in a table: the next cell (rich.js)
       }
       if (inTx(e.target) && (e.metaKey || e.ctrlKey) && !e.altKey) {
-        const k = e.key.toLowerCase(); if (k === 'b') { e.preventDefault(); wrap('bold'); } else if (k === 'i') { e.preventDefault(); wrap('italic'); } else if (k === 'u') { e.preventDefault(); wrap('under'); }
+        const k = e.key.toLowerCase(); if (k === 'b') { e.preventDefault(); wrap('bold'); } else if (k === 'i') { e.preventDefault(); wrap('italic'); } else if (k === 'u') { e.preventDefault(); wrap('under'); } else if (!e.shiftKey && (k === '.' || k === ',')) { e.preventDefault(); wrap(k === '.' ? 'sup' : 'sub'); }
         else if (e.shiftKey && (e.key === '>' || e.key === '<' || e.code === 'Period' || e.code === 'Comma')) { e.preventDefault(); textSize(e.key === '>' || (e.key !== '<' && e.code === 'Period') ? '+' : '-'); return; }
       }
       if (inTx(e.target) && (e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyZ' || (e.code === 'KeyY' && e.ctrlKey && !e.metaKey))) { e.preventDefault(); undo(e.code === 'KeyY' || e.shiftKey); return; }

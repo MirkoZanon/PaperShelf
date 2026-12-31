@@ -21,6 +21,8 @@ const Rich = (() => {
   const FILL = '\u0001', J = '\u2060', WORD = /[\p{L}\p{N}_]/u;      // J: an invisible joiner next to the star of italics inside a word (*N*s is not italic for Markdown, with it it is, in older versions too)
   const PAIRS = [      // [style, pattern, length of the opening mark, of the closing one]; group 1: what comes before
     ['under', /()<u>(.+?)<\/u>/g, () => 3, 4],
+    ['sup', /()<sup>(.+?)<\/sup>/g, () => 5, 6],
+    ['sub', /()<sub>(.+?)<\/sub>/g, () => 5, 6],
     ['bi', /()\*\*\*(?!\s)([^*]+)\*\*\*/g, () => 3, 3],
     ['bold', /()\*\*(.+?)\*\*(?!\*)/g, () => 2, 2],
     ['italic', /(^|[^\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)/g, () => 1, 1],
@@ -554,6 +556,12 @@ const Rich = (() => {
     ta.type = (s, ev = 'input.type') => {
       const m = view.state.selection.main, v = info(view.state).text; if (/(^|\n)<!-- (box: |\/box)/.test(s)) { if (s.startsWith('<!-- ') && m.from && v[m.from - 1] !== '\n') s = '\n' + s; if (/--> *$/.test(s) && v[m.to] !== '\n') s += '\n'; }      // a box is pasted on lines of its own
       view.dispatch({changes: {from: m.from, to: m.to, insert: view.state.toText(s)}, userEvent: ev, scrollIntoView: true, ...(ev === 'input.box' ? {selection: {anchor: m.from + s.length}} : {selection: {anchor: m.from + s.length}})}); };
+    // find and replace: [[from, to, words]], in order, each as if it was typed over (the marks around and inside stay in pairs), all in one go
+    ta.replaceIn = L => {
+      const st = view.state, ch = []; let end = -1, n = 0, last = null;
+      for (const [f, t, s] of L) { const r = adjust(st, f, t, s, s ? 'input.type' : 'delete.selection'), c = r.ch.filter(x => x.from < x.to || x.insert); if (!c.length || c[0].from < end) continue; ch.push(...c); end = c[c.length - 1].to; n++; last = t; }
+      if (n) { const set = st.changes(ch); view.dispatch({changes: set, selection: {anchor: set.mapPos(last, 1)}, userEvent: 'input.box'}); } return n;
+    };
     let foc = false; const nat = HTMLElement.prototype.focus;
     ta.focus = o => { if (foc) return nat.call(ta, o); foc = true; try { view.focus(); } finally { foc = false; } };
     // where a place of the text is on the screen; the boxes of a piece of it
@@ -668,7 +676,7 @@ const Rich = (() => {
     /* ---- giving a style to a selection (bold, highlight…). The marks are hidden, so a selection can begin or end inside another formatted
        piece: the marks of the style are written again so that they never cross those of the others.
        P: the pieces selected, one or more for each line; st: the style; c: its color (or, from the one it has, the new one: old => new); off: take it away.  -> [{at, del, ins}] */
-    const WRAP = {bold: ['**', '**'], italic: ['*', '*'], under: ['<u>', '</u>'], strike: ['~~', '~~']}, has = (p, st) => p.s === st || (p.s === 'bi' && (st === 'bold' || st === 'italic'));
+    const WRAP = {bold: ['**', '**'], italic: ['*', '*'], under: ['<u>', '</u>'], strike: ['~~', '~~'], sup: ['<sup>', '</sup>'], sub: ['<sub>', '</sub>']}, has = (p, st) => p.s === st || (p.s === 'bi' && (st === 'bold' || st === 'italic'));
     const shadow = () => { let v = ta.value; for (const [a, b] of view.state.field(K)) v = v.slice(0, a) + v.slice(a, b).replace(/[^\n]/g, FILL) + v.slice(b); return v; };      // what is struck out is not read
     const rowOf = q => { const v = ta.value, f = v.lastIndexOf('\n', q - 1) + 1, t = v.indexOf('\n', q) < 0 ? v.length : v.indexOf('\n', q); return [f, t]; };
     // the marks of one line (of a table too, where they are shown), with their places in the text

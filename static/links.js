@@ -57,7 +57,7 @@ const Links = (() => {
   }
   // a caption in the text as it is written, with its marks (**, {center}…): {key, label} or null. by: it is next to its picture or table
   function capOf(raw, by = false) {
-    const t = raw.replace(/^\s*(?:\{(?:left|center|right|justify)\}\s*)?/, '').replace(/\*\*|~~|<\/?u>|\{[^{}\n]{1,24}\}|==|[\u0001\u2060]/g, '').replace(/^\*/, ''), m = CAP.exec(t); if (!m) return null; const rest = t.slice(m[0].length);
+    const t = raw.replace(/^\s*(?:\{(?:left|center|right|justify)\}\s*)?/, '').replace(/\*\*|~~|<\/?(?:u|su[bp])>|\{[^{}\n]{1,24}\}|==|[\u0001\u2060]/g, '').replace(/^\*/, ''), m = CAP.exec(t); if (!m) return null; const rest = t.slice(m[0].length);
     if (!(m[5] || !rest.trim() || (by && /^[^\p{Ll}]/u.test(rest)))) return null; const key = keyOf(m[1], m[2], m[3]);
     return key ? {key, label: m[0].replace(/[\s.:|)\u2013\u2014\-]+$/, '').trim(), text: rest} : null;
   }

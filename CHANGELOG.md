@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.65 – 2026-12-31
+- **Superscript and subscript**: cm², H₂O, 10⁻³. They are in the menu after **U** and in **⋯** over the selected text, or press **Ctrl/⌘ + .** and **Ctrl/⌘ + ,**. They are the same in Edit, Suggest, Preview, PDF and Word, and text pasted from Word or a web page keeps them.
+- **Find and replace**: the lens in the toolbar now has **Replace** (or **Ctrl + H**, on a Mac **⌘ + Shift + H**): one at a time, or all those in the tab together. Bold, links and colors stay as they are, *cat ▸ dog* also turns *Cat* into *Dog*, citations are not touched, and one **Ctrl/⌘ + Z** takes everything back. In Suggest each replacement becomes a suggestion.
+
 ## 4.64 – 2026-12-31
 - **Finished documents look better**, in Preview, PDF and Word, also the ones you already have. Headings have clear sizes that follow the size of the text (the small ones were smaller than the text) and stand next to the text they introduce. Tables have a few thin lines instead of a grid, code is on a light grey ground, and a long title is split in even lines. While you write, tables keep their grid.
 - **More choices in Layout**, for the whole document: **Title** (left or centred), **Headings** (default, a line under the main ones, blue, small), **Paragraph gap** (none, small, one line, large) and **Tables** (few thin lines, every other row in grey, or the grid as before).
