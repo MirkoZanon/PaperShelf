@@ -179,33 +179,33 @@ const Docs = (() => {
     h.redo.length = 0;
     if (g && now - g.t < 900 && last && ((!entry.del.length && !last.del.length) || (!entry.ins.length && !last.ins.length))) { g.e.push(entry); g.t = now; }   // typing / backspacing in one go = one step
     else { h.undo.push({t: now, e: [entry]}); if (h.undo.length > 300) h.undo.shift(); }
-    updUndoBtns();
+    updUndoBtns(); if (!D.numBusy) numSoon(true);
   }
   function updUndoBtns() {
     const sr = D.R && sugRich(), h = (sr ? sugHist() : D.hist) || {undo: [], redo: []}, on = !!D.can && (sr || D.mode === 'write') && !D.view;
     const u = $('#dx-undo', D.host), r = $('#dx-redo', D.host); if (u) u.disabled = !on || !h.undo.length; if (r) r.disabled = !on || !h.redo.length;
   }
   function invertEntry(en) {
-    const R = D.R, inv = {del: [], ins: []}; let caret = null;
+    const R = D.R, inv = {del: [], ins: []}, inTab = o => { const t = hasTabs(R) ? curTab() : null; if (!t) caret = o; else if (o >= t.s && o <= t.e) caret = o - t.s; }; let caret = null;      // in the whole document: a step may have changed other tabs too
     // a character brought back is a new one: older steps, which know it by its first id, find it here
     const al = D.hist.alias || (D.hist.alias = new Map()), now = (c, a) => { let k = c + '|' + a; while (al.has(k)) k = al.get(k); const p = k.indexOf('|'); return [+k.slice(0, p), k.slice(p + 1)]; };
     for (const {c, a, n} of en.ins) {                       // take back what was typed: delete the characters that are still there
-      const B = R.B, r = [];
+      const B = R.F, r = [];
       for (let j = 0; j < n; j++) { const [c1, a1] = now(c + j, a), i = B.idx.get(c1 + '|' + a1); if (i == null || B.nodes[i].dead) continue; const l = r[r.length - 1]; if (l && l[1] === a1 && l[0] + l[2] === c1) l[2]++; else r.push([c1, a1, 1]); }
-      if (r.length) { const at = visBefore(B, [r[0][0], r[0][1]]); pushOp({k: 'd', c: R.max + 1, r, at: nowIso()}); rebuild(); inv.del.push(...r); caret = R.B.off[Math.min(at, R.B.vis.length)]; }
+      if (r.length) { const at = visBefore(B, [r[0][0], r[0][1]]); pushOp({k: 'd', c: R.max + 1, r, at: nowIso()}); rebuild(); inv.del.push(...r); inTab(R.F.off[Math.min(at, R.F.vis.length)]); }
     }
     if (en.del.length) {                                     // bring back what was deleted, where it was
-      const B0 = R.B, idxs = [];
+      const B0 = R.F, idxs = [];
       for (const [c, a, n] of en.del) for (let j = 0; j < n; j++) { const i = B0.idx.get(now(c + j, a).join('|')); if (i != null && B0.nodes[i].dead) idxs.push(i); }
       idxs.sort((x, y) => x - y);
       const runs = []; for (const i of idxs) { const l = runs[runs.length - 1]; if (l && l[l.length - 1] + 1 === i) l.push(i); else runs.push([i]); }
       const ids = runs.map(run => run.map(i => ({c: B0.nodes[i].c, a: B0.nodes[i].a, ch: B0.nodes[i].ch})));
       for (const run of ids) {
-        const B = R.B, k = B.idx.get(run[0].c + '|' + run[0].a) - 1;      // right after its neighbour, also a deleted one: two marks side by side come back in their order
+        const B = R.F, k = B.idx.get(run[0].c + '|' + run[0].a) - 1;      // right after its neighbour, also a deleted one: two marks side by side come back in their order
         const anchor = k >= 0 ? [B.nodes[k].c, B.nodes[k].a] : (B.head || null), text = run.map(x => x.ch).join(''), c = R.max + 1;
         pushOp({k: 'i', c, a: anchor, t: text, at: nowIso()}); rebuild();
         run.forEach((x, j) => al.set(x.c + '|' + x.a, (c + j) + '|' + R.ok));
-        const n = Array.from(text).length; inv.ins.push({c, a: R.ok, n}); caret = R.B.off[visAfter(R.B, [c + n - 1, R.ok]) ?? 0];
+        const n = Array.from(text).length; inv.ins.push({c, a: R.ok, n}); inTab(R.F.off[visAfter(R.F, [c + n - 1, R.ok]) ?? 0]);
       }
     }
     return {entry: inv, caret};
@@ -220,7 +220,7 @@ const Docs = (() => {
     try { for (let k = g.e.length - 1; k >= 0; k--) { const r = invertEntry(g.e[k]); if (r.entry.del.length || r.entry.ins.length) inv.push(r.entry); if (r.caret != null) caret = r.caret; } }
     finally { D.histBusy = false; }
     if (inv.length) to.push({t: 0, e: inv}); else { updUndoBtns(); return undo(redo); }   // nothing of it was left (somebody removed it already): go on to the step before
-    schedule(); ta.value = R.B.text; autosize(ta); if (caret != null) ta.setSelectionRange(caret, caret); ta.focus({preventScroll: true});
+    numSoon(false); schedule(); ta.value = R.B.text; autosize(ta); if (caret != null) ta.setSelectionRange(caret, caret); ta.focus({preventScroll: true});
     paintSide(); remoteSoon(); updUndoBtns(); D.sel = selection();
   }
   function rebuild(upto) { const R = D.R; R.F = build(R.ops, upto); R.B = viewOf(R.F); R.max = Math.max(R.max || 0, maxCtr(R.ops)); if (D.auth) paintMirror(); }
@@ -672,7 +672,7 @@ const Docs = (() => {
     more: () => [['data-fmt="sup"', 'x<sup>2</sup>', 'Superscript', MOD + '+.'], ['data-fmt="sub"', 'x<sub>2</sub>', 'Subscript', MOD + '+,'], ['data-fmt="strike"', '<s>S</s>', 'Strikethrough'], ['data-fmt="code"', '<code>&lt;/&gt;</code>', 'Code']],
     align: () => ALIGNS.map(([k, l]) => [`data-al="${k}"`, alIcon(k), l]),
     list: () => [['', '', 'Bulleted list', '-'], ...LISTS.filter(x => x[0].startsWith('ul')), ['', '', 'Numbered list', '1.'], ...LISTS.filter(x => x[0].startsWith('ol')), ['data-lt="task"', '☐', 'Checklist', '- [ ]']].map(x => /^(ul|ol):/.test(x[0]) ? [`data-lt="${x[0]}" aria-label="${x[2]}"`, x[1], '', '', x[2]] : x),
-    insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-fmt="diagram"', DG_ICON, 'Diagram…', '', 'Draw a flowchart or a scheme with shapes and arrows. It goes in the document as a picture, and can be opened again and changed'], ['data-fmt="link"', ic('link'), 'Link…', '', 'To a figure, a table, a section or something supplementary of this document, or to a web address'], ['data-dx="page-break"', PB_ICON, 'Page break'], ['data-dx-ix="contents"', LIST_ICON, 'Contents', '', 'The index of the document, made from its headings: always up to date, each line is a link'], ['data-dx-ix="list of figures"', ic('image'), 'List of figures', '', 'Made from the captions, as “Figure 1. Its title”'], ['data-dx-ix="list of tables"', ic('table'), 'List of tables', '', 'Made from the captions, as “Table 1. Its title”'], ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
+    insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-fmt="diagram"', DG_ICON, 'Diagram…', '', 'Draw a flowchart or a scheme with shapes and arrows. It goes in the document as a picture, and can be opened again and changed'], ['data-fmt="link"', ic('link'), 'Link…', '', 'To a figure, a table, a section or something supplementary of this document, or to a web address'], ['data-dx="page-break"', PB_ICON, 'Page break'], ['data-dx-ix="contents"', LIST_ICON, 'Contents', '', 'The index of the document, made from its headings: always up to date, each line is a link'], ['data-dx-ix="list of figures"', ic('image'), 'List of figures', '', 'Made from the captions, as “Figure 1. Its title”'], ['data-dx-ix="list of tables"', ic('table'), 'List of tables', '', 'Made from the captions, as “Table 1. Its title”'], ...(D.mode === 'write' ? [['data-dx="renum"', '<b>1·2</b>', 'Renumber figures and tables', '', 'Numbers the captions again in the order of the text, from 1, together with every “Fig. 2” in the text']] : []), ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
     table: () => [['data-tbl="addrow"', '+', 'Row below'], ['data-tbl="addcol"', '+', 'Column after'], ['data-tbl="delrow"', '−', 'Delete this row'], ['data-tbl="delcol"', '−', 'Delete this column'], ['data-tbl="fmt"', '', 'Line up the columns'], ['data-dx-cap="tab"', ic('pen'), 'Caption…', '', 'The name, the title and the explanation of the table, over it'], ['data-tbl="auto"', '↔', 'Automatic sizes', '', 'Drag the borders of the table to resize its columns and rows. This gives them their automatic sizes back'], ['data-tbl="deltable"', ic('trash'), 'Delete the table']],
     pic: () => [...[25, 50, 75, 100].map(w => [`data-imw="${w}"`, '', `${w}% of the text`]), ['data-imw="0"', '', 'Its own size'], ...(isDg(imgAt($('#dx-text', D.host))?.id) ? [['data-dx="dg-edit"', DG_ICON, 'Edit the diagram…']] : []), ['data-dx-cap="fig"', ic('pen'), 'Caption…', '', 'The name, the title and the explanation of the picture, under it']],
     view: () => [['data-dx="authors"', ic('users'), 'Who wrote what', D.auth ? '✓' : ''], ['data-dx="pasted"', ic('clipboard'), 'Pasted text', D.pasted ? '✓' : '', 'Text that came in by pasting or dropping, as reported by each writer&#39;s own PaperShelf'], ...((D.mode === 'write' || (D.mode === 'suggest' && D.can)) && typeof Rich !== 'undefined' && Rich ? [['data-dx="marks"', '<b>**</b>', 'Formatting marks', plainBox() ? '✓' : '', 'Show the formatting marks (**bold**, # title) in the text, as it is saved. Off: you see the formatting itself.']] : []), ...($('.dx-words', D.host)?.offsetParent ? [] : [['data-dx="count"', ic('note'), 'Word count']])],
@@ -1962,7 +1962,7 @@ ${Links.CSS}`;
   // a remote change arrived: new text, keep the cursor where it was (by character, not by number)
   function applyRemote(light = false) {
     if (D.composing) { D.late = true; return; }      // an accent or a character being composed: the text stays as it is until it is there
-    const R = D.R, old = R.B, side = () => light ? sideLazy() : paintSide();
+    const R = D.R, old = R.B, side = () => light ? sideLazy() : paintSide(); numSoon(false);
     const ta = $('#dx-text', D.host), focus = ta && document.activeElement === ta;
     let selA = null, selB = null;
     if (ta && D.mode === 'write') {
@@ -2680,6 +2680,7 @@ ${Links.CSS}`;
   function autoSoon(ms = 400) {
     clearTimeout(autoT); autoT = setTimeout(() => {
       const ta = D.host && $('#dx-text', D.host); if (!ta?.rich || !D.R || D.view) return; if (D.composing) return autoSoon();
+      if (D.numS?.id !== D.id) numSoon(false, 0);
       const t0 = performance.now(), I = ixNow(); D.ixMs = performance.now() - t0; const key = JSON.stringify([D.id, D.R.lay?.lnk, [...I.ids], [...I.secNum]]); if (key === D.ixAuto?.key && ta._auto) return; ta._auto = true; D.ixAuto = {id: D.id, key, ids: I.ids, secNum: I.secNum, secName: I.secName}; ta.repaint();
     }, Math.max(ms, Math.min(6000, (D.ixMs || 0) * 10)));
   }
@@ -2715,21 +2716,90 @@ ${Links.CSS}`;
     });
   }
   // the name of the next one: "Figure 3", in the words the document already uses
-  function nextLabel(kind, supp = '') {
-    const I = ixNow(), L = I[kind], pre = supp ? (/^ext/i.test(supp) ? 'ed' : 's') : '', n = 1 + Math.max(0, ...[...I.ids].map(k => +new RegExp(`^${kind}-${pre}(\\d+)$`).exec(k)?.[1] || 0)), was = L.filter(x => new RegExp(`^${kind}-\\d+$`).test(x.id)).pop(), w = was && /^(.*?)[\s\u00a0]*\d+$/.exec(was.label)?.[1];
+  function nextLabel(kind, supp = '', at = null) {
+    const I = ixNow(), L = I[kind], pre = supp ? (/^ext/i.test(supp) ? 'ed' : 's') : '', n = (at != null && !supp && numAt(kind, at)) || 1 + Math.max(0, ...[...I.ids].map(k => +new RegExp(`^${kind}-${pre}(\\d+)$`).exec(k)?.[1] || 0)), was = L.filter(x => new RegExp(`^${kind}-\\d+$`).test(x.id)).pop(), w = was && /^(.*?)[\s\u00a0]*\d+$/.exec(was.label)?.[1];
     return supp ? `${supp} ${kind === 'fig' ? 'Fig.' : 'Table'} ${n}` : `${w || (kind === 'fig' ? 'Figure' : 'Table')} ${n}`;
+  }
+  /* ---- figures and tables are numbered in the order of the text. When something I do (a new caption, a figure moved elsewhere, a tab dragged) puts them out of order, the captions,
+     what the text says about them ("Figs. 2 and 3") and the links to them are renumbered together, in the same step of Undo. A number that is missing (a figure that was cut, maybe to
+     put it somewhere else) is left alone, and so is a document whose numbers were never in order: "Renumber figures and tables" in Insert does it then.
+     D.numS: {id: the document, G: {kind: Map(the first letter of a caption -> its number)}}: how they were the last time they were in order. */
+  let numT = 0, numMine = false;
+  const numOn = () => !!D.R && !!D.can && !D.view && D.mode === 'write' && D.R.lay?.ren !== 'off', charAt = p => { const x = D.R.F.vis[offToIdx(D.R.F, p)]; return x ? x.c + '|' + x.a : ''; };
+  function numSoon(mine, ms = 900) { numMine = numMine || !!mine; clearTimeout(numT); numT = setTimeout(numNow, ms); }
+  // the captions, kind by kind; where each tab has its own Figure 1, tab by tab
+  function numGroups(text) {
+    const C = Links.captions(text), M = new Map(), put = (k, c) => { let l = M.get(k); if (!l) M.set(k, l = []); l.push(c); c.k = k; }, up = l => l.every((c, i) => !i || c.n > l[i - 1].n), by = new Map();
+    for (const c of C) { if (!by.has(c.g)) by.set(c.g, []); by.get(c.g).push(c); }
+    for (const [g, l] of by) { const T = [...new Set(l.map(c => c.tab))], P = T.map(t => l.filter(c => c.tab === t)), was = D.numS?.id === D.id && D.numS.own.get(g), own = T.length > 1 && !up(l) && (was ?? (P.every(up) && P.every(p => p[0].n === 1))); for (const c of l) put(own ? g + '@' + c.tab : g, c); }
+    return {C, M, up};
+  }
+  const numOf = (M, x) => M.has(x.g) ? x.g : x.g + '@' + x.tab;      // the group that a mention speaks about
+  function numKeep() { const {M, up} = numGroups(D.R.F.text), G = new Map(), own = new Map(); for (const [k, l] of M) { own.set(k.split('@')[0], k.includes('@')); if (up(l)) G.set(k, new Map(l.map(c => [charAt(c.w), c.n]))); } D.numS = {id: D.id, G, own}; }
+  function numNow() {
+    clearTimeout(numT); const mine = numMine, ta = D.host && $('#dx-text', D.host); if (!D.R || D.R.gone) { numMine = false; return; }
+    if (D.composing || (numOn() && ta?.rich && ta.held())) return numSoon(false);
+    if (!mine || !numOn() || D.numS?.id !== D.id) { numMine = false; if (D.numS?.id !== D.id || !mine || D.mode !== 'write') numKeep(); return; }
+    const {M, up} = numGroups(D.R.F.text), todo = [], at = (hasTabs(D.R) ? curTab().s : 0) + (ta ? ta.selectionStart : -1);
+    for (const [k, l] of M) {
+      if (up(l)) continue; const was = D.numS.G.get(k); if (!was) continue;
+      if (document.activeElement === ta && l.some(c => c.l <= at && at <= c.e)) return numSoon(false, 1500);      // a caption that is being written
+      if (l.some(c => { const n = was.get(charAt(c.w)); return n != null && n !== c.n; })) { D.numS.G.delete(k); continue; }      // a number changed by hand: as one wants
+      todo.push(k);
+    }
+    numMine = false; if (todo.length) { const r = renumber(todo); if (r.caps) toast(numWords(r)); } numKeep();
+  }
+  // all: from 1, without gaps; otherwise the numbers that are there, in order. gone: {kind: number} of what has just been deleted. -> what was done
+  function renumber(kinds, {all = false, gone = []} = {}) {
+    const R = D.R, text = R.F.text, {C, M} = numGroups(text), ed = [], to = new Map(); let lost = 0, caps = 0;
+    for (const k of kinds) {
+      const l = M.get(k) || [], was = D.numS?.id === D.id ? D.numS.G.get(k) : null, slots = l.map(c => c.n).sort((a, b) => a - b); slots.forEach((n, i) => { slots[i] = all ? i + 1 : i && n <= slots[i - 1] ? slots[i - 1] + 1 : n; });
+      const map = new Map(), first = new Map(); l.forEach((c, i) => { const known = was?.has(charAt(c.w)), h = first.get(c.n); if (!h || (known && !h.known)) first.set(c.n, {known, i}); });
+      l.forEach((c, i) => { if (first.get(c.n).i === i) map.set(c.n, slots[i]); if (c.n !== slots[i]) { ed.push({at: c.f, del: c.t - c.f, ins: String(slots[i])}); caps++; } }); to.set(k, {map, used: new Set(slots)});
+    }
+    const dead = new Set(gone.map(x => x.k + '|' + x.n)), now = (k, n) => { const x = to.get(k); return dead.has(k + '|' + n) ? '?' : !x ? n : x.map.get(n) ?? (x.used.has(n) ? '?' : n); };
+    for (const x of Links.mentions(text, C)) {
+      const k = numOf(M, x); if (!to.has(k) && !dead.has(k + '|' + x.n)) continue; let n = now(k, x.n);
+      if (x.to) {      // "2–5": all of them, wherever they went
+        const b = now(k, x.to.n), all = []; for (let j = x.n; j <= x.to.n; j++) { const y = now(k, j); if (y !== '?') all.push(y); } const lo = Math.min(...all), hi = Math.max(...all);
+        if (all.length > 1 && hi - lo + 1 === all.length) { n = lo; x.to.now = hi; } else if (n !== '?' && b !== '?' && b < n) { x.to.now = n; n = b; }
+      } if (x.now != null) n = x.now;
+      if (n === '?') { lost++; if (x.id) continue; } if (String(n) !== String(x.n)) ed.push({at: x.f, del: x.t - x.f, ins: String(n)});
+    }
+    if (!ed.length) return {caps, lost}; ed.sort((a, b) => a.at - b.at);
+    // in the whole document, also in the other tabs; the cursor stays on its letter
+    const ta = $('#dx-text', D.host), S = selection(), B = R.B, idOf = i => i ? [B.vis[i - 1].c, B.vis[i - 1].a] : null, a = S && idOf(S.a), b = S && idOf(S.b), H = D.hist, focus = document.activeElement === ta; D.numBusy = true;
+    try { if (H?.undo.length) H.undo[H.undo.length - 1].t = 0; R.B = R.F; editMany(ed); const u = H ? H.undo : D.hist.undo; if (u.length > 1) { const g = u.splice(u.length - 2, 2); u.push({t: 0, e: g.flatMap(x => x.e)}); } } finally { D.numBusy = false; }
+    if (ta && D.mode === 'write') {
+      const sc = scroller(), y = sc.scrollTop, pos = id => id ? R.B.off[visAfter(R.B, id) ?? visBefore(R.B, id) ?? 0] : 0; ta.value = R.B.text; autosize(ta);
+      if (focus && S) { const p = pos(a); ta.setSelectionRange(p, Math.max(p, pos(b))); } if (sc.scrollTop !== y) sc.scrollTop = y; D.sel = selection();
+    }
+    paintSideSoon(); remoteSoon(); updUndoBtns(); autoSoon(0); return {caps, lost};
+  }
+  const numWords = r => `${r.caps ? `Renumbered: ${r.caps} caption${r.caps === 1 ? '' : 's'}, and what the text says about ${r.caps === 1 ? 'it' : 'them'}.` : ''}${r.lost ? ` ${r.lost} mention${r.lost === 1 ? '' : 's'} of a figure or table that is not there: now “?”.` : ''}`.trim();
+  function renumberAll() {
+    if (!D.R || !D.can || D.view) return; if (D.mode !== 'write') return toast('Switch to Edit to renumber.', 'info');
+    const {M} = numGroups(D.R.F.text); if (!M.size) return toast('No captions yet. A caption is a line like “Figure 1. Its title”, next to a picture or a table.', 'info', 6500);
+    if (D.hist) D.hist.undo.push({t: 0, e: []}); const r = renumber([...M.keys()], {all: true}); numKeep(); if (D.hist && !D.hist.undo[D.hist.undo.length - 1]?.e.length) D.hist.undo.pop(); updUndoBtns();
+    toast(numWords(r) || 'Figures and tables are already numbered in order.', r.caps || r.lost ? 'ok' : 'info', 7000, r.caps || r.lost ? () => undo() : null);
+  }
+  // the number of a new caption at a place of the text: after the one before it. '': as before (the last + 1)
+  function numAt(kind, p) {
+    if (!numOn()) return ''; const {M} = numGroups(D.R.F.text), t = hasTabs(D.R) ? curTab() : null, at = (t?.s || 0) + p, i = t ? D.R.tabs.indexOf(t) : 0, k = M.has(kind + '-') ? kind + '-' : `${kind}-@${i}`, l = M.get(k); if (!l) return ''; if (!D.numS?.G.get(k) || D.numS.id !== D.id) return '';
+    const b = l.filter(c => c.l < at).pop(); return String(b ? b.n + 1 : l[0].n > 1 ? l[0].n - 1 : 1);
   }
   /* the form of a caption next to a picture or a table: x: one of ta.things(); label: its name when it is already known; keep: where the cursor goes afterwards; auto: nobody asked for it (it was just added) */
   function capForm(ta, x, {label = '', keep = null, sel = 0, auto = false, edit = null} = {}) {
     if (!ta.rich || !D.can) return; capChipOff(); objOff(); const old = ta.held(); if (old) old.node._leave?.();
     const f = document.createElement('div'), tab = x.kind === 'tab', what = tab ? 'table' : 'picture'; f.className = 'dx-capf ' + x.kind; f.contentEditable = 'false';
-    f.innerHTML = `<div class="r"><input class="input" data-c="label" maxlength="60" aria-label="Name" title="Its name and number: the text can be linked to it" value="${esc(edit ? edit.label : label || nextLabel(x.kind))}"><input class="input" data-c="title" maxlength="1000" value="${esc(edit?.title || '')}" aria-label="Title" placeholder="Title of the ${what}"></div>
+    f.innerHTML = `<div class="r"><input class="input" data-c="label" maxlength="60" aria-label="Name" title="Its name and number: the text can be linked to it" value="${esc(edit ? edit.label : label || nextLabel(x.kind, '', x.f))}"><input class="input" data-c="title" maxlength="1000" value="${esc(edit?.title || '')}" aria-label="Title" placeholder="Title of the ${what}"></div>
       <textarea class="input" data-c="more" rows="1" maxlength="6000" aria-label="Explanation" placeholder="Explanation, abbreviations, notes (if you like)">${esc(edit?.more || '')}</textarea>
       <div class="r"><button class="btn small primary" data-c="ok">${edit ? 'Save' : 'Add caption'}</button><button class="btn small" data-c="no">${auto ? 'No caption' : 'Cancel'}</button>${edit ? '<button class="btn small" data-c="rm">Remove caption</button>' : ''}<span class="muted small" data-c="msg">${edit ? 'Enter saves it, Esc leaves it as it was' : `Enter adds it, Esc leaves the ${what} without a caption`}</span></div>`;
+    const auto1 = !edit && numOn() ? `${x.kind}-${numAt(x.kind, x.f)}` : '';      // a number that another one has now: that one, and those after it, go on by one
     const g = k => f.querySelector(`[data-c="${k}"]`), msg = g('msg'), txt = msg.textContent; let done = false;
     const close = back => { if (done) return null; done = true; const h = ta.isConnected && ta.held(); if (!h || h.node !== f) return null; ta.hold(null); if (back) { const p = h.keep ?? h.pos; ta.focus({preventScroll: true}); ta.setSelectionRange(p, p + sel); D.sel = selection(); tblTools(); } return h; };
     const read = () => { const one = k => g(k).value.replace(/\s+/g, ' ').trim(); return {label: one('label').replace(/[.:\s]+$/, ''), title: one('title').replace(/\*\*/g, ''), more: one('more')}; };
-    const wrong = v => { const c = Links.capOf(v.label + '.'); if (!c || !/^(fig|tab|scheme|box|video|audio|data)-/.test(c.key) || c.text.trim()) return `Write the name like “${tab ? 'Table 2' : 'Figure 2'}” or “${tab ? 'Table S1' : 'Fig. S1'}”.`; return c.key !== edit?.key && ixNow().ids.has(c.key) ? `${v.label} is already in the document: give it another number.` : ''; };
+    const wrong = v => { const c = Links.capOf(v.label + '.'); if (!c || !/^(fig|tab|scheme|box|video|audio|data)-/.test(c.key) || c.text.trim()) return `Write the name like “${tab ? 'Table 2' : 'Figure 2'}” or “${tab ? 'Table S1' : 'Fig. S1'}”.`; return c.key !== edit?.key && c.key !== auto1 && ixNow().ids.has(c.key) ? `${v.label} is already in the document: give it another number.` : ''; };
     const first = JSON.stringify(read());
     const write = (h, s, back) => {      // the caption that was there: only what changes
       const v = ta.value, was = v.slice(h.pos, h.to); let ed; if (s) ed = diffEdits(was, s).map(y => ({...y, at: y.at + h.pos})); else { const n = /^\n{0,2}/.exec(v.slice(h.to))[0].length, m = n ? 0 : /\n{0,2}$/.exec(v.slice(0, h.pos))[0].length; ed = [{at: h.pos - m, del: h.to + n - h.pos + m, ins: ''}]; }
@@ -2743,7 +2813,7 @@ ${Links.CSS}`;
         const e = v.title && !/[.?!…]$/.test(v.title) ? '.' : '', n = v.label + edit.sep; return write(h, edit.al + (edit.bold === 'all' ? `**${n}${v.title ? ' ' + v.title + e : ''}**` : (edit.bold ? `**${n}**` : n) + (v.title ? ' ' + v.title + e : '')) + (v.more ? ' ' + v.more : ''), back);
       }
       const ins = tab ? (p && !/(^|\n)[ \t]*\n$/.test(t.slice(0, p)) ? '\n' : '') + s + '\n\n' : '\n\n' + s + (/^\n[ \t]*(\n|$)/.test(t.slice(p)) || p >= t.length ? '' : '\n'), k = h.keep ?? p, to = k >= p && (tab || k > p) ? k + ins.length : k;
-      if (back) put(ta, [{at: p, del: 0, ins}], to, to + sel); else ta.user([{at: p, del: 0, ins}], null); paintSideSoon(); autoSoon(0); tblTools(); return true;
+      if (back) put(ta, [{at: p, del: 0, ins}], to, to + sel); else ta.user([{at: p, del: 0, ins}], null); paintSideSoon(); autoSoon(0); tblTools(); if (auto1) numSoon(true, 0); return true;
     };
     const has = () => g('title').value.trim() || g('more').value.trim(); f._leave = () => { if (done) return; if (edit ? JSON.stringify(read()) !== first : has()) add(false); else close(false); };
     for (const k of ['keyup', 'keypress', 'input', 'beforeinput', 'paste', 'copy', 'cut', 'drop', 'dragover', 'mouseup', 'dblclick', 'compositionstart', 'compositionend']) f.addEventListener(k, e => e.stopPropagation());
@@ -2802,10 +2872,12 @@ ${Links.CSS}`;
   }
   // a picture or a table goes away with its caption
   function delThing(ta, x) {
+    let num = null; if (x.cap && !x.own && numOn()) { const at = (hasTabs(D.R) ? curTab().s : 0) + x.cap[0], {M} = numGroups(D.R.F.text); for (const [k, l] of M) { const c = l.find(y => y.l === at); if (c && l.every((y, i) => y.n === i + 1)) num = {k, n: c.n}; } }
     const v = ta.value, line = v.slice(x.f, x.t), rest = x.kind === 'fig' && !x.own ? line.replace(/!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?/g, '').replace(/^\s*\{(?:left|center|right|justify)\}\s*$/, '') : '', cap = x.cap && !x.own;
     if (rest.trim()) { const L = [...line.matchAll(/!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?/g)]; put(ta, L.map(m => ({at: x.f + m.index, del: m[0].length, ins: ''})), x.f + L[0].index); }
     else { const a = cap ? Math.min(x.f, x.cap[0]) : x.f, b = cap ? Math.max(x.t, x.cap[1]) : x.t, n = /^\n{0,2}/.exec(v.slice(b))[0].length, m = n ? 0 : /\n{0,2}$/.exec(v.slice(0, a))[0].length; put(ta, [{at: a - m, del: b + n - a + m, ins: ''}], a - m); }
-    paintSideSoon(); autoSoon(0); tblTools(); toast(`${x.kind === 'tab' ? 'Table' : 'Picture'} deleted${cap ? ' with its caption' : ''}. ${MOD}+Z brings it back.`);
+    const r = num && cap ? renumber([num.k], {all: true, gone: [num]}) : null; if (r) numKeep();
+    paintSideSoon(); autoSoon(0); tblTools(); toast(`${x.kind === 'tab' ? 'Table' : 'Picture'} deleted${cap ? ' with its caption' : ''}. ${r?.caps ? 'Those after it are renumbered. ' : ''}${r?.lost ? `${r.lost} mention${r.lost === 1 ? '' : 's'} of it in the text ${r.lost === 1 ? 'is' : 'are'} now “?”. ` : ''}${MOD}+Z brings it back.`, 'info', r?.lost ? 9000 : 4500);
   }
   // the caption that is there, in the form: its name, its title (what is in bold, or the first sentence) and the rest
   function editCaption(ta, x) {
@@ -2886,6 +2958,7 @@ ${Links.CSS}`;
     const pop = popOpen(btn, 'dx-lypop', 'Layout of the document', `<div class="dx-row"><b>Layout</b><span class="grow"></span><small class="muted">Whole document, for everyone in it</small></div>
       <div class="ly-g">${row('ttl', 'Title', [['center', 'Centred']], 'Left')}${row('hd', 'Headings', [['line', 'Line under main ones'], ['blue', 'Blue'], ['sm', 'Small']], 'Default')}${row('psp', 'Paragraph gap', [['no', 'None'], ['s', 'Small'], ['l', 'Large']], 'Default (one line)')}${row('tbl', 'Tables', [['zebra', 'Every other row in grey'], ['grid', 'Grid, all the lines']], 'Few thin lines')}${row('font', 'Font', Object.keys(FONTS).map(f => [f, f]), 'Default')}${row('pt', 'Size', [9, 10, 11, 12, 13, 14].map(x => [x, x + ' pt']), 'Default (12 pt)')}${row('spacing', 'Line spacing', [[1, 'Single'], [1.15, '1.15'], [1.5, '1.5'], [2, 'Double']], 'Default')}${row('margin', 'Margins', [[15, 'Narrow (1.5 cm)'], [20, 'Medium (2 cm)'], [25, 'Normal (2.5 cm)'], [30, 'Wide (3 cm)']], 'Default (2.5 cm)')}${row('paper', 'Paper', [['A4', 'A4'], ['letter', 'US Letter']], 'Default (A4)')}
       ${row('pnum', 'Page numbers', [['br', 'Bottom right'], ['tc', 'Top centre'], ['tr', 'Top right'], ['none', 'None']], 'Bottom centre', false)}${row('lnum', 'Line numbers', [['all', 'Every line'], ['all5', 'Every 5 lines'], ['page', 'Every line, from 1 on each page'], ['page5', 'Every 5 lines, from 1 on each page']], 'None', false)}${row('lnk', 'Links', [['plain', 'Color of the text'], ['off', 'Only the ones I add']], 'Blue', false)}${row('cap', 'Captions', [['band', 'Small, on a grey band'], ['text', 'As the text']], 'Small and grey')}${row('gap', 'Figure/table gap', [['no', 'None added'], ['l', 'Large'], ['xl', 'Very large']], 'Default (a bit more)')}</div>
+      <label class="ly-c" title="Figures and tables stay numbered in the order of the text, and “Fig. 2” in the text follows"><input type="checkbox" data-ly="ren" data-off="off" ${L0.ren === 'off' ? '' : 'checked'}><span>Renumber figures and tables by themselves</span></label>
       <label class="ly-c"><input type="checkbox" data-ly="ptot" ${L0.ptot ? 'checked' : ''}><span>Total next to the page number (1 / 12)</span></label>
       <label class="ly-c" ${hasTabs(D.R) ? '' : 'hidden'}><input type="checkbox" data-ly="ptab" ${L0.ptab ? 'checked' : ''}><span>Page numbers from 1 in each tab</span></label>
       <label class="ly-c"><input type="checkbox" data-ly="align" ${L0.align ? 'checked' : ''}><span>Justified text</span></label>
@@ -2894,7 +2967,7 @@ ${Links.CSS}`;
     if (!pop) return;
     pop.addEventListener('change', e => {
       if (!e.target.dataset.ly) return; const lay = {};
-      pop.querySelectorAll('[data-ly]').forEach(x => { const k = x.dataset.ly, v = x.type === 'checkbox' ? x.checked : x.value; if (v) lay[k] = k === 'align' ? 'justify' : /^(pt|spacing|margin)$/.test(k) ? +v : v; });
+      pop.querySelectorAll('[data-ly]').forEach(x => { const k = x.dataset.ly, v = x.dataset.off ? (x.checked ? '' : x.dataset.off) : x.type === 'checkbox' ? x.checked : x.value; if (v) lay[k] = k === 'align' ? 'justify' : /^(pt|spacing|margin)$/.test(k) ? +v : v; });
       setLay(lay);
     });
   }
@@ -4571,7 +4644,7 @@ ${Links.CSS}`;
       const hlc = t.closest('[data-hl]')?.dataset.hl; if (hlc) { popOff(); return highlight(hlc); }
       if (dx === 'refset') return D.refsOpen ? refsOff() : refsOpen(e.detail === 0);
       if (dx === 'layout') { e.stopPropagation(); return layoutMenu(t.closest('button')); }
-      if (dx === 'page-break') return pageBreak();
+      if (dx === 'page-break') return pageBreak(); if (dx === 'renum') return renumberAll();
       if (dx === 'refs-here' || dx === 'refs-end') { refsOff(); return placeRefs(dx === 'refs-end'); }
       const alk = t.closest('[data-al]')?.dataset.al; if (alk) return align(alk);
       const imw = t.closest('[data-imw]')?.dataset.imw; if (imw != null) return imgWidth(+imw);

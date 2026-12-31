@@ -2,6 +2,11 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.67 – 2026-12-31
+- **Figures and tables renumber themselves**: put a new figure between 1 and 2 and the old 2 becomes 3, in its caption and everywhere the text says “Fig. 2”, “Figs. 2 and 3” or “Figs. 1–4”, in all the tabs. The same when you move one or delete one (what the text said about it becomes “Fig. ?”). It works in Edit, one **Ctrl/⌘ + Z** takes it all back, and “Fig. 2 of Smith (2020)” is not touched.
+- **Insert ▸ Renumber figures and tables** puts in order a document whose numbers were already mixed up. **Layout** has a check mark to turn the automatic numbers off.
+- **Fixed**: Undo now also takes back what a change did in the other tabs of the document.
+
 ## 4.66 – 2026-12-31
 - **Diagrams in documents**: **Insert ▸ Diagram** draws a flowchart or a scheme with shapes and arrows. Start from a template (steps, flowchart, participants as in CONSORT, literature search as in PRISMA, hierarchy, cycle) or from one shape: click the round arrows around it to add the next one, or drag them to connect it to another. Type to write in it.
 - **Arrows follow the shapes** when you move them. They can have corners, be straight or curved, dashed, have a word on them, or end with a bar (*inhibits*).

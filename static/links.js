@@ -73,6 +73,42 @@ const Links = (() => {
     for (const m of s.matchAll(SUPSEC)) put(m.index, m.index + m[0].length, I.secName.get(m[0].toLowerCase().replace(/\u00a0/g, ' ')));
     return hits;
   }
+  /* ---- numbers that follow the order of the text (docs.js: renumber). The places are those of the text as it is written, with its marks */
+  const CAPN = new RegExp(CAP.source, 'id'), REFN = new RegExp(REF.source, 'gid'), MOREN = new RegExp(MORE.source, 'gid'), SHOW = /^\s*(?:\{(?:left|center|right|justify)\}\s*)?(?:\||!\[[^\]\n]*\]\(img:)/, TABLN = /^<!-- tab: .*? -->$/;
+  const group = (key, n) => key.slice(0, key.length - n.length);      // fig-, tab-, fig-s…
+  // the captions: [{g: their kind, n, f, t: where the number is, l, e: the line, w: where the name begins, tab}]. Only whole numbers: "2.1" and "B2" are left alone
+  function captions(text) {
+    const L = text.split('\n'), out = [], seen = i => { const s = L[i]; return s != null && SHOW.test(s); }; let o = 0, code = false, tab = 0;
+    L.forEach((s, i) => {
+      const at = o; o += s.length + 1; if (/^\s*```/.test(s)) { code = !code; return; } if (code) return; if (TABLN.test(s)) { if (at) tab++; return; }
+      if (s.length < 5 || /^\s*\|/.test(s) || !/\d/.test(s)) return;
+      let k = /^\s*#{1,6}\s+/.exec(s)?.[0].length || 0; const h = k > 0; k += /^.*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?/.exec(s.slice(k))?.[0].length || 0; const own = !h && k > 0;
+      let p = i - 1, n = i + 1; while (p >= 0 && !L[p].trim()) p--; while (n < L.length && !L[n].trim()) n++;
+      const c = capOf(s.slice(k), own || (!h && (seen(p) || seen(n)))); if (!c && !(h && capOf(s.slice(k) + '.'))) return;
+      // the same without the marks, with the place of each letter
+      const map = [], t = []; let q = k; for (const m of s.slice(k).matchAll(/^\s*\{(?:left|center|right|justify)\}\s*|\*\*|~~|<\/?(?:u|su[bp])>|\{[^{}\n]{1,24}\}|==|[\u0001\u2060]|^\*/g)) { for (; q < k + m.index; q++) { t.push(s[q]); map.push(q); } q = k + m.index + m[0].length; } for (; q < s.length; q++) { t.push(s[q]); map.push(q); }
+      const m = CAPN.exec(t.join('')), num = m && /^(?:([A-Z]{1,2})[.\-]?)?(\d{1,3})$/i.exec(m[3]); if (!num) return; const key = keyOf(m[1], m[2], m[3]); if (!key || key.startsWith('eq-')) return;
+      const b = m.indices[3][1], a = b - num[2].length; out.push({g: group(key, num[2]), n: +num[2], f: at + map[a], t: at + map[b - 1] + 1, l: at, e: at + s.length, w: at + map[m.indices[2][0]], tab});
+    });
+    return out;
+  }
+  // what the text says about them: [{g, n, f, t, tab, id: it is the target of a link, to: the other end of "2–5"}]. Not in code, in citations ([@a, fig. 2]), in web links, nor "Fig. 2 of Smith"
+  function mentions(text, caps = captions(text)) {
+    const own = new Map(caps.map(c => [c.l, c])), out = []; let o = 0, code = false, tab = 0;
+    for (const s0 of text.split('\n')) {
+      const at = o; o += s0.length + 1; if (/^\s*```/.test(s0)) { code = !code; continue; } if (code) continue; if (TABLN.test(s0)) { if (at) tab++; continue; } if (!/\d/.test(s0)) continue;
+      for (const m of s0.matchAll(/\]\(#([a-z]+-(?:[a-z]{1,2})?)(\d{1,3})\)/g)) out.push({g: m[1], n: +m[2], f: at + m.index + 3 + m[1].length, t: at + m.index + 3 + m[1].length + m[2].length, tab, id: true});
+      const gap = (m, c = ' ') => c + ' '.repeat(m.length - 1), s = s0.replace(/`[^`\n]+`|<!--.*?-->|!\[[^\]\n]*\]\([^)\n]*\)|https?:\/\/\S+/g, m => gap(m)).replace(/\[[^\]\n]*@[^\]\n]*\](?!\()/g, m => gap(m, '\ue010')).replace(/\[[^\]\n]*\]\((?!#)[^)\n]*\)/g, m => gap(m)).replace(/\]\(#[^)\n]*\)/g, m => gap(m)).replace(/(?<![\w@.\-/])@[A-Za-z][\w:.-]*/g, m => gap(m, '\ue010'));
+      const c = own.get(at);
+      for (const m of s.matchAll(REFN)) {
+        if (/^\s*(?:of|in|from|by|di|da)\s+(?:[(\[]?\ue010|\p{Lu}\p{L}+(?:\s+(?:et|and|&)\s|,?\s*\())/u.test(s.slice(m.index + m[0].length))) continue;
+        const add = (num, a, supp) => { const d = /^(?:[A-Z]{1,2}[.\-]?)?(\d{1,3})$/i.exec(num), key = d && keyOf(supp, m[2], num); if (!key) return null; const x = {g: group(key, d[1]), n: +d[1], f: at + a + num.length - d[1].length, t: at + a + num.length, tab}; if (c && x.f <= c.f) return null; out.push(x); return x; };
+        let last = add(m[3], m.indices[3][0], m[1]), z = 0; const base = m.index + m[0].length - m[4].length;
+        for (const k of m[4].matchAll(MOREN)) { const x = add(k[1], base + k.index, m[1]); if (x && last && /^[ \u00a0]*(?:-|\u2013|to|a)[ \u00a0]*$/i.test(m[4].slice(z, k.index))) last.to = x; last = x; z = k.index + k[0].length; }
+      }
+    }
+    return out;
+  }
   // the name of a figure or of a table that is being typed at the end of a text: {at, supp, word, num, kind, key}. Without a number yet only with a capital letter ("the table" is a word like the others)
   const TYPING = new RegExp(`(?<![\\w\\u2010-])(?:(${SUPP})${S}+)?(Figures|Figure|Figura|Figs?\\.?|Tables?|Tabella|Tabelle|Tabs?\\.?)(?:${S}*(${NUM})[a-zA-Z]?|${S}*)$`, 'i');
   function typing(s) {
@@ -154,5 +190,5 @@ const Links = (() => {
 .dx-prev a.dx-ixe{color:inherit} .dx-ixe{display:flex;align-items:baseline;margin:.28em 0;text-indent:0;text-align:left;break-inside:avoid} .dx-ixe .t{flex:0 1 auto;min-width:0} .dx-ixe .t b{font-weight:bold} .dx-ixe .d{flex:1 1 1.5em;min-width:1.5em;margin:0 .4em;border-bottom:1.5px dotted #999} .dx-ixe .n{flex:none;min-width:1.7em;text-align:right}
 .dx-ixe.l1{padding-left:1.4em} .dx-ixe.l2{padding-left:2.8em} .dx-ixe.l3{padding-left:4.2em} .dx-ixe.l4{padding-left:5.6em}`;
   if (typeof document !== 'undefined') { const st = document.createElement('style'); st.textContent = CAP_CSS; document.head.appendChild(st); }      // for Preview without pages
-  return {ID, IX_SRC, IX_NAME, offTabs, offText, list, capOf, named, typing, apply, fill, urls, CSS, slug};
+  return {ID, IX_SRC, IX_NAME, offTabs, offText, list, capOf, captions, mentions, named, typing, apply, fill, urls, CSS, slug};
 })();

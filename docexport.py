@@ -213,7 +213,7 @@ def clean_layout(raw) -> dict:
         out["indent"] = True
     if raw.get("font") in LAY_FONTS:
         out["font"] = raw["font"]
-    for k, ok in (("paper", ("A4", "letter")), ("pnum", ("br", "tc", "tr", "none")), ("lnum", ("all", "all5", "page", "page5")), ("lnk", ("plain", "off")), ("cap", ("band", "text")), ("gap", ("no", "l", "xl")), ("hd", ("sm", "blue", "line")), ("tbl", ("grid", "zebra")), ("psp", ("no", "s", "l")), ("ttl", ("center",))):      # the look of headings and tables, the space between paragraphs, the title; paper, where the page numbers go (nothing: bottom centre), line numbers, the links (nothing: blue; plain: as the text; off: only the ones made by hand)
+    for k, ok in (("paper", ("A4", "letter")), ("pnum", ("br", "tc", "tr", "none")), ("lnum", ("all", "all5", "page", "page5")), ("lnk", ("plain", "off")), ("cap", ("band", "text")), ("gap", ("no", "l", "xl")), ("hd", ("sm", "blue", "line")), ("tbl", ("grid", "zebra")), ("psp", ("no", "s", "l")), ("ttl", ("center",)), ("ren", ("off",))):      # the look of headings and tables, the space between paragraphs, the title; paper, where the page numbers go (nothing: bottom centre), line numbers, the links (nothing: blue; plain: as the text; off: only the ones made by hand)
         if raw.get(k) in ok:
             out[k] = raw[k]
     if raw.get("ptot") is True:      # the total next to the page number
