@@ -2303,7 +2303,7 @@ ${Links.CSS}`;
     const journal = D.can ? `<select class="input" id="dx-rs" aria-label="Target journal style"><option value="">No journal chosen</option>${ST.map(x => `<option value="${esc(x.id)}" ${rs.id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
         <input class="input" id="dx-rsj" list="dx-rsjl" placeholder="…or type the journal you write for" autocomplete="off" aria-label="Journal" value="${esc((D.rsjFor === D.id && D.rsjText != null) ? D.rsjText : (SD.journal || ''))}"><datalist id="dx-rsjl"></datalist>` : `<div class="small">${esc(ST.find(x => x.id === rs.id)?.name || 'No journal chosen')}</div>`;
     return `<div class="dx-sub">
-      <div class="dx-rstyle"><div class="dx-row"><b>Target journal</b><span class="grow"></span><small class="muted" id="dx-rshint">${esc(res?.name || '')}</small></div>${journal}</div>
+      <div class="dx-rstyle"><div class="dx-row"><b>Target journal</b><button class="help-q" data-help="submit" title="How this works">?</button><span class="grow"></span><small class="muted" id="dx-rshint">${esc(res?.name || '')}</small></div>${journal}</div>
       ${(res?.types || []).length ? `<div class="dx-row"><b>Article type</b><span class="grow"></span></div>${D.can ? `<select class="input" id="dx-atype" aria-label="Article type"><option value="">${esc(res.types[0].name)}</option>${res.types.slice(1).map(x => `<option value="${esc(x.id)}" ${SD.atype === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : `<div class="small">${esc((res.types.find(x => x.id === (SD.atype || res.types[0].id)) || {}).name || '')}</div>`}` : ''}
       ${D.can ? `<div class="dx-row dx-tfind"><button class="btn small" data-sub="types">${ic('search')}${SD.custom?.types?.length ? 'Article types of this journal…' : 'Find article types online…'}</button>${SD.custom?.types?.length ? '<button class="btn small ghost" data-sub="untypes" title="Go back to the built-in types">Remove</button>' : ''}</div>${SD.custom?.types?.length ? `<p class="muted small">Types ${SD.custom.name ? 'of ' + esc(SD.custom.name) + ' ' : ''}saved by you${SD.custom.url ? ' from <a href="' + esc(SD.custom.url) + '" target="_blank" rel="noopener noreferrer">this page</a>' : ''}.</p>` : ''}` : ''}
       ${lengthHtml(res)}
@@ -2495,7 +2495,7 @@ ${Links.CSS}`;
     const crit = (S.criteria || []).map(c => `<li><b>${esc(c.name)}</b>${c.weight ? ` <span class="dx-gw">${c.weight}%</span>` : ''}<br><small class="muted">${esc(c.desc)}</small></li>`).join('');
     const nAdv = secs.reduce((a, x) => a + (x.advice || []).length, 0);
     return `<div class="dx-sub dx-grant">
-      <div class="dx-rstyle"><div class="dx-row"><b>Funding scheme</b><span class="grow"></span><small class="muted">${esc(S.funder || '')}</small></div>
+      <div class="dx-rstyle"><div class="dx-row"><b>Funding scheme</b><button class="help-q" data-help="submit" title="How this works">?</button><span class="grow"></span><small class="muted">${esc(S.funder || '')}</small></div>
         ${D.can ? `<select class="input" id="dx-gscheme" aria-label="Funding scheme">${schemeOptions(S.id)}</select>` : `<div class="small">${esc(S.name)}</div>`}</div>
       ${S.deadline ? `<p class="small dx-free">${ic('clock')} ${esc(S.deadline)}</p>` : ''}
       <div class="dx-row" style="margin-top:12px"><b>Pages</b><span class="grow"></span><small class="muted">≈ ${pg(res.pages)} pages, ${res.words.toLocaleString()} words in all</small></div>

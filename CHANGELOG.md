@@ -2,6 +2,13 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.69 – 2026-12-31
+- **A clearer guide** (**?** at the top): one short page for each tool, instead of a few very long ones. New pages explain what was missing: **your CV**, **manuscripts and grant proposals**, notes and review tables, working together on a document.
+- **Setting up is separate from the tools**, in a few numbered steps: *Install & update*, *Connect GitHub*, *Sync my computers*, *Share with others*. What only some people need is there too, closed until you click it.
+- **The ? opens the page about what you are looking at**: documents in Write, the Lab in Lab, your CV in the CV. There is a **?** also in the CV and in the *Submit* and *Grant* panels.
+- **Settings**: *My computers* and *Groups* start with **Sign in with GitHub**, the short way. The steps with a token are under *Use a token instead*.
+- The guide can now be browsed in a narrow window too, and the project page on GitHub is shorter and in the same order.
+
 ## 4.68 – 2026-12-31
 - **Formulas in documents**: **Insert ▸ Formula** (**Ctrl/⌘ + Alt + E**) opens a small window with buttons for fractions, powers, sums, integrals, Greek letters, matrices and some ready examples; you see the formula while you make it. If you know LaTeX you can write it there, or directly in the text: `$x^2$`.
 - **In the text or on its own line**, with a number if you like: *Eq. 1* or *Equation (1)* in the text becomes a link to it. Click a formula to change or delete it. They also work in tables, lists, titles and in Suggest.

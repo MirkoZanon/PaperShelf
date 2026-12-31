@@ -277,7 +277,7 @@ const Write = (() => {
     const nArch = wr.filter(d => d.arch).length;
     el.innerHTML = `<div class="wr">
       <div class="wr-head"><div><h1>Write</h1><p class="muted">All your documents in one place: private, shared with someone, or with a group. Write together, comment, suggest changes and cite the papers of your library.</p></div>
-        <span class="wr-hbtns"><button class="btn" data-wr="join" title="Paste the code of a document someone shared with you">${ic('link')}Open a shared document</button><button class="btn primary" data-wr="new">${ic('plus')}New document</button></span></div>
+        <span class="wr-hbtns"><button class="btn" data-help="write">Guide</button><button class="btn" data-wr="join" title="Paste the code of a document someone shared with you">${ic('link')}Open a shared document</button><button class="btn primary" data-wr="new">${ic('plus')}New document</button></span></div>
       <div data-invites>${Shares.invitesHtml()}</div>
       ${wr.length || data.groups.length ? `<div class="wr-bar"><label class="search-box wr-search">${ic('search')}<input id="wr-q" type="search" placeholder="Search documents" value="${esc(q)}"></label>
         <select class="input" id="wr-g" aria-label="Group"><option value="">All documents</option>${data.groups.some(g => g.kind === 'doc') ? `<option value="__doc" ${grp === '__doc' ? 'selected' : ''}>Shared one by one</option>` : ''}${data.groups.filter(g => g.kind !== 'doc').map(g => `<option value="${esc(g.id)}" ${grp === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>

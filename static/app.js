@@ -1297,10 +1297,12 @@ function openSettings(startTab) {
     </div>
 
     <div class="stab-panel" data-panel="sync">
-    <div class="set-intro sync"><b>One library on all your computers</b> – papers, labels, highlights, researcher profiles and your CVs. Goes through a private GitHub repository only you can see. With one computer you don't need it. <b>Easiest:</b> in the Groups tab click <i>Sign in with GitHub</i> – this is then set up for you. <button class="help-q" data-help="sync" title="Explain this">?</button></div>
+    <div class="set-intro sync"><b>One library on all your computers</b> – papers, labels, highlights, researcher profiles and your CVs. Goes through a private GitHub repository only you can see. With one computer you don't need it. <button class="help-q" data-help="sync" title="Explain this">?</button></div>
     <div class="set-status ${s.sync_repo && s.has_sync_token ? (s.last_sync_error ? 'bad' : 'ok') : ''}">${s.sync_repo && s.has_sync_token
       ? `${s.last_sync_error ? `⚠ Last sync failed: ${esc(s.last_sync_error)}` : `✓ On – ${s.last_sync ? `last sync ${esc(new Date(s.last_sync).toLocaleString())}` : 'not synced yet'}`} · <span class="muted">${esc(s.sync_repo.replace(/^https?:\/\/github\.com\//, ''))}</span>`
-      : 'Not set up yet: 4 steps, about 5 minutes, the first time only.'}</div>
+      : 'Not set up yet: about 3 minutes, once on each computer.'}</div>
+    ${s.sync_repo && s.has_sync_token ? '' : '<div class="gh-login"><button class="btn primary" id="sync-signin">Sign in with GitHub</button> <span class="muted small">The short way: PaperShelf creates the private repository and turns sync on.</span></div>'}
+    <details class="more" ${s.last_sync_error || (s.sync_repo && !s.has_sync_token) ? 'open' : ''}><summary>${s.sync_repo && s.has_sync_token ? 'Repository and token' : 'Use a token instead'}</summary>
     <ol class="gh-steps">
       <li><b>A GitHub account</b> – free; skip if you have one. <a class="btn small" href="https://github.com/signup" target="_blank" rel="noopener">Create an account</a></li>
       <li><b>A private repository</b> named <code>papershelf-library</code>: your library is kept there. <a class="btn small" href="https://github.com/new?name=papershelf-library&visibility=private&description=My%20PaperShelf%20library%20(private)" target="_blank" rel="noopener">Create it on GitHub</a> <button class="linklike small" data-help="gh-repo">Show me how</button></li>
@@ -1310,11 +1312,11 @@ function openSettings(startTab) {
         <input class="input wide" id="set-token" type="password" autocomplete="off" placeholder="${s.has_sync_token ? '•••••••• token saved – paste a new one to replace it' : 'Token (github_pat_…)'}">
         <input class="input wide" id="set-repo" value="${esc(s.sync_repo)}" placeholder="Repository address, e.g. https://github.com/your-name/papershelf-library">
         <div class="sync-actions"><button class="btn small" id="sync-test">Test</button><span id="sync-test-res" class="muted small"></span></div></li>
-    </ol>
+    </ol></details>
     ${s.has_git === false ? `<p class="warn-box small"><b>Git is needed</b> and isn't installed on this computer. ${state.platform === 'darwin' ? 'Open the Terminal app, type <code>xcode-select --install</code>, press Enter and accept.' : 'Install it from <a href="https://git-scm.com/download/win" target="_blank" rel="noopener">git-scm.com</a> (default options), then restart PaperShelf.'}</p>` : ''}
     <label class="opt"><input type="checkbox" id="set-sync-auto" ${s.sync_auto === '1' ? 'checked' : ''}><span>Sync automatically<small>At start-up, every 5 minutes and when you come back to the app.</small></span></label>
     <label class="opt"><input type="checkbox" id="set-sync-pdfs" ${s.sync_pdfs === '1' ? 'checked' : ''}><span>Also sync PDF files<small>Best under ~1 GB (≈ 400 papers).</small></span></label>
-    <p class="muted small"><b>Second computer:</b> install PaperShelf and do step 4 with the same repository.</p>
+    <p class="muted small"><b>Second computer:</b> install PaperShelf there and sign in with the same GitHub account (or use the same token and repository).</p>
     </div>
 
     <div class="stab-panel" data-panel="sharing">
@@ -1376,6 +1378,7 @@ function openSettings(startTab) {
   $('#set-updmore', m.el).onclick = () => { m.close(); Updates.open(); };
   $('#open-storage', m.el).onclick = () => openStorage();
   $('#open-dir', m.el).onclick = () => api('/api/open-folder', {method: 'POST'}).catch(e => toast(e.message, 'error'));
+  $('#sync-signin', m.el)?.addEventListener('click', () => { m.close(); Account.open(); });
   $('#sync-test', m.el).onclick = async () => {
     const res = $('#sync-test-res', m.el); res.textContent = 'Testing…';
     try {

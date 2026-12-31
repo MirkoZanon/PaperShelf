@@ -534,11 +534,11 @@ const Shares = (() => {
   }
   function loginHtml(s) {      // the easy way lives in the account button (person icon in the header)
     return `<div class="gh-login"><button class="btn primary" id="gh-signin">Sign in with GitHub</button>
-      <span class="muted small">Easiest: a short guided sign-in, no token to copy. Also set up from the person icon in the top bar.</span></div>`;
+      <span class="muted small">About 3 minutes, once on each computer. <button class="linklike" data-help="github">What it is, step by step</button></span></div>`;
   }
   function connHtml(s) {
     const tokenSaved = s.has_share_token || s.has_sync_token;
-    return statusHtml(s) + (s.share_gist ? '' : accountsHtml(s) + loginHtml(s) + `<p class="muted small" style="margin:10px 0 4px">Or use a token instead:</p><ol class="gh-steps">
+    return statusHtml(s) + (s.share_gist ? '' : accountsHtml(s) + loginHtml(s) + `<details class="more"><summary>Use a token instead</summary><ol class="gh-steps">
         <li><b>A GitHub account</b> – free; skip if you have one. <a class="btn small" href="https://github.com/signup" target="_blank" rel="noopener">Create an account</a></li>
         <li><b>A token</b> with the <i>Gists</i> permission. ${s.has_sync_token ? 'If you sync your computers with a token created from PaperShelf 2.7 or later, it already has it: skip to step 3.' : ''}
           <a class="btn small" href="${TOKEN_URL}" target="_blank" rel="noopener">Create it on GitHub</a> <button class="linklike small" data-help="gh-token">Show me how</button>
@@ -546,7 +546,7 @@ const Shares = (() => {
         <li><b>Paste it and connect</b>:
           <input class="input wide" id="set-share-token" type="password" autocomplete="off" placeholder="${tokenSaved ? 'Empty = use the token already saved for “My computers”' : 'Token (github_pat_…)'}">
           <div class="sync-actions"><button class="btn small primary" id="share-on">Connect</button><span class="muted small" id="share-on-res"></span></div></li>
-      </ol>`);
+      </ol></details>`);
   }
   function settingsHtml(s) {
     return `<div class="set-intro share"><b>Groups</b> share papers, notes and documents with other people. Never your private notes or the rest of your library; PDFs only if you choose. <button class="help-q" data-help="sharing" title="Explain this">?</button></div>

@@ -468,7 +468,9 @@ table.cmp th { font-weight: 600; }
 .h-faq dt { font-weight: 600; margin-top: 12px; }
 .h-faq dd { margin: 3px 0 0 0; color: var(--muted); }
 kbd { background: var(--chip); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 12px; font-family: inherit; }
-@media (max-width: 760px) { .h-body { grid-template-columns: 1fr; } .h-nav { display: none; } }
+.h-nav .h-part { display: block; padding: 12px 9px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.h-nav .h-part:first-child { padding-top: 4px; }
+@media (max-width: 760px) { .h-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .h-nav { display: flex; gap: 2px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border-soft); } .h-nav a { flex: none; white-space: nowrap; } .h-nav .h-part { display: none; } .h-content { padding: 14px 16px 32px; } }
 
 /* ---------- v6: simpler researcher page, publications table ---------- */
 .hero.compact { padding: 16px 18px; gap: 16px; align-items: center; }
