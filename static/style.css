@@ -3367,3 +3367,4 @@ button.dx-dot, .dx-stick .dx-hlpop > button.dx-dot, .dx-selsub button.dx-dot { b
 .dx-abr { display: flex; margin: .2em 0; } .dx-abr b { flex: 0 0 7em; } .dx-abr span { min-width: 0; }
 @media print { .dx-check { display: none; } }
 .dx-r-pans { display: block; } .dx-r-pans > .dx-pans { display: inline-block; width: 100%; vertical-align: top; } .dx-r-pans .dx-r-img { display: block; width: 100%; margin: 0; }
+.dx-rich .dx-r-td.down { border-bottom-color: transparent; } .dx-r-sum { white-space: nowrap; padding: 0 2px; border-radius: 4px; background: var(--accent-soft); font-variant-numeric: tabular-nums; cursor: default; } .dx-rich .dx-r-tr { font-variant-numeric: tabular-nums; } .dx-r-tnote { font-size: .87em; }

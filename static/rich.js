@@ -65,7 +65,7 @@ const Rich = (() => {
      the text: cursors, comments and suggestions work inside a cell as everywhere else. */
   const isRow = l => /^\s*\|.*\|\s*$/.test(l) && !/^\s*\|\s*$/.test(l), isSep = l => /^\s*\|[\s:|-]+\|\s*$/.test(l) && l.includes('-'), MID = /^\s*\|(\s*:?-{3,}:?\s*\|?)+\s*$/;
   const bars = l => { const o = []; for (let i = 0; i < l.length; i++) if (l[i] === '|' && l[i - 1] !== '\\') o.push(i); return o; };
-  const alignOf = c => { c = c.trim(); return /^:-*:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : 'left'; };
+  const alignOf = c => { if (Notes.tblDec(c)) return 'dec'; c = c.trim(); return /^:-*:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : 'left'; };
   const PRE = /^(?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+|\{list:\w+\}[ \t]*)?|\s*>\s?|\{(?:left|center|right|justify)\}(?: (?![ \t]))?)+$/;
   const PRE2 = /^(?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+|\{list:\w+\}[ \t]*)?|\s*>\s?)?(?:\s*\{(?:left|center|right|justify)\}(?: (?![ \t]))?)?/;
   const sizeCols = (T, cw) => { const all = cw.reduce((a, b) => a + b, 0); T.cw = cw; T.w = cw.map(x => 100 * x / all); T.all = all; };      // cw: hundredths of the width of the text
@@ -75,7 +75,7 @@ const Rich = (() => {
     for (; n < L.length && (n === i || n === i + 1 || isRow(L[n])); n++) {
       const l = L[n], f = o; o += l.length + 1; end = f + l.length;
       if (n === i + 1 || (n > i + 1 && MID.test(l))) { if (n === i + 1) T.sep = {f, t: end}; else { lastMid = rows.length; T.mids.push({f, t: end}); } const r = rows[rows.length - 1]; r.closing.t = end; r.tail = end; continue; }
-      const B = bars(l), r = {f, t: end, tail: end, cells: [], B: B.map(b => f + b), h: Notes.tblRow(l)}; rows.push(r);
+      const B = bars(l), r = {f, t: end, tail: end, cells: [], B: B.map(b => f + b), h: Notes.tblRow(l), n}; rows.push(r);
       for (let c = 0; c < B.length - 1; c++) {
         const p = f + B[c], q = f + B[c + 1], raw = l.slice(B[c] + 1, B[c + 1]), blank = !raw.trim(), lead = /^\s/.test(raw) && (raw.length > 1 || !blank) ? 1 : 0, x = {f: p + 1 + lead, raw, col: c, from: c ? p : f, to: q, span: 1};
         let e = blank ? Math.min(q, x.f) : p + 1 + raw.trimEnd().length; const base = e; if (caret > e && caret <= q && caret >= x.f) e = caret; x.t = e; x.e = base; x.ext = e > base;
@@ -85,10 +85,13 @@ const Rich = (() => {
     }
     for (const [k, r] of rows.entries()) {
       add(r.closing); r.head = k === 0 || k < lastMid;
-      if (r.head) for (let c = r.cells.length - 1; c > 0; c--) if (r.cells[c].raw === '') { const y = r.cells[c]; r.cells[c - 1].span += y.span; r.cells[c - 1].to = y.to; r.cells.splice(c, 1); }      // "Monday||": one cell over two columns
+      for (let c = r.cells.length - 1; c > 0; c--) if ((r.head && r.cells[c].raw === '') || Notes.isLeft(r.cells[c].raw)) { if (r.cells[c].raw) add({f: r.cells[c].f, t: r.cells[c].e, k: 'bar'}); const y = r.cells[c]; r.cells[c - 1].span += y.span; r.cells[c - 1].to = y.to; r.cells.splice(c, 1); }      // "Monday||": one cell over two columns
     }
+    rows.forEach((r, k) => { for (const c of r.cells) if (Notes.isUp(c.raw)) { add({f: c.f, t: c.e, k: 'bar'}); const u = rows[k - 1]?.cells.find(y => y.col === c.col && y.span === c.span); if (u) { c.up = true; u.down = true; } } });
+    { const G = rows.map(r => r.B.slice(0, -1).map((b, k) => L[r.n].slice(b - r.f + 1, r.B[k + 1] - r.f))), S = Notes.tblSums(G, rows.filter(r => r.head).length); if (S !== G) rows.forEach((r, k) => { for (const c of r.cells) if (Notes.FORM.test(c.raw)) { const m = Notes.FORM.exec(c.raw), f = c.from + (c.col ? 1 : r.B[0] - c.from + 1) + m.index; add({f, t: f + m[0].length, k: 'atom', w: 'sum', v: S[k][c.col].trim(), form: m[1]}); c.val = S[k][c.col]; } }); }
+    al.forEach((a, k) => { if (a !== 'dec') return; const C = rows.filter(r => !r.head).map(r => r.cells.find(c => c.col === k && c.span === 1 && !c.up)).filter(Boolean); Notes.tblPads(C.map(c => (c.val ?? c.raw).replace(/\*\*|\{[^{}]*\}|<[^>]*>/g, ''))).forEach((p, j) => { C[j].pad = p; }); });
     T.t = end; T.n = n - i; const cols = Math.max(...rows.map(r => r.cells.reduce((a, x) => a + x.span, 0)), 1), w = new Array(cols).fill(5);
-    for (const r of rows) for (const x of r.cells) if (x.span === 1) w[x.col] = Math.max(w[x.col], Math.min(46, ...[Math.max(...x.raw.trim().split('<br>').map(y => y.length))]) + 3);
+    for (const r of rows) for (const x of r.cells) if (x.span === 1) w[x.col] = Math.max(w[x.col], Math.min(46, ...[Math.max(...(x.val ?? x.raw).trim().split('<br>').map(y => y.length))]) + 3);
     const sum = w.reduce((a, b) => a + b, 0); T.cols = cols; T.w = w.map(x => 100 * x / sum); T.em = Math.max(16, sum * 0.62);
     const cw = Notes.tblCols(L[i + 1]); if (cw && cw.length >= cols) sizeCols(T, cw.slice(0, cols)); return T;
   }
@@ -215,6 +218,7 @@ const Rich = (() => {
       });
       if (k.w === 'br') return new Item('br', () => document.createElement('br'));
       if (k.w === 'refs') return new Item('refs', view => { const e = el('div', 'dx-r-refs', ''); opts.refs?.(e); if (window.ResizeObserver) new ResizeObserver(() => view.requestMeasure()).observe(e); return e; }, true);      // the bibliography: docs.js fills it
+      if (k.w === 'sum') return new Item('sum' + k.v, () => { const e = el('span', 'dx-r-sum', k.v); e.title = k.form === 'sum' ? 'The sum of the numbers above' : 'The sum of the numbers on the left'; return e; });
       if (k.w === 'ix') return new Item('ix' + k.ix + k.n + '|' + k.off, view => { const e = el('div', 'dx-r-refs dx-r-ix', ''); e.dataset.ix = k.ix; e.dataset.n = k.n; e.dataset.off = k.off; opts.refs?.(e); if (window.ResizeObserver) new ResizeObserver(() => view.requestMeasure()).observe(e); return e; }, true);      // the contents, the lists of figures and tables: docs.js too
       if (k.w === 'bx') return new Item('bx', () => el('span', 'dx-r-bxe', ''));
       if (k.w === 'pb') return new Item('pb', () => el('span', 'dx-r-pb', 'Page break'));
@@ -238,6 +242,7 @@ const Rich = (() => {
         capt.add(x.cap); const pl = S.lines[x.a], cl = S.lines[x.cap], im = x.kind === 'fig' && S.toks.find(k => k.w === 'img' && k.f >= x.f && k.t <= x.t), pc = im ? im.pc : 0, al = !cl.al && x.kind === 'fig' && /^(center|right)$/.test(pl.al) ? pl.al : '';
         all.push(Decoration.line({attributes: {class: `dx-r-cap ${x.kind}${al ? ' al-' + al : ''}`, ...(pc && pc < 100 ? {style: `max-width:${Math.max(45, pc)}%`} : {})}}).range(cl.f)); const [a, b] = x.cap > x.b ? [x.b, x.cap] : [x.cap, x.a]; for (let i = a + 1; i < b; i++) all.push(Decoration.line({attributes: {class: 'dx-r-capg'}}).range(S.lines[i].f));
       }
+      for (const x of things) if (x.kind === 'tab') { let i = x.b + 1; while (i < S.lines.length && S.lines[i].f === S.lines[i].t) i++; const l = S.lines[i]; if (l && !l.table && i !== x.cap && Links.NOTED.test(text.slice(l.f, l.t).replace(/[*_]/g, ''))) { all.push(Decoration.line({attributes: {class: 'dx-r-tnote'}}).range(l.f)); for (let k = x.b + 1; k < i; k++) all.push(Decoration.line({attributes: {class: 'dx-r-capg'}}).range(S.lines[k].f)); } }
       const near = new Set();      // the lines before and after a picture or a table (with its caption): a bit more space there
       for (const x of things) {
         const a = Math.min(x.a, x.cap ?? x.a) - 1, b = Math.max(x.b, x.cap ?? x.b) + 1;
@@ -256,7 +261,7 @@ const Rich = (() => {
       const box = [], z = state.field(Z), zt = z && S.tables.find(T => T.f === z.f); if (zt) { if (z.w?.length === zt.cols) sizeCols(zt, z.w); if (z.rf != null) { const r = zt.rows.find(y => y.f === z.rf); if (r) r.h = z.h; } }
       for (const T of S.tables) T.rows.forEach((r, i) => {
         all.push(Decoration.line({attributes: {class: 'dx-r-tr' + (r.head ? ' head' : '') + (i ? '' : ' first'), style: `--tw:${T.cw ? T.all.toFixed(2) + '%' : T.em.toFixed(1) + 'em'}${r.h ? `;min-height:calc(${r.h} * var(--dx-pt, 1pt))` : ''}`}}).range(r.f));
-        for (const c of r.cells) { let w = 0; for (let q = 0; q < c.span; q++) w += T.w[c.col + q] || 0; if (c === r.cells[r.cells.length - 1]) for (let q = c.col + c.span; q < T.cols; q++) w += T.w[q]; if (c.to > c.from) box.push(Decoration.mark({inclusive: true, attributes: {class: 'dx-r-td al-' + (T.al[c.col] || 'left'), style: `width:${w.toFixed(2)}%`}}).range(c.from, c.to)); }
+        for (const c of r.cells) { let w = 0; for (let q = 0; q < c.span; q++) w += T.w[c.col + q] || 0; if (c === r.cells[r.cells.length - 1]) for (let q = c.col + c.span; q < T.cols; q++) w += T.w[q]; if (c.to > c.from) box.push(Decoration.mark({inclusive: true, attributes: {class: 'dx-r-td al-' + (T.al[c.col] === 'dec' ? 'right' : T.al[c.col] || 'left') + (c.up ? ' up' : '') + (c.down ? ' down' : ''), style: `width:${w.toFixed(2)}%${c.pad ? `;padding-right:calc(9px + ${(c.pad.replace(/[^.,]/g, '').length * .25 + c.pad.replace(/[.,]/g, '').length * .5).toFixed(2)}em)` : ''}`}}).range(c.from, c.to)); }
       });
       return {text, auto, things, toks: S.toks, lines: S.lines, tables: S.tables, boxes: S.boxes, box: Decoration.set(box, true), deco: Decoration.set(all, true), hid: Decoration.set(hid, true)};
     }
@@ -599,22 +604,39 @@ const Rich = (() => {
       const k = T.find(x => x.k === 'open' && x.p.s === st && x.t <= p && (fwd ? p < x.p.close.f : p <= x.p.close.f)); return k ? k.p.c : '';
     };
     /* ---- rows and columns: only the lines and the bars that change, so what the others are writing in the other cells stays */
-    ta.cell = p => { const X = cellAt(view.state, p); return X && {al: X.T.al[X.c.col] || 'left', sized: !!X.T.cw || X.T.rows.some(r => r.h), from: X.c.f, to: X.c.t}; };
+    ta.cell = p => { const X = cellAt(view.state, p); return X && {al: X.T.al[X.c.col] || 'left', merged: X.c.span > 1 || !!X.c.up || !!X.c.down, sized: !!X.T.cw || X.T.rows.some(r => r.h), from: X.c.f, to: X.c.t}; };
     ta.tableOp = op => {
       const X = cellAt(view.state, view.state.selection.main.head); if (!X) return 'Put the cursor inside a table first.';
       const {T, r, c, ri} = X, text = ta.value, n = T.cols, col = c.col + (op === 'addcol' ? c.span - 1 : 0), L = [...T.rows, T.sep, ...T.mids].map(l => ({f: l.f, s: text.slice(l.f, l.t), head: l.head, sep: !l.cells})).map(l => ({...l, B: bars(l.s)})), raw = (l, k) => l.B[k + 1] == null ? null : l.s.slice(l.B[k] + 1, l.B[k + 1]);
-      if (op === 'addrow') { const at = r.tail; ta.user([{at, del: 0, ins: '\n|' + '   |'.repeat(n)}], [at + 3]); return ''; }
-      if (op === 'delrow') { if (!ri) return 'The first row is the header; it cannot be deleted.'; if (T.rows.length <= 2) return 'A table needs a header row and at least one more row.'; ta.user([{at: r.f - 1, del: r.tail - r.f + 1, ins: ''}], [T.rows[ri - 1].cells[0].f]); return ''; }
+      const below = T.rows[ri + 1], upAt = k => { const y = below?.cells.find(q => q.col === k); return !!y?.up; };
+      if (op === 'addrow') { const at = r.tail; ta.user([{at, del: 0, ins: '\n|' + Array.from({length: n}, (_, k) => upAt(k) ? ' {^} |' : '   |').join('')}], [at + 3]); return ''; }
+      // merged cells: the words of the cell that goes are added to the one that stays
+      if (op === 'merge-right' || op === 'merge-down') {
+        const own = text.slice(c.f, c.e).trim(), add2 = (t, br) => t ? [{at: c.e, del: 0, ins: (own ? (br ? '<br>' : ' ') : '') + t}] : [];
+        if (op === 'merge-right') {
+          const y = r.cells[r.cells.indexOf(c) + 1]; if (!y) return 'There is no cell on the right to merge with.'; if (c.up || c.down || y.up || y.down) return 'Merge along the row first, then down.'; const a = y.from + 1;
+          ta.user([...add2(text.slice(y.f, y.e).trim(), false), {at: a, del: r.B[y.col + 1] - a, ins: ' {<} '}].filter(x => x.del || x.ins), [c.f]); return '';
+        }
+        let i = ri, b; while ((b = T.rows[i + 1]) && b.cells.find(q => q.col === c.col)?.up) i++; if (!b) return 'There is no cell below to merge with.'; if (!!b.head !== !!r.head) return 'A header cell and a cell of the table cannot be one.'; const Y = b.cells.filter(q => q.col >= c.col && q.col < c.col + c.span);
+        if (!Y.length || Y[0].col !== c.col || Y[Y.length - 1].col + Y[Y.length - 1].span !== c.col + c.span) return 'The cells below are wider: split them first.'; const all = Y.map(q => q.up ? '' : text.slice(q.f, q.e).trim()).filter(Boolean).join(' ');
+        const p0 = b.B[c.col] + 1, p1 = b.B[c.col + c.span]; ta.user([...add2(all, true), {at: p0, del: p1 - p0, ins: ' {^} ' + '| {<} '.repeat(c.span - 1)}], [c.f]); return '';
+      }
+      if (op === 'split') {
+        let top = ri; while (T.rows[top].cells.find(q => q.col === c.col)?.up) top--; const ed = []; for (let i = top; i < T.rows.length; i++) { const R0 = T.rows[i], q = R0.cells.find(z => z.col === c.col); if (i > top && !q?.up) break; const a = R0.B[c.col] + 1, e = R0.B[c.col + c.span]; if (i > top) ed.push({at: a, del: e - a, ins: '   ' + '|   '.repeat(c.span - 1)}); else if (c.span > 1) { const a2 = R0.B[c.col + 1] + 1; ed.push({at: a2, del: e - a2, ins: '   ' + '|   '.repeat(c.span - 2)}); } }
+        if (!ed.length) return 'This cell is not a merged one.'; ta.user(ed); return '';
+      }
+      if (op === 'sum' || op === 'sumrow') { if (r.head) return 'Put the cursor in the cell where the total goes.'; if (op === 'sumrow' && c.col < 2) return 'The total of a row goes after its numbers.'; const s = op === 'sum' ? '{=sum}' : '{=row}'; ta.user([{at: c.f, del: c.e - c.f, ins: s}], [c.f + s.length]); return ''; }
+      if (op === 'delrow') { if (!ri) return 'The first row is the header; it cannot be deleted.'; if (T.rows.length <= 2) return 'A table needs a header row and at least one more row.'; const mv = r.cells.filter(q => !q.up && upAt(q.col)).map(q => ({at: below.B[q.col] + 1, del: below.B[q.col + 1] - below.B[q.col] - 1, ins: ` ${text.slice(q.f, q.e)} `})); ta.user([{at: r.f - 1, del: r.tail - r.f + 1, ins: ''}, ...mv], [T.rows[ri - 1].cells[0].f]); return ''; }
       if (op === 'deltable') { const e = T.t < text.length ? T.t + 1 : T.t; ta.user([{at: T.f, del: e - T.f, ins: ''}], [T.f]); return ''; }
       if (op === 'auto') { ta.user([...sepEdits(T, null), ...T.rows.flatMap(y => rowEdits(y, 0))].sort((a, b) => a.at - b.at)); return ''; }
-      if (op === 'addcol') { const cw = T.cw && Notes.tblAdd(T.cw, col), al = T.al.slice(); al.splice(col + 1, 0, 'left'); ta.user(L.flatMap(l => T.cw && l.f === T.sep.f ? [{at: l.f, del: l.s.length, ins: '|' + Array.from({length: n + 1}, (_, k) => dashes(cw, k, al[k]) + '|').join('')}] : ({at: l.f + (l.B[col + 1] ?? l.B[l.B.length - 1]) + 1, del: 0, ins: l.sep ? '---|' : l.head && raw(l, col + 1) === '' ? '|' : '   |'})).sort((a, b) => a.at - b.at)); const y = cellAt(view.state, view.state.selection.main.head), z = y && y.T.rows[y.ri].cells.find(q => q.col > y.c.col); if (z) ta.setSelectionRange(z.f, z.f); return ''; }
-      if (op === 'delcol') { if (n <= 1) return 'A table needs at least one column.'; ta.user(L.filter(l => l.B[col + 1] != null).map(l => { const k = l.head && raw(l, col + 1) === '' ? col + 1 : col; return {at: l.f + l.B[k], del: l.B[k + 1] - l.B[k], ins: ''}; }).sort((a, b) => a.at - b.at)); const Y = cellAt(view.state, view.state.selection.main.head); if (Y) ta.setSelectionRange(Math.min(Y.c.e, Math.max(Y.c.f, view.state.selection.main.head))); return ''; }
-      if (/^al-/.test(op)) { const l = L.find(y => y.sep && y.f === T.sep.f); if (l.B[col + 1] == null) return ''; const w = Math.max(3, raw(l, col).trim().replace(/:/g, '').length), k = op.slice(3); ta.user([{at: l.f + l.B[col] + 1, del: l.B[col + 1] - l.B[col] - 1, ins: T.cw ? Notes.tblDash(T.cw[col], k) : k === 'center' ? ':' + '-'.repeat(w) + ':' : k === 'right' ? '-'.repeat(w) + ':' : '-'.repeat(w)}]); return ''; }
+      if (op === 'addcol') { const cw = T.cw && Notes.tblAdd(T.cw, col), al = T.al.slice(); al.splice(col + 1, 0, 'left'); ta.user(L.flatMap(l => T.cw && l.f === T.sep.f ? [{at: l.f, del: l.s.length, ins: '|' + Array.from({length: n + 1}, (_, k) => dashes(cw, k, al[k]) + '|').join('')}] : ({at: l.f + (l.B[col + 1] ?? l.B[l.B.length - 1]) + 1, del: 0, ins: l.sep ? '---|' : l.head && raw(l, col + 1) === '' ? '|' : Notes.isLeft(raw(l, col + 1) || '') ? ' {<} |' : '   |'})).sort((a, b) => a.at - b.at)); const y = cellAt(view.state, view.state.selection.main.head), z = y && y.T.rows[y.ri].cells.find(q => q.col > y.c.col); if (z) ta.setSelectionRange(z.f, z.f); return ''; }
+      if (op === 'delcol') { if (n <= 1) return 'A table needs at least one column.'; ta.user(L.filter(l => l.B[col + 1] != null).map(l => { const k = (l.head && raw(l, col + 1) === '') || (Notes.isLeft(raw(l, col + 1) || '') && !Notes.isLeft(raw(l, col))) ? col + 1 : col; return {at: l.f + l.B[k], del: l.B[k + 1] - l.B[k], ins: ''}; }).sort((a, b) => a.at - b.at)); const Y = cellAt(view.state, view.state.selection.main.head); if (Y) ta.setSelectionRange(Math.min(Y.c.e, Math.max(Y.c.f, view.state.selection.main.head))); return ''; }
+      if (/^al-/.test(op)) { const l = L.find(y => y.sep && y.f === T.sep.f); if (l.B[col + 1] == null) return ''; const w = Math.max(3, raw(l, col).trim().replace(/:/g, '').length), k = op.slice(3); ta.user([{at: l.f + l.B[col] + 1, del: l.B[col + 1] - l.B[col] - 1, ins: T.cw ? Notes.tblDash(T.cw[col], k) : k === 'dec' ? '   ' + '-'.repeat(w) + ':' : k === 'center' ? ':' + '-'.repeat(w) + ':' : k === 'right' ? '-'.repeat(w) + ':' : '-'.repeat(w)}]); return ''; }
       return '';
     };
     /* ---- sizes: the border between two columns, the one on the right of the table and the ones under the rows can be dragged. A double click on
        one gives the size back to the text. How the sizes are written: notes.js. */
-    const dashes = (cw, k, al) => cw ? Notes.tblDash(cw[k], al) : al === 'center' ? ':---:' : al === 'right' ? '---:' : '---';
+    const dashes = (cw, k, al) => cw ? Notes.tblDash(cw[k], al) : al === 'dec' ? '   ---:' : al === 'center' ? ':---:' : al === 'right' ? '---:' : '---';
     function sepEdits(T, cw) {      // only the columns that change, so two people can work on the same table
       const s = info(view.state).text.slice(T.sep.f, T.sep.t), B = bars(s), al = k => T.al[k] || 'left'; if (!cw && !T.cw) return [];
       if (cw && T.cw && B.length === T.cols + 1) return cw.flatMap((x, k) => x === T.cw[k] ? [] : [{at: T.sep.f + B[k] + 1, del: B[k + 1] - B[k] - 1, ins: Notes.tblDash(x, al(k))}]);

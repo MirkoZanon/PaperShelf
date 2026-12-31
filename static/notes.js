@@ -24,9 +24,38 @@ const Notes = (() => {
      signs as the hundredths of the width of the text it takes, then two spaces ("|------------------------------  |--------------------:  |"); a row has, after its
      last bar, a space for every 2 points of its least height. Anything else is a table with automatic sizes. The same rules are in docexport.py. */
   const COL_MIN = 4, ROW_MIN = 16;
-  const tblCols = l => { if (!/^\|(?::?-{2,}:? {2}\|)+\s*$/.test(l)) return null; const w = l.trim().slice(1, -1).split('|').map(c => c.trim().length); return w.some(x => x < COL_MIN) || w.reduce((a, b) => a + b, 0) > 100 ? null : w; };
+  const tblCols = l => { if (!/^\|(?:(?: {3})?:?-{2,}:? {2}\|)+\s*$/.test(l)) return null; const w = l.trim().slice(1, -1).split('|').map(c => c.trim().length); return w.some(x => x < COL_MIN) || w.reduce((a, b) => a + b, 0) > 100 ? null : w; };
+  /* what a table can do besides its text (the same rules are in docexport.py): a cell with only {<} is one with the cell on its left, with only {^} one with the cell above it; {=sum} is the
+     sum of the numbers over it, {=row} of those on its left (not the first column, where the names are). A column whose dashes begin with three spaces and end with a colon has its numbers
+     lined up on the decimal point: older versions put it on the right. */
+  const tblDec = c => /^ {3}-+:\s*$/.test(c), MARKS_IN = /\*\*|~~|==(?:\{\w+\})?|<\/?[a-z]+>|&lt;\/?[a-z]+&gt;|\{[^{}\n]*\}|\^\[[^\]\n]*\]|[\ue040-\ue05f\u2060]|(?<!\w)\*|\*(?!\w)/g;
+  function tblNum(c) {      // "€ 1,200.50" -> {pre, n (its digits), post}, or null
+    const m = /^([^\d+\-\u2212]{0,5}?)\s*([+\-\u2212]?\d(?:[\d.,'\u2019\u00a0\u202f ]*\d)?)(\s*[^\d]{0,8})$/.exec(c.replace(MARKS_IN, '').trim()); return m && {pre: m[1] ? c.replace(MARKS_IN, '').trim().slice(0, c.replace(MARKS_IN, '').trim().indexOf(m[2])) : '', n: m[2], post: m[3]};
+  }
+  function tblSum(list) {      // the sum, written as the numbers are
+    const L = list.map(tblNum).filter(Boolean); if (!L.length) return '0';
+    const dots = L.map(x => x.n).filter(n => n.includes('.') && !n.includes(',')), commas = L.map(x => x.n).filter(n => n.includes(',') && !n.includes('.')), both = L.map(x => x.n).find(n => n.includes(',') && n.includes('.'));
+    const thou = (A, c) => A.length > 0 && A.every(n => new RegExp(`^[+\\-\u2212]?[1-9]\\d{0,2}(?:\\${c}\\d{3})+$`).test(n)); let dec, sep = '';
+    if (both) dec = both.lastIndexOf('.') > both.lastIndexOf(',') ? '.' : ','; else if (dots.length && commas.length) dec = thou(dots, '.') && !thou(commas, ',') ? ',' : '.'; else dec = commas.length ? (thou(commas, ',') ? '.' : ',') : thou(dots, '.') ? ',' : '.';
+    if (both || (dec === '.' && commas.length) || (dec === ',' && dots.length)) sep = dec === '.' ? ',' : '.'; else sep = (/\d(['\u2019\u00a0\u202f ])\d/.exec(L.map(x => x.n).join('|')) || [])[1] || '';
+    let places = 0, t = 0; for (const x of L) { const s = x.n.replace(/['\u2019\u00a0\u202f ]/g, '').split(dec === '.' ? ',' : '.').join('').replace(dec, '.').replace('\u2212', '-'); places = Math.max(places, (s.split('.')[1] || '').length); t += +s || 0; }
+    const [a, b] = Math.abs(t).toFixed(places).split('.'), g = sep && a.length > 3 ? a.replace(/\B(?=(?:\d{3})+$)/g, sep) : a, one = k => { const v = L.map(x => x[k]).filter(x => x.trim()); return v.length && v.every(x => x === v[0]) ? v[0] : ''; };
+    return one('pre') + (t < 0 && +t.toFixed(places) ? '\u2212' : '') + g + (b ? dec + b : '') + one('post');
+  }
+  const FORM = /\{=(sum|row)\}/, isUp = c => c.trim() === '{^}', isLeft = c => /^\{(?:<|&lt;)\}$/.test(c.trim());
+  // rows: the cells as they are written, without the line of dashes; head: how many are header rows. -> the same with the sums in their place
+  function tblSums(rows, head) {
+    if (!rows.some(r => r.some(c => FORM.test(c)))) return rows; const R = rows.map(r => r.slice()), has = (c, k) => FORM.exec(c)?.[1] === k, put = (i, j, v) => { R[i][j] = R[i][j].replace(FORM, () => v); };
+    const row = i => rows[i].forEach((c, j) => { if (has(c, 'row')) put(i, j, tblSum(R[i].slice(1, j).filter((x, k) => !has(rows[i][k + 1], 'row')))); }), sums = i => rows[i].some(c => has(c, 'sum'));
+    rows.forEach((_, i) => { if (!sums(i)) row(i); });
+    rows.forEach((r, i) => r.forEach((c, j) => { if (has(c, 'sum')) put(i, j, tblSum(R.slice(head, i).map((q, k) => has(rows[head + k][j] || '', 'sum') ? '' : q[j] || ''))); }));
+    rows.forEach((_, i) => { if (sums(i)) row(i); }); return R;
+  }
+  // what follows the units in the numbers of a column, and what each one lacks to be as long as the longest: the numbers are then on the right, one under the other
+  const tblTail = t => { const m = /\d[\d.,]*/.exec(t = t.trim()); if (!m) return ''; const n = m[0].replace(/[.,]+$/, ''), d = n.lastIndexOf('.'), c = n.lastIndexOf(','), k = d >= 0 && d > c ? d : c >= 0 && !/^[1-9]\d{0,2}(?:,\d{3})+$/.test(n) ? c : -1; return t.slice(m.index + (k >= 0 ? k : n.length)); };
+  const tblPads = col => { const T = col.map(tblTail), max = T.reduce((a, b) => b.length > a.length ? b : a, ''); return T.map(x => max.slice(x.length)); };
   const tblRow = l => { const n = 2 * (/\|( +)$/.exec(l)?.[1].length || 0); return n >= ROW_MIN ? Math.min(n, 1000) : 0; };
-  const tblDash = (n, al) => (al === 'center' ? ':' + '-'.repeat(n - 2) + ':' : al === 'right' ? '-'.repeat(n - 1) + ':' : '-'.repeat(n)) + '  ';
+  const tblDash = (n, al) => (al === 'dec' ? '   ' + '-'.repeat(n - 1) + ':' : al === 'center' ? ':' + '-'.repeat(n - 2) + ':' : al === 'right' ? '-'.repeat(n - 1) + ':' : '-'.repeat(n)) + '  ';
   // whole numbers, none too small, that fit in the width of the text (null: too many columns)
   function tblFit(w) {
     if (w.length * COL_MIN > 100) return null; const sum = w.reduce((a, b) => a + b, 0), k = sum > 100 ? 100 / sum : 1; w = w.map(x => Math.max(COL_MIN, Math.round(x * k)));
@@ -152,22 +181,26 @@ const Notes = (() => {
       }
       if (spaces && !inCode) {
         if (!ln.trim()) empty++;
-        else { if (empty > 1 && !/^&lt;!-- (?:page break|references|(?:contents(?: [1-4])?|list of (?:figures|tables))(?: without: [^\n&]+)?) --&gt;\s*$/.test(ln)) out.push(`<div class="dx-empty">${'<br>'.repeat(empty - 1)}</div>`); empty = 0; }
+        else { if (empty > 1 && !/^&lt;!-- (?:page break|references|(?:contents(?: [1-4])?|list of (?:figures|tables|abbreviations))(?: without: [^\n&]+)?) --&gt;\s*$/.test(ln)) out.push(`<div class="dx-empty">${'<br>'.repeat(empty - 1)}</div>`); empty = 0; }
       }
       if (!inCode && ln.includes('|') && i + 1 < lines.length && lines[i + 1].includes('|') && SEP.test(lines[i + 1])) {   // a table
         fPara(); fList(); fQuote();
-        const szs = tblCols(lines[i + 1]), al = cells(lines[i + 1]).map(c => /^:-*:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : /^:-/.test(c) ? 'left' : '');
+        const szs = tblCols(lines[i + 1]), dec = raw(lines[i + 1]).map(tblDec), al = cells(lines[i + 1]).map(c => /^:-*:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : /^:-/.test(c) ? 'left' : '');
         // header cells followed by an empty cell ("Monday||") are merged (colspan); in the body an empty cell is just an empty cell
         const MID = /^\s*\|(\s*:?-{3,}:?\s*\|?)+\s*$/, tl = []; let j = i + 2;
         while (j < lines.length && lines[j].trim() && lines[j].includes('|')) tl.push(lines[j++]);
         const lastMid = tl.reduce((m, l, k) => MID.test(l) ? k : m, -1);   // a second dashed line makes the rows above it header rows too
         let bounds = null;     // column edges of the first header row: the main separation lines, kept visible all the way down
-        let most = 0; const row = (r, tag, merge) => { const cs = raw(r), out = [], h = tblRow(r); let col = 0; most = Math.max(most, cs.length);
-          cs.forEach((c, k) => { if (merge && k > 0 && c === '') { out[out.length - 1].span++; col++; return; } out.push({c: c.trim().replace(/\\\|/g, '|'), span: 1, col}); col++; });
+        const LS = [ln, ...tl.filter(l => !MID.test(l))], hn = 1 + tl.filter((l, k) => k < lastMid && !MID.test(l)).length, CS = tblSums(LS.map(raw), hn), ups = [];
+        let most = 0; const cut = (r, cs, merge) => { const out = [], h = tblRow(r); let col = 0; most = Math.max(most, cs.length);
+          cs.forEach((c, k) => { if (k > 0 && (isLeft(c) || (merge && c === ''))) { out[out.length - 1].span++; col++; return; } out.push({c: c.trim().replace(/\\\|/g, '|'), span: 1, col}); col++; });
           if (!bounds) { const e = new Set(); out.forEach(o => e.add(o.col + o.span)); bounds = out.some(o => o.span > 1) ? e : new Set(); }
-          return `<tr${h ? ` style="height:calc(${h} * var(--dx-pt, 1pt))"` : ''}>` + out.map(o => `<${tag}${o.span > 1 ? ` colspan="${o.span}"` : ''}${bounds.has(o.col + o.span) ? ' class="tg"' : ''}${al[o.col] ? ` style="text-align:${al[o.col]}"` : ''}>${inline(o.c).replace(/&lt;br&gt;/g, '<br>')}</${tag}>`).join('') + '</tr>'; };
-        let head = row(ln, 'th', true), body = '';
-        tl.forEach((l, k) => { if (MID.test(l)) return; if (k < lastMid) head += row(l, 'th', true); else body += row(l, 'td', false); });
+          out.forEach((o, k) => { if (!isUp(o.c)) return; const m = ups.length && ups[ups.length - 1].find(x => x.col === o.col && x.span === o.span); o.c = ''; if (m) { const t = m.top || m; t.rows = (t.rows || 1) + 1; o.top = t; } }); ups.push(out); return {out, h}; };
+        const G = CS.map((c, k) => cut(LS[k], c, k < hn));
+        dec.forEach((d, c) => { if (!d) return; const L = G.slice(hn).map(g => g.out.find(o => o.col === c && o.span === 1 && !o.top)).filter(Boolean); tblPads(L.map(o => unesc(o.c.replace(MARKS_IN, '')))).forEach((p, k) => { L[k].pad = p; }); });
+        const row = (k, tag) => { const {out, h} = G[k]; out.forEach(o => { const t = o.top || o; if (t.rows) t.left = (t.left ?? t.rows) - 1; }); const keep = out.some(o => (o.top || o).left > 0);
+          return `<tr${keep ? ' class="rsk"' : ''}${h ? ` style="height:calc(${h} * var(--dx-pt, 1pt))"` : ''}>` + out.filter(o => !o.top).map(o => `<${tag}${o.rows ? ` rowspan="${o.rows}"` : ''}${o.span > 1 ? ` colspan="${o.span}"` : ''}${(c => c ? ` class="${c}"` : '')([bounds.has(o.col + o.span) ? 'tg' : '', o.rows && k + o.rows >= G.length ? 'tl' : ''].filter(Boolean).join(' '))}${al[o.col] ? ` style="text-align:${al[o.col]}"` : ''}>${inline(o.c).replace(/&lt;br&gt;/g, '<br>')}${o.pad ? `<span class="tpad" aria-hidden="true">${esc(o.pad)}</span>` : ''}</${tag}>`).join('') + '</tr>'; };
+        let head = '', body = ''; LS.forEach((_, k) => { if (k < hn) head += row(k, 'th'); else body += row(k, 'td'); });
         i = j;
         const W = szs && szs.length >= most ? szs.slice(0, most) : null, all = W?.reduce((a, b) => a + b, 0);
         out.push(`<div class="dx-tbl"><table${W ? ` style="table-layout:fixed;width:${all}%;min-width:0;overflow-wrap:anywhere"` : ''}>${W ? `<colgroup>${W.map(x => `<col style="width:${(100 * x / all).toFixed(2)}%">`).join('')}</colgroup>` : ''}<thead>${head}</thead><tbody>${body}</tbody></table></div>`); i--; continue;
@@ -508,6 +541,6 @@ const Notes = (() => {
 
   const undock = () => { if (cur?.m?.dock) cur.m.close(); };
   const draft = () => (cur?.m?.dock && $('.nc:not(.nc-edit) .nc-text', cur.m.el)?.value.trim()) || '';
-  return {PIC_SRC, PAN_SRC, panel, perRow, panelHtml, FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, boxCls, contLines, NOTE_RE, noteHits, noteMarks, COL_MIN, ROW_MIN, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
+  return {PIC_SRC, PAN_SRC, panel, perRow, panelHtml, FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, boxCls, contLines, NOTE_RE, noteHits, noteMarks, COL_MIN, ROW_MIN, tblDec, tblSums, tblPads, FORM, isUp, isLeft, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
     isOpen: () => !!cur && !cur.m.dock, docked: () => !!cur?.m?.dock};
 })();

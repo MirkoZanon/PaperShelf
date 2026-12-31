@@ -388,7 +388,7 @@ def no_layout(text: str, labels: bool = False) -> str:
     text = "\n".join(ALIGN_RE.sub(r"\1", l) for l in (text or "").split("\n") if not (BREAK_RE.match(l) or BOX_OPEN.match(l) or BOX_CLOSE.match(l) or doclinks.IX_RE.match(l)))
     text = BOX_RE.sub(r"\2", text)
     text = LIST_RE.sub((lambda m: m.group(1) + list_label(m.group(2), m.group(4)) + m.group(3)) if labels else r"\1\2\3", text)
-    return WIDTH_RE.sub(r"\1", PAN_MARK.sub("", text))
+    return WIDTH_RE.sub(r"\1", PAN_MARK.sub("", _MERGED.sub(" ", text)))
 
 
 def layout_md(text: str) -> str:
@@ -525,12 +525,12 @@ def export_plan(raw: str) -> list:
 def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", images: dict | None = None, inline_images: bool = False, style: str = "", word: dict | None = None) -> str:
     """word: a dict that is filled for the Word export (citation tokens, the cited keys); the text then carries tokens that docx_bytes turns into links or fields."""
     groups = [] if word is not None else None
-    text, maths = math_out(text)          # nothing here reads inside a formula
+    text, maths = math_out(tbl_sums(text))          # nothing here reads inside a formula
     body, cited = resolve(text, items, style, groups)
     if word is not None:
         word.update(groups=groups, cited=cited, items=items, maths=maths)
     if inline_images:
-        body = PAN_MARK.sub("", body)
+        body = _MERGED.sub(" ", PAN_MARK.sub("", body))
         body = LIST_RE.sub(r"\1\2\3", layout_md(body))          # Markdown has only one type of numbers and of bullets
         body = WIDTH_RE.sub(lambda m: (lambda i: f'<img src="data:{images[i.group(2)][0]};base64,{base64.b64encode(images[i.group(2)][1]).decode()}" alt="{escape(i.group(1), {chr(34): "&quot;"})}" width="{m.group(2)}%">'
                                        if images and i.group(2) in images else i.group(0))(IMG_RE.match(m.group(1))), body)
@@ -891,16 +891,131 @@ def _spans(line: str, merge: bool = True) -> list:
     t = t[:-1] if t.endswith("|") and not t.endswith("\\|") else t
     out = []
     for k, c in enumerate(re.split(r"(?<!\\)\|", t)):
-        if merge and k and c == "" and out:
+        if k and out and (c.strip() == "{<}" or (merge and c == "")):
             out[-1][1] += 1
         else:
             out.append([_cell(c), 1])
     return out
 
 
+_NOTED = re.compile(r"^\s*(?:Notes?|Nota|Note alla tabella)\s*[.:](?=\s|$)", re.I)          # links.js: NOTED
+_MERGED = re.compile(r"(?<=\|) *\{[<^]\} *(?=\|)")          # a cell that is one with the one on its left or above it: empty where a table cannot do it
+_FORM = re.compile(r"\{=(sum|row)\}")
+_IN = re.compile(r"\*\*|~~|==(?:\{\w+\})?|</?[a-z]+>|\{[^{}\n]*\}|\^\[[^\]\n]*\]|[\ue040-\ue05f\u2060]|(?<!\w)\*|\*(?!\w)")
+_THIN = "'\u2019\u00a0\u202f "
+
+
+def _num(c: str):
+    """"€ 1,200.50" -> (what is before, the number, what is after), or None (the same in notes.js: tblNum)."""
+    s = _IN.sub("", c).strip()
+    m = re.match(rf"^([^\d+\-\u2212]{{0,5}}?)\s*([+\-\u2212]?\d(?:[\d.,{_THIN}]*\d)?)(\s*[^\d]{{0,8}})$", s)
+    return m and (s[:m.start(2)] if m.group(1) else "", m.group(2), m.group(3))
+
+
+def tbl_sum(cells: list) -> str:
+    """The sum of some cells, written as their numbers are (notes.js: tblSum)."""
+    L = [x for x in map(_num, cells) if x]
+    if not L:
+        return "0"
+    N = [x[1] for x in L]
+    dots, commas = [n for n in N if "." in n and "," not in n], [n for n in N if "," in n and "." not in n]
+    both = next((n for n in N if "," in n and "." in n), "")
+    thou = lambda A, c: bool(A) and all(re.match(rf"^[+\-\u2212]?[1-9]\d{{0,2}}(?:\{c}\d{{3}})+$", n) for n in A)
+    if both:
+        dec = "." if both.rfind(".") > both.rfind(",") else ","
+    elif dots and commas:
+        dec = "," if thou(dots, ".") and not thou(commas, ",") else "."
+    else:
+        dec = ("." if thou(commas, ",") else ",") if commas else "," if thou(dots, ".") else "."
+    if both or (dec == "." and commas) or (dec == "," and dots):
+        sep = "," if dec == "." else "."
+    else:
+        m = re.search(rf"\d([{_THIN}])\d", "|".join(N))
+        sep = m.group(1) if m else ""
+    from decimal import Decimal, InvalidOperation
+    places, t = 0, Decimal(0)
+    for n in N:
+        s = re.sub(f"[{_THIN}]", "", n).replace("," if dec == "." else ".", "").replace(dec, ".", 1).replace("\u2212", "-")
+        places = max(places, len(s.partition(".")[2]))
+        try:
+            t += Decimal(s)
+        except InvalidOperation:
+            pass
+    a, _p, b = f"{abs(t):.{places}f}".partition(".")
+    g = re.sub(r"\B(?=(?:\d{3})+$)", lambda _m: sep, a) if sep and len(a) > 3 else a
+
+    def one(k):
+        v = [x[k] for x in L if x[k].strip()]
+        return v[0] if v and all(x == v[0] for x in v) else ""
+    return one(0) + ("\u2212" if t < 0 else "") + g + (dec + b if b else "") + one(2)
+
+
+def tbl_sums(text: str) -> str:
+    """The totals of the tables in their place: {=sum} is the sum of the numbers over a cell, {=row} of those on its left, not the first column (notes.js: tblSums)."""
+    if "{=" not in (text or ""):
+        return text
+    L, i, code = text.split("\n"), 0, False
+    while i < len(L):
+        if re.match(r"^\s*```", L[i]):
+            code = not code
+        if code or "|" not in L[i] or i + 1 >= len(L) or "|" not in L[i + 1] or not SEP_RE.match(L[i + 1]):
+            i += 1
+            continue
+        at, j = [i], i + 2
+        while j < len(L) and L[j].strip() and "|" in L[j]:
+            at.append(j)
+            j += 1
+        mids = [k for k in at[1:] if _MID_RE.match(L[k])]
+        at = [k for k in at if k not in mids]
+        head = 1 + sum(1 for k in at[1:] if mids and k < mids[-1])
+        if any(_FORM.search(L[k]) for k in at):
+            src = [re.split(r"(?<!\\)\|", re.sub(r"(?<!\\)\|\s*$", "", re.sub(r"^\s*\|", "", L[k]))) for k in at]
+            R = [r[:] for r in src]
+            has = lambda c, k: bool((m := _FORM.search(c)) and m.group(1) == k)
+
+            def row(n):
+                for c, x in enumerate(src[n]):
+                    if has(x, "row"):
+                        v = tbl_sum([R[n][q] for q in range(1, c) if not has(src[n][q], "row")])
+                        R[n][c] = _FORM.sub(lambda _m: v, x, count=1)
+            sums = [any(has(c, "sum") for c in r) for r in src]
+            for n in range(len(src)):
+                if not sums[n]:
+                    row(n)
+            for n, r in enumerate(src):
+                for c, x in enumerate(r):
+                    if has(x, "sum"):
+                        v = tbl_sum([R[q][c] for q in range(head, n) if c < len(src[q]) and not has(src[q][c], "sum")])
+                        R[n][c] = _FORM.sub(lambda _m: v, x, count=1)
+            for n in range(len(src)):
+                if sums[n]:
+                    row(n)
+            for k, r in zip(at, R):
+                if _FORM.search(L[k]):
+                    end = re.search(r"\|\s*$", L[k])
+                    L[k] = "|" + "|".join(r) + (end.group(0) if end else "")
+        i = j
+    return "\n".join(L)
+
+
+def tbl_pads(cells: list) -> list:
+    """What each number lacks after its units to be as long as the longest one of its column (notes.js: tblPads)."""
+    def tail(t):
+        m = re.search(r"\d[\d.,]*", t)
+        if not m:
+            return ""
+        n = m.group(0).rstrip(".,")
+        d, c = n.rfind("."), n.rfind(",")
+        k = d if d >= 0 and d > c else c if c >= 0 and not re.match(r"^[1-9]\d{0,2}(?:,\d{3})+$", n) else len(n)
+        return t[m.start() + k:]
+    T = [tail(t) for t in cells]
+    top = max(T, key=len, default="")
+    return [top[len(x):] for x in T]
+
+
 def _table_cols(line: str):
     """The widths of the columns, in hundredths of the width of the text, or None (automatic). Written in the line of dashes: see tblCols in static/notes.js."""
-    if not re.match(r"^\|(?::?-{2,}:? {2}\|)+\s*$", line):
+    if not re.match(r"^\|(?:(?: {3})?:?-{2,}:? {2}\|)+\s*$", line):
         return None
     w = [len(c.strip()) for c in line.strip()[1:-1].split("|")]
     return None if min(w) < 4 or sum(w) > 100 else w
@@ -938,6 +1053,20 @@ def _table(rows: list, align: list, nhead: int = 1, cols=None, heights=(), width
     """cols, heights: the sizes set by hand (_table_cols, _table_row); width: of the text, in twentieths of a point;
     look: '' (a line above, under the header and below, thin ones between the rows), 'zebra' (every other row on light grey) or 'grid' (every cell in a box); hs: the size of the text, in half points."""
     n = max(sum(sp for _t, sp in r) for r in rows)
+    pads = {}          # numbers on the decimal point: spaces as wide as what a number lacks to be as long as the longest
+    for c in range(n):
+        if c < len(align) and align[c] == "d":
+            L, at = [], []
+            for ri, r in enumerate(rows):
+                p = 0
+                for k, (t, sp) in enumerate(r):
+                    if ri >= nhead and p == c and sp == 1 and t.strip() != "{^}":
+                        L.append(plain(t).strip())
+                        at.append((ri, c))
+                    p += sp
+            for a, p in zip(at, tbl_pads(L)):
+                pads[a] = "".join("\u2008" if x in ".," else "\u2009" if x == " " else "\u2007" for x in p)
+    align = ["r" if a == "d" else a for a in align]
     # the main separation lines (the column edges of the first header row) stay visible: a merged cell crossing one is cut there
     edges, c0 = set(), 0
     for _t, sp in rows[0]:
@@ -945,9 +1074,13 @@ def _table(rows: list, align: list, nhead: int = 1, cols=None, heights=(), width
         edges.add(c0)
     bounds = edges if any(sp > 1 for _t, sp in rows[0]) else set()
     cut = []
-    for r in rows:
+    for ri, r in enumerate(rows):
         out, col = [], 0
         for txt, sp in r:
+            if ri >= nhead:          # the merged cells of the body stay whole
+                out.append((txt, sp, col + sp in bounds))
+                col += sp
+                continue
             frm, first = col, True
             while frm < col + sp:
                 to = min([x for x in bounds if frm < x < col + sp] or [col + sp]) if first else frm + 1
@@ -957,7 +1090,14 @@ def _table(rows: list, align: list, nhead: int = 1, cols=None, heights=(), width
         cut.append(out)
     rows = cut
     sized = bool(cols) and len(cols) >= n
-    made = [[_runs(txt, {"b": ""} if ri < nhead else None) for txt, _sp, _g in r] for ri, r in enumerate(rows)]
+    pos = [[sum(x[1] for x in r[:k]) for k in range(len(r))] for r in rows]
+    up = [set() for _r in rows]          # the cells that are one with the one above
+    for ri, r in enumerate(rows):
+        for k, (txt, sp, _g) in enumerate(r):
+            if txt.strip() == "{^}" and ri and (pos[ri][k], sp) in [(p, x[1]) for p, x in zip(pos[ri - 1], rows[ri - 1])]:
+                up[ri].add(pos[ri][k])
+    rows = [[("" if t.strip() == "{^}" else t, sp, g) for t, sp, g in r] for r in rows]
+    made = [[_runs(txt, {"b": ""} if ri < nhead else None) + (f'<w:r><w:t xml:space="preserve">{pads[(ri, p)]}</w:t></w:r>' if pads.get((ri, p)) else "") for (txt, _sp, _g), p in zip(r, pos[ri])] for ri, r in enumerate(rows)]
     ws = [width * c // 100 for c in cols[:n]] if sized else _fit(rows, made, n, width, hs)
     jc = {"c": "center", "r": "right"}
     out = [f'<w:tbl><w:tblPr><w:tblW ' + (f'w:w="{sum(cols[:n]) * 50}" w:type="pct"' if sized else f'w:w="{sum(ws)}" w:type="dxa"') + '/><w:tblBorders>'
@@ -980,6 +1120,7 @@ def _table(rows: list, align: list, nhead: int = 1, cols=None, heights=(), width
             fill = "EEEEEE" if head and look == "grid" else "F3F5F7" if look == "zebra" and not head and (ri - nhead) % 2 else ""
             jc_xml = f'<w:jc w:val="{jc[al]}"/>' if al in jc else ""
             out.append(f'<w:tc><w:tcPr><w:tcW w:w="{sum(ws[ci:ci + sp])}" w:type="dxa"/>' + (f'<w:gridSpan w:val="{sp}"/>' if sp > 1 else "")
+                       + ("<w:vMerge/>" if ci in up[ri] else '<w:vMerge w:val="restart"/>' if ri + 1 < len(rows) and ci in up[ri + 1] else "")
                        + (f"<w:tcBorders>{edge}</w:tcBorders>" if edge else "")
                        + (f'<w:shd w:val="clear" w:color="auto" w:fill="{fill}"/>' if fill else "") + "</w:tcPr>"
                        f'<w:p><w:pPr><w:spacing w:before="{0 if look == "grid" else 40}" w:after="40"/>{jc_xml}</w:pPr>{runs}</w:p></w:tc>')
@@ -1277,7 +1418,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                 i, brk, run, empty = j + 1, False, False, 0
                 continue
         if "|" in ln and i + 1 < len(lines) and SEP_RE.match(lines[i + 1]) and "|" in lines[i + 1]:
-            cal = ["c" if c.startswith(":") and c.endswith(":") else "r" if c.endswith(":") else "" for c in _cells(lines[i + 1])]
+            cal = ["d" if re.match(r"^ {3}-+:\s*$", raw) else "c" if c.startswith(":") and c.endswith(":") else "r" if c.endswith(":") else "" for c, raw in zip(_cells(lines[i + 1]), lines[i + 1].strip().strip("|").split("|"))]
             cols, tl, j = _table_cols(lines[i + 1]), [], i + 2
             while j < len(lines) and lines[j].strip() and "|" in lines[j]:
                 tl.append(lines[j])
@@ -1359,6 +1500,17 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             if first or block:
                 al = dflt
         run = bool(ln.strip()) and not block
+        if ln.strip() and _NOTED.match(doclinks.plain(ln, _W.get("groups"))):          # "Note. ..." right under a table: small, and next to it
+            k = len(body)
+            while k and body[k - 1] == "<w:p/>":
+                k -= 1
+            if k and body[k - 1].endswith("</w:tbl><w:p/>"):
+                del body[k:]
+                body[-1] = body[-1].removesuffix("<w:p/>")
+                body.append(f'<w:p><w:pPr><w:pStyle w:val="TableNote"/></w:pPr>{_runs(ln.strip())}</w:p>')
+                marked(i, len(body) - 1)
+                i, empty = i + 1, 0
+                continue
         pm = PAN_MARK.search(ln) if "{panels:" in ln else None
         bare = review.strip(ln).strip()
         if pm and not IMG_RE.sub("", WIDTH_RE.sub(r"\1", PAN_MARK.sub("", bare))).strip():
@@ -1472,6 +1624,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                  '<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr>'
                  + ('<w:shd w:val="clear" w:color="auto" w:fill="EEF1F3"/>' if lay.get("cap") == "band" else "")
                  + f'<w:spacing w:before="60" w:after="{100 if lay.get("cap") == "band" else 60}"/></w:pPr><w:rPr><w:color w:val="50555B"/><w:sz w:val="{int(round(hs * .87))}"/></w:rPr></w:style>')
+              + f'<w:style w:type="paragraph" w:styleId="TableNote"><w:name w:val="Table Note"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="60" w:after="{round(19 * hs)}"/></w:pPr><w:rPr><w:sz w:val="{int(round(hs * .83))}"/></w:rPr></w:style>'
               + (style("IndexTitle", "Index Title", big(3) if G else sz(24 if small else 31), True, before=200) + "".join(
                   f'<w:style w:type="paragraph" w:styleId="{sid}"><w:name w:val="{name}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="39"/><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="{twips}"/></w:tabs>'
                   f'<w:spacing w:after="60"/><w:ind w:left="{ind}" w:right="567"/><w:jc w:val="left"/></w:pPr></w:style>'

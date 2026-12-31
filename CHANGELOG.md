@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.76 – 2026-12-31
+- **Merged cells** anywhere in a table: click a cell, then **Merge →** or **Merge ↓**; **Split** makes them single again. Merged cells pasted from Word or the web stay merged.
+- **Totals**: **Σ** in the bar of a table writes the sum of the numbers above, and **Table ▸ Total of the row** the sum of those on the left. They follow every change, and keep the units and the way the numbers are written (€, 1,200.50 or 1.200,50).
+- **Decimal points in line**: **1.0** puts the numbers of a column one under the other, also with asterisks after them.
+- **Notes under a table**: **+ Note**, or a line that begins with "Note." right under it. It is small and stays with its table.
+
 ## 4.75 – 2026-12-31
 - **Figures with panels**: **Insert ▸ Figure with panels…** takes several pictures at once and puts them side by side as A, B, C, equally tall, with one caption. **+ Panel** in the bar of a picture adds another one next to it. Click a panel to move it or take it out, to choose the letters (A B, a b, none), how many go in a row and how wide the figure is. The same in Preview, PDF and Word.
 

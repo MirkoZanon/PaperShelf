@@ -250,6 +250,7 @@ const Help = (() => {
         <li><b>Formula</b>: <b>Insert ▸ Formula</b> (${keys(cmd, isMac() ? '⌥' : 'Alt', 'E')}), with buttons or in LaTeX; you can also type <code>$x^2$</code> in the text. On its own line it can have a number, and <i>Eq. 1</i> becomes a link to it. Click a formula to change it. In Word they are Word's own equations.</li>
         <li><b>Click a picture or a table</b> for its tools: caption, width, rows and columns, delete.</li>
         <li><b>Figure with panels</b>: <b>Insert ▸ Figure with panels…</b> puts several pictures side by side as A, B, C with one caption, or click a picture → <b>+ Panel</b>. Click a panel to move it, take it out, or change the letters and how many go in a row.</li>
+        <li><b>In a table</b>: <b>Merge →</b> and <b>Merge ↓</b> make one cell of two; <b>1.0</b> lines up a column on the decimal point; <b>Σ</b> writes the total of the numbers above, always up to date (for a row: <b>Table ▸ Total of the row</b>); <b>+ Note</b> adds a small note under it.</li>
         <li><b>Captions</b>: PaperShelf proposes one, already numbered, when you add a table or a picture. You can also type it: a line that begins like <code>Figure 1. Its title</code>.</li>
         <li><b>Numbers</b> of figures and tables follow the order of the text by themselves, also where you cite them. If they were already out of order: <b>Insert ▸ Renumber figures and tables</b>. <b>Layout</b> turns this off.</li>
         <li><b>Links that make themselves</b>: write <b>Fig. 1</b>, <b>Table 2</b> or <b>Section 2.1</b> and a click goes there, also in PDF and Word. ${keys(cmd, 'click')} follows a link while you write.</li>
@@ -257,7 +258,7 @@ const Help = (() => {
         <li><b>Contents</b>, <b>list of figures</b>, <b>list of tables</b>: in <b>Insert</b>. They stay up to date, with page numbers. With tabs, tick in their box which tabs to include.</li>
         <li><b>List of abbreviations</b>: in <b>Insert</b>. It collects what you explain in the text, like <i>event-related potentials (ERPs)</i>.</li>
         <li><b>How they look</b>: <b>Layout</b> has the style of captions, tables and links, and the space around figures.</li></ul>
-      ${more('Header cells over two columns', 'In a header row, an empty cell right after another one merges with it: <code>| Monday|| Tuesday||</code>. This is written with <b>View ▸ Formatting marks</b> on; a second line <code>|---|---|</code> under a row makes that a header row too.')}`},
+${more('Header cells over two columns', '<b>Merge →</b> works in the header too. With <b>View ▸ Formatting marks</b> on, a second line <code>|---|---|</code> under a row makes that a header row too.')}`},
 
     {id: 'cite', part: 'Write', icon: '❝', title: 'Citations in documents', html: () => `
       <h4>Cite a paper</h4>

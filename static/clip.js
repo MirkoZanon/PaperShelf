@@ -31,8 +31,11 @@ const Clip = (() => {
   function wrapMd(s, m) { const t = s.trim(); if (!t) return s; const l = s.match(/^\s*/)[0], r = s.match(/\s*$/)[0]; return l + m + t + m + r; }
 
   function table(el) {
-    const rows = [...el.querySelectorAll('tr')].filter(tr => tr.closest('table') === el).map(tr => [...tr.children].filter(c => /^t[dh]$/i.test(c.tagName)).flatMap(c => {
-      const txt = esc(inline(c).replace(/\s+/g, ' ').trim()), span = Math.min(+c.getAttribute('colspan') || 1, 20); return [txt, ...Array(span - 1).fill('')]; }));
+    const over = [];      // the columns that a cell of a row above still takes: [how many rows more, is it the first of its columns]
+    const rows = [...el.querySelectorAll('tr')].filter(tr => tr.closest('table') === el).map((tr, i) => {
+      const r = [], up = () => { while (over[r.length]?.[0] > 0) { const o = over[r.length]; o[0]--; r.push(o[1] ? '{^}' : '{<}'); } }; up();
+      for (const c of tr.children) { if (!/^t[dh]$/i.test(c.tagName)) continue; const txt = esc(inline(c).replace(/\s+/g, ' ').trim()), span = Math.min(+c.getAttribute('colspan') || 1, 20), down = Math.min(+c.getAttribute('rowspan') || 1, 60) - 1; for (let k = 0; k < span; k++) { if (down > 0) over[r.length] = [down, !k]; r.push(k ? '{<}' : txt); } up(); }
+      return r; });
     if (!rows.length) return '';
     const n = Math.max(...rows.map(r => r.length)); rows.forEach(r => { while (r.length < n) r.push(''); });
     return render(rows);
