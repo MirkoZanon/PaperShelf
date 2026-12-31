@@ -2,6 +2,11 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.71 – 2026-12-31
+- **Footnotes**: **Insert ▸ Footnote** (**Ctrl/⌘ + Alt + F**) opens a small window for the words of the note. They are numbered by themselves, over all the tabs, and can have citations, links, formulas and formatting. Click a number in the text to change its note or remove it.
+- **At the foot of the page** in Preview and PDF, and real Word footnotes in Word. In a Markdown file they are Markdown's own footnotes; in plain text they are listed at the end.
+- Who has an older version sees a note as it is written, `^[like this]`, and nothing is lost.
+
 ## 4.70 – 2026-12-31
 - **Save a document with its comments**: Word, PDF, Print, Markdown and text now ask *What to save*. Tick **With the open comments**: in Word they are real Word comments, with their replies; in a PDF they are at the side of the page, next to their words, and the pages stay the same as without them; in text and Markdown they are in a list at the end.
 - **Tracked changes and clean version**, as journals ask for with a revision. *Tracked changes* in Word are real ones, with who made them, that can be accepted or rejected; in a PDF new text is underlined and removed text is struck out. Tick **Also the clean version** to have both files at once.

@@ -228,6 +228,7 @@ const Help = (() => {
       <ul><li><b>Headings</b>: the menu that says <b>Normal text</b>, or type <code>#</code>, <code>##</code>… and a space. They make the outline and the contents.</li>
         <li><b>Bold, italic, underline, colors</b>: in the toolbar, or in the small menu that appears when you move the mouse over a selected text. The same button takes the style off.</li>
         <li><b>Superscript, subscript</b> (cm², H₂O), strikethrough and code: the arrow after <b>U</b>, or ${keys(cmd, '.')} and ${keys(cmd, ',')}.</li>
+        <li><b>Footnote</b>: <b>Insert ▸ Footnote</b> (${keys(cmd, isMac() ? '⌥' : 'Alt', 'F')}). Notes are numbered by themselves and go to the foot of the page in PDF and Word. Click a number to change or remove its note.</li>
         <li><b>Font</b> and <b>size</b> (<b>A− 12 A+</b>): for the selected text; the font also for the whole document. ${keys(cmd, 'Shift', '.')} larger, ${keys(cmd, 'Shift', ',')} smaller.</li>
         <li><b>Box</b>, after the colors: a contour around some words or a paragraph, in four shapes. ${kbd('Backspace')} at the beginning of its text removes it. In Word every shape is a rectangle, or a line on the side.</li>
         <li><b>Lists</b>: bullets, numbers, letters or a checklist. ${kbd('Tab')} and ${keys('Shift', 'Tab')} change the level, ${keys('Shift', 'Enter')} is a new line in the same item.</li>

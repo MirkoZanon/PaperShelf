@@ -142,10 +142,43 @@ def _mark(groups, text, parts, open_="", close="", sep="", runs=None):
     return f"\u2063{len(groups) - 1}\u2063"
 
 
+NOTE_RE = re.compile(r"\^\[((?:[^\[\]\n]|\[[^\[\]\n]*\])+)\]")          # a footnote (notes.js)
+NOTE_TOK = re.compile("\ue013([^\ue013\ue014]*)\ue014")
+
+
+def note_marks(text: str) -> str:
+    """Footnotes, ^[words], with marks of their own instead of the brackets, so that what reads the citations and the links doesn't mix them up."""
+    if "^[" not in text:
+        return text
+    out, code = [], False
+    for l in text.split("\n"):
+        if re.match(r"^\s*```", l):
+            code = not code
+        elif not code and "^[" in l:
+            l = re.sub(r"`[^`\n]+`|" + NOTE_RE.pattern, lambda m: m.group(0) if m.group(1) is None else f"\ue013{m.group(1)}\ue014", l)
+        out.append(l)
+    return "\n".join(out)
+
+
+def _notes_out(text: str, md: bool) -> str:
+    """The footnotes for the formats without pages: Markdown's own ([^1]) or, in plain text, a list at the end."""
+    notes = []
+
+    def one(m):
+        notes.append(m.group(1).strip())
+        return f"[^{len(notes)}]" if md else f"[{len(notes)}]"
+    text = NOTE_TOK.sub(one, text)
+    if not notes:
+        return text
+    if md:
+        return text.rstrip() + "\n\n" + "\n".join(f"[^{k}]: {t}" for k, t in enumerate(notes, 1)) + "\n"
+    return text.rstrip() + "\n\n# Notes\n\n" + "\n".join(f"[{k}] {t}" for k, t in enumerate(notes, 1)) + "\n"
+
+
 def resolve(text: str, items: dict, style: str = "", groups: list | None = None):
     """Replace [@Smith2020; @Lee2019, p. 4] with (Smith, 2020; Lee et al., 2019, p. 4) – or, for a numbered style, with [1, 2] in order of
     first appearance; a bare @Smith2020 becomes Smith (2020) (or Smith [1]). Returns (text, ordered list of cited item keys)."""
-    text = re.sub(r"<!-- /?authors -->[ \t]*\n?", "", text or "")      # the markers around the author block (submission.py)
+    text = re.sub(r"<!-- /?authors -->[ \t]*\n?", "", note_marks(text or ""))      # the markers around the author block (submission.py)
     by_label = {v: k for k, v in labels(items).items()}
     cited = []
     numbered = bool(style and citations.STYLES.get(style, {}).get("numbered"))
@@ -531,7 +564,7 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
     if place and after.strip():
         L += [after.strip("\n"), ""]
     if word is None:
-        L = [math_back(doclinks.markdown("\n".join(L), links=inline_images), maths)]
+        L = [math_back(doclinks.markdown(_notes_out("\n".join(L), inline_images), links=inline_images), maths)]
     else:          # in the title of a reference
         s, more = math_out("\n".join(L), base=len(maths))
         maths.extend(more)
@@ -608,7 +641,7 @@ def _cite_xml(g: dict) -> str:
 # italics that begin with a bold piece: ***bold** and more*
 _IT_BOLD = r"(?<![\w*])\*(?=\*\*[^\s*])(?:\*\*[^*]+\*\*(?!\*)|\*\*[^*]+\*\*(?=\*(?!\*))|[^*])+(?<!\s)\*(?![\w*])"
 # the inline marks, the ones that can hold others first
-_INLINE = re.compile(r"(`[^`]+`|\{box:" + BOX + r"\}.+?\{/box\}|\{(?:red|orange|green|blue|purple|grey|gray)\}.+?\{/\}|\{(?:[5-9]|[1-9]\d)(?:\.5)?pt\}.+?\{/pt\}|\{font:(?:" + "|".join(LAY_FONTS) + r")\}.+?\{/font\}|==(?:\{\w+\})?.+?==|<u>.+?</u>|<sup>.+?</sup>|<sub>.+?</sub>|~~.+?~~|" + _IT_BOLD + r"|\*\*\*(?!\s)[^*]+\*\*\*"
+_INLINE = re.compile("(\ue013[^\ue013\ue014]*\ue014|" r"`[^`]+`|\{box:" + BOX + r"\}.+?\{/box\}|\{(?:red|orange|green|blue|purple|grey|gray)\}.+?\{/\}|\{(?:[5-9]|[1-9]\d)(?:\.5)?pt\}.+?\{/pt\}|\{font:(?:" + "|".join(LAY_FONTS) + r")\}.+?\{/font\}|==(?:\{\w+\})?.+?==|<u>.+?</u>|<sup>.+?</sup>|<sub>.+?</sub>|~~.+?~~|" + _IT_BOLD + r"|\*\*\*(?!\s)[^*]+\*\*\*"
                      r"|\*\*(?!\s)(?:\*[^*]+\*|[^*])+?\*\*(?!\*)|\*\*.+?\*\*|(?<![\w*])\*(?!\s)(?:\*\*.+?\*\*|[^*])+?(?<!\s)\*(?![\w*]))")
 _FILL = {"yellow": "FFF59D", "green": "BFF0C2", "blue": "BFE0FF", "pink": "FFC9E3", "orange": "FFD3A1"}
 
@@ -630,7 +663,10 @@ def _runs(s: str, fmt: dict | None = None) -> str:
         fm = FONT_RE.fullmatch(part)
         bm = BOX_RE.fullmatch(part)
         hm = re.match(r"^==(?:\{(yellow|green|blue|pink|orange)\})?(.+?)==$", part)
-        if part.startswith("`") and part.endswith("`") and len(part) > 2:
+        if part[0] == "\ue013":          # a footnote: its number here, its words in footnotes.xml
+            _W.setdefault("notes", []).append(_runs(part[1:-1].strip()))
+            out.append(f'<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteReference w:id="{len(_W["notes"])}"/></w:r>')
+        elif part.startswith("`") and part.endswith("`") and len(part) > 2:
             out.append(_leaf(part[1:-1], {**fmt, "rFonts": 'w:ascii="Courier New" w:hAnsi="Courier New"'}))
         elif cm:
             out.append(_runs(cm.group(2), {**fmt, "color": f'w:val="{TEXT_COLORS[cm.group(1)]}"'}))
@@ -1326,10 +1362,21 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
     n0 = body.index(SECTION) if SECTION in body else -1
     body = [tab_end.replace("@@", first if k == n0 else begin % 1) if x == SECTION else x for k, x in enumerate(body)]
     sect = sect.replace("@@", begin % 1 if n0 >= 0 else first)
+<<<<<<< Updated upstream
     inner = _links("".join(body), "" if (opts.get("lay") or {}).get("lnk") == "plain" else LINK_COLOR)
     if "comments" in rev:
         inner = review.finish(inner, rev["comments"], rev["authors"], rev.get("mode") == "color", rev["date"])
     doc = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {ns}><w:body>{inner}{sect}</w:body></w:document>')
+=======
+    doc = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {ns}><w:body>{_links("".join(body), "" if (opts.get("lay") or {}).get("lnk") == "plain" else LINK_COLOR)}{sect}</w:body></w:document>')
+    notes = _W.get("notes") or []
+    hue = "" if (opts.get("lay") or {}).get("lnk") == "plain" else LINK_COLOR
+    foot = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:footnotes {ns}>'
+            '<w:footnote w:type="separator" w:id="-1"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:separator/></w:r></w:p></w:footnote>'
+            '<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>'
+            + "".join(f'<w:footnote w:id="{k}"><w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr><w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r>'
+                      f'<w:r><w:t xml:space="preserve"> </w:t></w:r>{_links(x, hue)}</w:p></w:footnote>' for k, x in enumerate(notes, 1)) + "</w:footnotes>") if notes else ""
+>>>>>>> Stashed changes
     ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
     blue, line_ = lay.get("hd") == "blue" and not G, lay.get("hd") == "line" and not G
@@ -1370,14 +1417,20 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
               + (style("IndexTitle", "Index Title", big(3) if G else sz(24 if small else 31), True, before=200) + "".join(
                   f'<w:style w:type="paragraph" w:styleId="{sid}"><w:name w:val="{name}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="39"/><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="{twips}"/></w:tabs>'
                   f'<w:spacing w:after="60"/><w:ind w:left="{ind}" w:right="567"/><w:jc w:val="left"/></w:pPr></w:style>'
-                  for sid, name, ind in [(f"TOC{k}", f"toc {k}", 240 * (k - 1)) for k in range(1, 5)] + [("TableofFigures", "table of figures", 0)]) if has_ix else "") + "</w:styles>")
+                  for sid, name, ind in [(f"TOC{k}", f"toc {k}", 240 * (k - 1)) for k in range(1, 5)] + [("TableofFigures", "table of figures", 0)]) if has_ix else "")
+              + (f'<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="20" w:line="240" w:lineRule="auto"/><w:jc w:val="left"/></w:pPr><w:rPr><w:sz w:val="{int(round(hs * .84))}"/></w:rPr></w:style>'
+                 '<w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"/><w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>' if notes else "") + "</w:styles>")
     ct = ('<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
           '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
           '<Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Default Extension="gif" ContentType="image/gif"/><Default Extension="webp" ContentType="image/webp"/>'
           '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
           '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
           + ('<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>')
+<<<<<<< Updated upstream
           + ("".join(f'<Override PartName="/word/{k}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{k}+xml"/>' for k in notes))
+=======
+          + ('<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>' if notes else '')
+>>>>>>> Stashed changes
           + (f'<Override PartName="/word/{hf}er1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{hf}er+xml"/>' if opts.get("pages") else '') + '</Types>')
     rels = ('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
@@ -1386,6 +1439,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
              + (f'<Relationship Id="rIdFtr" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{hf}er" Target="{hf}er1.xml"/>' if opts.get("pages") else '')
              + "".join(f'<Relationship Id="rIdImg{k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/img{k}.{mt.split("/")[1].replace("jpeg", "jpeg")}"/>' for k, (mt, _) in enumerate(media, 1))
              + "".join(f'<Relationship Id="rIdLnk{k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="{escape(u, {chr(34): "&quot;"})}" TargetMode="External"/>' for k, u in enumerate(_W["links"]) if u[0] != "#")
+             + ('<Relationship Id="rIdFn" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/>' if notes else '')
              + ('<Relationship Id="rIdSet" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>')
              + "".join(f'<Relationship Id="rId_{k}" Type="http://schemas.{"openxmlformats.org/officeDocument/2006" if k == "comments" else "microsoft.com/office/2011"}/relationships/{k}" Target="{k}.xml"/>' for k in notes)
              + '</Relationships>')
@@ -1396,9 +1450,14 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         z.writestr("word/document.xml", doc)
         z.writestr("word/styles.xml", styles)
         up = '<w:updateFields w:val="true"/>' if has_ix and opts.get("pages") else ""          # Word asks to update the page numbers of the lists when it opens the file; the space after a paragraph and the one before the next add up
+<<<<<<< Updated upstream
         z.writestr("word/settings.xml", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings {ns}>{up}<w:compat><w:doNotUseHTMLParagraphAutoSpacing/></w:compat></w:settings>')
         for k, x in notes.items():
             z.writestr(f"word/{k}.xml", x)
+=======
+        pr = '<w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr>' if notes else ""
+        z.writestr("word/settings.xml", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings {ns}>{up}{pr}<w:compat><w:doNotUseHTMLParagraphAutoSpacing/></w:compat></w:settings>')
+>>>>>>> Stashed changes
         if opts.get("pages"):
             field = lambda f: (f'<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> {f} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>'
                                '<w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>')
@@ -1406,6 +1465,9 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             z.writestr(f"word/{hf}er1.xml", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:{tag} {ns}><w:p><w:pPr><w:jc w:val="{"right" if pn in ("br", "tr") else "center"}"/></w:pPr>'
                        + field("PAGE") + ('<w:r><w:t xml:space="preserve"> / </w:t></w:r>' + field(pages) if lay.get("ptot") else "") + f"</w:p></w:{tag}>")
         z.writestr("word/_rels/document.xml.rels", drels)
+        if notes:
+            z.writestr("word/footnotes.xml", foot)
+            z.writestr("word/_rels/footnotes.xml.rels", drels[:drels.index("<Relationship ")] + "".join(re.findall(r'<Relationship Id="rIdLnk[^>]*/>', drels)) + "</Relationships>")
         for k, (mt, raw) in enumerate(media, 1):
             z.writestr(f"word/media/img{k}.{mt.split('/')[1]}", raw)
     return buf.getvalue()
