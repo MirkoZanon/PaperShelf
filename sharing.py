@@ -1054,13 +1054,24 @@ def doc_image(st, did, iid):
     return (i["mime"], base64.b64decode(i["b64"])) if i and not i.get("gone") else None
 
 
+def is_diagram(i) -> bool:
+    """A picture drawn in PaperShelf (static/diagram.js): what it is made of is in a tEXt block, right after the header of the PNG."""
+    try:
+        return base64.b64decode(i["b64"][:84])[37:].startswith(b"tEXtpapershelf-diagram\0")
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def live_images(d) -> dict:
     return {k: v for k, v in (d.get("img") or {}).items() if not v.get("gone")}
 
 
 def _validate_imgs(raw) -> dict:
     out = {}
-    for iid, i in list((raw if isinstance(raw, dict) else {}).items())[:DOC_LIMITS["imgs"] * 4]:
+    # the pictures first, then the markers of the removed ones, from the latest: many of those (a diagram changed many times) never push a picture out
+    raw = {k: i for k, i in (raw if isinstance(raw, dict) else {}).items() if isinstance(i, dict)}
+    order = sorted(raw.items(), key=lambda kv: str(kv[1].get("at") or ""), reverse=True)
+    for iid, i in sorted(order, key=lambda kv: bool(kv[1].get("gone")))[:DOC_LIMITS["imgs"] * 4]:
         if not isinstance(i, dict):
             continue
         if i.get("gone"):          # a removed picture: only the marker travels

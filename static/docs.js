@@ -659,6 +659,7 @@ const Docs = (() => {
   }
   /* ---- the menus of the toolbar. They open inside it, so their buttons work like the ones of the bar (data-fmt, data-al, data-tbl…) */
   const LIST_ICON = svgI('M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01');
+  const DG_ICON = svgI('M4 4h7v5H4zM13 15h7v5h-7zM7.5 9v8.500H13');
   const TAB_ICON = svgI('M4 8h16v11H4zM4 8V5h7v3');
   const TAB_TIP = 'Add a tab: a separate page of this document, for a section, a part of a proposal or someone&#39;s contribution, as in Google Docs. Word and PDF put the tabs together, each on a new page.';
   const tmBtn = (k, inner, title, cls = '', hidden = false) => `<span class="dx-tm" data-tmbox="${k}" ${hidden ? 'hidden' : ''}><button data-tm="${k}" class="${cls}" title="${title}" aria-label="${title}" aria-haspopup="menu" aria-expanded="false">${inner}<i class="ar">▾</i></button></span>`;
@@ -671,9 +672,9 @@ const Docs = (() => {
     more: () => [['data-fmt="sup"', 'x<sup>2</sup>', 'Superscript', MOD + '+.'], ['data-fmt="sub"', 'x<sub>2</sub>', 'Subscript', MOD + '+,'], ['data-fmt="strike"', '<s>S</s>', 'Strikethrough'], ['data-fmt="code"', '<code>&lt;/&gt;</code>', 'Code']],
     align: () => ALIGNS.map(([k, l]) => [`data-al="${k}"`, alIcon(k), l]),
     list: () => [['', '', 'Bulleted list', '-'], ...LISTS.filter(x => x[0].startsWith('ul')), ['', '', 'Numbered list', '1.'], ...LISTS.filter(x => x[0].startsWith('ol')), ['data-lt="task"', '☐', 'Checklist', '- [ ]']].map(x => /^(ul|ol):/.test(x[0]) ? [`data-lt="${x[0]}" aria-label="${x[2]}"`, x[1], '', '', x[2]] : x),
-    insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-fmt="link"', ic('link'), 'Link…', '', 'To a figure, a table, a section or something supplementary of this document, or to a web address'], ['data-dx="page-break"', PB_ICON, 'Page break'], ['data-dx-ix="contents"', LIST_ICON, 'Contents', '', 'The index of the document, made from its headings: always up to date, each line is a link'], ['data-dx-ix="list of figures"', ic('image'), 'List of figures', '', 'Made from the captions, as “Figure 1. Its title”'], ['data-dx-ix="list of tables"', ic('table'), 'List of tables', '', 'Made from the captions, as “Table 1. Its title”'], ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
+    insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-fmt="diagram"', DG_ICON, 'Diagram…', '', 'Draw a flowchart or a scheme with shapes and arrows. It goes in the document as a picture, and can be opened again and changed'], ['data-fmt="link"', ic('link'), 'Link…', '', 'To a figure, a table, a section or something supplementary of this document, or to a web address'], ['data-dx="page-break"', PB_ICON, 'Page break'], ['data-dx-ix="contents"', LIST_ICON, 'Contents', '', 'The index of the document, made from its headings: always up to date, each line is a link'], ['data-dx-ix="list of figures"', ic('image'), 'List of figures', '', 'Made from the captions, as “Figure 1. Its title”'], ['data-dx-ix="list of tables"', ic('table'), 'List of tables', '', 'Made from the captions, as “Table 1. Its title”'], ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
     table: () => [['data-tbl="addrow"', '+', 'Row below'], ['data-tbl="addcol"', '+', 'Column after'], ['data-tbl="delrow"', '−', 'Delete this row'], ['data-tbl="delcol"', '−', 'Delete this column'], ['data-tbl="fmt"', '', 'Line up the columns'], ['data-dx-cap="tab"', ic('pen'), 'Caption…', '', 'The name, the title and the explanation of the table, over it'], ['data-tbl="auto"', '↔', 'Automatic sizes', '', 'Drag the borders of the table to resize its columns and rows. This gives them their automatic sizes back'], ['data-tbl="deltable"', ic('trash'), 'Delete the table']],
-    pic: () => [...[25, 50, 75, 100].map(w => [`data-imw="${w}"`, '', `${w}% of the text`]), ['data-imw="0"', '', 'Its own size'], ['data-dx-cap="fig"', ic('pen'), 'Caption…', '', 'The name, the title and the explanation of the picture, under it']],
+    pic: () => [...[25, 50, 75, 100].map(w => [`data-imw="${w}"`, '', `${w}% of the text`]), ['data-imw="0"', '', 'Its own size'], ...(isDg(imgAt($('#dx-text', D.host))?.id) ? [['data-dx="dg-edit"', DG_ICON, 'Edit the diagram…']] : []), ['data-dx-cap="fig"', ic('pen'), 'Caption…', '', 'The name, the title and the explanation of the picture, under it']],
     view: () => [['data-dx="authors"', ic('users'), 'Who wrote what', D.auth ? '✓' : ''], ['data-dx="pasted"', ic('clipboard'), 'Pasted text', D.pasted ? '✓' : '', 'Text that came in by pasting or dropping, as reported by each writer&#39;s own PaperShelf'], ...((D.mode === 'write' || (D.mode === 'suggest' && D.can)) && typeof Rich !== 'undefined' && Rich ? [['data-dx="marks"', '<b>**</b>', 'Formatting marks', plainBox() ? '✓' : '', 'Show the formatting marks (**bold**, # title) in the text, as it is saved. Off: you see the formatting itself.']] : []), ...($('.dx-words', D.host)?.offsetParent ? [] : [['data-dx="count"', ic('note'), 'Word count']])],
   };
   // under its button; where there is no room on the right, its right side stays on the one of the button. Never out of the bars or the window.
@@ -2781,7 +2782,7 @@ ${Links.CSS}`;
   function objPop(ta, x) {
     objOff(); capChipOff(); chipsOff(true); objP.kind = x.kind; objP.f = x.f; const tab = x.kind === 'tab', sug = D.mode === 'suggest', el = document.createElement('div'); el.id = 'dx-objp'; el.className = 'dx-selhl dx-objp'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', tab ? 'This table' : 'This picture');
     const b = (at, h, l, wide = false) => `<button ${at} class="st${wide ? ' wide' : ''}" title="${l}" aria-label="${l}">${h}</button>`, sep = '<span class="dx-selsep"></span>', als = (n, w) => ['left', 'center', 'right'].map(k => b(`data-oa="${k}"`, alIcon(k), `${n} ${w[k]}`)).join('');
-    el.innerHTML = b('data-o="cap"', `${ic('pen')}<span></span>`, 'The name, the title and the explanation', true) + sep
+    const dg = tab ? '' : /img:(\w+)\)/.exec(ta.value.slice(x.f, x.t))?.[1] || ''; el.innerHTML = (isDg(dg) ? b('data-o="dg"', `${DG_ICON}<span>Edit diagram</span>`, 'Open the diagram and change it (or double-click it)', true) : '') + b('data-o="cap"', `${ic('pen')}<span></span>`, 'The name, the title and the explanation', true) + sep
       + (tab ? b('data-ot="addrow"', '+ Row', 'A new row under this one', true) + b('data-ot="delrow"', '− Row', 'Delete this row', true) + (sug ? '' : b('data-ot="addcol"', '+ Column', 'A new column after this one', true) + b('data-ot="delcol"', '− Column', 'Delete this column', true)) + sep + als('This column:', {left: 'left', center: 'centred', right: 'right'}) + b('data-ot="auto"', '↔', 'Automatic sizes of the columns and of the rows')
         : [25, 50, 75, 100].map(w => b(`data-ow="${w}"`, w + '%', `${w}% of the width of the text`, true)).join('') + b('data-ow="0"', 'Own size', 'As large as the picture is', true) + sep + als('Picture', {left: 'on the left', center: 'in the middle', right: 'on the right'}))
       + sep + b('data-o="del"', ic('trash'), tab ? 'Delete the table' : 'Delete the picture');
@@ -2789,7 +2790,7 @@ ${Links.CSS}`;
     el.addEventListener('mousedown', e => e.preventDefault());
     el.addEventListener('click', e => {
       const t = e.target.closest('button'), y = objNow(ta); if (!t || !ta.isConnected || !y) return; const {o, ot, ow, oa} = t.dataset; if (o === 'cap') { objOff(); return y.cap ? editCaption(ta, y) : capForm(ta, y, {keep: ta.selectionStart}); }
-      if (o === 'del') { objOff(); return delThing(ta, y); } if (!(y.f <= ta.selectionStart && ta.selectionStart <= y.t)) { const p = tab ? ta.value.indexOf('|', y.f) + 2 : y.t; ta.setSelectionRange(p, p); }
+      if (o === 'dg') { const m = /!\[[^\]\n]*\]\(img:(\w+)\)/.exec(ta.value.slice(y.f, y.t)); return m && editDiagram(m[1], y.f + m.index); } if (o === 'del') { objOff(); return delThing(ta, y); } if (!(y.f <= ta.selectionStart && ta.selectionStart <= y.t)) { const p = tab ? ta.value.indexOf('|', y.f) + 2 : y.t; ta.setSelectionRange(p, p); }
       if (ot) tblOp(ot); else if (ow != null) imgWidth(+ow); else if (oa) { if (tab) tblOp('al-' + oa); else if (oa !== curAlign(ta)) align(oa); }
       const z = thingNow(ta, objP.kind); if (!z) return objOff(); objP.f = z.f; objMark(); objSoon(); setTimeout(objSoon, 120);
     });
@@ -2845,6 +2846,7 @@ ${Links.CSS}`;
         if (T.kind === 'fig') return pickImage({label: name, keep: to}); const w = ta.value; let e = w.indexOf('\n', to); while (e >= 0 && w.slice(e + 1).split('\n', 1)[0].trim() && !/^(#|<!--)/.test(w.slice(e + 1))) e = w.indexOf('\n', e + 1); if (e < 0) e = w.length;
         const pre = '\n\n', post = /^\n[ \t]*(\n|$)/.test(w.slice(e)) || e === w.length ? '' : '\n'; put(ta, [{at: e, del: 0, ins: pre + TABLE + post}], to); paintSideSoon(); const y = ta.things().find(z => z.f === e + 2); if (y) capForm(ta, y, {label: name, keep: to, auto: true});
       }});
+      if (T.kind === 'fig') items.push({cite: '+ Draw a diagram', title: `${name}, under this paragraph`, run: () => { let to = c; if (!T.num) { const s = `${T.supp ? T.supp + ' ' : ''}${T.word} ${n}`; put(ta, [{at: start, del: c - start, ins: s}], start + s.length); to = start + s.length; } newDiagram({label: name, keep: to}); }});
     }
     if (!items.length) return closePop(); D.pop = {items, sel: -1, ...caretXY(ta, c)}; drawPop();
   }
@@ -2854,9 +2856,10 @@ ${Links.CSS}`;
     if (!e) { const k = D.linkIx?.at.get(id.slice(Links.ID.length)), T = D.R.tabs || [], t = T[k >= 0 ? k : T.length - 1]; if (!t) return; selectTab(t.key); await new Promise(r => setTimeout(r, 250)); e = find(); }
     if (!e) return; const sc = scroller(); sc.scrollTop += e.getBoundingClientRect().top - scTop(sc) - ($('#dx-stick', D.host)?.offsetHeight || 0) - 40; e.classList.add('dx-here'); setTimeout(() => e.classList.remove('dx-here'), 1600);
   }
-  const imgAt = ta => { const v = ta.value, p = ta.selectionStart, ls = v.lastIndexOf('\n', p - 1) + 1, le = v.indexOf('\n', p), m = [...v.slice(ls, le < 0 ? v.length : le).matchAll(/!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(\{\d{1,3}%\})?/g)], x = m.find(y => p - ls >= y.index && p - ls <= y.index + y[0].length) || m[0]; return x ? {at: ls + x.index + x[0].length - (x[1] || '').length, old: x[1] || ''} : null; };
+  const imgAt = ta => { const v = ta.value, p = ta.selectionStart, ls = v.lastIndexOf('\n', p - 1) + 1, le = v.indexOf('\n', p), m = [...v.slice(ls, le < 0 ? v.length : le).matchAll(/!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(\{\d{1,3}%\})?/g)], x = m.find(y => p - ls >= y.index && p - ls <= y.index + y[0].length) || m[0]; return x ? {at: ls + x.index + x[0].length - (x[1] || '').length, old: x[1] || '', from: ls + x.index, id: /img:(\w+)/.exec(x[0])[1]} : null; };
   function imgWidth(w) {
     const ta = $('#dx-text', D.host), x = ta && D.can && imgAt(ta); if (!x) return;
+    if (!w && isDg(x.id)) return void fetch(`${base()}/${q(D.id)}/images/${x.id}`).then(r => r.arrayBuffer()).then(b => { const d = Diagram.read(b), y = d && ta.isConnected && imgAt(ta); if (y?.id === x.id) imgWidth(Diagram.percent(Diagram.svg(d).w)); }).catch(() => {});      // it is saved larger than it is, to be sharp
     const ins = w ? `{${w}%}` : ''; if (ins === x.old) return;
     const p = x.at + ins.length; put(ta, [{at: x.at, del: x.old.length, ins}], p); tblTools();
   }
@@ -3336,6 +3339,7 @@ ${Links.CSS}`;
   // a picture: shrunk here (max 1200 px, about 200 KB), stored inside the group's document, shown as ![name](img:id)
   async function shrink(file) {
     if (!/^image\/(jpeg|png|gif|webp)$/.test(file.type)) throw new Error('Only JPEG, PNG, GIF and WebP pictures can be inserted.');
+    if (file.type === 'image/png' && file.size <= 240000 && Diagram.read(await file.arrayBuffer())) return file;      // a diagram stays as it is, so that it can be opened again
     const bmp = await createImageBitmap(file).catch(() => null);
     if (!bmp) throw new Error('This picture could not be read.');
     if (file.size <= 200000 && bmp.width <= 1600 && bmp.height <= 1600) return file;
@@ -3349,29 +3353,54 @@ ${Links.CSS}`;
     }
     throw new Error('This picture is too detailed to fit. Try a smaller one.');
   }
+  /* ---- diagrams (diagram.js): pictures that can be opened again. A changed diagram is a new picture: the one before stays for Undo, and goes away when its room is needed */
+  const isDg = id => !!(D.R?.images || []).find(i => i.id === id)?.dg;
+  const oldDiagrams = (but = []) => { const all = D.R.F.text + ' ' + JSON.stringify(D.R.comments || []); return (D.R.images || []).filter(i => i.dg && i.mine && !but.includes(i.id) && !all.includes(`img:${i.id}`)); };
+  async function postImage(name, blob, but = []) {
+    const send = () => api(`${base()}/${q(D.id)}/images?name=${encodeURIComponent(name)}`, {method: 'POST', raw: blob});
+    for (;;) { try { return await send(); } catch (err) { const o = /as many pictures/.test(err.message) ? oldDiagrams(but)[0] : null; if (!o) throw err; absorb(await api(`${base()}/${q(D.id)}/images/${o.id}`, {method: 'DELETE'})); } }
+  }
+  async function dropOldDiagrams() { try { for (const o of oldDiagrams()) absorb(await api(`${base()}/${q(D.id)}/images/${o.id}`, {method: 'DELETE'})); } catch (err) { toast(err.message, 'error'); } paintSide(); }
+  const toText = () => $('#dx-text', D.host)?.focus({preventScroll: true});
+  function newDiagram(cap = {}) {
+    if (!D.can) return; if (!edMode()) return toast('Switch to Edit to add a diagram.'); objOff(); closePop(); const doc = D.id;
+    Diagram.open({back: toText, save: async p => { if (D.id !== doc || !$('#dx-text', D.host)) throw new Error('The document was closed: open it again to add the diagram.'); await insertImage(new File([p.blob], Diagram.nameOf(p.data) + '.png', {type: 'image/png'}), {...cap, raw: true, pc: Diagram.percent(p.w)}); }});
+  }
+  async function editDiagram(id, from = null) {
+    const ta = $('#dx-text', D.host), doc = D.id; if (!ta || !D.can || !edMode()) return toast('Switch to Edit to change a diagram.'); objOff(); let data = null;
+    try { data = Diagram.read(await (await fetch(`${base()}/${q(D.id)}/images/${id}`)).arrayBuffer()); } catch { /* said below */ } if (!data) return toast('This diagram could not be opened.', 'error'); if (D.id !== doc) return;
+    Diagram.open({data, isNew: false, back: toText, save: async p => {
+      if (D.id !== doc || !$('#dx-text', D.host)) throw new Error('The document was closed: open it again to save the diagram.'); const r = await postImage(Diagram.nameOf(p.data), p.blob, [id]); absorb(r); const t = $('#dx-text', D.host), v = t.value;
+      const all = [...v.matchAll(new RegExp(`!\\[([^\\]\\n]*)\\]\\(img:${id}\\)(?:\\{(\\d{1,3})%\\})?`, 'g'))], near = from == null ? all : all.sort((a, b) => Math.abs(a.index - from) - Math.abs(b.index - from)).slice(0, 1);      // the one that was clicked; from Pictures: all of them
+      if (!near.length) { if (from == null) toast('The diagram is saved in Pictures.'); else { insertAtCursor(`\n\n![${Diagram.nameOf(p.data)}](img:${r.image}){${Diagram.percent(p.w)}%}\n\n`); toast('The diagram had been taken out of the text: it is at the cursor now.', 'info', 6000); } paintSide(); return; }
+      const ed = near.sort((a, b) => a.index - b.index).map(m => { const w = m[2] ? Math.min(100, Math.max(5, Math.round(m[2] * p.w / (p.was?.w || p.w)))) : 0; return {at: m.index, del: m[0].length, ins: `![${/^Diagram\b/.test(m[1]) ? Diagram.nameOf(p.data) : m[1]}](img:${r.image})${w ? `{${w}%}` : ''}`}; });      // the text in it keeps its size
+      put(t, ed, near[0].index + ed[0].ins.length); paintSide(); tblTools();
+    }});
+  }
   async function insertImage(file, cap = {}) {
     if (!D.can) return;
     if (!edMode()) { toast('Switch to Edit to insert pictures.'); return; }
     try {
-      const blob = await shrink(file);
+      const blob = cap.raw ? file : await shrink(file); if (!cap.raw && blob === file && /png/.test(file.type)) { const x = Diagram.read(await file.arrayBuffer()); if (x) cap = {...cap, pc: Diagram.percent(Diagram.svg(x).w)}; }
       const name = (file.name || 'picture').replace(/\.[^.]+$/, '').replace(/[\[\]()\n]/g, ' ').trim().slice(0, 60) || 'picture';
-      const r = await api(`${base()}/${q(D.id)}/images?name=${encodeURIComponent(name)}`, {method: 'POST', raw: blob});
+      const r = await postImage(name, blob);
       absorb(r); paintSide();
       const ta = $('#dx-text', D.host); let e = ta.selectionEnd; if (ta.selectionStart === e) { const t = ta.value; let nl = t.indexOf('\n', e); e = nl < 0 ? t.length : nl; while (t.slice(t.lastIndexOf('\n', e - 1) + 1, e).includes('|') && e < t.length) { nl = t.indexOf('\n', e + 1); e = nl < 0 ? t.length : nl; } ta.setSelectionRange(e, e); }   // a picture goes on its own line, after the current one
-      const v = ta.value, s = ta.selectionStart, pre = s && v[s - 1] !== '\n' ? '\n\n' : '', md = `${pre}![${name}](img:${r.image})${cap.keep != null && (e = v.slice(ta.selectionEnd), !e.trim() || e.startsWith('\n\n')) ? '' : '\n\n'}`;
-      const back = cap.keep != null && ta.rich ? s : null; insertAtCursor(md); toast('Picture added.');
+      const v = ta.value, s = ta.selectionStart, pre = s && v[s - 1] !== '\n' ? '\n\n' : '', md = `${pre}![${name}](img:${r.image})${cap.pc ? `{${cap.pc}%}` : ''}${cap.keep != null && (e = v.slice(ta.selectionEnd), !e.trim() || e.startsWith('\n\n')) ? '' : '\n\n'}`;
+      const back = cap.keep != null && ta.rich ? s : null; insertAtCursor(md); toast(cap.raw ? 'Diagram added.' : 'Picture added.');
       if (ta.rich && ta.isConnected) { const x = ta.things().find(y => y.kind === 'fig' && y.f <= s + pre.length && s + pre.length <= y.t); if (x) capForm(ta, x, {label: cap.label, keep: back ?? ta.selectionStart, auto: true}); }
-    } catch (err) { toast(err.message, 'error'); }
+    } catch (err) { if (cap.raw) throw err; toast(err.message, 'error'); }
   }
   function pickImage(cap) {
     const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/jpeg,image/png,image/gif,image/webp';
     i.onchange = () => i.files[0] && insertImage(i.files[0], cap); i.click();
   }
   function mediaHtml() {
-    const R = D.R, used = id => R.F.text.includes(`img:${id}`);
-    return `<p class="muted small">Pictures are stored inside the document, so everybody in the group sees them (12 pictures, 2 MB at most). Use <b>Insert ▸ Picture</b> in the toolbar, or paste or drop an image into the text.</p>
-      ${(R.images || []).map(i => `<div class="dx-media"><img src="${base()}/${q(D.id)}/images/${i.id}" alt=""><div><b>${esc(i.name || 'picture')}</b><small>${Math.round(i.n / 1024)} KB${used(i.id) ? ' · used in the text' : ' · not used in the text'}</small>
-        <div class="dx-row">${D.can && D.mode === 'write' ? `<button class="btn small" data-dx-imgins="${i.id}|${esc(i.name || 'picture')}">Insert again</button>` : ''}${D.can ? `<button class="btn small" data-dx-imgdel="${i.id}" title="Delete this picture${used(i.id) ? ' (it is also removed from the text)' : ''}">${ic('trash')}Delete</button>` : ''}</div></div></div>`).join('') || '<p class="muted small dx-none">No pictures yet.</p>'}`;
+    const R = D.R, used = id => R.F.text.includes(`img:${id}`), old = D.can && D.mode === 'write' ? oldDiagrams() : [], hid = new Set(old.map(i => i.id));
+    return `<p class="muted small">Pictures are stored inside the document, so everybody in the group sees them (12 pictures, 2 MB at most). Use <b>Insert ▸ Picture</b> in the toolbar, or paste or drop an image into the text. <b>Insert ▸ Diagram</b> draws a flowchart or a scheme.</p>
+      ${old.length ? `<p class="small">${old.length === 1 ? 'One earlier version of a diagram is' : old.length + ' earlier versions of diagrams are'} kept for Undo, until the room is needed. <button class="btn small" data-dx="dg-old">Delete ${old.length === 1 ? 'it' : 'them'}</button></p>` : ''}
+      ${(R.images || []).filter(i => !hid.has(i.id)).map(i => `<div class="dx-media"><img src="${base()}/${q(D.id)}/images/${i.id}" alt=""><div><b>${esc(i.name || 'picture')}</b><small>${Math.round(i.n / 1024)} KB${used(i.id) ? ' · used in the text' : ' · not used in the text'}</small>
+        <div class="dx-row">${D.can && D.mode === 'write' ? `<button class="btn small" data-dx-imgins="${i.id}|${esc(i.name || 'picture')}">Insert again</button>${i.dg ? `<button class="btn small" data-dx-dg="${i.id}">${ic('pen')}Edit diagram</button>` : ''}` : ''}${D.can ? `<button class="btn small" data-dx-imgdel="${i.id}" title="Delete this picture${used(i.id) ? ' (it is also removed from the text)' : ''}">${ic('trash')}Delete</button>` : ''}</div></div></div>`).join('') || '<p class="muted small dx-none">No pictures yet.</p>'}`;
   }
   async function deletePicture(id) {
     const ta = $('#dx-text', D.host), re = new RegExp(`!\\[[^\\]\\n]*\\]\\(img:${id}\\)\\n{0,2}`, 'g'), inUse = D.R.F.text.includes(`img:${id}`);
@@ -4393,6 +4422,7 @@ ${Links.CSS}`;
     host.addEventListener('keydown', e => { if (e.target.matches?.('[data-rbox]') && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('[data-dx-rsend]', host)?.click(); }
       if (e.target.matches?.('[data-ebox]') && !e.isComposing && (e.key === 'Escape' || e.key === 'Enter' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); e.stopPropagation(); $(e.key === 'Escape' ? '[data-dx-edcancel]' : '[data-dx-edsave]', host)?.click(); } });
     host.addEventListener('mousedown', e => { if (e.target.closest('.dx-words, .dx-zoom, .dx-findbtn, [data-dx=comment-add], [data-dx=suggest-add]')) e.preventDefault(); });   // keep the selection
+    host.addEventListener('dblclick', e => { const n = e.target.closest('.dx-r-img'), tx = n && inTx(n) ? theTx(n) : null; if (!tx?.rich || !D.can || !edMode()) return; const p = tx.placeOf(n), m = [...tx.value.matchAll(/!\[[^\]\n]*\]\(img:([0-9a-f]{16})\)/g)].find(y => y.index <= p && p <= y.index + y[0].length + 6); if (m && isDg(m[1])) { e.preventDefault(); editDiagram(m[1], m.index); } });
     host.addEventListener('dblclick', e => { const b = e.target.closest('.dx-tab.on [data-dx-tab]'); if (b && D.can && D.R && !D.R.gone) { e.preventDefault(); renameTab(D.R.tabs.findIndex(t => t.key === b.dataset.dxTab)); } });
     document.addEventListener('selectionchange', () => { if (D.host && document.contains(D.host)) countSoon(); });
     host.addEventListener('input', subInput); host.addEventListener('change', subInput);
@@ -4583,11 +4613,12 @@ ${Links.CSS}`;
       const tb = t.closest('[data-tbl]')?.dataset.tbl; if (tb) return tblOp(tb);
       const lt = t.closest('[data-lt]')?.dataset.lt; if (lt) return listType(lt);
       const fmt = t.closest('[data-fmt]')?.dataset.fmt;
-      if (fmt) { if (fmt === 'comment') return newBox('comment'); if (fmt === 'cite') return openCiteTab(); if (fmt === 'image') return pickImage(); return wrap(fmt); }
+      if (fmt) { if (fmt === 'comment') return newBox('comment'); if (fmt === 'cite') return openCiteTab(); if (fmt === 'image') return pickImage(); if (fmt === 'diagram') { tmOff(); return newDiagram(); } return wrap(fmt); }
       const imi = t.closest('[data-dx-imgins]')?.dataset.dxImgins; if (imi) { const [id, nm] = imi.split('|'); const ta = $('#dx-text', host); if (ta) { const v = ta.value, s2 = ta.selectionStart; insertAtCursor(`${s2 && v[s2 - 1] !== '\n' ? '\n\n' : ''}![${nm}](img:${id})\n\n`); } return; }
       if (t.closest('[data-dx="refcheck-online"]')) return checkOnline();
       const rtg = t.closest('[data-dx-rtoggle]')?.dataset.dxRtoggle; if (rtg) { D.rcOpen = D.rcOpen || new Set(); D.rcOpen.has(rtg) ? D.rcOpen.delete(rtg) : D.rcOpen.add(rtg); paintSide(); return; }
       const rfl = t.closest('[data-dx-rfill]')?.dataset.dxRfill; if (rfl) return fillRef(rfl);
+      const dge = t.closest('[data-dx-dg]')?.dataset.dxDg; if (dge) return editDiagram(dge); if (t.closest('[data-dx="dg-edit"]')) { tmOff(); const x = imgAt($('#dx-text', host)); return x && editDiagram(x.id, x.from); } if (t.closest('[data-dx="dg-old"]')) return dropOldDiagrams();
       const imd = t.closest('[data-dx-imgdel]')?.dataset.dxImgdel; if (imd) { await deletePicture(imd); return; }
       const rl = t.closest('[data-dx-reflib]'); if (rl) return editRef(rl.dataset.dxReflib);
       const cd = t.closest('[data-dx-cdrop]'); if (cd) { const tx = $('#dx-text', host); if (tx) dropCite(tx, citeAt(tx), +cd.dataset.dxCdrop); return; }

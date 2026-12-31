@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.66 – 2026-12-31
+- **Diagrams in documents**: **Insert ▸ Diagram** draws a flowchart or a scheme with shapes and arrows. Start from a template (steps, flowchart, participants as in CONSORT, literature search as in PRISMA, hierarchy, cycle) or from one shape: click the round arrows around it to add the next one, or drag them to connect it to another. Type to write in it.
+- **Arrows follow the shapes** when you move them. They can have corners, be straight or curved, dashed, have a word on them, or end with a bar (*inhibits*).
+- **Change it at any time**: double-click the diagram, or click it and choose *Edit diagram*. It is saved as a picture, so caption, links, width, Preview, PDF and Word work as for the other pictures, and the group sees it too. In an older version it is a normal picture.
+- When you type *Fig* in the text, *Draw a diagram* is among the suggestions.
+
 ## 4.65 – 2026-12-31
 - **Superscript and subscript**: cm², H₂O, 10⁻³. They are in the menu after **U** and in **⋯** over the selected text, or press **Ctrl/⌘ + .** and **Ctrl/⌘ + ,**. They are the same in Edit, Suggest, Preview, PDF and Word, and text pasted from Word or a web page keeps them.
 - **Find and replace**: the lens in the toolbar now has **Replace** (or **Ctrl + H**, on a Mac **⌘ + Shift + H**): one at a time, or all those in the tab together. Bold, links and colors stay as they are, *cat ▸ dog* also turns *Cat* into *Dog*, citations are not touched, and one **Ctrl/⌘ + Z** takes everything back. In Suggest each replacement becomes a suggestion.
