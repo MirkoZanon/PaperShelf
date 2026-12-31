@@ -65,10 +65,13 @@ const Docs = (() => {
      line is the first tab. The editor shows one tab at a time: R.F is the whole text, R.B the tab on screen (the same
      fields as build(), with the offsets of the tab). */
   const AL_MARK = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
-  const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\})?|\{(?:left|center|right|justify)\})|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%\}|()\{panels:[\w %]+\}|^()<!-- (?:page break|references|(?:contents(?: [1-4])?|list of (?:figures|tables|abbreviations))(?: without: [^\n>]+)?|box: [\w ]+|\/box|\/?landscape) -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
+  const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\})?|\{(?:left|center|right|justify)\})|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%[^{}\n]{0,60}\}|()\{panels:[\w %]+\}|^()<!-- (?:page break|references|(?:contents(?: [1-4])?|list of (?:figures|tables|abbreviations))(?: without: [^\n>]+)?|box: [\w ]+|\/box|\/?landscape) -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
   const noMarks = t => String(t || '').replace(MARKS_G, '$1');
   const ALIGNS = [['left', 'Align left'], ['center', 'Centre'], ['right', 'Align right'], ['justify', 'Justify: both margins straight']];
   const svgI = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+  const CROP_ICON = svgI('M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14');
+  const PLACES = [['center', 'By itself, in the middle: the caption is as wide as the page'], ['left', 'On the left, with the text around it: the caption is as wide as the picture'], ['right', 'On the right, with the text around it: the caption is as wide as the picture'], ['in', 'In a line of the text, like a word']];
+  const placeIcon = k => svgI({center: 'M4 4h16M8 8h8v8H8zM4 20h16', left: 'M4 6h8v8H4zM15 6h5M15 10h5M15 14h5M4 18h16', right: 'M12 6h8v8h-8zM4 6h5M4 10h5M4 14h5M4 18h16', in: 'M4 5h16M4 19h16M3 12h4M17 12h4M9.5 9h5v6h-5z'}[k]);
   const alIcon = k => svgI({left: 'M4 6h16M4 10h10M4 14h16M4 18h10', center: 'M4 6h16M7 10h10M4 14h16M7 18h10', right: 'M4 6h16M10 10h10M4 14h16M10 18h10', justify: 'M4 6h16M4 10h16M4 14h16M4 18h16'}[k === 'dec' ? 'right' : k]);
   const OL_ICON = svgI('M4 6h11M8 11h11M8 16h11M4 20h7'), BOX_ICON = svgI('M6 5h12a2.5 2.5 0 0 1 2.5 2.5v9A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5v-9A2.5 2.5 0 0 1 6 5zM7.5 10h9M7.5 14h6'), LD_ICON = svgI('M3 6h18v12H3zM7 10h10M7 14h6'), PB_ICON = svgI('M6 9V4h12v5M6 15v5h12v-5M3 12h3M9 12h2M14 12h2M19 12h2'), LAY_ICON = svgI('M5 4h14v16H5zM8 8h8M8 11h8M8 14h5');
   const TAB_RE = /^<!-- tab: (.*?) -->$/;
@@ -673,9 +676,9 @@ const Docs = (() => {
     more: () => [['data-fmt="sup"', 'x<sup>2</sup>', 'Superscript', MOD + '+.'], ['data-fmt="sub"', 'x<sub>2</sub>', 'Subscript', MOD + '+,'], ['data-fmt="strike"', '<s>S</s>', 'Strikethrough'], ['data-fmt="code"', '<code>&lt;/&gt;</code>', 'Code']],
     align: () => ALIGNS.map(([k, l]) => [`data-al="${k}"`, alIcon(k), l]),
     list: () => [['', '', 'Bulleted list', '-'], ...LISTS.filter(x => x[0].startsWith('ul')), ['', '', 'Numbered list', '1.'], ...LISTS.filter(x => x[0].startsWith('ol')), ['data-lt="task"', '☐', 'Checklist', '- [ ]']].map(x => /^(ul|ol):/.test(x[0]) ? [`data-lt="${x[0]}" aria-label="${x[2]}"`, x[1], '', '', x[2]] : x),
-    insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-dx="blocks"', ic('table'), 'Tables for a proposal…', '', 'Work packages, deliverables, milestones, risks, person-months, budget with its totals, time plan: ready to fill in'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-dx="panels"', '<b>AB</b>', 'Figure with panels…', '', 'Choose two or more pictures: they go side by side, as A, B, C, with one caption'], ['data-fmt="diagram"', DG_ICON, 'Diagram…', '', 'Draw a flowchart or a scheme with shapes and arrows. It goes in the document as a picture, and can be opened again and changed'], ['data-fmt="math"', '<i class="mx-ic">∑</i>', 'Formula…', MOD + '+Alt+E', 'A mathematical formula: with buttons, or written in LaTeX. Click one in the text to change it'], ['data-fmt="link"', ic('link'), 'Link…', '', 'To a figure, a table, a section or something supplementary of this document, or to a web address'], ['data-dx="footnote"', '<b>a<sup>1</sup></b>', 'Footnote…', MOD + '+Alt+F', 'A note at the foot of the page, with its number'], ['data-dx="page-break"', PB_ICON, 'Page break'], ['data-dx="landscape"', LD_ICON, 'Landscape page', '', 'Turns the table or the figure with the cursor, or the selected text, on a page on its side: more room for something wide. Again: back upright'], ['data-dx-ix="contents"', LIST_ICON, 'Contents', '', 'The index of the document, made from its headings: always up to date, each line is a link'], ['data-dx-ix="list of figures"', ic('image'), 'List of figures', '', 'Made from the captions, as “Figure 1. Its title”'], ['data-dx-ix="list of tables"', ic('table'), 'List of tables', '', 'Made from the captions, as “Table 1. Its title”'], ['data-dx-ix="list of abbreviations"', '<b>Ab</b>', 'List of abbreviations', '', 'Made from the text: each one that is explained like “event-related potentials (ERPs)”'], ...(D.mode === 'write' ? [['data-dx="renum"', '<b>1·2</b>', 'Renumber figures and tables', '', 'Numbers the captions again in the order of the text, from 1, together with every “Fig. 2” in the text']] : []), ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
+    insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-dx="blocks"', ic('table'), 'Tables for a proposal…', '', 'Work packages, deliverables, milestones, risks, person-months, budget with its totals, time plan: ready to fill in'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-dx="panels"', '<b>AB</b>', 'Figure with panels…', '', 'Choose two or more pictures: they go side by side, as A, B, C, with one caption'], ['data-dx="collage"', '<b>▦</b>', 'Collage of pictures…', '', 'Several pictures put together in one, each with its own shape. It counts as one of the pictures of the document'], ['data-fmt="diagram"', DG_ICON, 'Diagram…', '', 'Draw a flowchart or a scheme with shapes and arrows. It goes in the document as a picture, and can be opened again and changed'], ['data-fmt="math"', '<i class="mx-ic">∑</i>', 'Formula…', MOD + '+Alt+E', 'A mathematical formula: with buttons, or written in LaTeX. Click one in the text to change it'], ['data-fmt="link"', ic('link'), 'Link…', '', 'To a figure, a table, a section or something supplementary of this document, or to a web address'], ['data-dx="footnote"', '<b>a<sup>1</sup></b>', 'Footnote…', MOD + '+Alt+F', 'A note at the foot of the page, with its number'], ['data-dx="page-break"', PB_ICON, 'Page break'], ['data-dx="landscape"', LD_ICON, 'Landscape page', '', 'Turns the table or the figure with the cursor, or the selected text, on a page on its side: more room for something wide. Again: back upright'], ['data-dx-ix="contents"', LIST_ICON, 'Contents', '', 'The index of the document, made from its headings: always up to date, each line is a link'], ['data-dx-ix="list of figures"', ic('image'), 'List of figures', '', 'Made from the captions, as “Figure 1. Its title”'], ['data-dx-ix="list of tables"', ic('table'), 'List of tables', '', 'Made from the captions, as “Table 1. Its title”'], ['data-dx-ix="list of abbreviations"', '<b>Ab</b>', 'List of abbreviations', '', 'Made from the text: each one that is explained like “event-related potentials (ERPs)”'], ...(D.mode === 'write' ? [['data-dx="renum"', '<b>1·2</b>', 'Renumber figures and tables', '', 'Numbers the captions again in the order of the text, from 1, together with every “Fig. 2” in the text']] : []), ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
     table: () => [['data-tbl="addrow"', '+', 'Row below'], ['data-tbl="addcol"', '+', 'Column after'], ['data-tbl="delrow"', '−', 'Delete this row'], ['data-tbl="delcol"', '−', 'Delete this column'], ['data-tbl="merge-right"', '⇥', 'Merge with the cell on the right'], ['data-tbl="merge-down"', '⤓', 'Merge with the cell below'], ['data-tbl="split"', '', 'Split the merged cell'], ['data-tbl="sum"', 'Σ', 'Total of the column', '', 'In this cell: the sum of the numbers above it, always up to date'], ['data-tbl="sumrow"', 'Σ', 'Total of the row', '', 'In this cell: the sum of the numbers on its left, from the second column'], ['data-tbl="al-dec"', '1.0', 'Line up the decimal points', '', 'The numbers of this column go one under the other, on the decimal point'], ['data-tbl="fmt"', '', 'Line up the columns'], ['data-dx-cap="tab"', ic('pen'), 'Caption…', '', 'The name, the title and the explanation of the table, over it'], ['data-tbl="auto"', '↔', 'Automatic sizes', '', 'Drag the borders of the table to resize its columns and rows. This gives them their automatic sizes back'], ['data-tbl="deltable"', ic('trash'), 'Delete the table']],
-    pic: () => [...[25, 50, 75, 100].map(w => [`data-imw="${w}"`, '', `${w}% of the text`]), ['data-imw="0"', '', 'Its own size'], ...(isDg(imgAt($('#dx-text', D.host))?.id) ? [['data-dx="dg-edit"', DG_ICON, 'Edit the diagram…']] : []), ['data-dx-cap="fig"', ic('pen'), 'Caption…', '', 'The name, the title and the explanation of the picture, under it']],
+    pic: () => [...[25, 50, 75, 100].map(w => [`data-imw="${w}"`, '', `${w}% of the text`]), ['data-imw="0"', '', 'Its own size'], ['data-dx="pic-crop"', CROP_ICON, 'Crop…', '', 'Show only a part of the picture. The rest is kept, and can come back'], ...(isDg(imgAt($('#dx-text', D.host))?.id) ? [['data-dx="dg-edit"', DG_ICON, 'Edit the diagram…']] : []), ['data-dx-cap="fig"', ic('pen'), 'Caption…', '', 'The name, the title and the explanation of the picture, under it']],
     view: () => [['data-dx="authors"', ic('users'), 'Who wrote what', D.auth ? '✓' : ''], ['data-dx="pasted"', ic('clipboard'), 'Pasted text', D.pasted ? '✓' : '', 'Text that came in by pasting or dropping, as reported by each writer&#39;s own PaperShelf'], ...((D.mode === 'write' || (D.mode === 'suggest' && D.can)) && typeof Rich !== 'undefined' && Rich ? [['data-dx="marks"', '<b>**</b>', 'Formatting marks', plainBox() ? '✓' : '', 'Show the formatting marks (**bold**, # title) in the text, as it is saved. Off: you see the formatting itself.']] : []), ...($('.dx-words', D.host)?.offsetParent ? [] : [['data-dx="count"', ic('note'), 'Word count']])],
   };
   // under its button; where there is no room on the right, its right side stays on the one of the button. Never out of the bars or the window.
@@ -1136,7 +1139,7 @@ const Docs = (() => {
     return out;
   }
   // a heading without its marks: alignment, bold, colors, links, citations
-  const headText = t => Maths.plain(t).replace(AL_MARK, '').replace(/!\[([^\]]*)\]\([^)]*\)(\{\d{1,3}%\})?/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s*\[[^\]\n]*@[^\]\n]*\]/g, '')
+  const headText = t => Maths.plain(t).replace(AL_MARK, '').replace(/!\[([^\]]*)\]\([^)]*\)(\{\d{1,3}%[^{}\n]{0,60}\})?/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s*\[[^\]\n]*@[^\]\n]*\]/g, '')
     .replace(/<\/?(?:u|su[bp])>|==(\{(green|blue|pink|orange|yellow)\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\{[\d.]+pt\}|\{(?:font|box|panels):[\w %]+\}|\{\/(?:pt|font|box)\}|\*\*|~~|`/g, '').replace(/(^|[^\w*])[*_](\S(?:.*?\S)?)[*_](?![\w*])/g, '$1$2').replace(/\s+#+\s*$/, '').trim();
   const olWanted = () => { try { return localStorage.getItem('papershelf-outline') === '1'; } catch (e) { return !!D.olOn; } };
   const olShown = () => !D.view && (D.olSide ? olWanted() : !!D.olPop);
@@ -1834,10 +1837,22 @@ ${Links.CSS}`;
       { let x = out[n - 1].nextSibling; while (x && (x.nodeType !== 1 ? !x.data?.trim() : x.matches('.dx-fns'))) x = x.nextSibling; if (!x) out[n - 1].classList.add('end'); }      // nothing after it: no empty page
     }
   }
+  /* a picture at a side of the text that has no room at the foot of a page goes at the top of the next one, and the browser goes on filling the page before it. Here what comes first must
+     also be written first: a picture among the words moves to the word that begins that page; one by itself (with its caption) begins the page together with its paragraph */
+  function floatBreaks(art, W) {
+    art.querySelectorAll('.dx-brk').forEach(e => e.remove()); for (const h of art.querySelectorAll('.dx-fl0')) { if (h.pic) h.replaceWith(h.pic); else h.remove(); } art.normalize();
+    const col = e => { const r = [...e.getClientRects()].find(y => y.height); return r ? Math.floor((r.left - art.getBoundingClientRect().left + CGAP / 2) / (W + CGAP)) : -1; }, span = cls => { const s = document.createElement('span'); s.className = cls; return s; };
+    for (const e of art.querySelectorAll('.dx-figf, .dx-pic.left, .dx-pic.right')) {
+      if (e.closest('.dx-lp, td, th, .dx-fns')) continue; const fig = e.matches('.dx-figf'), t = span('dx-prb'), nx = fig && e.nextElementSibling; if (fig && !nx) continue; if (fig) nx.prepend(t); else e.before(t); const a = col(t), c = col(e); t.remove(); if (a < 0 || c <= a) continue;
+      if (fig) { e.before(span('dx-brk')); continue; }
+      e.style.display = 'none'; const b = pageBreaks(art, W).at.find(x => x.c === c); e.style.display = ''; if (!b || b.n.closest?.('table, .dx-lp') || b.n.parentElement.closest('table, .dx-math')) continue;
+      const h = span('dx-fl0'); h.pic = e; e.before(h); if (b.n.nodeType === 3) b.n.splitText(b.i).before(e); else if (b.n.matches('p, li')) b.n.prepend(e); else b.n.before(e);
+    }
+  }
   function paginate(art, W, H) {
     unpage(art); landPages(art, W, H);
     art.style.cssText = `width:${W}px;height:${H}px;columns:auto;column-width:${W}px;column-gap:${CGAP}px;column-fill:auto`; art.classList.add('dx-paged');
-    let {n, at} = pageBreaks(art, W); const done = new Set(), foot = footPages(art, W, H);
+    floatBreaks(art, W); let {n, at} = pageBreaks(art, W); const done = new Set(), foot = footPages(art, W, H);
     for (let k = 0; k < 900; k++) {      // a table that goes on: printed pages repeat its header row, columns do not
       const b = at.find(x => { const t = x.n.tagName === 'TR' && x.n.closest('table'), up = t && x.n.previousElementSibling; return t && t.tHead && !t.tHead.contains(x.n) && !x.n.classList.contains('again') && !up?.classList.contains('again') && (up || !t.style.breakBefore); });
       const p = foot?.next(done); if (p != null && (!b || p < b.c)) { done.add(p); foot.set(p, at); ({n, at} = pageBreaks(art, W)); continue; }      // the notes of a page take room from its text, so the pages after it change
@@ -1886,7 +1901,7 @@ ${Links.CSS}`;
   function textLines(art, W) {
     const o = art.getBoundingClientRect(), rg = document.createRange(), out = []; let L = null;
     const walk = node => { for (const n of node.childNodes) {
-      if (n.nodeType === 1) { if (!/^(TABLE|IMG|BR)$/.test(n.tagName) && !n.matches('.dx-math, .dx-fng, .dx-fns, .dx-fnr, .dx-lp')) walk(n); continue; }
+      if (n.nodeType === 1) { if (!/^(TABLE|IMG|BR)$/.test(n.tagName) && !n.matches('.dx-math, .dx-fng, .dx-fns, .dx-fnr, .dx-lp, .dx-figf')) walk(n); continue; }
       if (n.nodeType !== 3 || !n.data.trim()) continue;
       rg.selectNodeContents(n);
       for (const r of rg.getClientRects()) {
@@ -2892,7 +2907,7 @@ ${Links.CSS}`;
   // where the caption or the heading of an id is, in the text of its tab
   function srcOf(v, id) {
     let o = 0, code = false; const base = id.replace(/-\d+$/, ''), heads = []; let hit = -1;
-    v.split('\n').forEach(l => { const at = o; o += l.length + 1; if (/^\s*```/.test(l)) { code = !code; return; } if (code || hit >= 0) return; const h = /^#{1,6}\s+(.*)$/.exec(l), pic = l.replace(/^.*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?/, ''); if (Links.capOf(h ? h[1] : pic, !h)?.key === id) hit = at; else if (h) heads.push([at, 'sec-' + Links.slug(stripMd('x ' + Maths.plain(h[1], () => '')).slice(2))]); else if (id.startsWith('eq-') && Maths.find(l).some(k => k.dsp && Maths.idOf(Maths.tagOf(k.tex)) === id)) hit = at; });
+    v.split('\n').forEach(l => { const at = o; o += l.length + 1; if (/^\s*```/.test(l)) { code = !code; return; } if (code || hit >= 0) return; const h = /^#{1,6}\s+(.*)$/.exec(l), pic = l.replace(/^.*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%[^{}\n]{0,60}\})?/, ''); if (Links.capOf(h ? h[1] : pic, !h)?.key === id) hit = at; else if (h) heads.push([at, 'sec-' + Links.slug(stripMd('x ' + Maths.plain(h[1], () => '')).slice(2))]); else if (id.startsWith('eq-') && Maths.find(l).some(k => k.dsp && Maths.idOf(Maths.tagOf(k.tex)) === id)) hit = at; });
     if (hit >= 0) return hit; const E = heads.find(x => x[1] === id); if (E) return E[0];
     const same = heads.filter(x => x[1] === base), n = +/-(\d+)$/.exec(id)?.[1]; return same.length ? same[Math.min(same.length, n || 1) - 1][0] : -1;
   }
@@ -3061,33 +3076,41 @@ ${Links.CSS}`;
     capForm(ta, x, {keep: ta.selectionStart});
   }
   /* ---- a click on a picture, on a table or on their caption: what can be done with it, in a small bar like the one of the selected text */
-  const objP = {f: -1, kind: '', raf: 0};
-  function objOff() { if (!objP.kind) return; objP.kind = ''; objP.f = -1; document.getElementById('dx-objp')?.remove(); $$('.dx-r-img.picked', D.host).forEach(e => e.classList.remove('picked')); }
-  const objNow = ta => ta?.rich && objP.kind ? ta.things().find(x => x.kind === objP.kind && x.f === objP.f) || null : null;
+  const objP = {f: -1, kind: '', raf: 0, p: null};      // p: the place of a picture that is not a panel
+  function objOff() { if (!objP.kind) return; objP.kind = ''; objP.f = -1; objP.p = null; document.getElementById('dx-objp')?.remove(); document.getElementById('dx-ph')?.remove(); $$('.dx-r-img.picked', D.host).forEach(e => e.classList.remove('picked')); }
+  function objNow(ta) {      // loose: a picture among the words
+    if (!ta?.rich || !objP.kind) return null; if (objP.p == null) return ta.things().find(x => x.kind === objP.kind && x.f === objP.f) || null;
+    const p = picAt(ta, objP.p); if (!p || p.f !== objP.p) return null; const y = p.bare && ta.things().find(x => x.kind === 'fig' && x.f === p.ls); return y ? {...y, pic: p} : {kind: 'fig', f: p.ls, t: p.le, cap: null, loose: true, pic: p};
+  }
+  const objRect = (ta, x) => x.pic ? ta.picNode(x.pic.f)?.getBoundingClientRect() : ta.thingRect(x);
   function objPlace() {
-    const el = document.getElementById('dx-objp'), ta = D.host && $('#dx-text', D.host), x = el && objNow(ta), r = x && ta.thingRect(x); if (!r) return objOff();
+    const el = document.getElementById('dx-objp'), ta = D.host && $('#dx-text', D.host), x = el && objNow(ta), r = x && objRect(ta, x); if (!r) return objOff(); const hs = document.getElementById('dx-ph');
     const c = x.cap && !x.own ? ta.spot(x.cap[0]) : null, z = x.cap && !x.own ? ta.spot(x.cap[1]) : null, top = Math.min(r.top, c ? c.top : r.top), low = Math.max(r.bottom, z ? z.bottom : r.bottom), min = Math.max(8, ($('#dx-stick', D.host)?.getBoundingClientRect().bottom || 0) + 6), h = el.offsetHeight;
     el.style.visibility = low < min + h || top > innerHeight - 20 ? 'hidden' : ''; el.style.top = Math.round(Math.max(min, top - h - 7)) + 'px'; el.style.left = Math.round(Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))) + 'px';
+    if (hs) { hs.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.right - r.left}px;height:${r.bottom - r.top}px`; hs.querySelectorAll('i').forEach(i => { const y = i.dataset.h[0] === 'n' ? r.top : r.bottom; i.hidden = y < min - 4; }); }
   }
   const objSoon = () => { if (!objP.kind || objP.raf) return; objP.raf = requestAnimationFrame(() => { objP.raf = 0; objPlace(); }); };
   function objMark() {      // what the picture or the table has now
     const el = document.getElementById('dx-objp'), ta = $('#dx-text', D.host), x = el && objNow(ta); if (!x) return objOff();
-    const tab = x.kind === 'tab', cell = tab && ta.cell(ta.selectionStart), pn = tab ? null : panRead(ta, x), w = tab ? '' : String((pn?.P.length > 1 ? pn.w || 100 : pn?.one) || 0), al = tab ? cell?.al || 'left' : curAlign(ta); $('[data-o="cap"] span', el).textContent = x.cap ? 'Edit caption' : 'Add caption';
+    const tab = x.kind === 'tab', cell = tab && ta.cell(ta.selectionStart), pn = tab ? null : panRead(ta, x), w = tab ? '' : String(x.pic ? x.pic.o.w : pn?.w || 100), al = tab ? cell?.al || 'left' : curAlign(ta), cp = $('[data-o="cap"]', el); cp.hidden = !!x.loose; $('span', cp).textContent = x.cap ? 'Edit caption' : 'Add caption';
+    if (x.pic) { const pl = x.pic.o.fl || (x.loose ? '' : /^\s*\{center\}/.test(ta.value.slice(x.f, x.t)) ? 'center' : ''); el.querySelectorAll('[data-pp]').forEach(b => b.classList.toggle('on', b.dataset.pp === pl)); $('[data-pm="add"]', el).hidden = !!x.loose; $('[data-o="crop"]', el).classList.toggle('on', !!x.pic.o.crop); }
     el.querySelectorAll('[data-pl]').forEach(b => b.classList.toggle('on', b.dataset.pl === pn?.let)); el.querySelectorAll('[data-ow]').forEach(b => b.classList.toggle('on', b.dataset.ow === w)); el.querySelectorAll('[data-oa]').forEach(b => b.classList.toggle('on', b.dataset.oa === al)); const au = $('[data-ot="auto"]', el); if (au) au.hidden = !cell?.sized || D.mode === 'suggest'; const sp = $('[data-ot="split"]', el); if (sp) sp.hidden = !cell?.merged;
   }
   function objPop(ta, x, pan = null) {
-    objOff(); objP.pan = pan; capChipOff(); chipsOff(true); objP.kind = x.kind; objP.f = x.f; const tab = x.kind === 'tab', sug = D.mode === 'suggest', el = document.createElement('div'); el.id = 'dx-objp'; el.className = 'dx-selhl dx-objp'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', tab ? 'This table' : 'This picture');
+    objOff(); objP.pan = pan; const many = x.kind === 'fig' && !x.pic && panRead(ta, x)?.P.length > 1; if (x.kind === 'fig' && !many && !x.pic) { const m = new RegExp(Notes.PIC_SRC).exec(ta.value.slice(x.f, x.t)); if (m) x = {...x, pic: picAt(ta, x.f + m.index)}; } objP.p = x.pic ? x.pic.f : null; capChipOff(); chipsOff(true); objP.kind = x.kind; objP.f = x.f; const tab = x.kind === 'tab', sug = D.mode === 'suggest', el = document.createElement('div'); el.id = 'dx-objp'; el.className = 'dx-selhl dx-objp'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', tab ? 'This table' : 'This picture');
     const b = (at, h, l, wide = false) => `<button ${at} class="st${wide ? ' wide' : ''}" title="${l}" aria-label="${l}">${h}</button>`, sep = '<span class="dx-selsep"></span>', als = (n, w) => ['left', 'center', 'right'].map(k => b(`data-oa="${k}"`, alIcon(k), `${n} ${w[k]}`)).join('');
-    const dg = tab || pan != null ? '' : /img:(\w+)\)/.exec(ta.value.slice(x.f, x.t))?.[1] || ''; el.innerHTML = (isDg(dg) ? b('data-o="dg"', `${DG_ICON}<span>Edit diagram</span>`, 'Open the diagram and change it (or double-click it)', true) : '') + b('data-o="cap"', `${ic('pen')}<span></span>`, 'The name, the title and the explanation', true) + sep
+    const dg = tab || pan != null ? '' : x.pic?.id || ''; el.innerHTML = (isDg(dg) ? b('data-o="dg"', `${DG_ICON}<span>Edit diagram</span>`, 'Open the diagram and change it (or double-click it)', true) : '') + b('data-o="cap"', `${ic('pen')}<span></span>`, 'The name, the title and the explanation', true) + sep
       + (tab ? b('data-ot="addrow"', '+ Row', 'A new row under this one', true) + b('data-ot="delrow"', '− Row', 'Delete this row', true) + (sug ? '' : b('data-ot="addcol"', '+ Column', 'A new column after this one', true) + b('data-ot="delcol"', '− Column', 'Delete this column', true)) + sep + als('This column:', {left: 'left', center: 'centred', right: 'right'}) + b('data-oa="dec"', '1.0', 'This column: numbers lined up on the decimal point') + sep + (sug ? '' : b('data-ot="merge-right"', 'Merge →', 'One cell with the one on its right', true) + b('data-ot="merge-down"', 'Merge ↓', 'One cell with the one below', true) + b('data-ot="split"', 'Split', 'Make single cells again', true)) + b('data-ot="sum"', 'Σ', 'In this cell: the sum of the numbers above, always up to date') + b('data-o="note"', '+ Note', 'A small note under the table: abbreviations, what the asterisks mean…', true) + b('data-ot="auto"', '↔', 'Automatic sizes of the columns and of the rows')
-        : (panRead(ta, x)?.P.length > 1 ? [['A', 'A B'], ['a', 'a b'], ['none', 'No letters']].map(([k, h]) => b(`data-pl="${k}"`, h, 'The letters of the panels', true)).join('') + sep + b('data-pn="-1"', '−', 'Fewer panels in a row') + b('data-pn="1"', '+', 'More panels in a row') + sep + (objP.pan != null ? b('data-pm="-1"', '◀', 'Move this panel before the one on its left') + b('data-pm="1"', '▶', 'Move this panel after the one on its right') + b('data-pm="0"', 'Remove panel', 'Take this picture out of the figure', true) + sep : '') : '') + b('data-pm="add"', '+ Panel', 'Put another picture next to this one, as A and B with one caption', true) + sep + (panRead(ta, x)?.P.length > 1 ? [50, 75, 100].map(w => b(`data-ow="${w}"`, w + '%', `${w}% of the width of the text`, true)).join('') : '') + (panRead(ta, x)?.P.length > 1 ? sep + als('Figure', {left: 'on the left', center: 'in the middle', right: 'on the right'}) : '') + (panRead(ta, x)?.P.length > 1 ? '' : [25, 50, 75, 100].map(w => b(`data-ow="${w}"`, w + '%', `${w}% of the width of the text`, true)).join('') + b('data-ow="0"', 'Own size', 'As large as the picture is', true) + sep + als('Picture', {left: 'on the left', center: 'in the middle', right: 'on the right'})))
+        : many ? [['A', 'A B'], ['a', 'a b'], ['none', 'No letters']].map(([k, h]) => b(`data-pl="${k}"`, h, 'The letters of the panels', true)).join('') + sep + b('data-pn="-1"', '−', 'Fewer panels in a row') + b('data-pn="1"', '+', 'More panels in a row') + sep + (pan != null ? b('data-pm="-1"', '◀', 'Move this panel before the one on its left') + b('data-pm="1"', '▶', 'Move this panel after the one on its right') + b('data-o="crop"', CROP_ICON, 'Crop this panel') + b('data-pm="0"', 'Remove panel', 'Take this picture out of the figure', true) + sep : '') + b('data-pm="add"', '+ Panel', 'Put another picture next to these', true) + sep + [50, 75, 100].map(w => b(`data-ow="${w}"`, w + '%', `${w}% of the width of the text`, true)).join('') + sep + als('Figure', {left: 'on the left', center: 'in the middle', right: 'on the right'})
+        : b('data-o="crop"', `${CROP_ICON}<span>Crop</span>`, 'Show only a part of the picture. The rest is kept, and can come back', true) + sep + PLACES.map(([k, l]) => b(`data-pp="${k}"`, placeIcon(k), l)).join('') + sep + [25, 50, 75, 100].map(w => b(`data-ow="${w}"`, w + '%', `${w}% of the width of the text. Or drag a corner`, true)).join('') + b('data-ow="0"', 'Own size', 'As large as the picture is', true) + sep + b('data-pm="add"', '+ Panel', 'Put another picture next to this one, as A and B with one caption', true))
       + sep + b('data-o="del"', ic('trash'), tab ? 'Delete the table' : 'Delete the picture');
-    document.body.appendChild(el); if (!tab) $$('.dx-r-img', ta).forEach(e => { const p = ta.placeOf(e.closest('.dx-r-pans') || e); if (p >= x.f && p <= x.t && (pan == null || +e.dataset.pan === pan)) e.classList.add('picked'); }); objMark(); objPlace();
+    document.body.appendChild(el); if (!tab) picHandles(ta); if (!tab) $$('.dx-r-img', ta).forEach(e => { const p = ta.placeOf(e.closest('.dx-r-pans') || e); if ((x.pic ? p === x.pic.f : p >= x.f && p <= x.t) && (pan == null || +e.dataset.pan === pan)) e.classList.add('picked'); }); objMark(); objPlace();
+    if (window.ResizeObserver) { const ro = new ResizeObserver(() => el.isConnected ? objSoon() : ro.disconnect()), c = $('.cm-content', ta); if (c) ro.observe(c); $$('.dx-r-img.picked', ta).forEach(e => ro.observe(e)); }      // a crop, or a picture that arrives late, changes its size
     el.addEventListener('mousedown', e => e.preventDefault());
     el.addEventListener('click', e => {
       const t = e.target.closest('button'), y = objNow(ta); if (!t || !ta.isConnected || !y) return; const {o, ot, ow, oa} = t.dataset; if (o === 'cap') { objOff(); return y.cap ? editCaption(ta, y) : capForm(ta, y, {keep: ta.selectionStart}); }
       if (o === 'note') { objOff(); return tableNote(ta, y); }
-      if (o === 'dg') { const m = /!\[[^\]\n]*\]\(img:(\w+)\)/.exec(ta.value.slice(y.f, y.t)); return m && editDiagram(m[1], y.f + m.index); } if (o === 'del') { objOff(); return delThing(ta, y); } if (!(y.f <= ta.selectionStart && ta.selectionStart <= y.t)) { const p = tab ? ta.value.indexOf('|', y.f) + 2 : y.t; ta.setSelectionRange(p, p); }
+      if (o === 'dg') return editDiagram(y.pic.id, y.pic.f); if (o === 'crop') return picCropNow(); if (t.dataset.pp) return picPlace(ta, y, t.dataset.pp); if (o === 'del') { objOff(); return y.loose ? delLoose(ta, y.pic) : delThing(ta, y); } if (!(y.f <= ta.selectionStart && ta.selectionStart <= y.t)) { const p = tab ? ta.value.indexOf('|', y.f) + 2 : y.t; ta.setSelectionRange(p, p); } if (y.pic) ta.setSelectionRange(y.pic.t, y.pic.t);
       const {pl, pn, pm} = t.dataset; if (pm === 'add') return pickPanels(y.f);
       if (pl || pn || pm) {
         const p = panRead(ta, y), i = objP.pan; if (!p) return; if (pl) p.let = pl; if (pn) { const now = p.n || Notes.perRow(p.P.length); p.n = Math.max(1, Math.min(6, p.P.length, now + +pn)); }
@@ -3096,8 +3119,125 @@ ${Links.CSS}`;
       }
       if (ow != null && panRead(ta, y)?.P.length > 1) { const p = panRead(ta, y); p.w = +ow === 100 ? 0 : +ow; panWrite(ta, p); }
       else if (ot) tblOp(ot); else if (ow != null) imgWidth(+ow); else if (oa) { if (tab) tblOp('al-' + oa); else if (oa !== curAlign(ta)) align(oa); }
-      const z = thingNow(ta, objP.kind); if (!z) return objOff(); objP.f = z.f; objMark(); objSoon(); setTimeout(objSoon, 120);
+      if (y.pic) { if (!objNow(ta)) return objOff(); } else { const z = thingNow(ta, objP.kind); if (!z) return objOff(); objP.f = z.f; } objMark(); pickNode(ta); objSoon(); setTimeout(objSoon, 120);
     });
+  }
+  /* ---- pictures: their size (the corners), the part that is shown (Crop) and their place, also by dragging. What is written is in notes.js (picOpt) */
+  const PIC_ALL = v => [...v.matchAll(new RegExp(Notes.PIC_G.source, 'g'))];
+  function picAt(ta, p) {      // the picture at a place of the text: {f, t, at: where its size goes, id, o, ls, le: its line, bare: alone in it}
+    const v = ta.value, ls = v.lastIndexOf('\n', p - 1) + 1, e = v.indexOf('\n', p), le = e < 0 ? v.length : e, s = v.slice(ls, le), L = PIC_ALL(s).map(m => ({f: ls + m.index, t: ls + m.index + m[0].length, at: ls + m.index + m[0].replace(/\{\d{1,3}%[^{}\n]{0,60}\}$/, '').length, id: m[2], o: Notes.picOpt(m[3], m[4])}));
+    const x = L.find(y => y.f === p) || L.find(y => y.f <= p && p <= y.t); return x ? {...x, ls, le, bare: L.length === 1 && !s.replace(new RegExp(Notes.PIC_G.source, 'g'), '').replace(AL_MARK, '').trim()} : null;
+  }
+  function lineOfPic(n) { const b = n.closest('.dx-r-td, .cm-line'), cs = getComputedStyle(b), r = b.getBoundingClientRect(), z = r.width / (b.offsetWidth || 1) || 1, css = b.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); return {css, w: css * z}; }      // how wide the text is there: in its own px, and on the screen
+  const picPct = (ta, x) => { const n = ta.rich && ta.picNode(x.f); return x.o.w || (n ? Math.max(5, Math.min(100, Math.round(100 * n.getBoundingClientRect().width / lineOfPic(n).w))) : 40); };
+  // al: the mark at the beginning of its line ('': none; undefined: as it is, but a picture made smaller goes in the middle)
+  function picWrite(ta, x, o, al) {
+    const line = ta.value.slice(x.ls, x.le), was = AL_MARK.exec(line)?.[0] || '', want = al != null ? (al ? `{${al}}` : '') : x.bare && !was && !o.fl && o.w && o.w < 100 ? '{center}' : was, ed = [];
+    if (x.bare && want !== was) ed.push({at: x.ls, del: was.length, ins: want}); const m = Notes.picMark(o); if (m !== ta.value.slice(x.at, x.t)) ed.push({at: x.at, del: x.t - x.at, ins: m}); const d = x.bare ? want.length - was.length : 0;
+    if (ed.length) put(ta, ed, x.at + d + m.length); if (objP.p === x.f) objP.p = x.f + d; return x.f + d;
+  }
+  const pickNode = ta => { if (objP.p != null && !$('.dx-r-img.picked', ta)) ta.picNode(objP.p)?.classList.add('picked'); };
+  function picShow(ta, f) { const p = picAt(ta, f); if (!p) return objOff(); const y = p.bare && p.o.fl !== 'in' && ta.things().find(x => x.kind === 'fig' && x.f === p.ls); objPop(ta, y ? {...y, pic: p} : {kind: 'fig', f: p.ls, t: p.le, cap: null, loose: true, pic: p}); setTimeout(objSoon, 120); }
+  function delLoose(ta, p) { const v = ta.value, sp = /\s/.test(v[p.f - 1] || ' ') && v[p.t] === ' ' ? 1 : 0; put(ta, [{at: p.f, del: p.t - p.f + sp, ins: ''}], p.f); paintSideSoon(); tblTools(); toast(`Picture deleted. ${MOD}+Z brings it back.`, 'info'); }
+
+  /* ---- the four corners */
+  function picHandles(ta) {
+    const box = document.createElement('div'); box.id = 'dx-ph'; box.className = 'dx-ph'; box.innerHTML = ['nw', 'ne', 'sw', 'se'].map(h => `<i data-h="${h}" title="Drag to change its size"></i>`).join('') + '<b></b>'; document.body.appendChild(box);
+    box.addEventListener('mousedown', e => e.preventDefault());
+    box.addEventListener('pointerdown', e => {
+      const h = e.target.closest('[data-h]'), x = objNow(ta); if (!h || e.button || !x) return; e.preventDefault(); e.stopPropagation(); const n = x.pic ? ta.picNode(x.pic.f) : $$('.dx-r-pans', ta).find(p => { const q0 = ta.placeOf(p); return x.f <= q0 && q0 <= x.t; })?.querySelector('.dx-pans'); if (!n) return;
+      const r0 = n.getBoundingClientRect(), W = lineOfPic(n).w, fl = x.pic?.o.fl || '', mid = !fl && getComputedStyle(n.closest('.cm-line')).textAlign === 'center' ? 2 : 1, k = (h.dataset.h[1] === 'e' ? 1 : -1) * mid, was = n.style.width, lo = !x.pic ? 20 : fl === 'in' ? 2 : 5, hi = fl === 'left' || fl === 'right' ? 75 : 100, cl = fl && x.cap ? ta.view.domAtPos(x.cap[0]).node : null, cap = cl && $('.dx-r-fcap', (cl.nodeType === 1 ? cl : cl.parentElement).closest('.cm-line') || cl), tag = $('b', box); let pc = 0;
+      const move = ev => { let w = 100 * (r0.width + k * (ev.clientX - e.clientX)) / W; const s = [25, 50, 75, 100].find(y => Math.abs(y - w) < 1.3); w = Math.round(Math.min(hi, Math.max(lo, s ?? w))); if (ev.clientX === e.clientX && !pc) return; pc = w; n.style.width = w + '%'; if (cap) cap.style.width = w + '%'; tag.textContent = w + '%'; ta.view.requestMeasure(); objPlace(); };
+      const end = ok => { box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', up); box.removeEventListener('pointercancel', no); window.removeEventListener('keydown', esc, true); tag.textContent = ''; const y = ok && pc && objNow(ta); if (!y) { n.style.width = was; if (cap) cap.style.width = was; return objSoon(); } if (y.pic) picWrite(ta, y.pic, {...y.pic.o, w: pc}); else { const p = panRead(ta, y); p.w = pc >= 100 ? 0 : pc; panWrite(ta, p); } if (!objNow(ta)) return objOff(); tblTools(); objMark(); pickNode(ta); objSoon(); setTimeout(objSoon, 120); };
+      const up = () => end(true), no = () => end(false), esc = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); end(false); } };
+      box.setPointerCapture(e.pointerId); box.addEventListener('pointermove', move); box.addEventListener('pointerup', up); box.addEventListener('pointercancel', no); window.addEventListener('keydown', esc, true);
+    });
+  }
+
+  /* ---- the part that is shown. The picture stays whole in the document: only what is seen of it changes */
+  function cropBox(src, was) {      // -> [x, y, w, h] in % of the picture; null: all of it; undefined: nothing was chosen
+    return new Promise(done => {
+      const RAT = [['Free', 0], ['1:1', 1], ['4:3', 4 / 3], ['3:2', 3 / 2], ['16:9', 16 / 9], ['3:4', 3 / 4]]; let c = (was || [0, 0, 100, 100]).slice(), rat = 0, res;
+      const m = modal(`<h3>Crop the picture</h3><p class="muted small">Drag the corners or the sides, or the frame itself. What is outside is only hidden: open Crop again to bring it back.</p><div class="dx-crop"><div><img alt="" src="${esc(src)}"><div class="w" tabindex="0" role="group" aria-label="The part that is shown. Arrows move it, Shift and arrows change its size">${['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(h => `<i data-h="${h}"></i>`).join('')}</div></div></div>
+        <div class="dx-cropr">${RAT.map(([l], i) => `<button class="btn small" data-r="${i}">${l}</button>`).join('')}<button class="btn small" data-all>Whole picture</button></div><div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" data-ok>Crop</button></div>`, {wide: true, nofocus: true});
+      const im = $('.dx-crop img', m.el), bx = im.parentNode, w = $('.w', bx), MIN = 4; m.onclose = () => done(res);
+      const paint = () => { w.style.cssText = `left:${c[0]}%;top:${c[1]}%;width:${c[2]}%;height:${c[3]}%`; w.querySelectorAll('i').forEach(i => { const h = i.dataset.h, y = h.includes('n') ? 0 : h.includes('s') ? 100 : 50, x = h.includes('w') ? 0 : h.includes('e') ? 100 : 50; i.style.cssText = `left:calc(${x}% - ${x === 0 ? 5 : x === 100 ? 17 : 11}px);top:calc(${y}% - ${y === 0 ? 5 : y === 100 ? 17 : 11}px);cursor:${h.length > 1 ? (h === 'nw' || h === 'se' ? 'nwse' : 'nesw') : h === 'n' || h === 's' ? 'ns' : 'ew'}-resize`; i.hidden = !!rat && h.length < 2; }); m.el.querySelectorAll('[data-r]').forEach(b => b.classList.toggle('on', RAT[b.dataset.r][1] === rat)); };
+      const asp = () => im.naturalWidth / im.naturalHeight || 1, K = () => rat / asp();      // width in % for each % of the height
+      const fit = () => { if (!rat) return; const k = K(), cx = c[0] + c[2] / 2, cy = c[1] + c[3] / 2; let W = c[2], H = W / k; if (H > c[3]) { H = c[3]; W = H * k; } c = [cx - W / 2, cy - H / 2, W, H]; };
+      const drag = (c0, h, dx, dy) => {
+        let [x, y, W, H] = c0; if (!h) { x = Math.min(100 - W, Math.max(0, x + dx)); y = Math.min(100 - H, Math.max(0, y + dy)); return [x, y, W, H]; }
+        let l = x, r = x + W, t = y, b = y + H; if (h.includes('w')) l = Math.min(r - MIN, Math.max(0, l + dx)); if (h.includes('e')) r = Math.max(l + MIN, Math.min(100, r + dx)); if (h.includes('n')) t = Math.min(b - MIN, Math.max(0, t + dy)); if (h.includes('s')) b = Math.max(t + MIN, Math.min(100, b + dy));
+        if (rat && h.length > 1) { const k = K(); let nw = Math.max(r - l, (b - t) * k); nw = Math.min(nw, h.includes('w') ? r : 100 - l, (h.includes('n') ? b : 100 - t) * k); const nh = nw / k; if (h.includes('w')) l = r - nw; else r = l + nw; if (h.includes('n')) t = b - nh; else b = t + nh; }
+        return [l, t, r - l, b - t];
+      };
+      w.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); w.focus({preventScroll: true}); const h = e.target.dataset.h || '', c0 = c, R = bx.getBoundingClientRect(), mv = ev => { c = drag(c0, h, 100 * (ev.clientX - e.clientX) / R.width, 100 * (ev.clientY - e.clientY) / R.height); paint(); }, up = () => { w.removeEventListener('pointermove', mv); w.removeEventListener('pointerup', up); w.removeEventListener('pointercancel', up); }; w.setPointerCapture(e.pointerId); w.addEventListener('pointermove', mv); w.addEventListener('pointerup', up); w.addEventListener('pointercancel', up); });
+      const ok = () => { res = c[2] > 99.5 && c[3] > 99.5 ? null : c.map(x => +x.toFixed(1)); m.close(); };
+      w.addEventListener('keydown', e => { const d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key]; if (e.key === 'Enter') { e.preventDefault(); return ok(); } if (!d) return; e.preventDefault(); c = drag(c, e.shiftKey ? 'se' : '', d[0], d[1]); paint(); });
+      m.el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.r) { rat = RAT[b.dataset.r][1]; fit(); paint(); } else if ('all' in b.dataset) { rat = 0; c = [0, 0, 100, 100]; paint(); } else if ('ok' in b.dataset) ok(); });
+      paint(); im.onload = paint; setTimeout(() => w.focus({preventScroll: true}), 30);
+    });
+  }
+  async function picCropNow() {
+    const ta = $('#dx-text', D.host); if (!ta || !D.can || !edMode()) return; const now = objNow(ta), at = now ? null : imgAt(ta), src = id => `${base()}/${q(D.id)}/images/${id}`, doc = D.id;
+    const fig = now && !now.pic ? now : at && ta.rich && !picAt(ta, at.from)?.bare ? thingNow(ta, 'fig') : null, P = fig && panRead(ta, fig), i = objP.pan ?? 0, live = () => D.id === doc && ta.isConnected; objOff();
+    if (P?.P.length > 1) { const s = P.P[i], c = await cropBox(src(/img:(\w+)/.exec(s)[1]), Notes.picCrop(s)); if (c === undefined || !live()) return; const p = panRead(ta, {f: P.f, t: P.t}); if (p?.P[i] !== s) return; p.P[i] = s.replace(/\{[^{}\n]*\}$/, '') + (c ? Notes.picMark({w: 100, crop: c}) : ''); panWrite(ta, p); const y = ta.things().find(z => z.kind === 'fig' && z.f <= P.f && P.f <= z.t); if (y) { objPop(ta, y, i); setTimeout(objSoon, 120); } return; }
+    const x = now?.pic || (at && picAt(ta, at.from)); if (!x) return; const w0 = picPct(ta, x), s0 = ta.value.slice(x.f, x.t), c = await cropBox(src(x.id), x.o.crop); if (c === undefined || !live()) return;
+    if (ta.value.slice(x.f, x.t) !== s0) return toast('The text changed in the meantime: open Crop again.', 'info');
+    const f = picWrite(ta, x, {...x.o, crop: c, w: Math.max(x.o.fl === 'in' ? 2 : 5, Math.min(100, Math.round(w0 * (c?.[2] || 100) / (x.o.crop?.[2] || 100))))}); tblTools(); if (ta.rich) picShow(ta, f);      // what is left keeps its size
+  }
+
+  /* ---- its place: by itself in the middle, at a side with the text around it, in a line */
+  function picBlocks(ta) {      // the paragraphs, tables, lists… a picture can go between; a figure or a table with its caption is one
+    const v = ta.value, B = []; let b = null, code = false; for (const l of ta.lines()) { const s = v.slice(l.f, l.t), fence = /^\s*```/.test(s); if (!code && (!s.trim() || /^<!-- .* -->\s*$/.test(s))) { b = null; continue; } if (b) b.t = l.t; else B.push(b = {f: l.f, t: l.t}); if (fence) code = !code; }
+    for (const x of ta.things()) if (x.cap && !x.own) { const f = Math.min(x.f, x.cap[0]), t = Math.max(x.t, x.cap[1]), I = B.filter(y => y.f <= t && y.t >= f); if (I.length > 1) { I[0].t = I[I.length - 1].t; for (const y of I.slice(1)) B.splice(B.indexOf(y), 1); } }
+    return B;
+  }
+  const isPara = s => !/^\s*(?:#{1,6}\s|>|\||```|(?:[-*+]|\d+[.)])\s)/.test(s) && !/^\|/m.test(s);
+  // to: {at, in: among the words; otherwise before (d: -1) or after (d: 1) what is there}. o: what is written after it, al: the mark of its line. A figure takes its caption with it. -> where the picture is then
+  function picMove(ta, x, to, o, al) {
+    const v = ta.value, P = x.pic, own = !x.loose; let a, b, n, m = 0;
+    if (own) { const c = x.cap && !x.own ? x.cap : null; a = c ? Math.min(x.f, c[0]) : x.f; b = c ? Math.max(x.t, c[1]) : x.t; n = /^\n{0,2}/.exec(v.slice(b))[0].length; m = n ? 0 : /\n{0,2}$/.exec(v.slice(0, a))[0].length; } else { a = P.f; b = P.t; n = /\s/.test(v[a - 1] || ' ') && v[b] === ' ' ? 1 : 0; }
+    let tok = P ? v.slice(P.f, P.at) + Notes.picMark(o || P.o) : '', piece = tok, off = 0;
+    if (own) { const pre = v.slice(a, x.f), line = P ? (al != null ? (al ? `{${al}}` : '') : AL_MARK.exec(v.slice(x.f, x.t))?.[0] || '') + tok : v.slice(x.f, x.t); piece = pre + line + v.slice(x.t, b); off = pre.length + (P ? line.length - tok.length : 0); } else if (!to.in && al) { piece = `{${al}}` + tok; off = piece.length - tok.length; }
+    if (to.at >= a - m && to.at <= b + n && (own || to.in)) { if (P && (o || al != null)) return own ? picWrite(ta, P, o || P.o, al) : picWrite(ta, P, o || P.o); return null; }
+    if (to.in) { piece = tok; off = 0; if ((o || P.o).fl === 'in') { if (/[^\s(\u201c"'\[]/.test(v[to.at - 1] || ' ')) { piece = ' ' + piece; off = 1; } if (/[\p{L}\p{N}]/u.test(v[to.at] || ' ')) piece += ' '; } } else if (to.d < 0) piece += '\n\n'; else { piece = '\n\n' + piece; off += 2; }
+    const del = {at: a - m, del: b + n - a + m, ins: ''}, ins = {at: to.at, del: 0, ins: piece}, f = to.at - (to.at > a ? del.del : 0) + off; put(ta, to.at <= del.at ? [ins, del] : [del, ins], f + (P ? tok.length : 0));
+    paintSideSoon(); autoSoon(0); tblTools(); if (x.cap) numSoon(true, 0); return f;
+  }
+  function picPlace(ta, x, k) {
+    const P = x.pic, w0 = picPct(ta, P), o = {...P.o, fl: k === 'center' ? '' : k}; let f;
+    if (k === 'in') { if (x.cap) return toast('A picture with a caption stays on its own. Remove the caption first to put it in a line of the text.', 'info', 6000); o.w = P.o.fl === 'in' ? w0 : Math.min(w0, 20); }
+    else if (k !== 'center') o.w = P.o.fl === 'left' || P.o.fl === 'right' ? w0 : w0 > 60 ? 45 : P.o.fl === 'in' ? Math.max(30, w0) : w0;
+    if (k === 'in' && !x.loose) {      // at the end of the paragraph before, or at the beginning of the one after
+      const B = picBlocks(ta), i = B.findIndex(b => b.f <= x.f && x.f <= b.t), ok = b => b && isPara(ta.value.slice(b.f, b.t)) && !ta.things().some(y => y.f >= b.f && y.f <= b.t); if (ok(B[i - 1])) f = picMove(ta, x, {at: B[i - 1].t, in: true}, o); else if (ok(B[i + 1])) { const s = AL_MARK.exec(ta.value.slice(B[i + 1].f, B[i + 1].t))?.[0].length || 0; f = picMove(ta, x, {at: B[i + 1].f + s, in: true}, o); } else f = picWrite(ta, P, o, '');
+      toast('Drag it to its place in the text.', 'info');
+    } else if (k === 'center' && x.loose) { const b = picBlocks(ta).find(y => y.f <= P.f && P.f <= y.t); f = b && !P.bare ? picMove(ta, x, {at: b.t, d: 1}, o, 'center') : picWrite(ta, P, o, 'center'); }
+    else f = picWrite(ta, P, o, P.bare ? (k === 'center' ? 'center' : '') : undefined);
+    if (f == null) return objSoon(); picShow(ta, f);
+  }
+  /* dragging a picture: by itself, it goes between two paragraphs; at a side, next to the line under the mouse, on the side where the mouse is; in a line, between two words */
+  function picDown(e) {
+    const n = e.target.closest?.('.dx-r-img'), ta = n && inTx(n) ? theTx(n) : null; if (!ta?.rich || e.button || e.shiftKey || !D.can || !edMode() || ta.held()) return; e.preventDefault(); e.stopPropagation(); chipsOff(); closePop();
+    if (ta.selectionStart !== ta.selectionEnd) ta.setSelectionRange(ta.selectionEnd, ta.selectionEnd); ta.focus({preventScroll: true});
+    const pans = n.closest('.dx-r-pans'), at = ta.placeOf(pans || n), pic = pans ? null : picAt(ta, at), th = !pic || (pic.bare && pic.o.fl !== 'in') ? ta.things().find(y => y.kind === 'fig' && y.f <= at && at <= y.t) : null, x = th ? {...th, pic} : pic && {kind: 'fig', f: pic.ls, t: pic.le, cap: null, loose: true, pic}; if (!x) return;
+    const fl = pic?.o.fl || '', v0 = ta.value, r0 = n.getBoundingClientRect(); let on = false, ghost, line, B, spot = null, last = e, tick = 0;
+    const show = (l, t, w, h, box) => { line.hidden = false; line.className = 'dx-mvl' + (box ? ' box' : ''); line.style.cssText = `left:${l}px;top:${t}px;width:${w}px;height:${h}px`; }, skip = p => { const a = ta.atomAt(p, p); return a ? a.f : p; };
+    const find = ev => {
+      const R = ta.getBoundingClientRect(), cx = Math.min(R.right - 3, Math.max(R.left + 3, ev.clientX)), p = ta.posAt(cx, ev.clientY); spot = null; line.hidden = true; const s = ta.lineOf(p), txt = v0.slice(s.f, s.t);
+      if (fl === 'in') { let q0 = skip(p); if (!txt.trim()) { const y = B.filter(z => isPara(v0.slice(z.f, z.t)) && !B.pics.some(w => w >= z.f && w <= z.t)), a = y.find(z => z.f > p), c = y.filter(z => z.t < p).pop(), k = a && (!c || a.f - p <= p - c.t) ? a.f : c?.t; if (k == null) return; q0 = k; }      // an empty line is not a place among the words: the nearest paragraph is
+        const l0 = ta.lineOf(q0), s0 = v0.slice(l0.f, l0.t); q0 = Math.max(q0, l0.f + /^\s*(?:#{1,6}\s+|>\s?|(?:[-*+]|\d+[.)])\s+)?(?:\{(?:left|center|right|justify)\})?/.exec(s0)[0].length); if (/^<!--/.test(txt) || (/^\s*\|/.test(txt) && !ta.cell(q0)) || (q0 >= pic.f && q0 <= pic.t)) return; const c = ta.spot(q0); spot = {to: {at: q0, in: true}}; return show(c.left - 1, c.top, 3, c.bottom - c.top); }
+      let b = B.find(y => y.f <= p && p <= y.t); if (!b) { const next = B.find(y => y.f > p), prev = B.filter(y => y.t < p).pop(); b = next && (!prev || ta.spot(next.f).top - ev.clientY < ev.clientY - ta.spot(prev.t).bottom) ? next : prev; } if (!b) return; const top = ta.spot(b.f).top, low = ta.spot(b.t).bottom;
+      if (fl) {
+        const side = ev.clientX < (R.left + R.right) / 2 ? 'left' : 'right', o = {...pic.o, fl: side}, L = side === 'left' ? R.left : R.right - r0.width, mine = !x.loose && b.f <= x.f && x.f <= b.t; if (mine) { spot = {to: {at: x.f, d: -1}, o}; return show(L, r0.top, r0.width, r0.height, true); }
+        if (!x.cap && isPara(v0.slice(b.f, b.t)) && !B.pics.some(y => y >= b.f && y <= b.t)) { const q0 = skip(ta.posAt(R.left + 3, ev.clientY)), c = ta.spot(q0); if (q0 > b.f && q0 < b.t && c.top > top + 4) { spot = {to: {at: q0, in: true}, o}; return show(L, c.top, r0.width, r0.height, true); } }
+        spot = {to: {at: b.f, d: -1}, o}; return show(L, top, r0.width, r0.height, true);
+      }
+      if (b.f <= x.f && x.f <= b.t) return; const up = ev.clientY < (top + low) / 2; spot = {to: {at: up ? b.f : b.t, d: up ? -1 : 1}}; show(R.left, (up ? top - 8 : low + 5), R.width, 3);
+    };
+    const move = ev => { last = ev; if (!on) { if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 6) return; on = true; objOff(); capChipOff(); B = picBlocks(ta); B.pics = ta.things().map(y => y.f); document.body.classList.add('dx-moving'); ghost = document.createElement('div'); ghost.className = 'dx-mvg'; ghost.innerHTML = `<img alt="" src="${esc((n.tagName === 'IMG' ? n : n.firstElementChild).src)}">`; line = document.createElement('div'); line.hidden = true; document.body.append(ghost, line); tick = setInterval(() => { const sc = scroller(), top = Math.max(0, $('#dx-stick', D.host)?.getBoundingClientRect().bottom || 0), y = last.clientY, d = y < top + 40 ? y - top - 40 : y > innerHeight - 45 ? y - innerHeight + 45 : 0; if (d) { sc.scrollTop += Math.max(-24, Math.min(24, d / 2)); find(last); } }, 30); } ev.preventDefault(); ghost.style.left = ev.clientX + 12 + 'px'; ghost.style.top = ev.clientY + 12 + 'px'; find(ev); };
+    const end = ok => { document.removeEventListener('mousemove', move, true); document.removeEventListener('mouseup', up, true); window.removeEventListener('keydown', esc_, true); clearInterval(tick); if (!on) return; document.body.classList.remove('dx-moving'); ghost.remove(); line.remove(); const quiet = ev => { ev.stopPropagation(); ev.preventDefault(); }; window.addEventListener('click', quiet, {capture: true, once: true}); setTimeout(() => window.removeEventListener('click', quiet, true), 50);
+      if (!ok || !spot || ta.value !== v0 || !ta.isConnected) return; const f = picMove(ta, x, spot.to, spot.o); if (f != null && pic) picShow(ta, f); };
+    const up = () => end(true), esc_ = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); end(false); } }; document.addEventListener('mousemove', move, true); document.addEventListener('mouseup', up, true); window.addEventListener('keydown', esc_, true);
   }
   function tableNote(ta, x) {      // the line under the table that begins with "Note." (links.js: NOTED)
     const v = ta.value, m = /^\n\s*\n?([^\n]+)/.exec(v.slice(x.t)), l = m && Notes.md(m[1]).replace(/<[^>]*>/g, ''); if (l && Links.NOTED.test(l)) { const p = x.t + m[0].length; ta.focus({preventScroll: true}); ta.setSelectionRange(p, p); return; }
@@ -3105,14 +3245,14 @@ ${Links.CSS}`;
   }
   function objClick(e) {      // where one can write, with nothing selected
     const n = e.target.closest?.('.dx-r-tr, .dx-r-img, .dx-r-cap'), ta = n && inTx(n) ? theTx(n) : null; if (!ta?.rich || !D.can || !edMode() || ta.held() || ta.selectionStart !== ta.selectionEnd || e.target.closest('.dx-r-link, .dx-r-auto, .dx-r-cite')) return objOff();
-    const pans = n.closest('.dx-r-pans'), p = ta.placeOf(pans || n), x = ta.things().find(y => (y.f <= p && p <= y.t) || (y.cap && y.cap[0] <= p && p <= y.cap[1])); if (!x) return objOff();
-    if (n.matches('.dx-r-img') && !(x.f <= ta.selectionStart && ta.selectionStart <= x.t)) { ta.setSelectionRange(x.t, x.t); D.sel = selection(); tblTools(); } const pan = n.dataset.pan != null ? +n.dataset.pan : null; if (objNow(ta)?.f === x.f && objP.kind === x.kind && objP.pan === pan) { objMark(); return objPlace(); } objPop(ta, x, pan);
+    const pans = n.closest('.dx-r-pans'), p = ta.placeOf(pans || n), pic = n.matches('.dx-r-img') && !pans ? picAt(ta, p) : null, x = pic && !(pic.bare && !/^(in)$/.test(pic.o.fl)) ? {kind: 'fig', f: pic.ls, t: pic.le, cap: null, loose: true, pic} : ta.things().find(y => (y.f <= p && p <= y.t) || (y.cap && y.cap[0] <= p && p <= y.cap[1])); if (!x) return objOff();
+    if (pic && x.kind === 'fig') x.pic = pic; if (pic ? ta.selectionStart !== pic.t : n.matches('.dx-r-img') && !(x.f <= ta.selectionStart && ta.selectionStart <= x.t)) { const c = pic ? pic.t : x.t; ta.setSelectionRange(c, c); D.sel = selection(); tblTools(); } const pan = n.dataset.pan != null ? +n.dataset.pan : null; if (objNow(ta)?.f === x.f && objP.kind === x.kind && objP.pan === pan && (!x.pic || objP.p === x.pic.f)) { objMark(); return objPlace(); } objPop(ta, x, pan);
   }
   // a picture or a table goes away with its caption
   function delThing(ta, x) {
     let num = null; if (x.cap && !x.own && numOn()) { const at = (hasTabs(D.R) ? curTab().s : 0) + x.cap[0], {M} = numGroups(D.R.F.text); for (const [k, l] of M) { const c = l.find(y => y.l === at); if (c && l.every((y, i) => y.n === i + 1)) num = {k, n: c.n}; } }
-    const v = ta.value, line = v.slice(x.f, x.t), rest = x.kind === 'fig' && !x.own ? line.replace(/!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?/g, '').replace(/\{panels:[\w %]+\}/, '').replace(/^\s*\{(?:left|center|right|justify)\}\s*$/, '') : '', cap = x.cap && !x.own;
-    if (rest.trim()) { const L = [...line.matchAll(/!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?/g)]; put(ta, L.map(m => ({at: x.f + m.index, del: m[0].length, ins: ''})), x.f + L[0].index); }
+    const v = ta.value, line = v.slice(x.f, x.t), rest = x.kind === 'fig' && !x.own ? line.replace(/!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%[^{}\n]{0,60}\})?/g, '').replace(/\{panels:[\w %]+\}/, '').replace(/^\s*\{(?:left|center|right|justify)\}\s*$/, '') : '', cap = x.cap && !x.own;
+    if (rest.trim()) { const L = [...line.matchAll(/!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%[^{}\n]{0,60}\})?/g)]; put(ta, L.map(m => ({at: x.f + m.index, del: m[0].length, ins: ''})), x.f + L[0].index); }
     else { const a = cap ? Math.min(x.f, x.cap[0]) : x.f, b = cap ? Math.max(x.t, x.cap[1]) : x.t, n = /^\n{0,2}/.exec(v.slice(b))[0].length, m = n ? 0 : /\n{0,2}$/.exec(v.slice(0, a))[0].length; put(ta, [{at: a - m, del: b + n - a + m, ins: ''}], a - m); }
     const r = num && cap ? renumber([num.k], {all: true, gone: [num]}) : null; if (r) numKeep();
     paintSideSoon(); autoSoon(0); tblTools(); toast(`${x.kind === 'tab' ? 'Table' : 'Picture'} deleted${cap ? ' with its caption' : ''}. ${r?.caps ? 'Those after it are renumbered. ' : ''}${r?.lost ? `${r.lost} mention${r.lost === 1 ? '' : 's'} of it in the text ${r.lost === 1 ? 'is' : 'are'} now “?”. ` : ''}${MOD}+Z brings it back.`, 'info', r?.lost ? 9000 : 4500);
@@ -3167,13 +3307,13 @@ ${Links.CSS}`;
     if (!e) return; const sc = scroller(); sc.scrollTop += e.getBoundingClientRect().top - scTop(sc) - ($('#dx-stick', D.host)?.offsetHeight || 0) - 40; e.classList.add('dx-here'); setTimeout(() => e.classList.remove('dx-here'), 1600);
   }
   const ASPECT = new Map(); Notes.panel.aspect = id => ASPECT.get(id);
-  const imgAt = ta => { const v = ta.value, p = ta.selectionStart, ls = v.lastIndexOf('\n', p - 1) + 1, le = v.indexOf('\n', p), m = [...v.slice(ls, le < 0 ? v.length : le).matchAll(/!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(\{\d{1,3}%\})?/g)], x = m.find(y => p - ls >= y.index && p - ls <= y.index + y[0].length) || m[0]; return x ? {at: ls + x.index + x[0].length - (x[1] || '').length, old: x[1] || '', from: ls + x.index, id: /img:(\w+)/.exec(x[0])[1]} : null; };
+  const imgAt = ta => { const v = ta.value, p = ta.selectionStart, ls = v.lastIndexOf('\n', p - 1) + 1, le = v.indexOf('\n', p), m = [...v.slice(ls, le < 0 ? v.length : le).matchAll(/!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(\{\d{1,3}%[^{}\n]{0,60}\})?/g)], x = m.find(y => p - ls >= y.index && p - ls <= y.index + y[0].length) || m[0]; return x ? {at: ls + x.index + x[0].length - (x[1] || '').length, old: x[1] || '', from: ls + x.index, id: /img:(\w+)/.exec(x[0])[1]} : null; };
   function imgWidth(w) {
     const ta = $('#dx-text', D.host), x = ta && D.can && imgAt(ta); if (!x) return;
     { const v = ta.value, f = v.lastIndexOf('\n', x.from - 1) + 1, e = v.indexOf('\n', x.from), p = panRead(ta, {f, t: e < 0 ? v.length : e}); if (p?.P.length > 1) { p.w = w === 100 ? 0 : Math.max(20, w) * !!w; return panWrite(ta, p); } }
     if (!w && isDg(x.id)) return void fetch(`${base()}/${q(D.id)}/images/${x.id}`).then(r => r.arrayBuffer()).then(b => { const d = Diagram.read(b), y = d && ta.isConnected && imgAt(ta); if (y?.id === x.id) imgWidth(Diagram.percent(Diagram.svg(d).w)); }).catch(() => {});      // it is saved larger than it is, to be sharp
-    const ins = w ? `{${w}%}` : ''; if (ins === x.old) return;
-    const p = x.at + ins.length; put(ta, [{at: x.at, del: x.old.length, ins}], p); tblTools();
+    const y = picAt(ta, x.from), o = {...y.o}; o.w = w; if (!w && (o.fl || o.crop)) { const n = ta.rich && ta.picNode(y.f), g = n && (n.tagName === 'IMG' ? n : n.firstElementChild); o.w = g?.naturalWidth ? Math.max(1, Math.min(100, Math.round(g.naturalWidth * (o.crop ? o.crop[2] / 100 : 1) / lineOfPic(n).css * 100))) : 40; }
+    picWrite(ta, y, o); tblTools();
   }
   const FONTS = Notes.FONTS;
   // the page of a document that has a layout of its own (a grant proposal uses the funder's: sheetFormat)
@@ -3685,11 +3825,15 @@ ${Links.CSS}`;
     try { data = Diagram.read(await (await fetch(`${base()}/${q(D.id)}/images/${id}`)).arrayBuffer()); } catch { /* said below */ } if (!data) return toast('This diagram could not be opened.', 'error'); if (D.id !== doc) return;
     Diagram.open({data, isNew: false, back: toText, save: async p => {
       if (D.id !== doc || !$('#dx-text', D.host)) throw new Error('The document was closed: open it again to save the diagram.'); const r = await postImage(Diagram.nameOf(p.data), p.blob, [id]); absorb(r); const t = $('#dx-text', D.host), v = t.value;
-      const all = [...v.matchAll(new RegExp(`!\\[([^\\]\\n]*)\\]\\(img:${id}\\)(?:\\{(\\d{1,3})%\\})?`, 'g'))], near = from == null ? all : all.sort((a, b) => Math.abs(a.index - from) - Math.abs(b.index - from)).slice(0, 1);      // the one that was clicked; from Pictures: all of them
+      const all = [...v.matchAll(new RegExp(`!\\[([^\\]\\n]*)\\]\\(img:${id}\\)${Notes.PIC_OPT}`, 'g'))], near = from == null ? all : all.sort((a, b) => Math.abs(a.index - from) - Math.abs(b.index - from)).slice(0, 1);      // the one that was clicked; from Pictures: all of them
       if (!near.length) { if (from == null) toast('The diagram is saved in Pictures.'); else { insertAtCursor(`\n\n![${Diagram.nameOf(p.data)}](img:${r.image}){${Diagram.percent(p.w)}%}\n\n`); toast('The diagram had been taken out of the text: it is at the cursor now.', 'info', 6000); } paintSide(); return; }
-      const ed = near.sort((a, b) => a.index - b.index).map(m => { const w = m[2] ? Math.min(100, Math.max(5, Math.round(m[2] * p.w / (p.was?.w || p.w)))) : 0; return {at: m.index, del: m[0].length, ins: `![${/^Diagram\b/.test(m[1]) ? Diagram.nameOf(p.data) : m[1]}](img:${r.image})${w ? `{${w}%}` : ''}`}; });      // the text in it keeps its size
+      const ed = near.sort((a, b) => a.index - b.index).map(m => { const w = m[2] ? Math.min(100, Math.max(5, Math.round(m[2] * p.w / (p.was?.w || p.w)))) : 0; return {at: m.index, del: m[0].length, ins: `![${/^Diagram\b/.test(m[1]) ? Diagram.nameOf(p.data) : m[1]}](img:${r.image})${Notes.picMark({w, fl: Notes.picOpt(m[2], m[3]).fl})}`}; });      // the text in it keeps its size
       put(t, ed, near[0].index + ed[0].ins.length); paintSide(); tblTools();
     }});
+  }
+  function newCollage() {
+    if (!D.can) return; if (!edMode()) return toast('Switch to Edit to add a collage.'); objOff(); closePop(); const doc = D.id;
+    Collage.open({save: async (blob, name) => { if (D.id !== doc || !$('#dx-text', D.host)) throw new Error('The document was closed: open it again to add the collage.'); await insertImage(new File([blob], name + '.jpg', {type: 'image/jpeg'}), {raw: true, said: 'Collage added.'}); }});
   }
   async function insertImage(file, cap = {}) {
     if (!D.can) return;
@@ -3700,8 +3844,8 @@ ${Links.CSS}`;
       const r = await postImage(name, blob);
       absorb(r); paintSide();
       const ta = $('#dx-text', D.host); let e = ta.selectionEnd; if (ta.selectionStart === e) { const t = ta.value; let nl = t.indexOf('\n', e); e = nl < 0 ? t.length : nl; while (t.slice(t.lastIndexOf('\n', e - 1) + 1, e).includes('|') && e < t.length) { nl = t.indexOf('\n', e + 1); e = nl < 0 ? t.length : nl; } ta.setSelectionRange(e, e); }   // a picture goes on its own line, after the current one
-      const v = ta.value, s = ta.selectionStart, pre = s && v[s - 1] !== '\n' ? '\n\n' : '', md = `${pre}![${name}](img:${r.image})${cap.pc ? `{${cap.pc}%}` : ''}${cap.keep != null && (e = v.slice(ta.selectionEnd), !e.trim() || e.startsWith('\n\n')) ? '' : '\n\n'}`;
-      const back = cap.keep != null && ta.rich ? s : null; insertAtCursor(md); toast(cap.raw ? 'Diagram added.' : 'Picture added.');
+      const v = ta.value, s = ta.selectionStart, pre = s && v[s - 1] !== '\n' ? '\n\n' : '', md = `${pre}{center}![${name}](img:${r.image})${cap.pc ? `{${cap.pc}%}` : ''}${cap.keep != null && (e = v.slice(ta.selectionEnd), !e.trim() || e.startsWith('\n\n')) ? '' : '\n\n'}`;
+      const back = cap.keep != null && ta.rich ? s : null; insertAtCursor(md); toast(cap.said || (cap.raw ? 'Diagram added.' : 'Picture added.'));
       if (ta.rich && ta.isConnected) { const x = ta.things().find(y => y.kind === 'fig' && y.f <= s + pre.length && s + pre.length <= y.t); if (x) capForm(ta, x, {label: cap.label, keep: back ?? ta.selectionStart, auto: true}); }
     } catch (err) { if (cap.raw) throw err; toast(err.message, 'error'); }
   }
@@ -3724,12 +3868,13 @@ ${Links.CSS}`;
   }
   /* ---- a figure with panels (notes.js: panelHtml): the pictures of one line, their letters, how many in a row and how wide it all is */
   const PAN_ONE = () => new RegExp(Notes.PIC_SRC, 'g');
+  const cropOnly = y => { const c = Notes.picCrop(y); return y.replace(/\{\d{1,3}%[^{}\n]{0,60}\}$/, '') + (c ? Notes.picMark({w: 100, crop: c}) : ''); };      // a panel has the width of its place
   // the figure of a line, in its pieces; a picture by itself is a figure with one panel
   function panRead(ta, x) {
-    const s = ta.value.slice(x.f, x.t), m = new RegExp(Notes.PAN_SRC).exec(s); if (m) return {f: x.f + m.index, t: x.f + m.index + m[0].length, P: m[1].match(PAN_ONE()).map(y => y.replace(/\{\d{1,3}%\}$/, '')), let: m[2], n: +m[3] || 0, w: +m[4] || 0};
-    const o = PAN_ONE().exec(s), w = o && /\{(\d{1,3})%\}$/.exec(o[0]); return o ? {f: x.f + o.index, t: x.f + o.index + o[0].length, P: [o[0].replace(/\{\d{1,3}%\}$/, '')], let: 'A', n: 0, w: 0, one: +w?.[1] || 0} : null;
+    const s = ta.value.slice(x.f, x.t), m = new RegExp(Notes.PAN_SRC).exec(s); if (m) return {f: x.f + m.index, t: x.f + m.index + m[0].length, P: m[1].match(PAN_ONE()).map(cropOnly), let: m[2], n: +m[3] || 0, w: +m[4] || 0};
+    const o = PAN_ONE().exec(s); return o ? {f: x.f + o.index, t: x.f + o.index + o[0].length, P: [cropOnly(o[0])], let: 'A', n: 0, w: 0} : null;
   }
-  const panText = p => p.P.length < 2 ? p.P[0] + (p.one ? `{${p.one}%}` : '') : `${p.P.join(' ')} {panels:${p.let}${p.n ? ' ' + p.n : ''}${p.w ? ` ${p.w}%` : ''}}`;
+  const panText = p => p.P.length < 2 ? p.P[0] : `${p.P.join(' ')} {panels:${p.let}${p.n ? ' ' + p.n : ''}${p.w ? ` ${p.w}%` : ''}}`;
   function panWrite(ta, p) { const s = panText(p), was = ta.value.slice(p.f, p.t); let a = 0, b = 0; while (a < s.length && a < was.length && s[a] === was[a]) a++; while (b < s.length - a && b < was.length - a && s[s.length - 1 - b] === was[was.length - 1 - b]) b++; if (s === was) return; put(ta, [{at: p.f + a, del: was.length - a - b, ins: s.slice(a, s.length - b)}], p.f + s.length); tblTools(); paintSideSoon(); }
   function pickPanels(at = null) {      // at: added to the figure that begins there; otherwise a new one at the cursor
     const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = 'image/jpeg,image/png,image/gif,image/webp';
@@ -3742,7 +3887,7 @@ ${Links.CSS}`;
         const ta2 = $('#dx-text', D.host); if (!ta2?.isConnected) return;
         if (at != null) { const x = ta2.things?.().find(y => y.kind === 'fig' && y.f <= at && at <= y.t), p = x && panRead(ta2, x); if (!p) return toast('The figure is not there any more: the pictures are in the Pictures tab.', 'info'); p.P.push(...P); panWrite(ta2, p); objOff(); return toast(P.length > 1 ? 'Panels added.' : 'Panel added.'); }
         let e = ta2.selectionEnd; const T = Clip.tableAt(ta2.value, e); if (T) e = T.end; else { const nl = ta2.value.indexOf('\n', e); e = nl < 0 ? ta2.value.length : nl; }
-        const v = ta2.value, pre = !v.slice(0, e).trim() || v.slice(0, e).endsWith('\n\n') ? '' : v[e - 1] === '\n' ? '\n' : '\n\n', post = /^\n[ \t]*(\n|$)/.test(v.slice(e)) ? '' : '\n\n', s = P.join(' ') + ' {panels:A}'; put(ta2, [{at: e, del: 0, ins: pre + s + post}], e + pre.length + s.length); paintSide(); toast('Figure added.');
+        const v = ta2.value, pre = !v.slice(0, e).trim() || v.slice(0, e).endsWith('\n\n') ? '' : v[e - 1] === '\n' ? '\n' : '\n\n', post = /^\n[ \t]*(\n|$)/.test(v.slice(e)) ? '' : '\n\n', s = '{center}' + P.join(' ') + ' {panels:A}'; put(ta2, [{at: e, del: 0, ins: pre + s + post}], e + pre.length + s.length); paintSide(); toast('Figure added.');
         if (ta2.rich) { const x = ta2.things().find(y => y.kind === 'fig' && y.f === e + pre.length); if (x) capForm(ta2, x, {keep: ta2.selectionStart, auto: true}); }
       } catch (err) { toast(err.message, 'error'); }
     }; i.click();
@@ -3753,13 +3898,13 @@ ${Links.CSS}`;
   }
   function mediaHtml() {
     const R = D.R, used = id => R.F.text.includes(`img:${id}`), old = D.can && D.mode === 'write' ? oldDiagrams() : [], hid = new Set(old.map(i => i.id));
-    return `<p class="muted small">Pictures are stored inside the document, so everybody in the group sees them (12 pictures, 2 MB at most). Use <b>Insert ▸ Picture</b> in the toolbar, or paste or drop an image into the text. <b>Insert ▸ Diagram</b> draws a flowchart or a scheme.</p>
+    return `<p class="muted small">Pictures are stored inside the document, so everybody in the group sees them (12 pictures, 2 MB at most). Use <b>Insert ▸ Picture</b> in the toolbar, or paste or drop an image into the text. <b>Insert ▸ Collage</b> puts several together in one, <b>Insert ▸ Diagram</b> draws a flowchart or a scheme.</p>
       ${old.length ? `<p class="small">${old.length === 1 ? 'One earlier version of a diagram is' : old.length + ' earlier versions of diagrams are'} kept for Undo, until the room is needed. <button class="btn small" data-dx="dg-old">Delete ${old.length === 1 ? 'it' : 'them'}</button></p>` : ''}
       ${(R.images || []).filter(i => !hid.has(i.id)).map(i => `<div class="dx-media"><img src="${base()}/${q(D.id)}/images/${i.id}" alt=""><div><b>${esc(i.name || 'picture')}</b><small>${Math.round(i.n / 1024)} KB${used(i.id) ? ' · used in the text' : ' · not used in the text'}</small>
         <div class="dx-row">${D.can && D.mode === 'write' ? `<button class="btn small" data-dx-imgins="${i.id}|${esc(i.name || 'picture')}">Insert again</button>${i.dg ? `<button class="btn small" data-dx-dg="${i.id}">${ic('pen')}Edit diagram</button>` : ''}` : ''}${D.can ? `<button class="btn small" data-dx-imgdel="${i.id}" title="Delete this picture${used(i.id) ? ' (it is also removed from the text)' : ''}">${ic('trash')}Delete</button>` : ''}</div></div></div>`).join('') || '<p class="muted small dx-none">No pictures yet.</p>'}`;
   }
   async function deletePicture(id) {
-    const ta = $('#dx-text', D.host), re = new RegExp(`!\\[[^\\]\\n]*\\]\\(img:${id}\\)\\n{0,2}`, 'g'), inUse = D.R.F.text.includes(`img:${id}`);
+    const ta = $('#dx-text', D.host), re = new RegExp(`(?:^[ \\t]*\\{(?:left|center|right|justify)\\}[ \\t]*(?=!\\[[^\\]\\n]*\\]\\(img:${id}\\)(?:\\{[^{}\\n]*\\})?[ \\t]*$))?!\\[[^\\]\\n]*\\]\\(img:${id}\\)(?:\\{\\d{1,3}%[^{}\\n]*\\})?\\n{0,2}`, 'gm'), inUse = D.R.F.text.includes(`img:${id}`);
     if (inUse && (!ta || D.mode !== 'write')) { toast('This picture is used in the text. Switch to Edit to delete it: it is removed from the text too.', 'info', 6000); return; }
     const ok = await confirmBox(inUse ? 'Delete this picture?' : 'Delete this picture?',
       inUse ? 'This picture is used in the text. If you delete it, it is also removed from the text.' : 'It disappears from the group\'s copy of the document. Nothing in the text shows it.', {ok: 'Delete', danger: true});
@@ -4235,6 +4380,10 @@ ${Links.CSS}`;
     const rep = c.rep || '', at = c.anchor ? (c.ins ? visAfter(B, c.anchor[1]) : visBefore(B, c.anchor[0])) : 0, end = c.ins ? at : visAfter(B, c.anchor[1]);
     if (at != null && end != null) {      // the marks at the beginning of a line
       const o = B.off[at], ls = B.text.lastIndexOf('\n', o - 1) + 1, nl = B.text.indexOf('\n', B.off[end]), le = nl < 0 ? B.text.length : nl, was = B.text.slice(ls, nl < 0 || nl > le ? le : nl), will = B.text.slice(ls, o) + rep + B.text.slice(B.off[end], le);
+      if (!was.includes('\n') && !will.includes('\n') && /\(img:/.test(will)) {      // the width, the place or the crop of a picture
+        const G = /(?<=\(img:[0-9a-f]{16}\))(?:\{(\d{1,3})%([^{}\n]{0,60})\})?/g, bare = t => t.replace(G, '').replace(AL_MARK, ''), W0 = [...was.matchAll(G)], W1 = [...will.matchAll(G)], k = W1.findIndex((m, i) => m[0] !== W0[i]?.[0]);
+        if (k >= 0 && bare(was) === bare(will)) { const m = W1[k], y = Notes.picOpt(m[1], m[2]); return {fmt: `picture ${m[1] ? `${m[1]}% wide` : 'at its own size'}${{left: ', on the left with the text around it', right: ', on the right with the text around it', in: ', in the line'}[y.fl] || ''}${y.crop ? ', cropped' : ''}`}; }
+      }
       if (!was.includes('\n') && !will.includes('\n') && o - ls <= (PREFIX.exec(was)?.[0].length || 0)) { const x = blockName(was), y = blockName(will); if (x !== y && words(was).trim() === words(will).trim()) return {fmt: listItem(was) && /^[ \t]+\S/.test(will) && !listItem(will) ? 'no bullet or number' : y}; }
       if (/^\s*\|[\s:|-]+\|\s*$/.test(was) && /^\s*\|[\s:|-]+\|\s*$/.test(will)) return {fmt: 'alignment of a column'};
     }
@@ -4869,7 +5018,7 @@ ${Links.CSS}`;
     host.addEventListener('keydown', e => { if (e.target.matches?.('[data-rbox]') && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('[data-dx-rsend]', host)?.click(); }
       if (e.target.matches?.('[data-ebox]') && !e.isComposing && (e.key === 'Escape' || e.key === 'Enter' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); e.stopPropagation(); $(e.key === 'Escape' ? '[data-dx-edcancel]' : '[data-dx-edsave]', host)?.click(); } });
     host.addEventListener('mousedown', e => { if (e.target.closest('.dx-words, .dx-zoom, .dx-findbtn, [data-dx=comment-add], [data-dx=suggest-add]')) e.preventDefault(); });   // keep the selection
-    host.addEventListener('dblclick', e => { const n = e.target.closest('.dx-r-img'), tx = n && inTx(n) ? theTx(n) : null; if (!tx?.rich || !D.can || !edMode()) return; const p = tx.placeOf(n), m = [...tx.value.matchAll(/!\[[^\]\n]*\]\(img:([0-9a-f]{16})\)/g)].find(y => y.index <= p && p <= y.index + y[0].length + 6); if (m && isDg(m[1])) { e.preventDefault(); editDiagram(m[1], m.index); } });
+    host.addEventListener('dblclick', e => { const n = e.target.closest('.dx-r-img'), tx = n && inTx(n) ? theTx(n) : null; if (!tx?.rich || !D.can || !edMode()) return; const p = tx.placeOf(n), m = [...tx.value.matchAll(/!\[[^\]\n]*\]\(img:([0-9a-f]{16})\)/g)].find(y => y.index <= p && p <= y.index + y[0].length + 6); if (m) { e.preventDefault(); if (isDg(m[1])) editDiagram(m[1], m.index); else picCropNow(); } });
     host.addEventListener('dblclick', e => { const b = e.target.closest('.dx-tab.on [data-dx-tab]'); if (b && D.can && D.R && !D.R.gone) { e.preventDefault(); renameTab(D.R.tabs.findIndex(t => t.key === b.dataset.dxTab)); } });
     document.addEventListener('selectionchange', () => { if (D.host && document.contains(D.host)) countSoon(); });
     host.addEventListener('input', subInput); host.addEventListener('change', subInput);
@@ -4921,7 +5070,7 @@ ${Links.CSS}`;
     host.addEventListener('keyup', e => { if (inTx(e.target) && /^(Arrow|Home|End|Page)/.test(e.key)) { refsSoon(350); if (!D.pop) citePopup(theTx(e.target)); } });
     host.addEventListener('click', e => { if (inTx(e.target)) { refsSoon(150); closePop(); linkClick(e); objClick(e); } });
     window.addEventListener('scroll', objSoon, {passive: true, capture: true}); window.addEventListener('resize', objSoon); document.addEventListener('mousedown', e => { if (!e.target.closest?.('#dx-objp') && !inTx(e.target)) objOff(); }, true); document.addEventListener('keydown', e => { if (objP.kind && e.key === 'Escape') { e.stopPropagation(); objOff(); } }, true);
-    host.addEventListener('mousemove', capHover, {passive: true}); document.addEventListener('mousedown', e => { if (!e.target.closest?.('.dx-lktip')) linkTipOff(); }, true); window.addEventListener('scroll', linkTipOff, {passive: true, capture: true}); document.addEventListener('keydown', linkTipOff, true);
+    host.addEventListener('mousedown', picDown, true); host.addEventListener('mousemove', capHover, {passive: true}); document.addEventListener('mousedown', e => { if (!e.target.closest?.('.dx-lktip')) linkTipOff(); }, true); window.addEventListener('scroll', linkTipOff, {passive: true, capture: true}); document.addEventListener('keydown', linkTipOff, true);
     host.addEventListener('beforeinput', onBeforeInput);
     host.addEventListener('compositionstart', e => { if (e.target.id === 'dx-src' || e.target.closest?.('#dx-src')) { const sel = getSelection(), r = sel.rangeCount ? sel.getRangeAt(0) : null; D.comp = r ? {s: posOf(r.startContainer, r.startOffset), e: posOf(r.endContainer, r.endOffset)} : null; } });
     host.addEventListener('compositionend', e => { if (D.mode === 'suggest' && D.comp && e.target.closest?.('#dx-src')) { const c = D.comp; D.comp = null; const data = clean(e.data || ''); repaintSuggest(null); if (c.s && c.e) applyEdit(c.s, c.e, data); } });
@@ -5018,7 +5167,7 @@ ${Links.CSS}`;
       const hlc = t.closest('[data-hl]')?.dataset.hl; if (hlc) { popOff(); return highlight(hlc); }
       if (dx === 'refset') return D.refsOpen ? refsOff() : refsOpen(e.detail === 0);
       if (dx === 'layout') { e.stopPropagation(); return layoutMenu(t.closest('button')); }
-      if (dx === 'page-break') return pageBreak(); if (dx === 'landscape') return landscape(); if (dx === 'footnote') return noteBox(); if (dx === 'renum') return renumberAll(); if (dx === 'panels') return pickPanels(); if (dx === 'blocks') return blocksDialog(); if (dx === 'check') { popOff(); return checkOpen(); }
+      if (dx === 'page-break') return pageBreak(); if (dx === 'landscape') return landscape(); if (dx === 'footnote') return noteBox(); if (dx === 'renum') return renumberAll(); if (dx === 'panels') return pickPanels(); if (dx === 'collage') return newCollage(); if (dx === 'pic-crop') { tmOff(); return picCropNow(); } if (dx === 'blocks') return blocksDialog(); if (dx === 'check') { popOff(); return checkOpen(); }
       if (dx === 'refs-here' || dx === 'refs-end') { refsOff(); return placeRefs(dx === 'refs-end'); }
       const alk = t.closest('[data-al]')?.dataset.al; if (alk) return align(alk);
       const imw = t.closest('[data-imw]')?.dataset.imw; if (imw != null) return imgWidth(+imw);

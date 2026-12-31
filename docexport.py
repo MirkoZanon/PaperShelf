@@ -261,7 +261,35 @@ SEP_RE = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 # width of a picture; a line with only <!-- page break --> starts a new page (see docs.js). The layout of the whole document is d["lay"].
 ALIGN_RE = re.compile(r"^((?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\{list:\w+\}[ \t]*)?|>\s?)?)\s*\{(left|center|right|justify)\}(?: (?![ \t]))?")
 PAN_MARK = re.compile(r"[ \t]*\{panels:(A|a|none)(?: ([1-6]))?(?: (\d{2,3})%)?\}")          # a figure with panels: some pictures in one line, then this mark (notes.js)
-WIDTH_RE = re.compile(r"(!\[[^\]\n]*\]\(img:[0-9a-f]{16}\))\{(\d{1,3})%\}")
+WIDTH_RE = re.compile(r"(!\[[^\]\n]*\]\(img:[0-9a-f]{16}\))\{(\d{1,3})%([^{}\n]{0,60})\}")
+_PIC_OPT = re.compile(r"(?: (left|right|in))?(?: crop:([\d.]+),([\d.]+),([\d.]+),([\d.]+))?")
+_PIC = re.compile(IMG_RE.pattern + r"(?:\{(\d{1,3})%([^{}\n]{0,60})\})?")
+
+
+def pic_opt(more: str) -> tuple:
+    """What follows the width of a picture: where it goes ("left", "right": with the text around it; "in": in a line of the text; "": by itself) and the part that is shown,
+    (x, y, width, height) in % of the whole, or None. The same is in static/notes.js (picOpt)."""
+    m = _PIC_OPT.fullmatch(more or "")
+    if not m:
+        return "", None
+    try:
+        c = tuple(float(x) for x in m.groups()[1:]) if m.group(2) else None
+    except ValueError:
+        c = None
+    if c and not (c[2] >= 1 and c[3] >= 1 and c[0] + c[2] <= 100.2 and c[1] + c[3] <= 100.2 and (c[2] < 99.9 or c[3] < 99.9)):
+        c = None
+    return m.group(1) or "", c
+
+
+def _data_uri(mime: str, raw: bytes, crop=None) -> str:
+    """A picture written in a file of text; with only a part shown, a drawing (SVG) with the picture in it."""
+    uri = f"data:{mime};base64,{base64.b64encode(raw).decode()}"
+    if not crop:
+        return uri
+    w, h = img_size(raw)
+    x, y, cw, ch = (round(v, 1) for v in (w * crop[0] / 100, h * crop[1] / 100, w * crop[2] / 100, h * crop[3] / 100))
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{cw}" height="{ch}" viewBox="{x} {y} {cw} {ch}"><image width="{w}" height="{h}" xlink:href="{uri}"/></svg>'
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
 BREAK_RE = re.compile(r"^<!-- page break -->[ \t]*$")
 REFS_RE = re.compile(r"^<!-- references -->[ \t]*$", re.M)          # where the bibliography goes (the first one counts); without it, at the end
 # ---- boxes: a contour around some text. Around whole lines: <!-- box: round blue fill --> on the line before and <!-- /box --> on the line after;
@@ -552,10 +580,11 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
     body, cited = resolve(text, items, style, groups)
     if word is not None:
         word.update(groups=groups, cited=cited, items=items, maths=maths)
+    side = lambda fl: f' align="{fl}"' if fl in ("left", "right") else ""
     if inline_images:
         body = _MERGED.sub(" ", PAN_MARK.sub("", body))
         body = LIST_RE.sub(r"\1\2\3", layout_md(body))          # Markdown has only one type of numbers and of bullets
-        body = WIDTH_RE.sub(lambda m: (lambda i: f'<img src="data:{images[i.group(2)][0]};base64,{base64.b64encode(images[i.group(2)][1]).decode()}" alt="{escape(i.group(1), {chr(34): "&quot;"})}" width="{m.group(2)}%">'
+        body = WIDTH_RE.sub(lambda m: (lambda i: f'<img src="{_data_uri(*images[i.group(2)], pic_opt(m.group(3))[1])}" alt="{escape(i.group(1), {chr(34): "&quot;"})}" width="{m.group(2)}%"{side(pic_opt(m.group(3))[0])}>'
                                        if images and i.group(2) in images else i.group(0))(IMG_RE.match(m.group(1))), body)
     if inline_images:     # a stand-alone Markdown file carries its pictures inside
         body = IMG_RE.sub(lambda m: (f"![{m.group(1)}](data:{images[m.group(2)][0]};base64,{base64.b64encode(images[m.group(2)][1]).decode()})"
@@ -1197,9 +1226,13 @@ def _break_before(xml: str) -> str:
     return '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr><w:r><w:br w:type="page"/></w:r></w:p>' + xml      # a table
 
 
-def _picture(n: int, rid: str, alt: str, raw: bytes, al: str = "", width: int = 0, room: int = 5_400_000) -> str:
-    """width: in % of the text (0 = its own size); room: the width of the text."""
+def _picture(n: int, rid: str, alt: str, raw: bytes, al: str = "", width: int = 0, room: int = 5_400_000, crop=None, fl: str = "", run: bool = False) -> str:
+    """width: in % of the text (0 = its own size); room: the width of the text; crop: the part that is shown (Word keeps the whole picture too); run: only the run, for a line
+    of the text; fl: "left" or "right", at that side of the text."""
     w, h = img_size(raw)
+    if crop:
+        w, h = w * crop[2] / 100, h * crop[3] / 100
+    w, h = max(1, round(w)), max(1, round(h))
     cx, cy = max(w, 1) * 9525, max(h, 1) * 9525
     if width:
         cy, cx = cy * (room * width // 100) // cx, room * width // 100
@@ -1207,12 +1240,24 @@ def _picture(n: int, rid: str, alt: str, raw: bytes, al: str = "", width: int = 
         cy, cx = cy * room // cx, room
     jc = f'<w:pPr><w:jc w:val="{"left" if al == "justify" else al}"/></w:pPr>' if al else ""
     a = escape(alt, {'"': "&quot;"})
-    return (f'<w:p>{jc}<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{cx}" cy="{cy}"/>'
+    src = ""
+    if crop:
+        src = f'<a:srcRect l="{round(crop[0] * 1000)}" t="{round(crop[1] * 1000)}" r="{max(0, round((100 - crop[0] - crop[2]) * 1000))}" b="{max(0, round((100 - crop[1] - crop[3]) * 1000))}"/>'
+    a_, z_ = f'<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{cx}" cy="{cy}"/>', "</wp:inline>"
+    if fl in ("left", "right"):
+        a_ = (f'<wp:anchor distT="45720" distB="45720" distL="{0 if fl == "left" else 144000}" distR="{144000 if fl == "left" else 0}" simplePos="0" relativeHeight="{251658240 + n}" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="0">'
+              f'<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:align>{fl}</wp:align></wp:positionH><wp:positionV relativeFrom="line"><wp:posOffset>0</wp:posOffset></wp:positionV>'
+              f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapSquare wrapText="bothSides"/>')
+        z_ = "</wp:anchor>"
+    if run:
+        jc = ""
+    out = (f'<w:p>{jc}<w:r><w:drawing>{a_}'
             f'<wp:docPr id="{n}" name="Picture {n}" descr="{a}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
             '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
-            f'<pic:nvPicPr><pic:cNvPr id="{n}" name="Picture {n}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+            f'<pic:nvPicPr><pic:cNvPr id="{n}" name="Picture {n}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="{rid}"/>{src}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
             f'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>'
-            '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>')
+            f'</a:graphicData></a:graphic>{z_}</w:drawing></w:r></w:p>')
+    return re.sub(r"^<w:p>|</w:p>$", "", out) if run else out
 
 
 def panel_rows(shares: list, n: int = 0) -> list:
@@ -1228,8 +1273,9 @@ def panel_rows(shares: list, n: int = 0) -> list:
 
 
 def _panels(pics: list, letters: str, n: int, al: str, width: int, room: int, add) -> str:
-    """A figure with panels: each row is a table without borders. pics: [(name, (type, picture) or None)]; add: keeps a picture in the file and gives its number."""
-    size = [img_size(p[1]) if p else (3, 2) for _a, p in pics]
+    """A figure with panels: each row is a table without borders. pics: [(name, (type, picture) or None, the part that is shown or None)]; add: keeps a picture in the file and gives its number."""
+    size = [img_size(p[1]) if p else (3, 2) for _a, p, _c in pics]
+    size = [(w * c[2], h * c[3]) if c else (w, h) for (w, h), (_a, _p, c) in zip(size, pics)]
     total, gap, out = room * (width or 100) // 100 // 635, 160, []
     zero = '<w:keepNext/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:firstLine="0"/><w:jc w:val="left"/>'
     jc = f'<w:jc w:val="{al}"/>' if al in ("center", "right") else ""
@@ -1240,11 +1286,11 @@ def _panels(pics: list, letters: str, n: int, al: str, width: int, room: int, ad
         for k, (i, a) in enumerate(row):
             x = "<w:p/>"
             if i >= 0:
-                alt, p = pics[i]
+                alt, p, crop = pics[i]
                 x = "" if letters == "none" else f'<w:p><w:pPr>{zero}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:b/><w:sz w:val="22"/></w:rPr><w:t>{chr((97 if letters == "a" else 65) + i % 26)}</w:t></w:r></w:p>'
                 if p:
                     m = add(p)
-                    x += _picture(m, f"rIdImg{m}", alt, p[1], "", 100, int(free * a / s) * 635).replace("<w:p>", f"<w:p><w:pPr>{zero}</w:pPr>", 1)
+                    x += _picture(m, f"rIdImg{m}", alt, p[1], "", 100, int(free * a / s) * 635, crop).replace("<w:p>", f"<w:p><w:pPr>{zero}</w:pPr>", 1)
                 else:
                     x += f"<w:p>{_runs('[picture: ' + alt + ']')}</w:p>"
             cells.append(f'<w:tc><w:tcPr><w:tcW w:w="{W[k]}" w:type="dxa"/></w:tcPr>{x}</w:tc>')
@@ -1393,9 +1439,42 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                 if not box:
                     stay.append((at, ix["at"][k].startswith("tab-")))
 
+    def at_side():          # a picture with the text around it: with its caption, a table at that side; without, it is held by the paragraph after it
+        k = 0
+        while k < len(body):
+            m = re.search(r"<!--side:(left|right):(\d+):(\d+)-->", body[k]) if body[k].startswith("<w:p>") else None
+            if not m:
+                k += 1
+                continue
+            fl, wide_, no = m.group(1), int(m.group(2)), int(m.group(3))
+            cap = lambda j: 0 <= j < len(body) and '<w:pStyle w:val="Caption"' in body[j][:60]
+            up, down = cap(k - 1) and "<w:keepNext/>" in body[k - 1][:90], cap(k + 1) and "<w:keepNext/>" not in body[k + 1][:90]
+            new_page = "<w:pageBreakBefore/>" in body[k] or (up and "<w:pageBreakBefore/>" in body[k - 1])
+            if up or down:
+                a, b = (k, k + 2) if down else (k - 1, k + 1)
+                clean = lambda x: re.sub(r"<w:pageBreakBefore/>|<w:keepNext/>|<w:ind [^>]*/>|<w:jc [^>]*/>", "", x)
+                x = "".join(clean(y) for y in body[a:b])
+                x = x.replace("<w:p><w:pPr></w:pPr><w:r><w:drawing>", '<w:p><w:pPr><w:spacing w:before="0" w:after="60"/></w:pPr><w:r><w:drawing>').replace("<w:p><w:r><w:drawing>", '<w:p><w:pPr><w:spacing w:before="0" w:after="60"/></w:pPr><w:r><w:drawing>')
+                new = (f'<w:tbl><w:tblPr><w:tblpPr w:leftFromText="{0 if fl == "left" else 227}" w:rightFromText="{227 if fl == "left" else 0}" w:topFromText="60" w:bottomFromText="60" w:vertAnchor="text" w:horzAnchor="margin" w:tblpXSpec="{fl}" w:tblpY="60"/>'
+                       f'<w:tblOverlap w:val="never"/><w:tblW w:w="{wide_}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>'
+                       f'<w:tblGrid><w:gridCol w:w="{wide_}"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="{wide_}" w:type="dxa"/></w:tcPr>{x}</w:tc></w:tr></w:tbl>')
+                body[a:b] = [new]
+                k = a + 1
+            else:
+                j = next((q for q in range(k + 1, len(body)) if body[q] not in ("<w:p/>", "<w:p></w:p>")), None)
+                if j is None or not body[j].startswith("<w:p>") or "<w:drawing>" in body[j] or "<w:pageBreakBefore/>" in body[j]:
+                    k += 1
+                    continue
+                body[j] = re.sub(r"^<w:p>(<w:pPr>.*?</w:pPr>)?", lambda y: y.group(0) + f'<w:r><w:t xml:space="preserve">\ue070{no}\ue071</w:t></w:r>', body[j], count=1)
+                body[k:j] = []
+            if new_page:
+                q = k if k < len(body) else len(body) - 1
+                if body[q].startswith("<w:p>"):
+                    body[q] = _break_before(body[q])
+
     def together():          # a caption has its own look and is right next to its picture or table, on the same page
         void = lambda x: x.startswith("<w:p") and "<w:t" not in x and "<w:drawing>" not in x and "<w:br" not in x
-        shown = lambda j: 0 <= j < len(body) and ((body[j].startswith("<w:tbl>") and '<w:bottom w:w="20" w:type="dxa"/>' not in body[j][:1500]) or (body[j].startswith("<w:p>") and "<w:drawing>" in body[j]))
+        shown = lambda j: 0 <= j < len(body) and ((body[j].startswith("<w:tbl>") and "<w:tblpPr" not in body[j][:300] and '<w:bottom w:w="20" w:type="dxa"/>' not in body[j][:1500]) or (body[j].startswith("<w:p>") and "<w:drawing>" in body[j]))
 
         def look(at, d):
             j = at + d
@@ -1411,14 +1490,17 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             jc = re.search(r"<w:jc [^>]*/>", old.group(1) or "") or re.search(r"^<w:p><w:pPr>.*?(<w:jc [^>]*/>)", body[j]) or re.search(r"^<w:tbl><w:tblPr><w:tblW [^>]*/>(<w:jc [^>]*/>)<w:tblLayout w:type=\"fixed\"/><w:tblCellMar><w:left w:w=\"0\"", body[j])
             jc = (jc.group(1) if jc.lastindex else jc.group(0)) if jc else ""
             ind, pc = "", pics.get(j)
-            if pc and pc < 100:          # as wide as its picture
+            if '"center"' in jc:          # under a picture in the middle: as wide as the text, and in the middle too when it is one line
+                jc = jc if len(re.sub(r"<[^>]*>", "", body[at])) < 100 else '<w:jc w:val="left"/>'
+            elif pc and pc < 100:          # as wide as its picture
                 free = (rooms.get(j, room) - (2 * BOX_PAD * 635 if box else 0)) // 635 * (100 - max(45, pc)) // 100
-                ind = f'<w:ind w:left="{free // 2}" w:right="{free // 2}"/>' if '"center"' in jc else f'<w:ind w:left="{free}"/>' if '"right"' in jc else f'<w:ind w:right="{free}"/>'
+                ind = f'<w:ind w:left="{free}"/>' if '"right"' in jc else f'<w:ind w:right="{free}"/>'
             brk_ = "<w:pageBreakBefore/>" if "<w:pageBreakBefore/>" in (old.group(1) or "") else ""
             body[at] = f'<w:p><w:pPr><w:pStyle w:val="Caption"/>{"<w:keepNext/>" if j > at else ""}{brk_}{ind}{jc}</w:pPr>' + body[at][old.end():]
             if j < at and body[j].startswith("<w:p>"):
                 body[j] = re.sub(r"^<w:p>(<w:pPr>)?", lambda m: "<w:p><w:pPr><w:keepNext/>" + ("" if m.group(1) else "</w:pPr>"), body[j], count=1)
             del body[min(at, j) + 1:max(at, j)]
+        at_side()
         gap = round({"no": 10, "l": 30, "xl": 45}.get(lay.get("gap"), 19) * hs)          # the space before and after them, as in Preview (links.js: --dx-fg), given to the paragraph next to them (a table has none of its own)
 
         def widen(k, side, has=0):          # has: the space that is already there
@@ -1448,6 +1530,21 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                 widen(j + 2 if capt(j + 1) and "<w:keepNext/>" not in body[j + 1][:80] else j + 1, "before", 60 if capt(j + 1) and "<w:keepNext/>" not in body[j + 1][:80] else hs * 13 if body[j].startswith("<w:tbl>") else par)          # after a table comes an empty line
     if title:
         body.append(f'<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{_runs(title)}</w:p>')
+    drawn = {}          # the pictures among the words: their number -> the run that shows them. In the text there is a mark until the end
+
+    def among(m):
+        if m.group(2) not in images:
+            return f"[picture: {m.group(1)}]"
+        (fl, crop), raw = pic_opt(m.group(4)), images[m.group(2)][1]
+        media.append((images[m.group(2)][0], raw))
+        n = len(media)
+        drawn[n] = _picture(n, f"rIdImg{n}", m.group(1), raw, "", min(100, max(1, int(m.group(3)))) if m.group(3) else 0, room, crop, fl, True)
+        return f"\ue070{n}\ue071"
+    code = False
+    for k, l in enumerate(lines):
+        code ^= l.lstrip().startswith("```")
+        if not code and "](img:" in l and "{panels:" not in l and (_PIC.sub("", ALIGN_RE.sub(r"\1", review.strip(l))).strip() or len(_PIC.findall(l)) > 1 or re.search(r"\{\d{1,3}% in\b", l)):
+            lines[k] = _PIC.sub(among, l)
     while i < len(lines):
         ln = lines[i]
         if ln.lstrip().startswith("```"):
@@ -1564,7 +1661,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         pm = PAN_MARK.search(ln) if "{panels:" in ln else None
         bare = review.strip(ln).strip()
         if pm and not IMG_RE.sub("", WIDTH_RE.sub(r"\1", PAN_MARK.sub("", bare))).strip():
-            L = [(m.group(1), images.get(m.group(2))) for m in IMG_RE.finditer(bare)]
+            L = [(m.group(1), images.get(m.group(2)), pic_opt(m.group(4))[1]) for m in _PIC.finditer(bare)]
             pc = min(100, max(20, int(pm.group(3)))) if pm.group(3) else 0
             if pc:
                 pics[len(body)] = pc
@@ -1581,6 +1678,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         if "](img:" in ln and IMG_RE.fullmatch(WIDTH_RE.sub(r"\1", review.strip(ln).strip())):
             more, ln = "".join(review.leaf(x, review.val(y)) for x, y in review.TOK.findall(ln)), review.strip(ln)
         wm = WIDTH_RE.fullmatch(ln.strip())
+        fl, crop = pic_opt(wm.group(3)) if wm else ("", None)
         ln = WIDTH_RE.sub(r"\1", ln)
         n0 = len(body)
         m = IMG_RE.fullmatch(ln.strip())
@@ -1590,7 +1688,11 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             if wm:
                 pics[len(body)] = min(100, max(5, int(wm.group(2))))
                 rooms[len(body)] = room
-            body.append(_picture(len(media), f"rIdImg{len(media)}", m.group(1), raw, al, min(100, max(5, int(wm.group(2)))) if wm else 0, room - (2 * BOX_PAD * 635 if box else 0)))
+            pc, n = min(100, max(5, int(wm.group(2)))) if wm else 0, len(media)
+            body.append(_picture(n, f"rIdImg{n}", m.group(1), raw, fl or al, pc, room - (2 * BOX_PAD * 635 if box else 0), crop))
+            if fl and not box:          # see at_side
+                drawn[n] = _picture(n, f"rIdImg{n}", m.group(1), raw, "", pc, room, crop, fl, True)
+                body[-1] = body[-1].removesuffix("</w:p>") + f"<!--side:{fl}:{room * pc // 100 // 635}:{n}--></w:p>"
         elif m:
             body.append(f"<w:p>{_runs('[picture: ' + m.group(1) + ']')}</w:p>")
         elif empty == 1:
@@ -1648,11 +1750,15 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             num = begin % 1 if again else ""
     body = [x.removeprefix("<!-- end -->") for x in parts]
     sect = (turned if side else sect).replace("@@", num)
+    def draw(x):          # the marks of the pictures among the words become the pictures
+        cut = lambda m: "".join(drawn.get(int(p[1:-1]), "") if p[0] == "\ue070" else f'<w:r>{m.group(1) or ""}<w:t xml:space="preserve">{p}</w:t></w:r>' for p in re.split("(\ue070\\d+\ue071)", m.group(2)) if p)
+        return re.sub("<w:r>(<w:rPr>(?:(?!</w:rPr>).)*</w:rPr>)?<w:t(?: xml:space=\"preserve\")?>([^<]*\ue070[^<]*)</w:t></w:r>", cut, x) if drawn else x
     inner = _links("".join(body), "" if (opts.get("lay") or {}).get("lnk") == "plain" else LINK_COLOR)
     if "comments" in rev:
         inner = review.finish(inner, rev["comments"], rev["authors"], rev.get("mode") == "color", rev["date"])
+    inner = re.sub(r"<!--side:[^>]*-->", "", draw(inner))
     doc = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {ns}><w:body>{inner}{sect}</w:body></w:document>')
-    fnotes = _W.get("notes") or []
+    fnotes = [draw(x) for x in _W.get("notes") or []]
     hue = "" if (opts.get("lay") or {}).get("lnk") == "plain" else LINK_COLOR
     foot = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:footnotes {ns}>'
             '<w:footnote w:type="separator" w:id="-1"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:separator/></w:r></w:p></w:footnote>'

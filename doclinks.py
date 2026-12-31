@@ -36,7 +36,7 @@ URL = re.compile(r"(?<![\w\"'=/])https?://[^\s<>\u2063-\u2069\ue014\ue040-\ue05f
 DOI = re.compile(r"(?<![\w/])doi:\s?(10\.\d{4,9}/[^\s<>\u2063-\u2069\ue014\ue040-\ue05f]+[^\s<>.,;:)\]\u2063-\u2069\ue014\ue040-\ue05f])", re.I)
 _TOKENS = re.compile("\u2063\\d+\u2063|\u2064\\d+\u2064|\u2065[BE]\u2065|\u2066\\d+\u2066|\u2069|\ue044[^\ue045]*\ue045|[\ue040-\ue05f]")          # the last ones: a document saved for review (review.py), without what was removed
 _AL = re.compile(r"^\s*\{(?:left|center|right|justify)\}\s?")
-_IMG = re.compile(r"(?:!\[[^\]\n]*\]\((?:img:[0-9a-f]{16}|data:[^)\n]*)\)(?:\{\d{1,3}%\})?|<img [^>\n]*>|\[picture: [^\]\n]*\])")
+_IMG = re.compile(r"(?:!\[[^\]\n]*\]\((?:img:[0-9a-f]{16}|data:[^)\n]*)\)(?:\{\d{1,3}%[^{}\n]{0,60}\})?|<img [^>\n]*>|\[picture: [^\]\n]*\])")
 _MARK = re.compile(r"\{panels:[^{}\n]*\}|</?(?:u|su[bp])>|==(?:\{(?:green|blue|pink|orange|yellow)\})?|\{(?:red|orange|green|blue|purple|grey|gray)\}|\{/\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|\{/(?:pt|font|box)\}|\*\*|~~|`|\u2060")
 _SEP = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 _ABBR = re.compile(r"^\(?(?:vs|e\.g|i\.e|cf|etc|figs?|tabs?|no|nr|dr|prof|ca|approx|spp?|al|eq|ref|vol)$", re.I)

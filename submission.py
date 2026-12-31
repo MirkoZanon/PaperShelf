@@ -460,7 +460,7 @@ def words_of(t: str) -> int:
     t = docexport.math_out(t, lambda _x: " x ")[0]          # a formula is one word
     t = re.sub(r"<!--.*?-->", " ", _ALIGN.sub(r"\1", t or ""), flags=re.S)
     t = re.sub(r"\{(?:box|panels):[\w %]+\}|\{/box\}", "", t).replace("^[", " (").replace("  (", " (")
-    t = _IMG.sub(" ", t.replace("\u2060", "").replace("<br>", " "))
+    t = re.sub(_IMG.pattern + r"(?:\{\d{1,3}%[^{}\n]{0,60}\})?", " ", t.replace("\u2060", "").replace("<br>", " "))
     t = _BAREC.sub(" x", _CITE.sub(" ", t))        # a narrative @Smith2020 reads as one word (Smith (2020))
     t = re.sub(r"^\[[^\]\n]*\]\s*$", " ", t, flags=re.M)         # a placeholder note on its own line
     t = re.sub(r"\{/?[a-z]*[^}\n]{0,12}\}", " ", t)                  # colour marks
@@ -518,7 +518,7 @@ def counts(text: str, style: str, atype: str = "") -> dict:
     import docexport
     refs = {k for g in _CITE.findall(text or "") for _p, _n, k, _l in docexport._segments(g) if k} | {x[1:] for x in _BAREC.findall(text or "")}
     return {"main_words": words_of(main_text), "main_chars": len(re.sub(r"\s+", " ", re.sub(r"[#*_`|]|</?(?:u|su[bp])>", "", main_text)).strip()), "total_words": words_of(text),
-            "figures": len(_IMG.findall(text or "")), "tables": tables, "refs": len(refs), "sections": per}
+            "figures": len(re.findall(_IMG.pattern + r"(?!\{\d{1,3}% in)", text or "")), "tables": tables, "refs": len(refs), "sections": per}
 
 
 def check_sections(text: str, style: str, atype: str = "") -> list:

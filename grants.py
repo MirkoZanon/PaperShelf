@@ -470,7 +470,7 @@ def _num(t: str) -> str:
 
 
 _ALIGN = re.compile(r"^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\}[ \t]*)?|\{(?:left|center|right|justify)\}[ \t]*)", re.M)      # the layout marks (docexport.py)
-_WIDTH = re.compile(r"(?<=\))\{\d{1,3}%\}")
+_WIDTH = re.compile(r"(?<=\))\{\d{1,3}%[^{}\n]{0,60}\}")
 _BREAK = re.compile(r"^<!-- (?:page break|/?landscape) -->[ \t]*$", re.M)
 
 

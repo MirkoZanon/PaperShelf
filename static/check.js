@@ -4,7 +4,7 @@
 
 const Check = (() => {
   /* the text as it is read, without its marks: {s, at: the place in the source of each letter}. A citation is one \ue010, a formula, an address or a piece of code one \ue011; the footnotes come at the end */
-  const MARKS = () => new RegExp('(?<code>```[\\s\\S]*?(?:```|$))|(?<tab><!-- tab: .*? -->)|(?<gone><!--.*?-->|!\\[[^\\]\\n]*\\]\\([^)\\n]*\\)(?:\\{\\d{1,3}%\\})?)|(?<one>`[^`\\n]+`|https?:\\/\\/\\S+|doi:\\s?10\\.\\S+|(?:' + Maths.SRC
+  const MARKS = () => new RegExp('(?<code>```[\\s\\S]*?(?:```|$))|(?<tab><!-- tab: .*? -->)|(?<gone><!--.*?-->|!\\[[^\\]\\n]*\\]\\([^)\\n]*\\)(?:\\{\\d{1,3}%[^{}\\n]{0,60}\\})?)|(?<one>`[^`\\n]+`|https?:\\/\\/\\S+|doi:\\s?10\\.\\S+|(?:' + Maths.SRC
     + '))|(?<cite>\\[[^\\]\\n]{0,60}?-?@[^\\]\\n]+\\](?!\\()|(?<![\\w@.\\-\\/])@[A-Za-z][A-Za-z0-9]*)|(?<note>\\^\\[(?:[^\\[\\]\\n]|\\[[^\\[\\]\\n]*\\])+\\])|\\[(?<link>[^\\]\\n]+)\\]\\([^)\\s]+\\)'
     + '|(?<mark><\\/?(?:u|su[bp])>|\\*\\*|~~|==(?:\\{\\w+\\})?|\\{[^{}\\n]{1,24}\\}|\\u2060|(?<![\\w*])\\*(?=[^\\s*])|(?<=[^\\s*])\\*(?![\\w*]))|(?<br><br>)', 'gu');
   function read(text) {
@@ -52,7 +52,7 @@ const Check = (() => {
     for (const m of s.matchAll(/(?<![\p{L}])(?:Figs?\.?|Figures?|Tables?|Tabs?\.|Eqs?\.?|Sections?)[ \u00a0]\?+/gu)) put2('fix', 'Figures and tables', `“${m[0]}” has no number`, m.index, m.index + m[0].length);
     for (const c of C) if (!said.get(numOf(M, c))?.has(c.n)) put('look', 'Figures and tables', `${nameOf(c.g, c.n)} is never mentioned in the text`, c.f, c.t);
     const L = text.split('\n'), O = []; { let p = 0; for (const l of L) { O.push(p); p += l.length + 1; } } const own = new Set(C.map(c => c.l));
-    const PIC = /^\s*(?:\{(?:left|center|right|justify)\}\s*)?(?:!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?\s*)+(?:\{panels:[\w %]+\}\s*)?/, row = i => /^\s*\|/.test(L[i] || ''), pic = i => PIC.test(L[i] || ''), bare = i => pic(i) && !L[i].replace(PIC, '').trim();
+    const PIC = /^\s*(?:\{(?:left|center|right|justify)\}\s*)?(?:!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(?!\{\d{1,3}% in)(?:\{\d{1,3}%[^{}\n]{0,60}\})?\s*)+(?:\{panels:[\w %]+\}\s*)?/, row = i => /^\s*\|/.test(L[i] || ''), pic = i => PIC.test(L[i] || ''), bare = i => pic(i) && !L[i].replace(PIC, '').trim();
     // each caption takes the picture or table next to it: a figure the one above first, a table the one below
     const E = []; let code = false; for (let i = 0; i < L.length; i++) {
       if (/^\s*```/.test(L[i])) { code = !code; E.push({}); continue; } if (code || !L[i].trim()) continue; const c = own.has(O[i]), last = E[E.length - 1];

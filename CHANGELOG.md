@@ -2,6 +2,14 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.1 – 2026-12-31
+- **Crop pictures**: click a picture and choose **Crop**, or double-click it. Drag the frame, or choose a shape. The rest is kept: open Crop again to bring it back. It works on each panel of a figure too.
+- **Resize by dragging**: drag a corner of the picture. The buttons 25%, 50%, 75% and 100% are still there.
+- **Move pictures**: drag a picture to another place in the text, and its caption goes with it. The small buttons over it choose how it stays: by itself in the middle, on the left or on the right **with the text around it**, or in a line of the text like a word.
+- **Captions follow the picture**: under a picture in the middle, the caption is as wide as the page. Under a picture at a side, it is as wide as the picture, and the text fills the space next to them.
+- **Collage**: **Insert ▸ Collage…** puts several pictures together in one. It looks at their shapes and finds how they fit best, or keeps the order you chose them in. Drag one onto another to swap them, make one bigger or smaller, ask for another arrangement, add letters. In the document it counts as one picture.
+- All this is the same in Preview, PDF and Word, and it can be suggested like any other change.
+
 ## 5.0 – 2026-12-31
 PaperShelf 5 has a new look, and brings together what was added since 4.0.
 - **Softer colors**: a pastel green, with dark text on it so that it is easy to read. The other colors (**Settings ▸ General ▸ Look & colour**) are pastel too, and dark mode goes with them. **Soft** is what *Glass* was called before; **Flat** is a white page with thin lines.

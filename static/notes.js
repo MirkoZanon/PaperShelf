@@ -83,7 +83,23 @@ const Notes = (() => {
   const MATH_G = new RegExp(Maths.SRC, 'gu'), unesc = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   /* a figure with panels: some pictures in one line, then {panels:A 2 80%}: their letters (A, a or none), how many in a row (without it: as fits) and how wide it all is. The pictures of a row are equally tall.
      The same rules are in docexport.py (_panels). aspect: how wide a picture is for its height, given by docs.js */
-  const PIC_SRC = '!\\[[^\\]\\n]*\\]\\(img:[0-9a-f]{16}\\)(?:\\{\\d{1,3}%\\})?', PAN_MARK = '\\{panels:(A|a|none)(?: ([1-6]))?(?: (\\d{2,3})%)?\\}', PAN_SRC = `((?:${PIC_SRC}[ \\t\ue040-\ue05f]*)+)${PAN_MARK}`;
+  const PIC_SRC = '!\\[[^\\]\\n]*\\]\\(img:[0-9a-f]{16}\\)(?:\\{\\d{1,3}%[^{}\\n]{0,60}\\})?', PAN_MARK = '\\{panels:(A|a|none)(?: ([1-6]))?(?: (\\d{2,3})%)?\\}', PAN_SRC = `((?:${PIC_SRC}[ \\t\ue040-\ue05f]*)+)${PAN_MARK}`;
+  /* what is written after a picture: {40%}, its width; {40% left} or right, the text goes around it; {15% in}, in a line of the text, like a word; {40% crop:x,y,w,h},
+     the part of it that is shown, in % of the whole picture (which stays in the document as it was). The same is in docexport.py (pic_opt). -> {w, fl, crop} */
+  const PIC_OPT = '(?:\\{(\\d{1,3})%([^{}\\n]{0,60})\\})?';
+  function picOpt(w, more) {
+    const m = /^(?: (left|right|in))?(?: crop:([\d.]+),([\d.]+),([\d.]+),([\d.]+))?$/.exec(more || ''), c = m?.[2] != null ? m.slice(2).map(Number) : null, ok = c && c.every(x => x >= 0 && x <= 100) && c[2] >= 1 && c[3] >= 1 && c[0] + c[2] <= 100.2 && c[1] + c[3] <= 100.2 && (c[2] < 99.9 || c[3] < 99.9);
+    return {w: w ? Math.min(100, Math.max(1, +w)) : 0, fl: m?.[1] || '', crop: ok ? c : null};
+  }
+  const picMark = o => { const w = o.w || (o.fl || o.crop ? 40 : 0), n = x => String(+x.toFixed(1)); return w ? `{${Math.round(w)}%${o.fl ? ' ' + o.fl : ''}${o.crop ? ' crop:' + o.crop.map(n).join(',') : ''}}` : ''; };
+  const cropAsp = (id, c) => (panel.aspect(id) || 1.4) * (c ? c[2] / c[3] : 1);
+  const cropCss = c => `width:${(10000 / c[2]).toFixed(3)}%;height:${(10000 / c[3]).toFixed(3)}%;left:${(-100 * c[0] / c[2]).toFixed(3)}%;top:${(-100 * c[1] / c[3]).toFixed(3)}%`;
+  // img: what follows <img of the picture. Only a width: the picture alone, as always
+  function picHtml(id, alt, o) {
+    const at = `class="dx-img" data-img="${id}"`, a = `alt="${alt.replace(/"/g, '&quot;')}"`; if (!o.fl && !o.crop) return `<img ${at}${o.w ? ` style="width:${Math.max(5, o.w)}%"` : ''} ${a}>`;
+    const r = cropAsp(id, o.crop).toFixed(4); return `<span class="dx-pic ${o.fl || 'own'}${o.crop ? ' cr' : ''}" style="width:${o.w || 40}%${o.crop ? `;aspect-ratio:${r};--ar:${r}` : ''}"><img ${at}${o.crop ? ` style="${cropCss(o.crop)}"` : ''} ${a}></span>`;
+  }
+  const picCrop = s => { const m = /\{(\d{1,3})%([^{}\n]{0,60})\}\s*$/.exec(s); return m ? picOpt(m[1], m[2]).crop : null; };
   const panel = {aspect: () => 1.4}, perRow = n => n < 4 ? n : n === 4 ? 2 : n < 7 ? 3 : n < 9 ? 4 : n === 9 ? 3 : 4;
   // [[{i, a (its share of the row)}…], …]: the rows; the last one, when it is not full, has a piece without picture (i: -1)
   function panelRows(as, n) {
@@ -92,14 +108,15 @@ const Notes = (() => {
   }
   // img: (its id, its name, its place in the line) -> the picture
   function panelHtml(pics, letters, n, w, img) {
-    const L = [...pics.matchAll(/!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)/g)], rows = panelRows(L.map(m => Math.min(8, Math.max(.15, panel.aspect(m[2]) || 1.4))), +n);
-    return `<span class="dx-pans"${w ? ` style="width:${Math.min(100, Math.max(20, +w))}%"` : ''}>${rows.map(r => `<span class="dx-panr">${r.map(x => x.i < 0 ? `<span class="dx-panf" style="flex:${x.a.toFixed(3)} 1 0"></span>` : `<span class="dx-pan"${letters === 'none' ? '' : ` data-l="${String.fromCharCode((letters === 'a' ? 97 : 65) + x.i % 26)}"`} style="flex:${x.a.toFixed(3)} 1 0">${img(L[x.i][2], L[x.i][1], x.i)}</span>`).join('')}</span>`).join('')}</span>`;
+    const L = [...pics.matchAll(/!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)(\{\d{1,3}%[^{}\n]{0,60}\})?/g)], C = L.map(m => picCrop(m[3] || '')), rows = panelRows(L.map((m, i) => Math.min(8, Math.max(.15, cropAsp(m[2], C[i])))), +n);
+    const one = (i, h) => C[i] ? `<span class="dx-crp" style="aspect-ratio:${cropAsp(L[i][2], C[i]).toFixed(4)}">${h.replace('<img ', `<img style="${cropCss(C[i])}" `).replace(/(<img )(style="[^"]*" )(class="dx-img" data-img="\w+")/, '$1$3 $2')}</span>` : h;
+    return `<span class="dx-pans"${w ? ` style="width:${Math.min(100, Math.max(20, +w))}%"` : ''}>${rows.map(r => `<span class="dx-panr">${r.map(x => x.i < 0 ? `<span class="dx-panf" style="flex:${x.a.toFixed(3)} 1 0"></span>` : `<span class="dx-pan"${letters === 'none' ? '' : ` data-l="${String.fromCharCode((letters === 'a' ? 97 : 65) + x.i % 26)}"`} style="flex:${x.a.toFixed(3)} 1 0">${one(x.i, img(L[x.i][2], L[x.i][1], x.i))}</span>`).join('')}</span>`).join('')}</span>`;
   }
-  const PAN_G = new RegExp(PAN_SRC, 'g');
+  const PAN_G = new RegExp(PAN_SRC, 'g'), PIC_G = new RegExp('!\\[([^\\]\\n]*)\\]\\(img:([0-9a-f]{16})\\)' + PIC_OPT, 'g');
   function inline(t) {
     const codes = [], imgs = [], maths = [];
     if (t.includes('{panels:')) t = t.replace(PAN_G, (_, p, l, n, w) => { imgs.push(panelHtml(p, l, n, w, (id, alt) => `<img class="dx-img" data-img="${id}" alt="${alt.replace(/"/g, '&quot;')}">`)); return `\u0001${imgs.length - 1}\u0001\u0006${p.replace(/[^\ue040-\ue05f]/g, '')}`; });
-    t = t.replace(/!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)(?:\{(\d{1,3})%\})?/g, (_, alt, id, w) => { imgs.push(`<img class="dx-img" data-img="${id}"${w ? ` style="width:${Math.min(100, Math.max(5, +w))}%"` : ''} alt="${alt.replace(/"/g, '&quot;')}">`); return `\u0001${imgs.length - 1}\u0001`; });
+    t = t.replace(PIC_G, (_, alt, id, w, more) => { imgs.push(picHtml(id, alt, picOpt(w, more))); return `\u0001${imgs.length - 1}\u0001`; });
     t = t.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
     if (t.includes('$')) t = t.replace(MATH_G, (...a) => { const k = Maths.make(Object.assign([a[0], a[1], a[2]], {index: 0})); maths.push(mathOut(unesc(k.tex), k.dsp) + (k.dsp ? '\u0005' : '')); return `\u0003${maths.length - 1}\u0003`; });      // \u0005: a line that ends by itself (md)
     t = t.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (all, label, url) => {
@@ -178,7 +195,7 @@ const Notes = (() => {
     const cont = spaces ? contLines(src0.split('\n')) : [];
     const out = []; let para = [], pAl = '', list = null, quote = [], inCode = false, code = [], empty = 0;
     const line = t => { const n = spaces ? /^\s*/.exec(t)[0].length : 0; return (n ? `<span class="dx-ind">${t.slice(0, n)}</span>` : '') + inline(t.slice(n)); };
-    const fPara = () => { if (para.length) { out.push(`<p${pAl}>` + para.map(line).join('<br>').replace(/(<img class="dx-img"[^>]*>)<br>/g, '$1') + '</p>'); para = []; } pAl = ''; };
+    const fPara = () => { if (para.length) { out.push(`<p${pAl}>` + para.map(line).join('<br>').replace(/(<span class="dx-pic (?:own|left|right)[^>]*><img class="dx-img"[^>]*><\/span>|(?<!<span class="dx-pic [^>]*>)<img class="dx-img"[^>]*>)<br>/g, '$1') + '</p>'); para = []; } pAl = ''; };
     const listHtml = l => { const by = l.lvl - (l.up ? l.up.lvl + 1 : 0), ml = by ? `margin-left:${by * 1.6}em` : ''; return `<${l.k}${l.start !== 1 ? ` start="${l.start}"` : ''}${listAttr(l.k, l.sty, l.sep, ml)}>${l.items.join('')}</${l.k}>`; };
     const endList = () => { const l = list; list = l.up; if (list) list.items.push(list.items.pop().replace(/<\/li>$/, () => listHtml(l) + '</li>')); else out.push(listHtml(l)); };      // a list inside another one goes in its last item
     const fList = () => { while (list) endList(); };
@@ -555,6 +572,6 @@ const Notes = (() => {
 
   const undock = () => { if (cur?.m?.dock) cur.m.close(); };
   const draft = () => (cur?.m?.dock && $('.nc:not(.nc-edit) .nc-text', cur.m.el)?.value.trim()) || '';
-  return {PIC_SRC, PAN_SRC, panel, perRow, panelHtml, FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, landLines, boxCls, contLines, NOTE_RE, noteHits, noteMarks, COL_MIN, ROW_MIN, tblDec, tblSums, tblPads, FORM, isUp, isLeft, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
+  return {PIC_SRC, PIC_OPT, PIC_G, picOpt, picMark, picCrop, cropCss, cropAsp, PAN_SRC, panel, perRow, panelHtml, FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, landLines, boxCls, contLines, NOTE_RE, noteHits, noteMarks, COL_MIN, ROW_MIN, tblDec, tblSums, tblPads, FORM, isUp, isLeft, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
     isOpen: () => !!cur && !cur.m.dock, docked: () => !!cur?.m?.dock};
 })();

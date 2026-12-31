@@ -40,7 +40,7 @@ def final(t: str) -> str:
 # ---- which characters are text and which are marks
 _CITE = re.compile(r"\[[^\]\n]{0,60}?-?@[^\]\n]{1,2000}\](?!\()(?:[ \t]*[;,]?[ \t]*\[@[^\]\n]{1,2000}\](?!\())*")
 _BARE = re.compile(r"(?<![\w@./\-])@[A-Za-z][A-Za-z0-9]*(?![\w@])")
-_PIC = re.compile(r"!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?")
+_PIC = re.compile(r"!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%[^{}\n]{0,60}\})?")
 _LINK = re.compile(r"(?<!!)\[([^\]\n]+)\](\([^)\s]+\))")
 _MARK = re.compile(r"\{panels:[^{}\n]*\}|</?(?:u|su[bp])>|<br>|==(?:\{(?:green|blue|pink|orange|yellow)\})?|\{(?:red|orange|green|blue|purple|grey|gray)\}|\{/\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|\{/(?:pt|font|box)\}"
                    r"|\*\*+|~~|`|\u2060|(?<![\w*])\*(?=[^\s*])|(?<=[^\s*])\*(?![\w*])")

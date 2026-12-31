@@ -46,7 +46,7 @@ const Links = (() => {
   // the words of an element, with its formulas in simple letters (or without them, for its id: the same in doclinks.py)
   function wordsOf(e, bare) { if (!e.querySelector('.dx-math')) return e.textContent; e = e.cloneNode(true); e.querySelectorAll('.dx-math').forEach(x => { x.textContent = bare ? '' : Maths.text(x.getAttribute('aria-label')); }); return e.textContent; }
   const only = (e, sel) => e && e.querySelector(sel) && !clean(e.textContent).trim();
-  const isShow = e => !!e && (e.matches?.('.dx-tbl') || e.matches?.('.dx-img') || only(e, '.dx-img'));      // a picture or a table by itself
+  const isShow = e => !!e && (e.matches?.('.dx-tbl') || e.matches?.('.dx-img') || (only(e, '.dx-img') && !e.querySelector('.dx-pic.in')));      // a picture or a table by itself
   const near = (e, d) => { do e = e[d]; while (e && e.matches('.dx-empty')); return e; };
   // the text of a paragraph after its pictures, up to the first line break: {text, node (where it begins)}
   function lead(p) {
@@ -112,7 +112,7 @@ const Links = (() => {
     L.forEach((s, i) => {
       const at = o; o += s.length + 1; if (/^\s*```/.test(s)) { code = !code; return; } if (code) return; if (TABLN.test(s)) { if (at) tab++; return; }
       if (s.length < 5 || /^\s*\|/.test(s) || !/\d/.test(s)) return;
-      let k = /^\s*#{1,6}\s+/.exec(s)?.[0].length || 0; const h = k > 0; k += /^.*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?/.exec(s.slice(k))?.[0].length || 0; const own = !h && k > 0;
+      let k = /^\s*#{1,6}\s+/.exec(s)?.[0].length || 0; const h = k > 0; k += /^.*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%[^{}\n]{0,60}\})?/.exec(s.slice(k))?.[0].length || 0; const own = !h && k > 0;
       let p = i - 1, n = i + 1; while (p >= 0 && !L[p].trim()) p--; while (n < L.length && !L[n].trim()) n++;
       const c = capOf(s.slice(k), own || (!h && (seen(p) || seen(n)))); if (!c && !(h && capOf(s.slice(k) + '.'))) return;
       // the same without the marks, with the place of each letter
@@ -162,8 +162,8 @@ const Links = (() => {
         const sure = H || m[5] || !rest.trim(), by = img || isShow(near(e, 'previousElementSibling')) || isShow(near(e, 'nextElementSibling')), up = /^[^\p{Ll}]/u.test(rest);
         if (key && !seen.has(key) && (sure || (by && up))) {
           seen.add(key); const x = {id: give(e, key), label: text.slice(0, m[0].length).replace(/[\s.:|)\u2013\u2014\-]+$/, '').trim(), text: cut(firstSentence(rest))}; e.classList.add('dx-cap'); if (!H) { const u = isShow(near(e, 'previousElementSibling')), o = isShow(near(e, 'nextElementSibling')); if (u || o) {      // its look and its place come from its picture or table
-            const up = u && !(o && key.startsWith('tab-')), z = near(e, up ? 'previousElementSibling' : 'nextElementSibling'), al = /\bal-(center|right)\b/.exec(z.className)?.[0], pc = z.matches('p') ? parseFloat((z.querySelector('.dx-pans') || z.querySelector('.dx-img'))?.style.width) : 0;
-            e.classList.add(up ? 'cu' : 'co'); z.classList.add(up ? 'dx-capd' : 'dx-capo'); if (al && !/\bal-/.test(e.className)) e.classList.add(al); if (pc && pc < 100) e.style.maxWidth = Math.max(45, pc) + '%';
+            const up = u && !(o && key.startsWith('tab-')), z = near(e, up ? 'previousElementSibling' : 'nextElementSibling'), al = /\bal-(center|right)\b/.exec(z.className)?.[0], pc = z.matches('p') ? parseFloat((z.querySelector('.dx-pans, .dx-pic') || z.querySelector('.dx-img'))?.style.width) : 0;
+            e.classList.add(up ? 'cu' : 'co'); z.classList.add(up ? 'dx-capd' : 'dx-capo'); if (al && !/\bal-/.test(e.className)) e.classList.add(al); if (pc && pc < 100 && !e.classList.contains('al-center')) e.style.maxWidth = Math.max(45, pc) + '%';
           } }
           (I[key.split('-')[0]]?.push ? I[key.split('-')[0]] : I.other).push(x);
           if (!H) continue;
@@ -182,9 +182,15 @@ const Links = (() => {
     art.querySelectorAll('a[data-xr]').forEach(a => { const id = a.dataset.xr; if (ids.has(id)) { a.setAttribute('href', '#' + ID + id); a.className = 'dx-xr'; a.removeAttribute('data-xr'); } else a.replaceWith(...a.childNodes); });
     // "Note. …" right under a table: small, and next to it
     for (const t of art.querySelectorAll('.dx-tbl')) { const n = near(t, 'nextElementSibling'); if (n?.matches('p:not(.dx-cap)') && NOTED.test(clean(n.textContent).replace(/[\ue040-\ue05f]/g, ''))) { t.classList.add('dx-noted'); n.classList.add('dx-tnote'); } }
+    // a picture with the text around it: it goes at the side together with its caption, as one block
+    for (const s of art.querySelectorAll('.dx-pic.left, .dx-pic.right')) {
+      const p = s.closest('p'); if (!p || p.closest('td, th, li') || !only(p, '.dx-img') || p.querySelectorAll('.dx-img').length > 1) continue; const b = document.createElement('div'), c = p.matches('.dx-capd') ? near(p, 'nextElementSibling') : p.matches('.dx-capo') ? near(p, 'previousElementSibling') : null;
+      b.className = 'dx-figf ' + (s.matches('.left') ? 'left' : 'right'); b.style.width = s.style.width; s.classList.remove('left', 'right'); s.classList.add('own'); s.style.width = '100%'; p.classList.remove('al-center', 'al-right'); p.before(b);
+      if (c) { for (let e = p.matches('.dx-capd') ? p : c, z = e === p ? c : p; e && e !== z;) { const n = e.nextElementSibling; if (e !== p && e !== c) e.remove(); e = n; } c.style.maxWidth = ''; c.classList.remove('al-center', 'al-right'); b.append(...(p.matches('.dx-capd') ? [p, c] : [c, p])); } else b.append(p);
+    }
     // where a picture or a table (with its caption) begins and ends: there is more space there
     for (const s of art.querySelectorAll('.dx-tbl, .dx-img')) {
-      if (s.closest('td, th, li')) continue; const e = s.matches('.dx-img') ? s.closest('p') || s : s, a = e.matches('.dx-capo') ? near(e, 'previousElementSibling') : e, b = e.matches('.dx-capd, .dx-noted') ? near(e, 'nextElementSibling') : e, p = a.previousElementSibling, n = b.nextElementSibling;
+      if (s.closest('td, th, li, .dx-figf, .dx-pic:not(.own)')) continue; const e = s.matches('.dx-img') ? s.closest('p') || s : s, a = e.matches('.dx-capo') ? near(e, 'previousElementSibling') : e, b = e.matches('.dx-capd, .dx-noted') ? near(e, 'nextElementSibling') : e, p = a.previousElementSibling, n = b.nextElementSibling;
       if (p && !p.matches('.dx-empty, .dx-pb')) a.classList.add('dx-ft'); if (n && !n.matches('.dx-empty, .dx-pb')) b.classList.add('dx-fb');
     }
     // citations (docs.js: \ue010 number \ue011 words \ue012) and what is written in the text
@@ -224,7 +230,14 @@ const Links = (() => {
 .dx-prev:not(.cap-text) .dx-cap.cu,.dx-prev:not(.cap-text) .dx-cap.co{font-size:.87em;line-height:1.45;color:var(--dx-capc,#50555b)} .dx-prev.lay-just .dx-cap.cu:not([class*="al-"]),.dx-prev.lay-just .dx-cap.co:not([class*="al-"]){text-align:left}
 .dx-prev.cap-band .dx-cap.cu,.dx-prev.cap-band .dx-cap.co{background:var(--dx-capb,#eef1f3);padding:.45em .7em;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .dx-prev{--dx-fg:1.9em} .dx-prev.gap-l{--dx-fg:3em} .dx-prev.gap-xl{--dx-fg:4.5em} .dx-prev:not(.gap-no) .dx-ft.dx-ft{margin-top:var(--dx-fg)} .dx-prev:not(.gap-no) .dx-fb.dx-fb{margin-bottom:var(--dx-fg)} .dx-prev:not(.gap-no):not(.cap-text) .dx-cap.dx-ft{margin-top:calc(var(--dx-fg)*1.15)} .dx-prev:not(.gap-no):not(.cap-text) .dx-cap.dx-fb{margin-bottom:calc(var(--dx-fg)*1.15)}
-.dx-prev:not(.gap-no) .dx-tbl.dx-ft table{margin-top:0} .dx-prev:not(.gap-no) .dx-tbl.dx-fb table{margin-bottom:0} .dx-prev:not(.gap-no) .dx-ft>.dx-img:first-child{margin-top:0}`;
+.dx-prev:not(.gap-no) .dx-tbl.dx-ft table{margin-top:0} .dx-prev:not(.gap-no) .dx-tbl.dx-fb table{margin-bottom:0} .dx-prev:not(.gap-no) .dx-ft>.dx-img:first-child{margin-top:0}
+.dx-pic{display:block;position:relative;max-width:100%;break-inside:avoid;text-indent:0} .dx-pic>img.dx-img{width:100%;max-width:100%;margin:0} .dx-pic.cr{overflow:hidden;border-radius:4px} .dx-pic.cr>img.dx-img{position:absolute;max-width:none;max-height:none;object-fit:fill;border-radius:0}
+.al-center>.dx-pic.own{margin-left:auto;margin-right:auto} .al-right>.dx-pic.own{margin-left:auto} .dx-pic.in{display:inline-block;vertical-align:baseline} .dx-pic.left{float:left;margin:.35em 1.1em .4em 0} .dx-pic.right{float:right;margin:.35em 0 .4em 1.1em}
+.dx-prev p.dx-cap.al-center{width:fit-content;max-width:100%;margin-left:auto;margin-right:auto;text-align:left}
+.dx-crp{display:block;position:relative;overflow:hidden} .dx-crp>img.dx-img{position:absolute;max-width:none;max-height:none;object-fit:fill}
+.dx-prev{display:flow-root} .dx-figf{max-width:75%;break-inside:avoid;text-align:left} .dx-figf.left{float:left;clear:left;margin:.35em 1.3em .7em 0} .dx-figf.right{float:right;clear:right;margin:.35em 0 .7em 1.3em} .dx-figf>p,.dx-prev .dx-figf>p.dx-capd{margin:0 0 .4em;text-indent:0} .dx-figf>p:last-child{margin-bottom:0}
+.dx-tbl,.dx-box,.dx-pb,.dx-ix,.dx-refs,.dx-land,.dx-tabpart{clear:both} .dx-tabpart{display:flow-root}
+.dx-prb{display:inline-block;width:0;height:1px} .dx-fl0{display:none} .dx-brk{display:block;break-before:page}`;
   const CSS = CAP_CSS + Maths.CSS + ` .dx-xr,.dx-xu,.dx-ixe{text-decoration:none} .dx-ix{margin:0 0 1.2em} .dx-ix.none{display:none} .dx-abr{display:flex;margin:.2em 0;text-indent:0;text-align:left;break-inside:avoid} .dx-abr b{flex:0 0 7em} .dx-abr span{flex:1 1 auto;min-width:0} .dx-ixh{font-weight:bold;font-size:1.25em;margin:0 0 .5em;break-after:avoid}
 .dx-prev a.dx-ixe{color:inherit} .dx-ixe{display:flex;align-items:baseline;margin:.28em 0;text-indent:0;text-align:left;break-inside:avoid} .dx-ixe .t{flex:0 1 auto;min-width:0} .dx-ixe .t b{font-weight:bold} .dx-ixe .d{flex:1 1 1.5em;min-width:1.5em;margin:0 .4em;border-bottom:1.5px dotted #999} .dx-ixe .n{flex:none;min-width:1.7em;text-align:right}
 .dx-ixe.l1{padding-left:1.4em} .dx-ixe.l2{padding-left:2.8em} .dx-ixe.l3{padding-left:4.2em} .dx-ixe.l4{padding-left:5.6em}`;

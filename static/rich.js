@@ -41,7 +41,7 @@ const Rich = (() => {
     const blank = (a, b) => { s = s.slice(0, a) + FILL.repeat(b - a) + s.slice(b); };
     const each = (re, fn) => { for (const m of [...s.matchAll(re)]) fn(m, m.index, m.index + m[0].length); };
     if (line.includes('{panels:')) each(new RegExp(Notes.PAN_SRC, 'g'), (m, a, b) => { const p = /!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)/.exec(m[1]); out.push({f: a, t: b, k: 'atom', w: 'img', id: p[2], alt: [...m[1].matchAll(/!\[([^\]\n]*)\]/g)].map(x => x[1]).join(', '), pc: +m[4] || 0, pans: m}); blank(a, b); });
-    each(/!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)(?:\{(\d{1,3})%\})?/g, (m, a, b) => { out.push({f: a, t: b, k: 'atom', w: 'img', id: m[2], alt: m[1], pc: +m[3] || 0}); blank(a, b); });
+    each(Notes.PIC_G, (m, a, b) => { const o = Notes.picOpt(m[3], m[4]); out.push({f: a, t: b, k: 'atom', w: 'img', id: m[2], alt: m[1], pc: o.w, o}); blank(a, b); });
     if (cell) { each(/<br>/g, (m, a, b) => { out.push({f: a, t: b, k: 'atom', w: 'br'}); blank(a, b); }); each(/\\(?=\|)/g, (m, a, b) => { out.push({f: a, t: b, k: 'esc'}); }); }
     each(/`([^`\n]+)`/g, (m, a, b) => { const p = {s: 'code'}; out.push({f: a, t: a + 1, k: 'open', p}, {f: b - 1, t: b, k: 'close', p}); blank(a, b); });
     if (s.includes('^[')) for (const [a, b] of Notes.noteHits(s)) { out = out.filter(x => x.f < a || x.f >= b); out.push({f: a, t: b, k: 'atom', w: 'note', raw: line.slice(a, b)}); blank(a, b); }
@@ -178,10 +178,11 @@ const Rich = (() => {
   function thingsOf(S, text) {
     const out = [], n = S.lines.length, str = i => text.slice(S.lines[i].f, S.lines[i].t), next = (i, d) => { do i += d; while (i >= 0 && i < n && !str(i).trim()); return i >= 0 && i < n ? i : -1; };
     const row = p => { let a = 0, b = n - 1; while (a < b) { const m = (a + b) >> 1; if (S.lines[m].t < p) a = m + 1; else b = m; } return a; };
+    const alone = x => !text.slice(x.f, x.t).replace(Notes.PIC_G, '').replace(AL, '').trim();      // a picture among the words has no caption of its own
     for (const T of S.tables) out.push({kind: 'tab', f: T.f, t: T.t, a: row(T.f), b: row(T.t)});
-    for (const k of S.toks) if (k.w === 'img') { const i = row(k.f), x = S.lines[i]; if (x.table || out.some(y => y.kind === 'fig' && y.a === i)) continue; out.push({kind: 'fig', f: x.f, t: x.t, a: i, b: i}); }
+    for (const k of S.toks) if (k.w === 'img') { const i = row(k.f), x = S.lines[i]; if (k.o?.fl && (k.o.fl === 'in' || !alone(x))) { k.loose = true; continue; } if (x.table || out.some(y => y.kind === 'fig' && y.a === i)) continue; out.push({kind: 'fig', f: x.f, t: x.t, a: i, b: i}); }
     out.sort((x, y) => x.f - y.f); const has = new Map(), is = i => i >= 0 && !S.lines[i].table && !/^#/.test(str(i)) && !out.some(y => y.a === i) && Links.capOf(str(i), true);
-    for (const x of out) if (x.kind === 'fig') { const w = str(x.a).replace(/^.*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?(?:[ \t]*\{panels:[^{}\n]*\})?/, ''); if (w.trim() && Links.capOf(w, true)) x.cap = x.a; }      // in the picture's own paragraph: the words after it
+    for (const x of out) if (x.kind === 'fig') { const w = str(x.a).replace(/^.*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%[^{}\n]{0,60}\})?(?:[ \t]*\{panels:[^{}\n]*\})?/, ''); if (w.trim() && Links.capOf(w, true)) x.cap = x.a; }      // in the picture's own paragraph: the words after it
     for (const [side, any] of [[1, false], [-1, false], [1, true]]) for (const x of out) if (x.cap == null) {      // first the ones of its own kind in their usual place
       const d = (x.kind === 'fig' ? 1 : -1) * side, i = next(d > 0 ? x.b : x.a, d); if (has.has(i)) continue; const c = is(i); if (!c || (!any && /^(fig|tab)-/.test(c.key) && !c.key.startsWith(x.kind))) continue; has.set(i, x); x.cap = i;
     }
@@ -212,7 +213,9 @@ const Rich = (() => {
       if (k.pans) return new Item('pans' + k.pans[0] + [...k.pans[1].matchAll(/img:(\w+)/g)].map(m => Notes.panel.aspect(m[1])).join(), view => {
         const e = el('span', 'dx-r-pans'); e.innerHTML = Notes.panelHtml(k.pans[1], k.pans[2], k.pans[3], k.pans[4], (id, alt, i) => `<img class="dx-r-img" data-pan="${i}" data-id="${id}">`);
         const A = [...k.pans[1].matchAll(/!\[([^\]\n]*)\]/g)]; e.querySelectorAll('img').forEach((g, i) => { g.alt = A[i][1]; g.src = opts.img(g.dataset.id); g.addEventListener('load', () => view.requestMeasure()); g.addEventListener('error', () => { g.classList.add('gone'); view.requestMeasure(); }); }); return e; });
-      if (k.w === 'img') return new Item(`i${k.id}|${k.pc}|${k.alt}`, view => { const e = el('img', 'dx-r-img'); e.alt = k.alt; e.src = opts.img(k.id); if (k.pc) e.style.width = Math.min(100, Math.max(5, k.pc)) + '%'; e.addEventListener('load', () => view.requestMeasure()); e.addEventListener('error', () => { e.classList.add('gone'); view.requestMeasure(); }); return e; });
+      if (k.w === 'img') return new Item(`i${k.id}|${k.pc}|${k.alt}|${k.o.fl}|${k.o.crop}${k.o.crop ? '|' + Notes.panel.aspect(k.id) : ''}`, view => {
+        const g = el('img', 'dx-r-img'), c = k.o.crop, e = c ? el('span', 'dx-r-img cr') : g; if (c) { g.className = ''; g.style.cssText = Notes.cropCss(c); e.style.aspectRatio = Notes.cropAsp(k.id, c).toFixed(4); e.appendChild(g); } if (k.o.fl) e.classList.add('fl-' + k.o.fl);
+        g.alt = k.alt; g.src = opts.img(k.id); g.draggable = false; if (k.pc) e.style.width = Math.min(100, Math.max(k.o.fl === 'in' ? 1 : 5, k.pc)) + '%'; g.addEventListener('load', () => view.requestMeasure()); g.addEventListener('error', () => { e.classList.add('gone'); view.requestMeasure(); }); return e; });
       if (k.w === 'math') return new Item((k.dsp ? 'M' : 'm') + k.tex, view => {
         const e = el('span', 'dx-r-math' + (k.dsp ? ' dsp' : '')); e.innerHTML = Maths.html(k.tex, k.dsp); if (!can || !opts.onMath) return e; e.title = 'Click to change the formula';
         e.addEventListener('click', ev => { if (ev.button || ev.shiftKey || !view.state.selection.main.empty) return; const at = view.posAtDOM(e), y = info(view.state).toks.find(x => x.w === 'math' && x.f === at); if (y) { ta.setSelectionRange(y.t, y.t); opts.onMath(); } }); return e;
@@ -240,13 +243,19 @@ const Rich = (() => {
         const r = (k.w ? Decoration.replace({widget: widget(k, cites)}) : HIDE).range(k.f, k.t); all.push(r); hid.push(r); const sk = k.w === 'cite' && cites.get(k.f)?.skip; if (sk) { const h = HIDE.range(k.t, sk); all.push(h); hid.push(h); }
       }
       const things = S.tables.length || S.toks.some(k => k.w === 'img') ? thingsOf(S, text) : [], capt = new Set(); let auto = [];
-      for (const x of things) if (x.cap != null && x.cap !== x.a) {      // the caption stays close to its picture or table
+      const capf = [], LD = (i, c) => all.push(Decoration.line({attributes: {class: c}}).range(S.lines[i].f)), side = new Set();
+      for (const x of things) if (x.kind === 'fig') {      // a picture at the side of the text: its line, and the one of its caption, take no height. Any other begins under those at the side
+        const im = S.toks.find(k => k.w === 'img' && k.f >= x.f && k.t <= x.t), fl = im?.o?.fl; if (!fl || S.toks.some(k => k.w === 'img' && k !== im && k.f >= x.f && k.t <= x.t)) { LD(x.a, 'dx-r-clr'); continue; }
+        side.add(x); LD(x.a, 'dx-r-fll'); const c = x.cap != null && x.cap !== x.a ? x.cap : null; if (c != null) { capt.add(c); LD(c, 'dx-r-fll' + ' dx-r-cap'); for (let i = Math.min(x.a, c) + 1; i < Math.max(x.a, c); i++) LD(i, 'dx-r-fll'); if (S.lines[c].t > S.lines[c].f) capf.push(Decoration.mark({inclusive: true, attributes: {class: `dx-r-fcap fl-${fl}`, style: `width:${im.pc}%`}}).range(S.lines[c].f, S.lines[c].t)); }
+        for (let i = Math.max(x.a, c ?? x.a) + 1; i < S.lines.length - 1 && S.lines[i].f === S.lines[i].t; i++) LD(i, 'dx-r-capg');
+      }
+      for (const x of things) if (x.cap != null && x.cap !== x.a && !side.has(x)) {      // the caption stays close to its picture or table
         capt.add(x.cap); const pl = S.lines[x.a], cl = S.lines[x.cap], im = x.kind === 'fig' && S.toks.find(k => k.w === 'img' && k.f >= x.f && k.t <= x.t), pc = im ? im.pc : 0, al = !cl.al && x.kind === 'fig' && /^(center|right)$/.test(pl.al) ? pl.al : '';
-        all.push(Decoration.line({attributes: {class: `dx-r-cap ${x.kind}${al ? ' al-' + al : ''}`, ...(pc && pc < 100 ? {style: `max-width:${Math.max(45, pc)}%`} : {})}}).range(cl.f)); const [a, b] = x.cap > x.b ? [x.b, x.cap] : [x.cap, x.a]; for (let i = a + 1; i < b; i++) all.push(Decoration.line({attributes: {class: 'dx-r-capg'}}).range(S.lines[i].f));
+        all.push(Decoration.line({attributes: {class: `dx-r-cap ${x.kind}${al ? ' al-' + al : ''}`, ...(pc && pc < 100 && (cl.al || al) !== 'center' ? {style: `max-width:${Math.max(45, pc)}%`} : {})}}).range(cl.f)); const [a, b] = x.cap > x.b ? [x.b, x.cap] : [x.cap, x.a]; for (let i = a + 1; i < b; i++) all.push(Decoration.line({attributes: {class: 'dx-r-capg'}}).range(S.lines[i].f));
       }
       for (const x of things) if (x.kind === 'tab') { let i = x.b + 1; while (i < S.lines.length && S.lines[i].f === S.lines[i].t) i++; const l = S.lines[i]; if (l && !l.table && i !== x.cap && Links.NOTED.test(text.slice(l.f, l.t).replace(/[*_]/g, ''))) { all.push(Decoration.line({attributes: {class: 'dx-r-tnote'}}).range(l.f)); for (let k = x.b + 1; k < i; k++) all.push(Decoration.line({attributes: {class: 'dx-r-capg'}}).range(S.lines[k].f)); } }
       const near = new Set();      // the lines before and after a picture or a table (with its caption): a bit more space there
-      for (const x of things) {
+      for (const x of things) if (!side.has(x)) {
         const a = Math.min(x.a, x.cap ?? x.a) - 1, b = Math.max(x.b, x.cap ?? x.b) + 1;
         for (const [i, c] of [[a, 'dx-r-fa'], [b, 'dx-r-fz']]) if (i >= 0 && i < S.lines.length && !near.has(i) && !S.lines[i].table) { near.add(i); all.push(Decoration.line({attributes: {class: c}}).range(S.lines[i].f)); }
       }
@@ -260,7 +269,7 @@ const Rich = (() => {
         for (const x of auto) all.push(Decoration.mark({class: 'dx-r-auto'}).range(x.f, x.t));
       }
       for (const b of S.boxes) for (let i = b.a; i <= b.b; i++) { const cls = `dx-r-bx ${Notes.boxCls(b.spec)}${i === b.a ? ' bxo' : i === b.b ? ' bxc' : ''}`; let d = lineOf.get(cls); if (!d) lineOf.set(cls, d = Decoration.line({attributes: {class: cls}})); all.push(d.range(S.lines[i].f)); }
-      const box = [], z = state.field(Z), zt = z && S.tables.find(T => T.f === z.f); if (zt) { if (z.w?.length === zt.cols) sizeCols(zt, z.w); if (z.rf != null) { const r = zt.rows.find(y => y.f === z.rf); if (r) r.h = z.h; } }
+      const box = capf, z = state.field(Z), zt = z && S.tables.find(T => T.f === z.f); if (zt) { if (z.w?.length === zt.cols) sizeCols(zt, z.w); if (z.rf != null) { const r = zt.rows.find(y => y.f === z.rf); if (r) r.h = z.h; } }
       for (const T of S.tables) T.rows.forEach((r, i) => {
         all.push(Decoration.line({attributes: {class: 'dx-r-tr' + (r.head ? ' head' : '') + (i ? '' : ' first'), style: `--tw:${T.cw ? T.all.toFixed(2) + '%' : T.em.toFixed(1) + 'em'}${r.h ? `;min-height:calc(${r.h} * var(--dx-pt, 1pt))` : ''}`}}).range(r.f));
         for (const c of r.cells) { let w = 0; for (let q = 0; q < c.span; q++) w += T.w[c.col + q] || 0; if (c === r.cells[r.cells.length - 1]) for (let q = c.col + c.span; q < T.cols; q++) w += T.w[q]; if (c.to > c.from) box.push(Decoration.mark({inclusive: true, attributes: {class: 'dx-r-td al-' + (T.al[c.col] === 'dec' ? 'right' : T.al[c.col] || 'left') + (c.up ? ' up' : '') + (c.down ? ' down' : ''), style: `width:${w.toFixed(2)}%${c.pad ? `;padding-right:calc(9px + ${(c.pad.replace(/[^.,]/g, '').length * .25 + c.pad.replace(/[.,]/g, '').length * .5).toFixed(2)}em)` : ''}`}}).range(c.from, c.to)); }
@@ -810,9 +819,15 @@ const Rich = (() => {
     ta.things = () => { const I = info(view.state); return I.things.map(x => ({kind: x.kind, f: x.f, t: x.t, own: x.cap === x.a, cap: x.cap == null ? null : [I.lines[x.cap].f, I.lines[x.cap].t]})); };
     ta.thingRect = x => {      // where it is on the screen
       const at = p => { const n = view.domAtPos(p).node; return (n.nodeType === 1 ? n : n.parentElement)?.closest('.cm-line'); }, a = at(x.f), b = at(x.t); if (!a || !b) return null;
-      const r = x.kind === 'tab' ? [a, b].map(e => e.getBoundingClientRect()) : [...a.querySelectorAll('.dx-r-pans > .dx-pans, .dx-r-img')].map(e => e.getBoundingClientRect()); if (!r.length) return null;
+      const r = x.kind === 'tab' ? [a, b].map(e => e.getBoundingClientRect()) : [...a.querySelectorAll('.dx-r-pans > .dx-pans, .dx-r-img')].filter(e => !e.closest('.dx-crp')).map(e => e.getBoundingClientRect()); if (!r.length) return null;
       return {left: Math.min(...r.map(y => y.left)), top: Math.min(...r.map(y => y.top)), right: Math.max(...r.map(y => y.right)), bottom: Math.max(...r.map(y => y.bottom))};
     };
+    // the pictures of a line that are among its words, or at its side: {f, t, id, alt, o, loose: it is in the text, not a figure by itself}
+    ta.picAt = p => info(view.state).toks.find(k => k.w === 'img' && !k.pans && k.f <= p && p <= k.t) || null;
+    ta.picNode = f => [...ta.querySelectorAll('.dx-r-img')].find(e => !e.closest('.dx-r-pans') && ta.placeOf(e) === f) || null;
+    ta.atomAt = (a, b) => info(view.state).toks.find(k => k.f < b && k.t > a && !k.shown) || null;
+    ta.lineOf = p => { const L = info(view.state).lines; return L.find(x => p <= x.t) || L[L.length - 1]; };
+    ta.lines = () => info(view.state).lines;
     ta.placeOf = node => { try { return view.posAtDOM(node); } catch (e) { return -1; } };
     ta.hold = h => view.dispatch({effects: setHold.of(h), annotations: ext.of(true)});
     ta.held = () => view.state.field(H);
