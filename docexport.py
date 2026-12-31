@@ -429,7 +429,7 @@ _REFS_WORDS = re.compile(r"(?:list of |cited )?references?(?: list| cited)?|bibl
 
 
 def _title_key(t: str) -> str:
-    t = re.sub(r"\{[^{}\n]*\}|<[^<>\n]*>", "", t or "").lower()
+    t = re.sub(r"\{[^{}\n]*\}|<[^<>\n]*>", "", review.final(t or "")).lower()
     return re.sub(r"^\d+(?: \d+)* (?=\D)", "", re.sub(r"[\W_]+", " ", t).strip())
 
 
@@ -568,7 +568,7 @@ def plain(md: str) -> str:
 
 # ---- Word (.docx) written by hand: a zip of a few XML files
 _W: dict = {}          # the Word export being built: groups, mode ("link" | "zotero" | "text"), items, cited
-_TOK = re.compile("\u2063(\\d+)\u2063|\u2064(\\d+)\u2064|\u2065([BE])\u2065|\u2066(\\d+)\u2066|(\u2069)|\u2067(\\d+)\u2068[^\u2067\u2068]*\u2067")
+_TOK = re.compile("\u2063(\\d+)\u2063|\u2064(\\d+)\u2064|\u2065([BE])\u2065|\u2066(\\d+)\u2066|(\u2069)|\u2067(\\d+)\u2068[^\u2067\u2068]*\u2067|([\ue040-\ue047])([\ue050-\ue059]*)")          # the last ones: review.py
 
 
 def _fld(instr: str, result_xml: str) -> str:
@@ -619,7 +619,9 @@ def _runs(s: str, fmt: dict | None = None) -> str:
     own = _own_line(s) if "\u2067" in s else None
     if own is not None and not _W["maths"][own][3]:
         x = _math(own, fmt)
-        return f"<m:oMathPara>{x}</m:oMathPara>" if x.startswith("<m:") else x
+        pre, post = s.split("\u2067")[0], s.split("\u2067")[-1]
+        side = lambda t: _leaf(t.strip(), {}) if t.strip() else ""          # the tokens of review.py
+        return side(pre) + (f"<m:oMathPara>{x}</m:oMathPara>" if x.startswith("<m:") else x) + side(post)
     for part in _INLINE.split(s):
         if not part:
             continue
@@ -682,6 +684,8 @@ def _leaf(s: str, fmt: dict) -> str:
             out.append("</w:hyperlink>")
         elif m.group(6) is not None:
             out.append(_math(int(m.group(6)), fmt))
+        elif m.group(7) is not None:
+            out.append(review.leaf(m.group(7), review.val(m.group(8))))
         elif _W.get("mode") == "zotero":
             if m.group(3) == "B":
                 out.append('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ADDIN ZOTERO_BIBL {"uncited":[],"omitted":[],"custom":[]} CSL_BIBLIOGRAPHY </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>')
@@ -702,7 +706,7 @@ def _math(n: int, fmt: dict, tag: bool = True) -> str:
 
 def _own_line(s: str):
     """A line with only a formula of the $$ kind: its place in the list, or None."""
-    m = MATH_TOK.fullmatch(s.strip())
+    m = MATH_TOK.fullmatch(review.strip(s).strip())
     return int(m.group(1)) if m and _W["maths"][int(m.group(1))][2] else None
 
 
@@ -927,6 +931,7 @@ def _table(rows: list, align: list, nhead: int = 1, cols=None, heights=(), width
         head = ri < nhead
         h = heights[ri] if ri < len(heights) else 0
         pr = (f'<w:trHeight w:val="{h * 20}" w:hRule="atLeast"/>' if h else "") + "<w:cantSplit/>" + ("<w:tblHeader/>" if head else "")
+        at = len(out)
         out.append("<w:tr>" + (f"<w:trPr>{pr}</w:trPr>" if pr else ""))
         ci = 0
         for k, (txt, sp, grp) in enumerate(r):
@@ -942,6 +947,8 @@ def _table(rows: list, align: list, nhead: int = 1, cols=None, heights=(), width
                        f'<w:p><w:pPr><w:spacing w:before="{0 if look == "grid" else 40}" w:after="40"/>{jc_xml}</w:pPr>{runs}</w:p></w:tc>')
             ci += sp
         out.append("</w:tr>")
+        if "<!--p" in (x := "".join(out[at:])):
+            out[at:] = [review.table_row(x)]
     out.append("</w:tbl><w:p/>")
     return "".join(out)
 
@@ -1053,6 +1060,9 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
     fmt (a funder's page format: it wins over the paper, margins, font, size and spacing of lay)."""
     images = images or {}
     opts = opts or {}
+    rev = opts.get("review") or {}          # saved for review (review.py): {mode, comments, authors, date}
+    review.begin(rev.get("comments") or [])
+    notes = review.comment_parts(rev["comments"]) if rev.get("comments") else {}
     _W.clear()
     _W.update(word or {}, mode=opts.get("cites") or "link", mathml=opts.get("math") if isinstance(opts.get("math"), dict) else {})
     if "$" in title:
@@ -1063,7 +1073,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         lines = lines[1:]
     if opts.get("fmt") and title:          # funder formats: the text's own title line is not written twice
         k = next((j for j, l in enumerate(lines) if l.strip()), None)
-        if k is not None and lines[k].strip() == f"# {title}".strip():
+        if k is not None and review.final(lines[k]).strip() == f"# {title}".strip():
             lines = lines[k + 1:]
     lines, tabs = doclinks.untab(lines)
     ix = doclinks.index(lines, _W.get("groups"), title=False, tabs=tabs)
@@ -1249,6 +1259,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         eq = _own_line(ln) if "\u2067" in ln else None
         if eq is not None and _W["maths"][eq][3]:          # a numbered formula; the paragraph goes on after it
             x = _equation(eq, twips - (2 * BOX_PAD if box else 0), _W["marks"].get(ix["at"].get(i), ""), 200000 + i)
+            x = review.equation(x, ln)
             body.append(_break_before(x) if brk is True else x)
             brk, i = False, i + 1
             continue
@@ -1265,6 +1276,9 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             if first or block:
                 al = dflt
         run = bool(ln.strip()) and not block
+        more = ""          # the comments and the changes of a picture (review.py): the line has to be only the picture
+        if "](img:" in ln and IMG_RE.fullmatch(WIDTH_RE.sub(r"\1", review.strip(ln).strip())):
+            more, ln = "".join(review.leaf(x, review.val(y)) for x, y in review.TOK.findall(ln)), review.strip(ln)
         wm = WIDTH_RE.fullmatch(ln.strip())
         ln = WIDTH_RE.sub(r"\1", ln)
         n0 = len(body)
@@ -1283,6 +1297,8 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             kind = "li" if re.match(r"^\s*([-*+]|\d+[.)])\s", ln) else "q" if ln.startswith(">") else "" if block else "p"
             xml = _para(ln, "" if ln.startswith("#") and not am else al, bool(lay.get("indent")) and first)
             body.append(spaced(xml, kind, i) if kind and ln.strip() else xml)
+        if more and len(body) > n0:
+            body[n0] = body[n0].removesuffix("</w:p>") + more + "</w:p>"
         if len(body) > n0:
             marked(i, n0)
         if brk and len(body) > n0:
@@ -1310,7 +1326,10 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
     n0 = body.index(SECTION) if SECTION in body else -1
     body = [tab_end.replace("@@", first if k == n0 else begin % 1) if x == SECTION else x for k, x in enumerate(body)]
     sect = sect.replace("@@", begin % 1 if n0 >= 0 else first)
-    doc = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {ns}><w:body>{_links("".join(body), "" if (opts.get("lay") or {}).get("lnk") == "plain" else LINK_COLOR)}{sect}</w:body></w:document>')
+    inner = _links("".join(body), "" if (opts.get("lay") or {}).get("lnk") == "plain" else LINK_COLOR)
+    if "comments" in rev:
+        inner = review.finish(inner, rev["comments"], rev["authors"], rev.get("mode") == "color", rev["date"])
+    doc = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {ns}><w:body>{inner}{sect}</w:body></w:document>')
     ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
     blue, line_ = lay.get("hd") == "blue" and not G, lay.get("hd") == "line" and not G
@@ -1358,6 +1377,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
           '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
           '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
           + ('<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>')
+          + ("".join(f'<Override PartName="/word/{k}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{k}+xml"/>' for k in notes))
           + (f'<Override PartName="/word/{hf}er1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{hf}er+xml"/>' if opts.get("pages") else '') + '</Types>')
     rels = ('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
@@ -1367,6 +1387,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
              + "".join(f'<Relationship Id="rIdImg{k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/img{k}.{mt.split("/")[1].replace("jpeg", "jpeg")}"/>' for k, (mt, _) in enumerate(media, 1))
              + "".join(f'<Relationship Id="rIdLnk{k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="{escape(u, {chr(34): "&quot;"})}" TargetMode="External"/>' for k, u in enumerate(_W["links"]) if u[0] != "#")
              + ('<Relationship Id="rIdSet" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>')
+             + "".join(f'<Relationship Id="rId_{k}" Type="http://schemas.{"openxmlformats.org/officeDocument/2006" if k == "comments" else "microsoft.com/office/2011"}/relationships/{k}" Target="{k}.xml"/>' for k in notes)
              + '</Relationships>')
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -1376,6 +1397,8 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         z.writestr("word/styles.xml", styles)
         up = '<w:updateFields w:val="true"/>' if has_ix and opts.get("pages") else ""          # Word asks to update the page numbers of the lists when it opens the file; the space after a paragraph and the one before the next add up
         z.writestr("word/settings.xml", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings {ns}>{up}<w:compat><w:doNotUseHTMLParagraphAutoSpacing/></w:compat></w:settings>')
+        for k, x in notes.items():
+            z.writestr(f"word/{k}.xml", x)
         if opts.get("pages"):
             field = lambda f: (f'<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> {f} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>'
                                '<w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>')
@@ -1386,3 +1409,6 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         for k, (mt, raw) in enumerate(media, 1):
             z.writestr(f"word/media/img{k}.{mt.split('/')[1]}", raw)
     return buf.getvalue()
+
+
+import review  # noqa: E402 - at the end: it reads the rules of this file

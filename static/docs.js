@@ -834,6 +834,15 @@ const Docs = (() => {
     const k = parts.findIndex(p => p.isNew); editFull(joinTabs(parts));
     selectTab((R.tabs[k] || R.tabs[R.tabs.length - 1]).key); toast(`Tab “${name}” added.`);
   }
+  // a copy of a tab right after it, with its open suggestions accepted: the tab itself keeps them, so one is the version with the changes and the other the clean one
+  async function copyTab(i) {
+    const R = D.R; if (!R || !D.can || R.gone) return; await flushAll();
+    let text; try { text = (await api(`${base()}/${q(D.id)}/review?rev=clean`)).text; } catch (err) { toast(err.message, 'error'); return; }
+    if (D.R !== R) return; const body = splitTabsText(text)[i]?.body.replace(/\n+$/, ''), t = R.tabs[i]; if (body == null || !t) return;
+    const sg = openTop().some(c => c.rep != null && cmTab(c) === t.key), has = n => R.tabs.some(x => tabLabel(x) === n), first = `${tabLabel(t)} (${sg ? 'clean' : 'copy'})`; let name = first; for (let k = 2; has(name); k++) name = `${first} ${k}`;
+    const parts = tabParts(); parts.splice(i + 1, 0, {line: tabLine(tabName(name)), body}); if (!editFull(joinTabs(parts))) return;
+    const to = R.tabs[i + 1]; if (to) selectTab(to.key); toast(sg ? `“${name}” has every suggestion accepted. “${tabLabel(R.tabs[i])}” keeps them.` : `“${name}” added.`);
+  }
   async function renameTab(i) {
     const R = D.R, t = R.tabs[i]; if (!t || !D.can) return;
     const name = tabName(await window.askText('Rename tab', {value: tabLabel(t), ok: 'Rename'})); if (!name || name === t.name) return;
@@ -906,7 +915,7 @@ const Docs = (() => {
   }
   function tabMenu(btn) {
     const i = +btn.dataset.i, R = D.R, n = R.tabs.length;
-    popOpen(btn, 'dx-tabpop', 'Tab', `<button data-dx-tabop="rename" data-i="${i}">Rename…</button>${i > 0 ? `<button data-dx-tabop="left" data-i="${i}">Move left</button>` : ''}${i < n - 1 ? `<button data-dx-tabop="right" data-i="${i}">Move right</button>` : ''}${n > 1 ? `<button class="danger" data-dx-tabop="delete" data-i="${i}">Delete tab…</button>` : ''}`);
+    popOpen(btn, 'dx-tabpop', 'Tab', `<button data-dx-tabop="rename" data-i="${i}">Rename…</button>${i > 0 ? `<button data-dx-tabop="left" data-i="${i}">Move left</button>` : ''}${i < n - 1 ? `<button data-dx-tabop="right" data-i="${i}">Move right</button>` : ''}<button data-dx-tabop="copy" data-i="${i}" title="A copy of this tab next to it, with its open suggestions accepted">Make a clean copy</button>${n > 1 ? `<button class="danger" data-dx-tabop="delete" data-i="${i}">Delete tab…</button>` : ''}`);
   }
   // who is in the document, next to its title
   function paintPeople() {
@@ -1412,7 +1421,7 @@ const Docs = (() => {
   // The links and the lists (contents, figures, tables) are made on the whole document (links.js), also when only one tab is shown.
   // a title is never written twice (the same rules are in docexport.py): the name of a tab over the same title, "References" under a title of the writer's own
   const REFS_WORDS = /^(?:(?:list of |cited )?references?(?: list| cited)?|bibliograph(?:y|ies)|works cited|cited (?:works|literature)|literature(?: cited)?|riferimenti(?: bibliografici)?|bibliografia|referenze)$/;
-  const titleKey = t => String(t || '').replace(/\{[^{}\n]*\}|<[^<>\n]*>/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^\d+(?: \d+)* (?=\D)/, '');
+  const titleKey = t => String(t || '').replace(/\ue044[^\ue045]*\ue045|\{[^{}\n]*\}|<[^<>\n]*>|[\ue040-\ue05f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^\d+(?: \d+)* (?=\D)/, '');
   const refsTitle = t => REFS_WORDS.test(titleKey(t)), sameTitle = (a, b) => !!titleKey(a) && (titleKey(a) === titleKey(b) || (refsTitle(a) && refsTitle(b)));
   const firstLine = t => t.split('\n').find(l => l.trim()) || '';
   // without a place for the bibliography, a tab called References with nothing in it (or only its title) is the place
@@ -1427,13 +1436,13 @@ const Docs = (() => {
   }
   const tabsOnly = (text, only) => { const P = splitTabsText(text); return only.map(k => P[k]).filter(Boolean).map(p => `<!-- tab: ${p.name} -->\n${p.body}`).join('\n'); };
   // only: the places of the tabs that go in one file. It is formatted as a document of its own: its citations, references, links and lists are those of its text.
-  function previewHtml(B, title, {all = false, heads = true, sheet = false, only = null} = {}) {
-    const R = D.R, multi = hasTabs(R) && B !== D.view?.B, one = multi && !all && !only, i = multi ? Math.max(0, R.tabs.findIndex(t => t.key === curTab().key)) : 0;
-    const src = multi ? autoRefs(only ? tabsOnly(R.F.text, only) : R.F.text) : B.text;
+  function previewHtml(B, title, {all = false, heads = true, sheet = false, only = null, rev = null} = {}) {      // rev: the text saved for review (revText)
+    const R = D.R, TX = rev ? rev.text : R.F.text, multi = hasTabs(R) && B !== D.view?.B, one = multi && !all && !only, i = multi ? Math.max(0, R.tabs.findIndex(t => t.key === curTab().key)) : 0;
+    const src = multi ? autoRefs(only ? tabsOnly(TX, only) : TX) : rev ? TX : B.text;
     const res = resolveWith(oneRefs(src), citer(true)), tabH = (p, k) => (one ? tabHeads() : heads) && (p.name || (only ? only[k] : k)) && !sameTitle(p.name, firstLine(p.body)) ? `<div class="dx-tabh">${esc(p.name || 'Main')}</div>` : '';
     const body = multi ? splitTabsText(res.text).map((p, k) => `<section class="dx-tabpart" data-tab="${esc(p.name)}">${tabH(p, k)}${mdHtml(p.body)}</section>`).join('') : mdHtml(res.text);
     const box = document.createElement('template'); box.innerHTML = prevWrap(title, body, res.used, true, src, sheet, multi && !one && heads);
-    const art = box.content.firstElementChild, I = Links.apply(art, {auto: R.lay?.lnk !== 'off'}); if (!only) D.linkIx = I;
+    const art = box.content.firstElementChild, back = rev ? reviewDom(art, rev) : null, I = Links.apply(art, {auto: R.lay?.lnk !== 'off'}); if (back) back(); if (!only && !rev) D.linkIx = I;
     if (R.lay?.lnk === 'plain') art.classList.add('lnk-plain');
     if (one) {      // on pages, a later tab begins its page as in the PDF: without the title
       let k = 0; for (const c of [...art.children]) {
@@ -1828,20 +1837,20 @@ ${Links.CSS}`;
   }
   /* The same pages without showing them, to count them while writing and to write the line numbers in the PDF.
      -> {n, parts: [{page, line}], what comes before each tab, html} */
-  async function measurePages({all = true, print = false, only = null} = {}) {
-    if (only && only.length === D.R.tabs.length) only = null; const mk = only ? 'files' : all;
+  async function measurePages({all = true, print = false, only = null, rev = null} = {}) {
+    if (only && only.length === D.R.tabs.length) only = null; const mk = rev ? 'review' : only ? 'files' : all;
     if (isGrant() && !D.gRes) { await grantCheck('pv'); if (!D.gRes) return null; }
-    const css = sheetCss(), html = previewHtml(D.R.B, D.R.title, {all, heads: tabHeads(), sheet: true, only}), key = [D.id, css, lineNums()?.by, html].join('\n'), M = D.pgMem || (D.pgMem = {}), was = M[mk];
+    const css = sheetCss(), html = previewHtml(D.R.B, D.R.title, {all, heads: tabHeads(), sheet: true, only, rev}), key = [D.id, css, lineNums()?.by, html].join('\n'), M = D.pgMem || (D.pgMem = {}), was = M[mk];
     if (was?.key === key && !print) return was;
     const {W, H} = pageBox(), box = document.createElement('div'); box.className = 'dx-measure'; box.setAttribute('aria-hidden', 'true'); box.inert = true;
-    box.innerHTML = `<style>${css}</style><div class="dx-sheet" id="dx-sheet">${html}</div>`; document.body.appendChild(box);
+    box.innerHTML = `<style>${css}${rev ? revCss() : ''}</style><div class="dx-sheet" id="dx-sheet">${html}</div>`; document.body.appendChild(box);
     try {
       const wait = [...box.querySelectorAll('img')].map(i => i.decode().catch(() => {})); if (wait.length) await Promise.race([Promise.all(wait), new Promise(r => setTimeout(r, 6000))]);
       if (html.includes('class="dx-math')) { void box.offsetWidth; await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 3000))]); }      // the letters of the formulas
       const t0 = performance.now(), art = $('.dx-prev', box), {n, lines, parts} = paginate(art, W, H), x0 = art.getBoundingClientRect().left;
       const ixp = {}; art.querySelectorAll('.dx-ixe .n').forEach(e => { const id = e.dataset.p, to = art.querySelector('#' + CSS.escape(Links.ID + id)), r = to && [...to.getClientRects()].find(q0 => q0.height); if (r) ixp[id] = Math.max(0, Math.floor((r.left - x0 + CGAP / 2) / (W + CGAP))) + 1; });
       const out = {key, n, parts, ixp, ms: performance.now() - t0};      // ixp: the place (from 1) of the page of each entry of the lists; the number to write is that of pageLabel or of fileLabels
-      if (print) { markLines(lines); unpage(art); art.removeAttribute('style'); out.html = art.outerHTML; } else M[mk] = out;
+      if (print) { const put = rev?.comments.length ? sideNotes(box, art, rev, only, W, H) : null; markLines(lines); put?.(); unpage(art); art.removeAttribute('style'); out.html = art.outerHTML; } else M[mk] = out;
       return out;
     } finally { box.remove(); }
   }
@@ -1855,6 +1864,82 @@ ${Links.CSS}`;
       const r = at(l.n, Math.max(i, j - 1)); return {n: l.n, j: r && Math.abs(r.top - l.top) < 2 ? j : i + 1, k};      // a word longer than the line: after its first letter
     });
     for (const {n, j, k} of todo.reverse()) { const e = document.createElement('span'); e.className = 'dx-ln'; e.innerHTML = `<i>${k}</i>`; n.splitText(j).before(e); }
+  }
+  /* ---- a document saved for review (review.py): the text comes from there with some tokens in it, for the comments (\ue040 n … \ue041 n), what is new (\ue042 … \ue043), what was removed
+     (\ue044 … \ue045) and the lines that are all new or all removed (\ue046, \ue047). reviewDom turns them into elements, before the links are made; what was removed comes back after them
+     (the function it gives), so that it is never a heading of the contents or the caption of a figure. */
+  const REV_COLOR = {new: '#1a7f37', gone: '#b42318', only: '#c00000', note: '#8a5a00'}, CM_GAP = 26, CM_W = 236;      // px: the space between the text and the comments, and how wide they are
+  const revNum = s => +[...s].map(c => c.charCodeAt(0) - 0xe050).join('') || 0;
+  function revCss() {
+    const p = '-webkit-print-color-adjust:exact;print-color-adjust:exact', C = REV_COLOR;
+    return `#dx-sheet ins.dx-ri{color:${C.new};text-decoration:underline;text-decoration-thickness:1px} #dx-sheet .rv-color ins.dx-ri{color:${C.only};text-decoration:none} #dx-sheet del.dx-rd{color:${C.gone};text-decoration:line-through} #dx-sheet ins.dx-ri a,#dx-sheet del.dx-rd a,#dx-sheet a ins.dx-ri{color:inherit}
+#dx-sheet ins.dx-ri img{outline:2px solid ${C.new};outline-offset:2px} #dx-sheet .rv-color ins.dx-ri img{outline-color:${C.only}} #dx-sheet del.dx-rd img{outline:2px solid ${C.gone};opacity:.45}
+#dx-sheet ins.dx-ri .dx-math:not(.dsp){border-bottom:1px solid ${C.new}} #dx-sheet .rv-color ins.dx-ri .dx-math{border:0} #dx-sheet del.dx-rd .dx-math{background:linear-gradient(${C.gone},${C.gone}) center/100% 1px no-repeat;${p}} #dx-sheet .dx-rc>.dx-math{background-color:#fff0c2;${p}}
+#dx-sheet .dx-rc{background:#fff0c2;${p}} #dx-sheet .dx-rn{position:absolute;text-indent:0;white-space:nowrap;text-decoration:none} #dx-sheet .dx-rn b{display:block;transform:translate(.5pt,-3.5pt);padding:0 1.5pt;border-radius:2pt;background:${C.note};color:#fff;font:bold 5pt/7pt Arial,sans-serif;${p}}
+#dx-sheet .dx-rn.top b{transform:none}
+#dx-sheet .dx-rs{position:absolute;display:block;box-sizing:border-box;left:${pageBox().W + CM_GAP}px;width:${CM_W}px;break-inside:avoid;text-indent:0;text-align:left;white-space:normal;overflow-wrap:anywhere;font:normal 7.5pt/1.35 Arial,Helvetica,sans-serif;letter-spacing:0;color:#222}
+#dx-sheet .dx-rs>span{display:block;padding:3pt 5pt;border-left:2pt solid ${C.note};background:#fdf8ec;${p}} #dx-sheet .dx-rs.sm{font-size:6.3pt} #dx-sheet .dx-rs i,#dx-sheet .dx-rl i{font-style:normal;color:#777} #dx-sheet .dx-rs q,#dx-sheet .dx-rl q{display:block;quotes:none;white-space:pre-wrap} #dx-sheet .dx-rs em,#dx-sheet .dx-rl em{display:block;font-style:normal;margin:2pt 0 0 6pt}
+#dx-sheet .dx-rs u,#dx-sheet .dx-rl u{display:inline-block;min-width:8pt;padding:0 1.5pt;margin-right:3pt;border-radius:2pt;background:${C.note};color:#fff;font:bold 6pt/8.5pt Arial,sans-serif;text-align:center;text-decoration:none;${p}}
+#dx-sheet .dx-rl{break-before:page;font:normal 9pt/1.4 Arial,Helvetica,sans-serif} #dx-sheet .dx-rl p{margin:0 0 8pt}`;
+  }
+  function reviewDom(art, rev) {
+    const RX = /([\ue040-\ue047])([\ue050-\ue059]*)/g, nodes = [], w = document.createTreeWalker(art, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT); let st = '', hidden = []; const open = new Set();
+    for (let n; (n = w.nextNode());) if (!n.parentElement.closest('.dx-math') && (n.nodeType === 3 || n.tagName === 'IMG' || n.matches('.dx-math'))) nodes.push(n);      // a formula is one piece
+    const mk = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
+    const dress = x => { let e = x; if (open.size) { const c = mk('span', 'dx-rc'); c.append(e); e = c; } if (st) { const c = mk(st, st === 'ins' ? 'dx-ri' : 'dx-rd'); if (st === 'del') c.setAttribute('aria-hidden', 'true'); c.append(e); e = c; } return e; };
+    if (rev.mode === 'color') art.classList.add('rv-color');
+    for (const n of nodes) {
+      if (n.nodeType === 1 && n.tagName !== 'IMG') { if (st || open.size) { const h = document.createTextNode(''); n.replaceWith(h); h.replaceWith(dress(n)); } continue; }
+      if (n.nodeType === 1) { if (open.size) n.classList.add('dx-rcp'); continue; }
+      const s = n.data; if (!/[\ue040-\ue05f]/.test(s)) { if ((st || open.size) && (s.trim() || (s && !s.includes('\n') && !/^(ARTICLE|SECTION|DIV|TABLE|THEAD|TBODY|TR|UL|OL|BLOCKQUOTE)$/.test(n.parentElement.tagName)))) { const h = document.createTextNode(''); n.replaceWith(h); h.replaceWith(dress(n)); } continue; }
+      const out = []; let p = 0; const text = t => { if (t) out.push(st || open.size ? dress(document.createTextNode(t)) : t); };
+      for (const m of s.matchAll(RX)) {
+        text(s.slice(p, m.index)); p = m.index + m[0].length; const k = m[1], v = revNum(m[2]);
+        if (k === '\ue040') { open.add(v); const a = mk('span', 'dx-ra'); a.dataset.c = v; out.push(a); }
+        else if (k === '\ue041') { open.delete(v); const a = mk('span', 'dx-rn'); a.dataset.c = v; a.setAttribute('aria-hidden', 'true'); out.push(a); }
+        else if (k === '\ue042') st = 'ins'; else if (k === '\ue044') st = 'del'; else if (k === '\ue043' || k === '\ue045') st = '';
+        else { const P = n.parentElement?.closest('p'), img = P && $('img', P); if (img) { const c = mk(k === '\ue046' ? 'ins' : 'del', k === '\ue046' ? 'dx-ri' : 'dx-rd'); img.before(c); c.append(img); } }
+      }
+      text(s.slice(p)); n.replaceWith(...out);
+    }
+    const maths = [...art.querySelectorAll('del.dx-rd .dx-math')].map(e => [e, e.getAttribute('aria-label'), e.dataset.tag]); maths.forEach(([e]) => { e.setAttribute('aria-label', ''); delete e.dataset.tag; });
+    for (const e of art.querySelectorAll('del.dx-rd')) { const t = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); for (let n; (n = t.nextNode());) { hidden.push([n, n.data]); n.data = ''; } }
+    return () => { hidden.forEach(([n, t]) => { n.data = t; }); maths.forEach(([e, l, g]) => { e.setAttribute('aria-label', l); if (g != null) e.dataset.tag = g; }); };
+  }
+  /* the comments at the side of the page, each at the height of its words, one under the other when they are near. The place comes from the text set in columns (paginate). The ones that
+     do not fit in their page go in a list at the end. -> a function that writes them in the text, called when nothing has to be measured any more */
+  function sideNotes(box, art, rev, only, W, H) {
+    const x0 = art.getBoundingClientRect(), by = new Map(rev.comments.map(c => [c.n, c])), used = [], GAP = 6, spots = new Map();
+    for (const e of art.querySelectorAll('.dx-ra')) { const c = by.get(+e.dataset.c), th = e.closest('thead'); if (!c || e.closest('.again') || spots.has(c.n)) continue; spots.set(c.n, e); used.push({c, e, th}); }
+    const lost = rev.comments.filter(c => !spots.has(c.n) && (!only || only.includes(c.tab)));      // without a place in the text: at the top of the first page
+    const day = d => { const t = new Date(d); return isNaN(t) ? '' : t.toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'}); };
+    const html = (c, no) => `<u>${no}</u><b>${esc(c.name)}</b> <i>${esc(day(c.date))}</i><q>${esc(c.words)}</q>${c.replies.map(r => `<em><b>${esc(r.name)}</b> <i>${esc(day(r.date))}</i><q>${esc(r.body)}</q></em>`).join('')}`;
+    const list = [...lost.map(c => ({c, e: null})), ...used].map((x, i) => {
+      const s = document.createElement('span'); s.className = 'dx-rs'; s.setAttribute('aria-hidden', 'true');      // out of the headings: the bookmarks of the PDF are made from them
+      let host = x.e; if (!host) { host = document.createElement('span'); art.firstElementChild?.prepend(host); } else if (x.th) { host = document.createElement('span'); (x.th.closest('.dx-tbl') || x.th.closest('table').parentElement).prepend(host); }      // a header is printed again on each page: not its comments
+      host.append(s); return {...x, s, no: i + 1};
+    });
+    for (const x of list) {      // y0: where the comment would be by itself; the page is the one of its words
+      x.y0 = x.s.getBoundingClientRect().top - x0.top;
+      const q0 = document.createElement('span'); q0.textContent = '\u200b'; x.s.before(q0); const r = q0.getBoundingClientRect(); q0.remove(); x.p = Math.max(0, Math.floor((r.left - x0.left + CGAP / 2) / (W + CGAP))); x.y = Math.max(0, Math.min(H - 10, r.top - x0.top)); }
+    art.querySelectorAll('.dx-rn').forEach(e => e.classList.toggle('top', e.getBoundingClientRect().top - x0.top < 6));      // on the first line of a page a raised number would be printed on the page before too
+    const probe = document.createElement('div'); probe.style.cssText = `position:absolute;left:0;top:0;width:${W}px`; $('#dx-sheet', box).append(probe);
+    const tall = (x, sm) => { const e = document.createElement('span'); e.className = 'dx-rs' + (sm ? ' sm' : ''); e.style.top = '0'; e.innerHTML = `<span>${html(x.c, x.no)}</span>`; probe.append(e); const h = e.getBoundingClientRect().height; e.remove(); return h; };
+    const pages = Map.groupBy ? Map.groupBy(list, x => x.p) : list.reduce((m, x) => m.set(x.p, [...(m.get(x.p) || []), x]), new Map()), rest = [];
+    for (let L of pages.values()) {
+      L.sort((a, b) => a.y - b.y || a.no - b.no); let sm = false; const sum = () => L.reduce((t, x) => t + (x.h = tall(x, sm)) + GAP, -GAP);
+      if (sum() > H) { sm = true; while (L.length && sum() > H) rest.push(L.pop()); }
+      let end = 0; for (const x of L) { x.top = Math.max(x.y, end); end = x.top + x.h + GAP; x.sm = sm; }
+      let max = H; for (const x of [...L].reverse()) { x.top = Math.min(x.top, max - x.h); max = x.top - GAP; }
+    }
+    probe.remove(); rest.sort((a, b) => a.no - b.no);
+    return () => {
+      for (const x of list) {
+        if (rest.includes(x)) x.s.remove(); else { x.s.innerHTML = `<span>${html(x.c, x.no)}</span>`; x.s.classList.toggle('sm', !!x.sm); x.s.style.marginTop = (x.top - x.y0).toFixed(1) + 'px'; }
+        art.querySelectorAll(`.dx-rn[data-c="${x.c.n}"]`).forEach(e => { e.innerHTML = `<b>${x.no}</b>`; });
+      }
+      if (rest.length) { const d = document.createElement('div'); d.className = 'dx-rl'; d.innerHTML = `<p><b>More comments</b> <i>(there was no room for them at the side of their page)</i></p>` + rest.map(x => `<p>${html(x.c, x.no)}</p>`).join(''); art.append(d); }
+    };
   }
   const PNUM = {'': ['bottom', 'center'], br: ['bottom', 'right'], tc: ['top', 'center'], tr: ['top', 'right']};
   const pageNum = () => { const L = D.R.lay || {}; return L.pnum === 'none' ? null : {at: PNUM[L.pnum || ''] || PNUM[''], tot: !!L.ptot}; };
@@ -2123,7 +2208,7 @@ ${Links.CSS}`;
     const fold = (key, name, cs, go) => { const on = D.cmOpen.has(key); return `<button class="dx-ctab other" data-dx-cmtab="${esc(key)}" aria-expanded="${on}" title="${on ? 'Hide' : 'Show'} the comments of ${esc(name)}">${svgI('M9 6l6 6-6 6')}<span class="dx-ctab-n">${esc(name)}</span><span class="lab-n">${cs.length}</span></button>${on ? `<div class="dx-cfold">${go}${cs.map(card).join('')}</div>` : ''}`; };
     const lost = cs => fold('', 'Text no longer in the document', cs, '');
     return `${W ? `<div class="dx-cnewbox"><div class="dx-row"><button class="btn small primary" data-dx="comment-add" title="Comment on the selected text, or on the word where the cursor is (${MOD}+Alt+M)">${ic('chat')}Comment</button><button class="btn small" data-dx="suggest-add" title="Propose new wording for the selected text">${ic('pen')}Suggest change</button></div></div>` : ''}
-      <div class="dx-cfilter"><span class="muted small">${multi ? '' : `${shown.length} shown`}</span><span class="grow"></span>${nDone ? `<button class="dx-link" data-dx="toggle-filter">${D.filter === 'all' ? 'Hide' : 'Show'} ${nDone} done</button>` : ''}</div>
+      <div class="dx-cfilter"><span class="muted small">${multi ? '' : `${shown.length} shown`}</span><span class="grow"></span>${nDone ? `<button class="dx-link" data-dx="toggle-filter">${D.filter === 'all' ? 'Hide' : 'Show'} ${nDone} done</button>` : ''}</div>${W && !R.gone && shown.some(c => c.rep != null && c.state === 'open' && cmTab(c) === curTab().key) ? '<button class="dx-link dx-ccopy" data-dx="clean-copy" title="A new tab with every suggestion of this one accepted. This tab keeps them">Clean copy in a new tab</button>' : ''}
       ${shown.length ? (multi ? parts() : shown.map(card).join('')) : `<p class="muted small dx-none">${top.length ? 'Nothing open. Everything is resolved.' : 'No comments yet. Select a piece of text, or click on a word, and press Comment.'}</p>`}`;
   }
   /* ------------------------------------------------------------- reference check: what a copy-editor would query */
@@ -4264,65 +4349,108 @@ ${Links.CSS}`;
 
   /* ------------------------------------------------------------- export */
   function exportMenu(btn) {
-    popOpen(btn, 'dx-cmds', 'Export', [['docx', 'Word document…', '.docx'], ['pdf', hasTabs(D.R) ? 'PDF…' : 'PDF', '.pdf', 'With working links: citations, figures, tables, sections, contents'], ['print', 'Print…', ''], ['md', 'Markdown', '.md'], ['txt', 'Plain text', '.txt'], ['package', 'References package', '.zip', 'The text with its references as BibTeX, RIS and CSL-JSON']].map(([k, l, x, t]) => `<button data-dx-exp="${k}" ${t ? `title="${t}"` : ''}><span>${l}</span><small>${x}</small></button>`).join(''));
+    popOpen(btn, 'dx-cmds', 'Export', [['docx', 'Word document…', '.docx'], ['pdf', hasTabs(D.R) || askReview() ? 'PDF…' : 'PDF', '.pdf', 'With working links: citations, figures, tables, sections, contents'], ['print', 'Print…', ''], ['md', askReview() ? 'Markdown…' : 'Markdown', '.md'], ['txt', askReview() ? 'Plain text…' : 'Plain text', '.txt'], ['package', 'References package', '.zip', 'The text with its references as BibTeX, RIS and CSL-JSON']].map(([k, l, x, t]) => `<button data-dx-exp="${k}" ${t ? `title="${t}"` : ''}><span>${l}</span><small>${x}</small></button>`).join(''));
   }
   /* one file as a page to print: the same style as the page view, so that its lines and pages are the same. f: a file of a plan; pp: its pages (filePages)
      -> {html, runs, name}. A browser can't begin the page number again: each part with its own numbers has pages with a name (dxs0, dxs1…) and a counter of their own. What is between
      the marks f0 (pages before it) and t0 (the total) is corrected by the server, on the pages of the real PDF. */
-  async function pdfHtml(f, pp = null) {
+  async function pdfHtml(f, pp = null, rev = null) {
     const F = sheetFormat() || layFormat(), P = pageNum(), multi = hasTabs(D.R), only = multi && f.tabs.length < D.R.tabs.length ? f.tabs : null;
-    if (!pp) pp = ((P && f.restart.length) || hasIx(D.R.F.text)) ? (await filePages([f]).catch(() => null))?.[0] : null;
-    const M = lineNums() ? await measurePages({print: true, only}).catch(() => null) : null, nums = M?.html || '', S = P && pp ? pp.segs : [], own = S.length > 1 || (S.length && (S[0].from || S[0].tot !== pp.n));
-    let html = Links.fill(nums || previewHtml(D.R.B, D.R.title, {all: true, heads: tabHeads(), sheet: true, only}), pp?.ix), css = '';
+    if (!pp) pp = ((P && f.restart.length) || hasIx(D.R.F.text)) ? (await filePages([f], rev).catch(() => null))?.[0] : null;
+    const side = !!rev?.comments.length, M = lineNums() || side ? await measurePages({print: true, only, rev}).catch(() => null) : null, nums = lineNums() && M?.html || '', S = P && pp ? pp.segs : [], own = S.length > 1 || (S.length && (S[0].from || S[0].tot !== pp.n));
+    let html = Links.fill(M?.html || previewHtml(D.R.B, D.R.title, {all: true, heads: tabHeads(), sheet: true, only, rev}), pp?.ix), css = rev ? revCss() : '';
     // nothing is printed in the margin of a page: with line numbers the page has a thin left margin and the text begins further in, on the same width and scale (see pageBox), so that its lines and pages stay the same
     const kx = html.includes('class="katex') ? await Maths.css() : '';      // the letters of the formulas go with the page
     let left = F.l, sheet = ''; if (nums) { const {W, mm} = pageBox(), W0 = (F.w - F.l - F.r) * mm, in0 = Math.round((F.l - 3) * mm), K = W + in0; left = F.w - F.r - Math.max(K * W0 / W, K - .99) / mm; sheet = `@media print{#dx-sheet{width:${W}px;margin-left:${in0}px}}`; }
-    const num = (no, tot) => `@${P.at.join('-')}{content:counter(${no}) ${P.tot ? tot : ''};font:10pt Georgia,"Times New Roman",serif;color:#555;padding-left:${F.l - left}mm}`;
+    let wide = 0, right = F.r;      // the comments are at the side of the text: the paper is wider, so the lines and the pages stay those of the document without them
+    if (side && M) { const {W, mm} = pageBox(), W0 = (F.w - F.l - F.r) * mm, in0 = nums ? Math.round((F.l - 3) * mm) : 0, K = W + in0 + CM_GAP + CM_W, area = Math.max(K * W0 / W, K - .99) / mm; wide = Math.max(0, Math.ceil((CM_GAP + CM_W) / mm - F.r + 8)); left = F.l - in0 / mm; right = F.w + wide - left - area; sheet = `@media print{#dx-sheet{width:${W}px;margin-left:${in0}px}}`; }
+    const num = (no, tot) => `@${P.at.join('-')}{content:counter(${no}) ${P.tot ? tot : ''};font:10pt Georgia,"Times New Roman",serif;color:#555;padding-left:${F.l - left}mm;padding-right:${wide + F.r - right}mm}`;
     if (own) {
       const t = document.createElement('template'); t.innerHTML = html; const T = [...t.content.querySelectorAll('.dx-tabpart')], end = T[T.length - 1]; while (end.nextSibling) end.appendChild(end.nextSibling);      // the references are on the pages of the last tab
       const h1 = T[0].previousElementSibling; if (h1) h1.style.page = 'dxs0'; let k = -1; const go = [];
       T.forEach((e, i) => { if (S[k + 1]?.k === i) { k++; if (k) { e.id = 'dxg' + k; go.push(`<a href="#dxg${k}" style="position:absolute;color:transparent;font-size:1px">.</a>`); } } e.style.page = 'dxs' + k; });
       if (go.length) end.insertAdjacentHTML('beforeend', go.join(''));      // links that nobody sees: with them the PDF says on which page each part begins
-      css = `html{counter-reset:${S.map((x, j) => `dxs${j} /*f${j}*/${x.from}/*-*/`).join(' ')}}` + S.map((x, j) => `@page dxs${j}{counter-increment:dxs${j};${num('dxs' + j, `/*t${j}*/" / ${x.tot}"/*-*/`)}}`).join(''); html = t.innerHTML;
+      css += `html{counter-reset:${S.map((x, j) => `dxs${j} /*f${j}*/${x.from}/*-*/`).join(' ')}}` + S.map((x, j) => `@page dxs${j}{counter-increment:dxs${j};${num('dxs' + j, `/*t${j}*/" / ${x.tot}"/*-*/`)}}`).join(''); html = t.innerHTML;
     }
-    return {runs: S.length ? S.map(x => x.run.i) : [0], html: `<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>${Notes.LIST_CSS}${kx}@page{size:${F.w}mm ${F.h}mm;margin:${F.t}mm ${F.r}mm ${F.b}mm ${left}mm;${P && !own ? num('page', '" / "counter(pages)') : ''}}${css}#dx-sheet{position:relative}${sheet}#dx-sheet .dx-ln{position:absolute;left:${4 - F.l}mm;width:${F.l - 8}mm;text-align:right;text-indent:0;white-space:nowrap}#dx-sheet .dx-ln i{font:normal 8pt/1 Georgia,"Times New Roman",serif;color:#777}body{max-width:700px;margin:40px auto;padding:0 20px}@media print{body{max-width:none;margin:0;padding:0}}${sheetCss()}</style><div id="dx-sheet">${html}</div>`};
+    return {runs: S.length ? S.map(x => x.run.i) : [0], html: `<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>${Notes.LIST_CSS}${kx}@page{size:${F.w + wide}mm ${F.h}mm;margin:${F.t}mm ${right}mm ${F.b}mm ${left}mm;${P && !own ? num('page', '" / "counter(pages)') : ''}}${css}#dx-sheet{position:relative}${sheet}#dx-sheet .dx-ln{position:absolute;left:${4 - F.l}mm;width:${F.l - 8}mm;text-align:right;text-indent:0;white-space:nowrap}#dx-sheet .dx-ln i{font:normal 8pt/1 Georgia,"Times New Roman",serif;color:#777}body{max-width:700px;margin:40px auto;padding:0 20px}@media print{body{max-width:none;margin:0;padding:0}}${sheetCss()}</style><div id="dx-sheet">${html}</div>`};
   }
   const layPlan = () => { const all = (D.R.tabs || []).map((_, i) => i); return [{tabs: all, restart: tabRestart() ? all.slice(1) : [], goon: false}]; };      // everything together, with the numbers of Layout
-  function pdfDialog() {
-    let P = {}; try { P = JSON.parse(localStorage.getItem('papershelf-wordopts') || '{}'); } catch (e) { /* ignore */ }
-    const m = modal(`<h3>PDF</h3>${filesHtml()}
-      <label class="dx-mopt"><input type="checkbox" id="pf-tabhead" ${P.tabhead ? 'checked' : ''}> <span>Tab names as headings <span class="muted small">(a tab that already begins with its own name stays as it is)</span></span></label>
-      <p class="muted small">${pageNum() ? '' : 'Page numbers are off: turn them on in Layout. '}Each file has its own references. More files come together in a .zip.</p>
-      <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="pf-go">Save PDF</button></div>`);
-    filesWire(m.el, $('#pf-go', m.el));
-    $('#pf-go', m.el).onclick = () => { const plan = filesPlan(m.el); try { localStorage.setItem('papershelf-wordopts', JSON.stringify({...P, tabhead: $('#pf-tabhead', m.el).checked})); } catch (e) { /* ignore */ } m.close(true); doExport('pdf', plan); };
+  /* ---- what is saved: the text as it is, clean (every open suggestion accepted), with its changes marked, or with what is new in color; with the open comments or not. The same part of the
+     window for every format; chosen again for each document (a paper with its comments must not leave by mistake). The text comes from the server (review.py) */
+  const openTop = () => D.R.comments.filter(c => !c.parent && c.state === 'open'), askReview = () => openTop().length > 0 || D.R.snaps.length > 0, canReview = () => askReview() || sessions().length > 1;      // without any of them a PDF is still one click
+  const revNow = () => D.rv?.id === D.id ? D.rv : {id: D.id, mode: 'as', since: '', cm: false, both: false};
+  function revHtml(kind) {
+    const L = openTop(), sg = L.filter(c => c.rep != null).length, V = revNow(), S = D.R.snaps.slice().reverse(), H = sessions().slice(0, 15), many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, txt = kind === 'md' || kind === 'txt'; if (!canReview()) return '';
+    const when = t => new Date(t).toLocaleString(undefined, {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}), base = V.since || (sg ? '' : S.length ? String(S[0].upto) : H.length > 1 ? String(H[1].upto) : '');
+    const opt = (v, l, s, off) => `<label class="dx-mopt"><input type="radio" name="rv-mode" value="${v}" ${(off ? 'as' : V.mode) === v ? 'checked' : ''} ${off ? 'disabled' : ''}> <span>${l}${s ? ` <span class="muted small">${s}</span>` : ''}</span></label>`;
+    return `<div class="dx-rv" role="group" aria-label="What to save"><div class="dx-row"><b>What to save</b></div>
+      ${opt('as', 'The text as it is', sg ? `(${many(sg, 'open suggestion')} left out)` : '')}
+      ${sg ? opt('clean', 'Clean version', `(${sg === 1 ? 'the open suggestion' : `all ${sg} open suggestions`} accepted, nothing marked)`) : ''}
+      ${opt('track', 'Tracked changes', kind === 'docx' ? '(as Word does: each one can be accepted or rejected there)' : txt ? '(what is new and what was removed, between marks)' : '(new text underlined, removed text struck out)')}
+      ${txt ? '' : opt('color', 'New text in color', '(easier to read: a clean document, what was removed is not shown)')}
+      <div class="rv-since dx-mopt"><label for="rv-since">Changes since</label><select class="input" id="rv-since">${sg ? `<option value="">Only the open suggestions (${sg})</option>` : ''}
+        ${S.length ? `<optgroup label="Saved versions">${S.map(s => `<option value="${s.upto}" ${String(s.upto) === base ? 'selected' : ''}>${esc(s.label)} · ${esc(when(s.created))}</option>`).join('')}</optgroup>` : ''}
+        ${H.length > 1 ? `<optgroup label="Editing history">${H.slice(1).map(s => `<option value="${s.upto}" ${!S.some(x => String(x.upto) === base) && String(s.upto) === base ? 'selected' : ''}>${esc(when(s.t1))}, after ${esc(peopleName(s.a))}</option>`).join('')}</optgroup>` : ''}</select></div>
+      ${txt ? '' : `<label class="dx-mopt rv-both"><input type="checkbox" id="rv-both" ${V.both ? 'checked' : ''}> <span>Also the clean version <span class="muted small">(two files, in a .zip: what journals ask for with a revision)</span></span></label>`}
+      ${L.length ? `<label class="dx-mopt rv-cm"><input type="checkbox" id="rv-cm" ${V.cm ? 'checked' : ''}> <span>With the open comments <span class="muted small">(<span id="rv-n">${L.length}</span>${kind === 'docx' ? ', as Word comments' : txt ? ', in a list at the end' : ', at the side of the page'})</span></span></label>` : ''}</div>`;
   }
-  async function doExport(kind, plan = null) {
-    await flushAll();
+  function revRead(el) {      // -> what was chosen, also remembered while the document is open
+    const b = $('.dx-rv', el); if (!b) return null; const mode = $('input[name=rv-mode]:checked', b)?.value || 'as', marked = mode === 'track' || mode === 'color';
+    return D.rv = {id: D.id, mode, since: marked ? $('#rv-since', b).value : '', cm: !!$('#rv-cm', b)?.checked, both: marked && !!$('#rv-both', b)?.checked};
+  }
+  function revWire(el) {
+    const b = $('.dx-rv', el); if (!b) return;
+    const paint = () => { const m = $('input[name=rv-mode]:checked', b).value, on = m === 'track' || m === 'color'; $('.rv-since', b).hidden = !on; const x = $('.rv-both', b); if (x) x.hidden = !on;
+      const L = openTop().filter(c => m === 'as' || c.rep == null || c.body || D.R.comments.some(r => r.parent === c.id)), n = $('#rv-n', b); if (n) { n.textContent = L.length; $('.rv-cm', b).hidden = !L.length; } };      // an accepted suggestion is in the text, not in the comments
+    b.addEventListener('change', paint); paint();
+  }
+  const revQuery = (v, both = true) => !v || (v.mode === 'as' && !v.cm) ? '' : `${v.mode === 'as' ? '' : '&rev=' + v.mode}${v.since ? '&since=' + v.since : ''}${v.cm ? '&cm=1' : ''}${both && v.both ? '&both=1' : ''}`;
+  const revText = async v => { const x = revQuery(v, false); return x ? api(`${base()}/${q(D.id)}/review?${x.slice(1)}`) : null; };
+  function textDialog(kind) {
+    const m = modal(`<h3>${kind === 'md' ? 'Markdown' : 'Plain text'}</h3>${revHtml(kind)}<div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="tx-go">Download</button></div>`); revWire(m.el);
+    $('#tx-go', m.el).onclick = () => { const v = revRead(m.el); m.close(true); doExport(kind, null, v || {}); };
+  }
+  function pdfDialog(kind = 'pdf') {
+    let P = {}; try { P = JSON.parse(localStorage.getItem('papershelf-wordopts') || '{}'); } catch (e) { /* ignore */ }
+    const print = kind === 'print', multi = hasTabs(D.R), m = modal(`<h3>${print ? 'Print' : 'PDF'}</h3>${revHtml(kind)}${print || !multi ? '' : `${filesHtml()}
+      <label class="dx-mopt"><input type="checkbox" id="pf-tabhead" ${P.tabhead ? 'checked' : ''}> <span>Tab names as headings <span class="muted small">(a tab that already begins with its own name stays as it is)</span></span></label>
+      <p class="muted small">${pageNum() ? '' : 'Page numbers are off: turn them on in Layout. '}Each file has its own references. More files come together in a .zip.</p>`}
+      <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="pf-go">${print ? 'Print' : 'Save PDF'}</button></div>`);
+    if (print) $('.rv-both', m.el)?.remove(); revWire(m.el); filesWire(m.el, $('#pf-go', m.el));
+    $('#pf-go', m.el).onclick = () => { const plan = print || !multi ? layPlan() : filesPlan(m.el), v = revRead(m.el); if ($('#pf-tabhead', m.el)) try { localStorage.setItem('papershelf-wordopts', JSON.stringify({...P, tabhead: $('#pf-tabhead', m.el).checked})); } catch (e) { /* ignore */ } m.close(true); doExport(kind, plan, v || {}); };
+  }
+  // rv: what to save (revRead); nothing: not asked yet
+  async function doExport(kind, plan = null, rv = null) {
+    await flushAll(); if (!D.R) return;
+    if (!rv && kind !== 'docx' && kind !== 'package' && askReview()) return kind === 'pdf' || kind === 'print' ? pdfDialog(kind) : textDialog(kind);
     if (kind === 'pdf') {
       if (!plan) { if (hasTabs(D.R)) return pdfDialog(); plan = layPlan(); }
       toast(plan.length > 1 ? `Making ${plan.length} PDF files…` : 'Making the PDF…', 'info', 2500 * Math.min(4, plan.length));
       const clean = t => t.replace(/[\\/:*?"<>|\n]+/g, ' ').trim().slice(0, 80);
       try {
-        const title = clean(D.R.title) || 'document', names = plan.map((f, i) => plan.length > 1 ? `${i + 1} ${clean(f.tabs.map(k => tabLabel(D.R.tabs[k])).join(' + '))}` : title), url = `${base()}/${q(D.id)}/pdf`;
-        const pp = pageNum() && plan.length > 1 ? await filePages(plan).catch(() => null) : null, files = []; for (let i = 0; i < plan.length; i++) files.push({name: names[i], ...await pdfHtml(plan[i], pp?.[i])});
+        const title = clean(D.R.title) || 'document', V = [[await revText(rv), {clean: ' clean', track: ' tracked', color: ' changes in color'}[rv?.mode] || '']]; if (rv?.both) V.push([await revText({...rv, mode: 'clean', since: '', cm: false}), ' clean']);
+        const names = plan.map((f, i) => plan.length > 1 ? `${i + 1} ${clean(f.tabs.map(k => tabLabel(D.R.tabs[k])).join(' + '))}` : title), url = `${base()}/${q(D.id)}/pdf`;
+        const files = []; let runs = 0; for (const [rev, tag] of V) {
+          const pp = pageNum() && plan.length > 1 ? await filePages(plan, rev).catch(() => null) : null, was = runs;
+          for (let i = 0; i < plan.length; i++) { const h = await pdfHtml(plan[i], pp?.[i], rev && {...rev, comments: rev.comments.filter(c => !hasTabs(D.R) || plan[i].tabs.includes(c.tab))}); h.runs = h.runs.map(x => x + was); runs = Math.max(runs, ...h.runs.map(x => x + 1)); files.push({name: names[i] + tag, ...h}); }      // the page numbers of the clean files are their own
+        }
         const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({files})});
         if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'The PDF could not be made.');
-        const u = URL.createObjectURL(await r.blob()), a = document.createElement('a'); a.href = u; a.download = title + (plan.length > 1 ? '.zip' : '.pdf'); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+        const u = URL.createObjectURL(await r.blob()), a = document.createElement('a'); a.href = u; a.download = title + (files.length > 1 ? '.zip' : V[0][1] + '.pdf'); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
       } catch (err) {
         if (plan.length > 1) return toast(err.message + ' Without it, save one file at a time.', 'error', 9000);
-        if (await confirmBox('Make the PDF by printing?', err.message + ' You can print the document and choose “Save as PDF” there: Chrome and Edge keep the links.', {ok: 'Print'})) return doExport('print', plan);
+        if (await confirmBox('Make the PDF by printing?', err.message + ' You can print the document and choose “Save as PDF” there: Chrome and Edge keep the links.', {ok: 'Print'})) return doExport('print', plan, rv || {});
       }
       return;
     }
     if (kind === 'print') {
       plan = plan || layPlan();
       const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups for PaperShelf to print.', 'error'); return; }
-      w.document.write((await pdfHtml(plan[0])).html + '<script>setTimeout(()=>print(),300)<\/script>'); w.document.close(); return;
+      w.document.write((await pdfHtml(plan[0], null, await revText(rv).catch(() => null))).html + '<script>setTimeout(()=>print(),300)<\/script>'); w.document.close(); return;
     }
     if (kind === 'docx') return wordDialog();
     let P = {}; try { P = JSON.parse(localStorage.getItem('papershelf-wordopts') || '{}'); } catch (e) { /* ignore */ }
-    download(`${base()}/${q(D.id)}/export?format=${kind}${hasTabs(D.R) && P.tabhead ? '&tabhead=1' : ''}`);
+    download(`${base()}/${q(D.id)}/export?format=${kind}${hasTabs(D.R) && P.tabhead ? '&tabhead=1' : ''}${revQuery(rv)}`);
   }
   async function downloadWith(url, body) {      // the same for a file that needs more than an address
     try {
@@ -4371,10 +4499,10 @@ ${Links.CSS}`;
   }
   /* the pages of the files of a plan -> [{n, parts, segs: [{k, from, tot, run}], ix}]: ix: {id: number} for the lists of the file; k: the place in f.tabs where the numbers begin again, from: how many pages come before in the same numbers, tot: how many there are in all.
      null: they can't be counted */
-  async function filePages(plan) {
+  async function filePages(plan, rev = null) {
     const out = [], runs = []; let run = null;
     for (const f of plan) {
-      const m = await measurePages({only: f.tabs}); if (!m) return null; const starts = [0, ...f.restart.map(i => f.tabs.indexOf(i)).filter(k => k > 0)], segs = starts.map((k, j) => {
+      const m = await measurePages({only: f.tabs, rev}); if (!m) return null; const starts = [0, ...f.restart.map(i => f.tabs.indexOf(i)).filter(k => k > 0)], segs = starts.map((k, j) => {
         const a = k ? m.parts[k].page : 0, b = j + 1 < starts.length ? m.parts[starts[j + 1]].page : m.n; if (!run || k || !f.goon) runs.push(run = {n: 0, i: runs.length});
         const s = {k, from: run.n, run}; run.n += b - a; return s;
       });
@@ -4385,7 +4513,8 @@ ${Links.CSS}`;
   }
   function wordDialog() {
     let P = {}; try { P = JSON.parse(localStorage.getItem('papershelf-wordopts') || '{}'); } catch (e) { /* ignore */ }
-    const L = D.R.lay || {}, m = modal(`<h3>Word document</h3>
+    const L = D.R.lay || {}, m = modal(`<h3>Word document</h3>${revHtml('docx')}
+      ${canReview() ? '<div class="dx-row"><b>Page</b></div>' : ''}
       <label class="dx-mopt"><input type="checkbox" id="wd-pages" ${L.pnum === 'none' ? '' : 'checked'}> <span>Page numbers <span class="muted small">(where they go is in Layout)</span></span></label>
       <label class="dx-mopt"><input type="checkbox" id="wd-lines" ${L.lnum || P.lines ? 'checked' : ''}> Line numbers (as many journals ask for review)</label>
       <label class="dx-mopt"><input type="checkbox" id="wd-double" ${P.double ? 'checked' : ''}> Double line spacing</label>
@@ -4400,8 +4529,9 @@ ${Links.CSS}`;
       <label class="dx-mopt"><input type="radio" name="wd-cites" value="text" ${P.cites === 'text' ? 'checked' : ''}> <span>Plain text</span></label>
       <p class="muted small">The citations are written in the reference style of this document. For Mendeley, EndNote or Pandoc use the “References package” (BibTeX, RIS, CSL-JSON with the same keys as the text).</p>
       <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="wd-go">Download</button></div>`);
-    filesWire(m.el, $('#wd-go', m.el));
+    revWire(m.el); filesWire(m.el, $('#wd-go', m.el));
     $('#wd-go', m.el).onclick = async () => {
+      const rv = revRead(m.el);
       const o = {pages: $('#wd-pages', m.el).checked, lines: $('#wd-lines', m.el).checked, double: $('#wd-double', m.el).checked, cites: $('input[name=wd-cites]:checked', m.el).value, grant: $('#wd-grant', m.el) ? $('#wd-grant', m.el).checked : P.grant,
                  tabbreak: $('#wd-tabbreak', m.el) ? $('#wd-tabbreak', m.el).checked : P.tabbreak, tabhead: $('#wd-tabhead', m.el) ? $('#wd-tabhead', m.el).checked : P.tabhead};
       const plan = filesPlan(m.el), goon = o.pages && plan.some(f => f.goon); let filesq = '';
@@ -4411,9 +4541,9 @@ ${Links.CSS}`;
       }
       const tabq = hasTabs(D.R) ? `${filesq}${o.tabhead ? '&tabhead=1' : ''}${o.tabbreak === false ? '&tabbreak=0' : ''}` : '';
       try { localStorage.setItem('papershelf-wordopts', JSON.stringify(o)); } catch (e) { /* ignore */ }
-      m.close(true); let ixp = ''; if (hasIx(D.R.F.text)) { const M = await filePages(plan).catch(() => null); if (M) ixp = '&ixp=' + q(M.map(f => Object.entries(f.ix).map(([k, n]) => k + ':' + n).join(',')).join(';')); }
-      const maths = Maths.all([D.R.F.text, ...(D.R.papers || []).map(p => p.ref || '')].join('\n')), get = Object.keys(maths).length ? u => downloadWith(u, {math: maths}) : download;      // Word's own equations are made from these (mathml.py)
-      get(`${base()}/${q(D.id)}/export?format=docx&cites=${o.cites}${o.pages ? '&pages=1' : ''}${o.lines ? '&lines=1' : ''}${o.double ? '&double=1' : ''}${isGrant() && o.grant !== false ? '&grantfmt=1' : ''}${tabq}${ixp.length < 12000 ? ixp : ''}`);
+      m.close(true); const seen = await revText(rv).catch(() => null); let ixp = ''; if (hasIx(D.R.F.text)) { const M = await filePages(plan, seen).catch(() => null); if (M) ixp = '&ixp=' + q(M.map(f => Object.entries(f.ix).map(([k, n]) => k + ':' + n).join(',')).join(';')); }
+      const maths = Maths.all([D.R.F.text, seen?.text || '', ...(D.R.papers || []).map(p => p.ref || '')].join('\n')), get = Object.keys(maths).length ? u => downloadWith(u, {math: maths}) : download;      // Word's own equations are made from these (mathml.py)
+      get(`${base()}/${q(D.id)}/export?format=docx&cites=${o.cites}${o.pages ? '&pages=1' : ''}${o.lines ? '&lines=1' : ''}${o.double ? '&double=1' : ''}${isGrant() && o.grant !== false ? '&grantfmt=1' : ''}${tabq}${revQuery(rv)}${ixp.length < 12000 ? ixp : ''}`);
     };
   }
 
@@ -4661,7 +4791,7 @@ ${Links.CSS}`;
       if (dx === 'tab-add') return addTab();
       if (dx === 'share') return shareDialog();
       if (dx === 'tab-menu') { e.stopPropagation(); return tabMenu(t.closest('button')); }
-      const top = t.closest('[data-dx-tabop]'); if (top) { popOff(); const i = +top.dataset.i, op = top.dataset.dxTabop; if (op === 'rename') return renameTab(i); if (op === 'delete') return deleteTab(i); return moveTab(i, op === 'left' ? -1 : 1); }
+      const top = t.closest('[data-dx-tabop]'); if (top) { popOff(); const i = +top.dataset.i, op = top.dataset.dxTabop; if (op === 'rename') return renameTab(i); if (op === 'delete') return deleteTab(i); if (op === 'copy') return copyTab(i); return moveTab(i, op === 'left' ? -1 : 1); }
       const tm = t.closest('[data-tm]'); if (tm) { e.stopPropagation(); return tmOpen(tm, e.detail === 0); }
       if (dx === 'marks') return toggleMarks();
       if (dx === 'find') return Fd.on() ? Fd.close() : findOpen();
@@ -4708,6 +4838,7 @@ ${Links.CSS}`;
       const ag = t.closest('[data-dx-asg]')?.dataset.dxAsg; if (ag) return asgDialog(ag);
       if (dx === 'comment-add') return newBox('comment');
       if (dx === 'suggest-add') return newBox('replace');
+      if (dx === 'clean-copy') return copyTab(Math.max(0, D.R.tabs.findIndex(x => x.key === curTab().key)));
       if (dx === 'toggle-filter') { D.filter = D.filter === 'all' ? 'open' : 'all'; paintPage(); return paintSide(); }
       if (dx === 'snap') { const l = $('#dx-vl', host).value; try { const r = await api(`${base()}/${q(D.id)}/snaps`, {method: 'POST', body: {label: l}}); absorb(r); paintSide(); toast('Version saved.'); } catch (err) { toast(err.message, 'error'); } return; }
       if (dx === 'restore') return restore();

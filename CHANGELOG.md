@@ -2,6 +2,14 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.70 – 2026-12-31
+- **Save a document with its comments**: Word, PDF, Print, Markdown and text now ask *What to save*. Tick **With the open comments**: in Word they are real Word comments, with their replies; in a PDF they are at the side of the page, next to their words, and the pages stay the same as without them; in text and Markdown they are in a list at the end.
+- **Tracked changes and clean version**, as journals ask for with a revision. *Tracked changes* in Word are real ones, with who made them, that can be accepted or rejected; in a PDF new text is underlined and removed text is struck out. Tick **Also the clean version** to have both files at once.
+- **New text in color**: easier to read, a clean document where only what is new has a color and what was removed is not shown.
+- **Changes since** what you choose: only the open suggestions, a version saved in *History* (for example *Submitted draft*), or an earlier moment of the editing history.
+- **Clean copy in a new tab**: in *Comments*, or in the menu of a tab. The copy has every suggestion accepted, the first tab keeps them.
+- What is not marked as a change: formatting alone, such as a word that becomes bold, and the list of references. Without comments, suggestions and saved versions, a PDF is still one click.
+
 ## 4.69 – 2026-12-31
 - **A clearer guide** (**?** at the top): one short page for each tool, instead of a few very long ones. New pages explain what was missing: **your CV**, **manuscripts and grant proposals**, notes and review tables, working together on a document.
 - **Setting up is separate from the tools**, in a few numbered steps: *Install & update*, *Connect GitHub*, *Sync my computers*, *Share with others*. What only some people need is there too, closed until you click it.

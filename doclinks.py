@@ -32,9 +32,9 @@ SEC = re.compile(rf"(?<![\w\u2010-])(?:Sections?|Sect?s?\.|Sezione|Sezioni|Chapt
 SUPSEC = re.compile(rf"(?<!\w)(?:Supplementary|Supplemental|Supporting){S}(?:Materials?|Methods|Information|Results|Discussion|References)(?:{S}and{S}Methods)?(?!\w)", re.I)
 OTHERS = re.compile("^\\s*(?:of|in|from|by|di|da)\\s+(?:[(\\[]?\u2063|[^\\W\\d_a-z]\\w+(?:\\s+(?:et|and|&)\\s|,?\\s*\\())")          # "Fig. 2 of Smith (2020)": another paper's
 LINK = re.compile(r"(?<!!)\[([^\]\n]+)\]\(((?:https?://|mailto:|doi:|#)[^)\s]+)\)", re.I)
-URL = re.compile(r"(?<![\w\"'=/])https?://[^\s<>\u2063-\u2069]+[^\s<>.,;:)\]\u2063-\u2069]")
-DOI = re.compile(r"(?<![\w/])doi:\s?(10\.\d{4,9}/[^\s<>\u2063-\u2069]+[^\s<>.,;:)\]\u2063-\u2069])", re.I)
-_TOKENS = re.compile("\u2063\\d+\u2063|\u2064\\d+\u2064|\u2065[BE]\u2065|\u2066\\d+\u2066|\u2069")
+URL = re.compile(r"(?<![\w\"'=/])https?://[^\s<>\u2063-\u2069\ue040-\ue05f]+[^\s<>.,;:)\]\u2063-\u2069\ue040-\ue05f]")
+DOI = re.compile(r"(?<![\w/])doi:\s?(10\.\d{4,9}/[^\s<>\u2063-\u2069\ue040-\ue05f]+[^\s<>.,;:)\]\u2063-\u2069\ue040-\ue05f])", re.I)
+_TOKENS = re.compile("\u2063\\d+\u2063|\u2064\\d+\u2064|\u2065[BE]\u2065|\u2066\\d+\u2066|\u2069|\ue044[^\ue045]*\ue045|[\ue040-\ue05f]")          # the last ones: a document saved for review (review.py), without what was removed
 _AL = re.compile(r"^\s*\{(?:left|center|right|justify)\}\s?")
 _IMG = re.compile(r"(?:!\[[^\]\n]*\]\((?:img:[0-9a-f]{16}|data:[^)\n]*)\)(?:\{\d{1,3}%\})?|<img [^>\n]*>|\[picture: [^\]\n]*\])")
 _MARK = re.compile(r"</?(?:u|su[bp])>|==(?:\{(?:green|blue|pink|orange|yellow)\})?|\{(?:red|orange|green|blue|purple|grey|gray)\}|\{/\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|\{/(?:pt|font|box)\}|\*\*|~~|`|\u2060")
@@ -103,6 +103,7 @@ def index(lines: list, groups: list | None = None, title: bool = True, tabs: lis
     title: the first "# " line is the title of the document. tabs: the tab of each line (untab) -> tabs: {id: name}."""
     out = {"toc": [], "fig": [], "tab": [], "other": [], "at": {}, "ids": set(), "own": set(), "num": {}, "name": {}, "code": set()}
     n, code = len(lines), False
+    lines = [re.sub("\ue044[^\ue045]*\ue045", "", l) if "\ue044" in l else l for l in lines]          # what was removed is not a heading or a caption (review.py)
     table = set()
     for i, l in enumerate(lines):
         if re.match(r"^\s*```", l):
@@ -140,7 +141,7 @@ def index(lines: list, groups: list | None = None, title: bool = True, tabs: lis
     for i, l in enumerate(lines):
         if i in out["code"] or i in table or not l.strip() or (title and i == 0 and l.startswith("# ")) or l in ("\x0c", "\x0c\x0c"):
             continue
-        eq = _EQLINE.match(l)
+        eq = _EQLINE.match(re.sub("[\ue040-\ue05f]", "", l))
         if eq:
             tag = (eq.group(1) or eq.group(2) or "").strip()
             k = eq_id(tag)
@@ -243,7 +244,7 @@ def link_lines(lines: list, ix: dict, wrap, auto: bool = True) -> list:
         if auto and not l.startswith("#") and "\u2064" not in l:
             frm = 0
             if i in ix["at"]:          # not the name of a figure in its own caption
-                m = re.match(rf"^(?:{_AL.pattern[1:]}|\ue020\d+\ue021|>|[*_\s]|<(?:u|su[bp])>|\{{[^}}\n]*\}}|==)*", s)
+                m = re.match(rf"^(?:{_AL.pattern[1:]}|\ue020\d+\ue021|>|[*_\s\ue040-\ue05f]|<(?:u|su[bp])>|\{{[^}}\n]*\}}|==)*", s)
                 c = CAP.match(s[m.end():])
                 frm = m.end() + (c.end() if c else 0)
             for a, b, x in reversed(mentions(s, ix, frm)):

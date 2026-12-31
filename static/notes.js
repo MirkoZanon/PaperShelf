@@ -51,7 +51,7 @@ const Notes = (() => {
       if (/^doi:/i.test(u)) u = 'https://doi.org/' + u.slice(4);
       return `<a href="${esc(u)}" target="_blank" rel="noopener">${label}</a>`;
     });
-    t = t.replace(/(^|[^"'>=\w])(https?:\/\/[^\s<]+[^\s<.,;:)\]])/g, (_, pre, u) => `${pre}<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+    t = t.replace(/(^|[^"'>=\w])(https?:\/\/[^\s<\ue040-\ue05f]+[^\s<.,;:)\]\ue040-\ue05f])/g, (_, pre, u) => `${pre}<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
     t = t.replace(/&lt;(u|sup|sub)&gt;(.+?)&lt;\/\1&gt;/g, '<$1>$2</$1>').replace(/&lt;(sup|sub)&gt;(.+?)&lt;\/\1&gt;/g, '<$1>$2</$1>');
     t = t.replace(/\*\*\*(?!\s)([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>').replace(/\*\*(.+?)\*\*(?!\*)/g, '<strong>$1</strong>').replace(/__(.+?)__/g, '<strong>$1</strong>');
     t = t.replace(/(^|[^\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)/g, '$1<em>$2</em>');
@@ -182,7 +182,7 @@ const Notes = (() => {
     }
     if (inCode) out.push('<pre><code>' + code.join('\n') + '</code></pre>');
     fPara(); fList(); fQuote();
-    return out.join('\n').replace(/<br>(?=<span class="dx-math dsp")/g, '').replace(/\u0005(?:<br>)?/g, '');
+    return out.join('\n').replace(/<br>(?=[\ue040-\ue05f]*<span class="dx-math dsp")/g, '').replace(/\u0005([\ue040-\ue05f]*)(?:<br>)?/g, '$1');
   }
   const plain = s => String(s || '').replace(/\{(left|center|right|justify)\}[ \t]*/g, '').replace(/\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g, '$2')
     .replace(/\{(?:box:[\w ]+|\/box)\}|^<!-- (?:box: [\w ]+|\/box) -->\n?/gm, '').replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, '$1').replace(/\*\*|__|~~|==|`|<\/?u>/g, '').replace(/^#{1,6}\s+/gm, '').replace(/^\s*>\s?/gm, '');
