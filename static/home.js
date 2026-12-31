@@ -64,6 +64,15 @@ const Home = (() => {
             : `<p class="hm-empty">${cal.day ? 'Nothing on this day.' : 'Nothing planned in the next two weeks.'} ${cal.day ? '' : 'Plan an experiment or a meeting in the calendar of a group.'}</p>`}
           ${more > 0 ? `<button class="linklike hc-more" data-hm="calopen">+ ${more} more →</button>` : ''}</div></div></section>`;
   }
+  // the reading list as books on a shelf: what is being read (with a bookmark) first, then what waits; a book has the colour of its label
+  const BOOKS = ['var(--fill)', 'var(--butter)', 'var(--coral)', '#fffdf6', 'var(--lilac)', 'var(--sky)'];
+  function shelf(P) {
+    const now = P.filter(p => p.status === 'reading'), wait = P.filter(p => p.status === 'to_read'), L = [...now, ...wait].slice(0, 10);
+    if (!L.length) return '';
+    return `<div class="hm-shelf"><div class="hm-books">${L.map((p, i) => { const t = p.title || '(untitled)', c = p.group_ids.map(g => lcol(state.groups.find(x => x.id === g)?.color)).find(Boolean);
+      return `<button class="hm-book${p.status === 'reading' ? ' now' : ''}" data-hm="paper|${p.id}" style="--h:${150 + (p.id * 37) % 56}px;--b:${c ? `color-mix(in srgb, ${c} 42%, #fff)` : BOOKS[i % BOOKS.length]}" title="${esc(`${t} – ${AUTH(p)}`)}" aria-label="${esc(t)}"><span>${esc(t)}</span></button>`; }).join('')}</div>
+      <div class="hm-plank"></div><small>${now.length ? `${now.length} being read` : ''}${now.length && wait.length ? ', ' : ''}${wait.length ? `${wait.length} waiting` : ''}</small></div>`;
+  }
   function skeleton({docs, over, stor}) {
     const P = state.papers || [];
     const reading = P.filter(p => p.status === 'reading').sort((a, b) => String(b.read_at || b.updated_at || '').localeCompare(String(a.read_at || a.updated_at || ''))).slice(0, 4);
@@ -91,7 +100,7 @@ const Home = (() => {
     const inv = typeof Shares !== 'undefined' ? Shares.invitesHtml() : '';
     const row = (icon, title, sub, go, extra = '') => `<button class="hm-row" data-hm="${esc(go)}"><span class="hm-ri">${ic(icon)}</span><span class="hm-rt"><b>${esc(title)}</b><small>${sub}</small></span>${extra}</button>`;
     return `<div class="hm">
-      <section class="hm-hero">
+      <section class="hm-hero"><div class="hm-top"><div class="hm-tx">
         <h1>Your research desk</h1>
         <p class="hm-sub">Read, write and share your research – everything starts here.</p>
         <form class="hm-omni" id="hm-omni" autocomplete="off" style="position:relative">${ic('search')}<input id="hm-q" placeholder="Search your library and online – or paste a DOI, ISBN, link or title" aria-label="Search or add a paper"><button class="btn primary" type="submit">Go</button></form>
@@ -99,7 +108,7 @@ const Home = (() => {
         <div class="hm-chips">
           <button class="hm-chip" data-hm="add">${ic('plus')}Add a paper</button><button class="hm-chip" data-hm="pdfs">${ic('upload')}Import PDFs</button>
           <button class="hm-chip" data-hm="discover">${ic('compass')}Discover papers</button><button class="hm-chip" data-hm="newdoc">${ic('pen')}New document</button>
-          <button class="hm-chip" data-hm="newgroup">${ic('group')}New group</button></div>
+          <button class="hm-chip" data-hm="newgroup">${ic('group')}New group</button></div></div>${shelf(P)}</div>
       </section>
       <div class="hm-grid">
         <section class="hm-card hm-read"><div class="hm-h"><h2>${ic('books')}Read</h2><button class="linklike" data-hm="reading">Reading list${waiting ? ` (${waiting})` : ''} →</button></div>

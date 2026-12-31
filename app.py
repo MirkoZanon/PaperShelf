@@ -3824,8 +3824,8 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 const OFFLINE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PaperShelf</title><style>
-:root{--bg:#f5f4f0;--text:#1d2026;--muted:#6a6e76;--accent:#2e7d55}
-@media (prefers-color-scheme:dark){:root{--bg:#16171a;--text:#e6e7e9;--muted:#9c9fa6;--accent:#5cc48b}}
+:root{--bg:#f3f9f5;--text:#1f2a25;--muted:#5d6963;--accent:#2f7557}
+@media (prefers-color-scheme:dark){:root{--bg:#1a1f1d;--text:#e6ebe8;--muted:#a0aaa5;--accent:#a3d9bb}}
 body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--text);
 font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-align:center}
 .box{max-width:420px;padding:24px}h1{font-size:20px;margin:0 0 8px}p{color:var(--muted);margin:6px 0 18px}
@@ -3887,7 +3887,7 @@ def quit_app():
 def web_manifest():
     data = {"name": "PaperShelf", "short_name": "PaperShelf", "id": "/", "start_url": "/", "scope": "/", "display": "standalone",
             "launch_handler": {"client_mode": ["focus-existing", "auto"]},
-            "background_color": "#f2f3f5", "theme_color": "#f2f3f5",
+            "background_color": "#f0f8f3", "theme_color": "#f0f8f3",
             "description": "Your private library of scientific papers",
             "icons": [{"src": f"/static/icons/icon-{n}.png?v={_icon_version()}", "sizes": f"{n}x{n}", "type": "image/png",
                        "purpose": "any"} for n in (192, 512)]}

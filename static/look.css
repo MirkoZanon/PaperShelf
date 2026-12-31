@@ -1,0 +1,138 @@
+/* The look of PaperShelf 5: pastel colours on a light tinted page, one rounded typeface for titles, quieter bars.
+   Loaded after style.css and only about colours, surfaces and shapes; ":root body" has the weight of "body.look-glass", so it wins there too.
+   --accent  text, lines and small marks (dark enough to read)   --fill / --fill-ink  pastel surfaces of buttons and chosen items, and the text on them */
+@font-face { font-family: "Nunito PS"; src: url("vendor/nunito/nunito-latin-ext-wght-normal.woff2") format("woff2"); font-weight: 200 1000; font-display: swap;
+  unicode-range: U+100-130, U+132-151, U+154-24F, U+259, U+2B9-2BA, U+2BD-2C5, U+2C7-2D9, U+2DB, U+2DD-2FF, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0, U+2113; }
+@font-face { font-family: "Nunito PS"; src: url("vendor/nunito/nunito-latin-wght-normal.woff2") format("woff2"); font-weight: 200 1000; font-display: swap;
+  unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+300-304, U+308-30A, U+323, U+327, U+2009, U+200B, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2212, U+2215; }
+
+/* ---- colours ---- */
+:root body { --accent: #2f7557; --accent-ink: #fff; --fill: #b4dfc7; --fill-ink: #153f2c; --butter: #f8d584; --coral: #f4a893; --lilac: #cabdf0; --sky: #aed3ee;
+  --display: "Nunito PS", ui-rounded, "SF Pro Rounded", "Segoe UI", system-ui, sans-serif; }
+:root body[data-accent="teal"] { --accent: #12696d; --fill: #a6dcdc; --fill-ink: #0b3f42; }
+:root body[data-accent="blue"] { --accent: #2f5cb8; --fill: #b5d0f7; --fill-ink: #17315f; }
+:root body[data-accent="violet"] { --accent: #6249bd; --fill: #cfc4f5; --fill-ink: #33246e; }
+:root body[data-accent="rose"] { --accent: #ad3562; --fill: #f5bfd2; --fill-ink: #5e1a36; }
+:root body[data-accent="amber"] { --accent: #945208; --fill: #f8d79c; --fill-ink: #553004; }
+:root body[data-accent="graphite"] { --accent: #464d59; --fill: #c9cfd8; --fill-ink: #262b33; }
+:root body {
+  --ground: color-mix(in srgb, var(--fill) 13%, #fcfdfb); --bg: var(--ground); --side: color-mix(in srgb, var(--fill) 25%, #fcfdfb); --panel: #fff;
+  --text: #1f2a25; --muted: #5d6963; --faint: #69746e; --line: color-mix(in srgb, var(--fill-ink) 13%, transparent);
+  --border: color-mix(in srgb, var(--fill-ink) 16%, transparent); --border-soft: color-mix(in srgb, var(--fill-ink) 9%, transparent);
+  --chip: color-mix(in srgb, var(--fill) 26%, #fff); --hover: color-mix(in srgb, var(--fill) 24%, transparent);
+  --accent-soft: color-mix(in srgb, var(--fill) 45%, #fff); --sel: color-mix(in srgb, var(--fill) 36%, transparent);
+  --glass: rgba(255,255,255,.8); --glass-strong: rgba(255,255,255,.97); --g-card: #fff; --g-card-hover: #fff; --g-chip: color-mix(in srgb, var(--fill) 55%, transparent);
+  --g-hero: var(--panel); --g-shadow: 0 1px 2px color-mix(in srgb, var(--fill-ink) 6%, transparent); --g-shadow-hi: 0 6px 18px color-mix(in srgb, var(--fill-ink) 10%, transparent);
+  --track: color-mix(in srgb, var(--fill) 34%, #fcfdfb);
+  background: var(--ground); }
+@media (prefers-color-scheme: dark) {
+  :root body { --accent: #a3d9bb; --accent-ink: #10301f; --fill: #a3d9bb; --fill-ink: #10301f; }
+  :root body[data-accent="teal"] { --accent: #93d3d4; --fill: #93d3d4; --fill-ink: #062f31; }
+  :root body[data-accent="blue"] { --accent: #a9c7f5; --fill: #a9c7f5; --fill-ink: #12284f; }
+  :root body[data-accent="violet"] { --accent: #c6b9f4; --fill: #c6b9f4; --fill-ink: #2a1d5c; }
+  :root body[data-accent="rose"] { --accent: #f2b3ca; --fill: #f2b3ca; --fill-ink: #4d142b; }
+  :root body[data-accent="amber"] { --accent: #f4cd8b; --fill: #f4cd8b; --fill-ink: #452703; }
+  :root body[data-accent="graphite"] { --accent: #c5ccd6; --fill: #c5ccd6; --fill-ink: #20252d; }
+  :root body {
+    --ground: color-mix(in srgb, var(--fill) 4%, #141716); --side: color-mix(in srgb, var(--fill) 7%, #161918); --panel: color-mix(in srgb, var(--fill) 6%, #1c1f1e);
+    --text: #e6ebe8; --muted: #a0aaa5; --faint: #8d9892; --line: rgba(255,255,255,.1); --border: rgba(255,255,255,.13); --border-soft: rgba(255,255,255,.075);
+    --chip: rgba(255,255,255,.07); --hover: rgba(255,255,255,.055);
+    --accent-soft: color-mix(in srgb, var(--fill) 20%, #1c1f1e); --sel: color-mix(in srgb, var(--fill) 16%, transparent);
+    --glass: color-mix(in srgb, var(--panel) 85%, transparent); --glass-strong: color-mix(in srgb, var(--fill) 7%, #202423); --g-card: var(--panel); --g-card-hover: color-mix(in srgb, var(--fill) 10%, #1f2322);
+    --g-chip: color-mix(in srgb, var(--fill) 20%, transparent); --g-shadow: none; --g-shadow-hi: 0 6px 18px rgba(0,0,0,.3); --track: rgba(255,255,255,.055); }
+}
+
+/* ---- pastel surfaces: the main button, the chosen item, counts ---- */
+:root body :is(.btn.primary, .update-btn, .bookmarklet, .kw.active, .cat-chip.on, .lab-tag.on, .dx-fab, .h-n, .invite-step .num, ol.gh-steps > li::before, .me-badge, .feed-n, .bl-n, .r-nc:not(:empty),
+  .lab-foryou, .brand-menu button.on .mi, .pdf-btn.has:hover, .rv-plus:hover, .cal-day.today .cal-dn, .lab-av.me) { background: var(--fill); border-color: transparent; color: var(--fill-ink); }
+:root body .btn.primary:hover, :root body .update-btn:hover, :root body .dx-fab:hover { background: color-mix(in srgb, var(--fill) 86%, var(--fill-ink)); color: var(--fill-ink); }
+:root body :is(.seg, .mode-seg, .nt-tools, .view-opts, .cw-vis.seg) { background: var(--track); border-color: transparent; }
+:root body :is(.nt-tools .nt.on, .nt.nt-read.on) { background: var(--fill); color: var(--fill-ink); box-shadow: none; }      /* where you are: the only filled tab */
+:root body :is(.seg button.on, .mode-seg button.on, .cw-vis.seg button.on) { background: var(--seg-on, var(--panel)); color: var(--accent); box-shadow: 0 1px 2px color-mix(in srgb, var(--fill-ink) 14%, transparent); }
+@media (prefers-color-scheme: dark) { :root body { --seg-on: color-mix(in srgb, var(--fill) 20%, #1c1f1e); } }
+:root body :is(.nt.on, .scope-seg button.on) .tab-n { background: var(--g-chip); color: inherit; }
+:root body .seg button:not(.on) { background: none; }
+
+/* ---- titles ---- */
+:root body :is(.brand, h1, .hm-h h2, .hm-card h2, .empty h2, .modal h2, .side-head, .d-top) { font-family: var(--display); }
+:root body .brand { font-weight: 800; font-size: 18px; letter-spacing: -.01em; }
+:root body h1 { font-weight: 800; letter-spacing: -.015em; }
+:root body .side-head { text-transform: none; letter-spacing: 0; font-size: 13.5px; font-weight: 800; color: var(--text); }
+
+/* ---- bars and sides: the colour of the page, no lines and no glow ---- */
+:root body header { background: var(--ground); border-bottom-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root body header .btn.round { background: transparent !important; border-color: transparent !important; }
+:root body header .btn.round:hover { background: var(--track) !important; }
+:root body .hdr-sep { background: var(--border); }
+:root body :is(aside#sidebar, aside#people-side, .lab-rail) { background: var(--side); border-right-color: transparent; border-top-right-radius: 20px; -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root body :is(.nav-item.active, .lab-ni.on, .lab-nav button.on, .h-nav a.on) { background: var(--fill); color: var(--fill-ink); }
+:root body .nav-item.active .count { color: inherit; }
+:root body .btn:not(.primary):not(.danger):not(.linklike):not(.update-btn) { background: var(--panel); }
+:root body .btn:not(.primary):not(.danger):not(.linklike):not(.update-btn):hover { background: var(--accent-soft); border-color: transparent; }
+:root body :is(.input, .search-box, #add-form #add-input) { background-color: var(--panel); }
+
+/* the title of a page stands on the page, not in a box */
+:root body :is(.view-head, .lab-head, .wr-head) { background: none; border-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root body .view-head { margin: 8px 18px 0; padding: 8px 6px; }
+:root body .lab-head, :root body .wr-head { padding: 8px 4px; }
+
+.view-head.vh-mid > .vh-center:has(> #mode-seg[style*="hidden"]) { display: none; }      /* the row of List / Map / Table, empty in the reading list */
+
+/* ---- the list of papers: one sheet with thin lines, so that more of them fit ---- */
+:root body #list .row, :root body #list > .row, :root body #list > .row + .row { margin: 0; border: 0; border-top: 1px solid var(--border-soft); border-radius: 0; background: var(--panel); box-shadow: none; padding: 11px 14px;
+  -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root body #list .row:hover { background: color-mix(in srgb, var(--fill) 15%, var(--panel)); box-shadow: none; transform: none; }
+:root body #list .row.selected { background: color-mix(in srgb, var(--fill) 34%, var(--panel)); }
+:root body #list .row.open { background: color-mix(in srgb, var(--fill) 34%, var(--panel)); box-shadow: none; }
+:root body #list :is(:not(.row) + .row, .row:first-child) { border-top-color: transparent; border-top-left-radius: 16px; border-top-right-radius: 16px; }
+:root body #list :is(.row:last-child, .row:has(+ :not(.row))) { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
+
+:root body .list-sec { text-transform: none; letter-spacing: 0; font: 800 14.5px/1.3 var(--display); color: var(--text); padding-top: 16px; }
+:root body :is(.section-label, .fld > span, .fld > summary) { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+:root body .schip:not(.colored) { border-color: var(--border); }
+@media (prefers-color-scheme: light) { :root body .pill.s-reading { color: #875608; } :root body .pill.s-read { color: var(--accent); } }
+
+/* ---- Home ---- */
+.hm-hero { overflow: hidden; }
+:root body .hm-hero { background: color-mix(in srgb, var(--fill) 52%, var(--ground)); border: 0; }
+:root body .hm-hero h1 { font-size: 36px; }
+:root body .hm-hero :is(.hm-sub, .hm-hint) { color: color-mix(in srgb, var(--fill-ink) 82%, var(--fill)); } .hm-hint { max-width: 78ch; }
+:root body .hm-chip { border-color: transparent; }
+:root body .hm-card { border-color: transparent; border-radius: 20px; background: var(--panel); }
+:root body .hm-card:hover { box-shadow: none; }
+:root body .hm-card > .hm-h { background: none; border-bottom: 0; margin-bottom: 0; padding-top: 16px; padding-bottom: 6px; }
+:root body .hm-h h2, :root body .hm-disc h2 { font-size: 17px; font-weight: 800; }
+:root body .hm-h h2 .i { width: 30px; height: 30px; padding: 6px; border-radius: 10px; background: var(--tone, var(--fill)); color: #26312c; }
+.hm-write { --tone: var(--butter); } .hm-att { --tone: var(--coral); } .hm-grp { --tone: var(--lilac); } .hm-cal { --tone: var(--sky); }
+:root body .hm-disc { background: color-mix(in srgb, var(--fill) 30%, var(--panel)); }
+@media (prefers-color-scheme: dark) { :root body .hm-hero { background: color-mix(in srgb, var(--fill) 15%, var(--ground)); } :root body .hm-hero :is(.hm-sub, .hm-hint) { color: color-mix(in srgb, var(--fill) 55%, #fff); } }
+
+/* the shelf: the papers of the reading list as books */
+.hm-top { display: flex; align-items: flex-end; gap: 40px; } .hm-top > .hm-tx { flex: 1; min-width: 0; }
+.hm-shelf { flex: none; max-width: 42%; margin-bottom: 6px; }
+.hm-books { display: flex; align-items: flex-end; justify-content: center; gap: 4px; padding: 14px 16px 0; }
+.hm-book { position: relative; flex: none; width: 34px; height: var(--h); padding: 12px 0 14px; border: 0; border-radius: 6px 6px 2px 2px; background: var(--b); color: #22302a; cursor: pointer; font: 700 11.5px/1 var(--display); transition: transform .16s; }
+.hm-book > span { display: block; height: 100%; width: 100%; writing-mode: vertical-rl; line-height: 34px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.hm-book::after { content: ''; position: absolute; left: 0; right: 0; bottom: 6px; height: 3px; background: rgba(20,40,30,.2); }
+.hm-book.now::before { content: ''; position: absolute; top: -9px; right: 6px; width: 8px; height: 17px; background: #d9634a; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%); }
+.hm-book:hover, .hm-book:focus-visible { transform: translateY(-8px); }
+.hm-plank { height: 9px; border-radius: 5px; background: color-mix(in srgb, var(--fill) 25%, var(--fill-ink)); }
+.hm-shelf small { display: block; margin-top: 8px; text-align: center; color: color-mix(in srgb, var(--fill-ink) 82%, var(--fill)); font-size: 12.5px; }
+@media (prefers-color-scheme: dark) { .hm-plank { background: color-mix(in srgb, var(--fill) 60%, #1c2421); } .hm-shelf small { color: color-mix(in srgb, var(--fill) 55%, #fff); } }
+@media (max-width: 1180px) { .hm-shelf { display: none; } }
+@media (prefers-reduced-motion: reduce) { .hm-book { transition: none; } }
+
+/* ---- the other pages ---- */
+:root body :is(.lab-card, .p-card, .s-card, .wr-row, .lp, .lab-task, .lab-new, .hero, .p-search, .dx-bar) { border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root body :is(.p-card > h3, .p-card > .dash-head, .p-card > .sum-head) { background: none; border-bottom: 0; padding-top: 14px; font-family: var(--display); font-size: 15px; }
+:root body :is(.p-search, .lh-w) { background: var(--panel); }
+:root body .dx-tools { background: var(--panel); border-color: transparent; }
+:root body .wr-ic { background: var(--butter); color: #4a3508; }
+.brand .logo { --logo-d: color-mix(in srgb, var(--fill) 20%, var(--fill-ink)); width: 28px; height: 28px; filter: none; }
+
+/* ---- Settings > Look > Flat: a white page, thin lines instead of tints ---- */
+:root body:not(.look-glass) { --ground: #fff; --side: #fff; --glass-strong: #fff; }
+@media (prefers-color-scheme: dark) { :root body:not(.look-glass) { --ground: #161817; --side: #161817; --panel: #161817; --glass-strong: #1c1f1e; } }
+:root body:not(.look-glass) :is(header) { border-bottom-color: var(--border-soft); }
+:root body:not(.look-glass) :is(aside#sidebar, aside#people-side, .lab-rail) { border-right-color: var(--border-soft); border-top-right-radius: 0; }
+:root body:not(.look-glass) :is(.hm-card, .hm-chip, .lab-card, .p-card, .s-card, .wr-row, .lp, .lab-task, .hero, .p-search, .dx-bar, .dx-tools) { border-color: var(--border); }

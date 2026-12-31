@@ -317,7 +317,8 @@ VERSION           the app version (single source of truth)
 update.json       the GitHub repository the updater checks ("owner/name")
 static/           interface: app.js, graph.js, discover.js, reader.js, people.js, help.js, update.js,
                   suggest.js (title search under the Add box), shares.js (groups),
-                  smart.js (What's new, library check, reminders, stats, review tables), style.css, icons/
+                  smart.js (What's new, library check, reminders, stats, review tables), style.css,
+                  look.css (colours and shapes of version 5), icons/
 static/vendor/pdfjs   PDF.js 4.10 (Apache-2.0), bundled for offline reading
 start.command / start.bat   launchers (create .venv, install requirements, update via git if cloned)
 .github/workflows/release.yml   creates a GitHub release when VERSION changes
