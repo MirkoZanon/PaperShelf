@@ -260,7 +260,7 @@ SEP_RE = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 # ---- layout: {center} (left, right, justify) at the start of a paragraph, heading, list item or quote aligns it; ![name](img:id){50%} is the
 # width of a picture; a line with only <!-- page break --> starts a new page (see docs.js). The layout of the whole document is d["lay"].
 ALIGN_RE = re.compile(r"^((?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\{list:\w+\}[ \t]*)?|>\s?)?)\s*\{(left|center|right|justify)\}(?: (?![ \t]))?")
-PAN_MARK = re.compile(r"[ \t]*\{panels:(A|a|none)(?: ([1-6]))?(?: (\d{2,3})%)?\}")          # a figure with panels: some pictures in one line, then this mark (notes.js)
+PAN_MARK = re.compile(r"[ \t]*\{panels:(A|a|none)(?: ([1-6]|[hv][hvpoew\d]{1,150}))?(?: (\d{2,3})%)?(?: c([0-9a-f]{6}))?\}")          # a figure with panels: some pictures in one line, then this mark (notes.js)
 WIDTH_RE = re.compile(r"(!\[[^\]\n]*\]\(img:[0-9a-f]{16}\))\{(\d{1,3})%([^{}\n]{0,60})\}")
 _PIC_OPT = re.compile(r"(?: (left|right|in))?(?: crop:([\d.]+),([\d.]+),([\d.]+),([\d.]+))?")
 _PIC = re.compile(IMG_RE.pattern + r"(?:\{(\d{1,3})%([^{}\n]{0,60})\})?")
@@ -1272,14 +1272,105 @@ def panel_rows(shares: list, n: int = 0) -> list:
     return out
 
 
-def _panels(pics: list, letters: str, n: int, al: str, width: int, room: int, add) -> str:
+def _panel_tree(s: str, asp: list, letter: int, gap: int) -> dict:
+    """Panels put by hand (static/notes.js, panTree and panFit: the same rules). A piece is A times as tall as it is wide, and B more."""
+    root = {"k": "v", "c": []}
+    stack = [root]
+    for x in re.findall(r"[hve]|[po]\d*w?", s):
+        if x == "e":
+            if len(stack) > 1:
+                stack.pop()
+        elif x in "hv":
+            y = {"k": x, "c": []}
+            stack[-1]["c"].append(y)
+            stack.append(y)
+        else:
+            stack[-1]["c"].append({"k": x[0], "a": int(re.sub(r"\D", "", x) or 0) / 1000, "w": x.endswith("w")})
+
+    def leaves(t):
+        return [z for y in t["c"] for z in leaves(y)] if "c" in t else [t]
+    P = [x for x in leaves(root) if x["k"] == "p"]
+    for i, x in enumerate(P):
+        x["i"] = i
+        if i >= len(asp):
+            x["k"] = "o"
+    root["c"] += [{"k": "p", "a": 0, "w": False, "i": i} for i in range(len(P), len(asp))]
+
+    def tidy(t):
+        if "c" not in t:
+            return t
+        c = [y for y in map(tidy, t["c"]) if y.get("c") != []]
+        t["c"] = [z for y in c for z in (y["c"] if y["k"] == t["k"] else [y])]
+        return t["c"][0] if len(t["c"]) == 1 else t
+
+    def fit(t):
+        if "c" not in t:
+            t["as"] = t["a"] or (asp[t["i"]] if t["k"] == "p" else t.get("as", 1.4))
+            t["A"], t["B"] = 1 / t["as"], letter
+            return t
+        blank = lambda y: y["k"] == "o" and not y["a"]
+        near = next((fit(y) for y in t["c"] if not blank(y)), None)
+        for y in t["c"]:
+            if blank(y):
+                y["as"] = min(2.5, max(.5, 1 / near["A"])) if near else 1.4
+            fit(y)
+        g = gap * (len(t["c"]) - 1)
+        if t["k"] == "v":
+            t["A"], t["B"] = sum(y["A"] for y in t["c"]), sum(y["B"] for y in t["c"]) + g
+        else:
+            t["A"] = 1 / sum(1 / y["A"] for y in t["c"])
+            t["B"] = t["A"] * (sum(y["B"] / y["A"] for y in t["c"]) - g)
+        return t
+    return fit(tidy(root))
+
+
+def _panels(pics: list, letters: str, n, al: str, width: int, room: int, add, bg: str = "") -> str:
     """A figure with panels: each row is a table without borders. pics: [(name, (type, picture) or None, the part that is shown or None)]; add: keeps a picture in the file and gives its number."""
     size = [img_size(p[1]) if p else (3, 2) for _a, p, _c in pics]
     size = [(w * c[2], h * c[3]) if c else (w, h) for (w, h), (_a, _p, c) in zip(size, pics)]
     total, gap, out = room * (width or 100) // 100 // 635, 160, []
     zero = '<w:keepNext/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:firstLine="0"/><w:jc w:val="left"/>'
     jc = f'<w:jc w:val="{al}"/>' if al in ("center", "right") else ""
-    for row in panel_rows([min(8, max(.15, w / max(h, 1))) for w, h in size], n):
+    asp = [min(8, max(.15, w / max(h, 1))) for w, h in size]
+    if isinstance(n, str):          # put by hand: tables without borders, one inside the other
+        gap, side = 180, '<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>'
+        fill = f'<w:shd w:val="clear" w:color="auto" w:fill="{bg.upper()}"/>' if bg else ""
+        ink = '<w:color w:val="FFFFFF"/>' if bg and sum(int(bg[i:i + 2], 16) * k for i, k in ((0, .299), (2, .587), (4, .114))) < 128 else ""
+        name = zero.replace('w:line="240" w:lineRule="auto"', 'w:line="300" w:lineRule="exact"')
+        thin = lambda h: f'<w:p><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="0" w:line="{max(20, min(31000, int(h)))}" w:lineRule="exact"/><w:ind w:firstLine="0"/></w:pPr></w:p>'
+
+        def table(cells, W, jc=""):
+            return (f'<w:tbl><w:tblPr><w:tblW w:w="{sum(W)}" w:type="dxa"/>{jc}<w:tblLayout w:type="fixed"/>{side}</w:tblPr><w:tblGrid>{"".join(f"""<w:gridCol w:w="{x}"/>""" for x in W)}</w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>'
+                    + "".join(f'<w:tc><w:tcPr><w:tcW w:w="{x}" w:type="dxa"/>{fill}</w:tcPr>{c}</w:tc>' for c, x in zip(cells, W)) + "</w:tr></w:tbl>")
+
+        def piece(t, wide):
+            high = t["A"] * wide + t["B"]
+            if t.get("c") and t["k"] == "v":
+                return thin(gap).join(piece(y, wide) for y in t["c"])
+            if t.get("c"):
+                W = [(high - y["B"]) / y["A"] for y in t["c"]]
+                cells = [piece(y, w) for y, w in zip(t["c"], W)]
+                return table([c + (thin(20) if c.endswith("</w:tbl>") else "") for c in cells], [int(w) + (gap if k < len(W) - 1 else 0) for k, w in enumerate(W)]) + thin(20)
+            if t["k"] == "o":
+                return thin(high)
+            alt, p, crop = pics[t["i"]]
+            x = "" if letters == "none" else f'<w:p><w:pPr>{name}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:b/>{ink}<w:sz w:val="22"/></w:rPr><w:t>{chr((97 if letters == "a" else 65) + t["i"] % 26)}</w:t></w:r></w:p>'
+            if not p:
+                return x + f"<w:p>{_runs('[picture: ' + alt + ']')}</w:p>"
+            a, b, before, after, put, w = asp[t["i"]], t["a"], 0, 0, zero, wide
+            if b and abs(b / a - 1) >= .004:
+                if t["w"]:          # all of it, in the middle of its panel
+                    w = wide * min(1, a / b)
+                    before = after = max(0, int((wide / b - w / a) / 2))
+                    put = zero.replace('w:before="0" w:after="0"', f'w:before="{before}" w:after="{after}"').replace('w:val="left"', 'w:val="center"')
+                else:          # it fills the panel: what is outside is cut
+                    cx, cy, cw, ch = crop or (0, 0, 100, 100)
+                    crop = (cx + (cw - cw * b / a) / 2, cy, cw * b / a, ch) if a > b else (cx, cy + (ch - ch * a / b) / 2, cw, ch * a / b)
+            m = add(p)
+            return x + _picture(m, f"rIdImg{m}", alt, p[1], "", 100, int(w) * 635, crop).replace("<w:p>", f"<w:p><w:pPr>{put}</w:pPr>", 1)
+        body = piece(_panel_tree(n, asp, 0 if letters == "none" else 300, gap), total)
+        return table([body + (thin(20) if body.endswith("</w:tbl>") else "")], [total], jc) + thin(120)
+    for row in panel_rows(asp, n):
         free, s = total - gap * (len(row) - 1), sum(a for _i, a in row)
         W = [int(free * a / s) + (gap if k < len(row) - 1 else 0) for k, (_i, a) in enumerate(row)]
         cells = []
@@ -1666,7 +1757,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             if pc:
                 pics[len(body)] = pc
                 rooms[len(body)] = room
-            xml = _panels(L, pm.group(1), int(pm.group(2) or 0), al, pc, room - (2 * BOX_PAD * 635 if box else 0), lambda p: media.append((p[0], p[1])) or len(media))
+            xml = _panels(L, pm.group(1), int(pm.group(2) or 0) if (pm.group(2) or "0").isdigit() else pm.group(2), al, pc, room - (2 * BOX_PAD * 635 if box else 0), lambda p: media.append((p[0], p[1])) or len(media), pm.group(4) or "")
             body.append(xml.removesuffix("</w:p>") + "".join(review.leaf(x, review.val(y)) for x, y in review.TOK.findall(ln)) + "</w:p>")
             marked(i, len(body) - 1)
             if brk:

@@ -83,7 +83,7 @@ const Notes = (() => {
   const MATH_G = new RegExp(Maths.SRC, 'gu'), unesc = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   /* a figure with panels: some pictures in one line, then {panels:A 2 80%}: their letters (A, a or none), how many in a row (without it: as fits) and how wide it all is. The pictures of a row are equally tall.
      The same rules are in docexport.py (_panels). aspect: how wide a picture is for its height, given by docs.js */
-  const PIC_SRC = '!\\[[^\\]\\n]*\\]\\(img:[0-9a-f]{16}\\)(?:\\{\\d{1,3}%[^{}\\n]{0,60}\\})?', PAN_MARK = '\\{panels:(A|a|none)(?: ([1-6]))?(?: (\\d{2,3})%)?\\}', PAN_SRC = `((?:${PIC_SRC}[ \\t\ue040-\ue05f]*)+)${PAN_MARK}`;
+  const PIC_SRC = '!\\[[^\\]\\n]*\\]\\(img:[0-9a-f]{16}\\)(?:\\{\\d{1,3}%[^{}\\n]{0,60}\\})?', PAN_MARK = '\\{panels:(A|a|none)(?: ([1-6]|[hv][hvpoew\\d]{1,150}))?(?: (\\d{2,3})%)?(?: c([0-9a-f]{6}))?\\}', PAN_SRC = `((?:${PIC_SRC}[ \\t\ue040-\ue05f]*)+)${PAN_MARK}`;
   /* what is written after a picture: {40%}, its width; {40% left} or right, the text goes around it; {15% in}, in a line of the text, like a word; {40% crop:x,y,w,h},
      the part of it that is shown, in % of the whole picture (which stays in the document as it was). The same is in docexport.py (pic_opt). -> {w, fl, crop} */
   const PIC_OPT = '(?:\\{(\\d{1,3})%([^{}\\n]{0,60})\\})?';
@@ -106,16 +106,45 @@ const Notes = (() => {
     n = n || perRow(as.length); const out = []; for (let i = 0; i < as.length; i += n) out.push(as.slice(i, i + n).map((a, k) => ({i: i + k, a})));
     const last = out[out.length - 1], up = out[out.length - 2]; if (up && last.length < n) { const s = l => l.reduce((t, x) => t + x.a, 0), d = s(up) - s(last); if (d > .05) last.push({i: -1, a: d}); } return out;
   }
-  // img: (its id, its name, its place in the line) -> the picture
-  function panelHtml(pics, letters, n, w, img) {
-    const L = [...pics.matchAll(/!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)(\{\d{1,3}%[^{}\n]{0,60}\})?/g)], C = L.map(m => picCrop(m[3] || '')), rows = panelRows(L.map((m, i) => Math.min(8, Math.max(.15, cropAsp(m[2], C[i])))), +n);
-    const one = (i, h) => C[i] ? `<span class="dx-crp" style="aspect-ratio:${cropAsp(L[i][2], C[i]).toFixed(4)}">${h.replace('<img ', `<img style="${cropCss(C[i])}" `).replace(/(<img )(style="[^"]*" )(class="dx-img" data-img="\w+")/, '$1$3 $2')}</span>` : h;
-    return `<span class="dx-pans"${w ? ` style="width:${Math.min(100, Math.max(20, +w))}%"` : ''}>${rows.map(r => `<span class="dx-panr">${r.map(x => x.i < 0 ? `<span class="dx-panf" style="flex:${x.a.toFixed(3)} 1 0"></span>` : `<span class="dx-pan"${letters === 'none' ? '' : ` data-l="${String.fromCharCode((letters === 'a' ? 97 : 65) + x.i % 26)}"`} style="flex:${x.a.toFixed(3)} 1 0">${one(x.i, img(L[x.i][2], L[x.i][1], x.i))}</span>`).join('')}</span>`).join('')}</span>`;
+  /* where the panels are, when they were put by hand: {panels:A hpvpoe 80% cf4f4f4}. h…e: side by side, v…e: one above the other, one inside the other as needed; p: the next picture of the line; o: an empty panel.
+     A number after p or o is the shape that was given to it (width / height, in thousandths): the picture then fills it and what is outside is not seen, or with w after it is all there. Without, a picture has its own shape.
+     c…: the color behind the panels, where nothing is seen (without it: the page). Everything is made to fit: those side by side are equally tall, those in a column equally wide. The same rules are in docexport.py (_panel_tree). */
+  const panLeaves = t => t.c ? t.c.flatMap(panLeaves) : [t];
+  function panTidy(t) { if (!t.c) return t; t.c = t.c.map(panTidy).filter(x => !x.c || x.c.length); t.c = t.c.flatMap(x => x.k === t.k ? x.c : [x]); return t.c.length === 1 ? t.c[0] : t; }
+  function panTree(s, n) {      // n: how many pictures there are
+    const root = {k: 'v', c: []}, st = [root]; for (const x of String(s || '').match(/[hve]|[po]\d*w?/g) || []) { const top = st[st.length - 1]; if (x === 'e') { if (st.length > 1) st.pop(); } else if (x === 'h' || x === 'v') { const y = {k: x, c: []}; top.c.push(y); st.push(y); } else top.c.push({k: x[0], a: (parseInt(x.slice(1)) || 0) / 1000, w: x.endsWith('w')}); }
+    const P = panLeaves(root).filter(x => x.k === 'p'); for (const x of P.slice(n)) x.k = 'o'; for (let i = P.length; i < n; i++) root.c.push({k: 'p', a: 0, w: false});
+    let i = 0, j = 0; const t = panTidy(root); for (const x of panLeaves(t)) x.i = x.k === 'p' ? i++ : j++; return t;
+  }
+  const panStr = t => t.c ? t.k + t.c.map(panStr).join('') + 'e' : t.k + (t.a ? Math.round(Math.min(20, Math.max(.05, t.a)) * 1000) : '') + (t.w && t.a ? 'w' : '');
+  const PAN_GAP = 12, PAN_LET = 20;      // between the panels; for a letter. In px
+  // each piece is A times as tall as it is wide, and B px more
+  function panFit(t, asp, L) {
+    if (!t.c) { t.as = t.a || (t.k === 'p' ? asp[t.i] : t.as || 1.4); t.A = 1 / t.as; t.B = L; return t; }
+    for (const x of t.c) if (x.c || x.k === 'p' || x.a) panFit(x, asp, L); const near = t.c.find(x => x.c || x.k === 'p' || x.a); for (const x of t.c) if (!x.c && x.k === 'o' && !x.a) { x.as = near ? Math.min(2.5, Math.max(.5, 1 / near.A)) : 1.4; panFit(x, asp, L); }
+    const g = PAN_GAP * (t.c.length - 1); if (t.k === 'v') { t.A = t.c.reduce((s, x) => s + x.A, 0); t.B = t.c.reduce((s, x) => s + x.B, g); } else { t.A = 1 / t.c.reduce((s, x) => s + 1 / x.A, 0); t.B = t.A * (t.c.reduce((s, x) => s + x.B / x.A, 0) - g); } return t;
+  }
+  // the place of each piece, for a figure W px wide
+  function panBoxes(t, W, x = 0, y = 0) { t.x = x; t.y = y; t.W = W; t.H = t.A * W + t.B; if (t.c) for (const z of t.c) { const w = t.k === 'v' ? W : (t.H - z.B) / z.A; panBoxes(z, w, x, y); if (t.k === 'v') y += z.H + PAN_GAP; else x += w + PAN_GAP; } return t; }
+  const panInk = c => { const [r, g, b] = [0, 2, 4].map(i => parseInt(c.slice(i, i + 2), 16)); return r * .299 + g * .587 + b * .114 < 128 ? '#fff' : '#111'; };      // the letters, on a background
+  // the part of a picture that fills a panel of another shape
+  function panCover(c, as, b) { const [x, y, w, h] = c || [0, 0, 100, 100]; if (as > b) { const n = w * b / as; return [x + (w - n) / 2, y, n, h]; } const n = h * as / b; return [x, y + (h - n) / 2, w, n]; }
+  // img: (its id, its name, its place in the line) -> the picture; slot: (which one) -> what is in an empty panel
+  function panelHtml(pics, letters, n, w, img, slot, bg) {
+    const L = [...pics.matchAll(/!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)(\{\d{1,3}%[^{}\n]{0,60}\})?/g)], C = L.map(m => picCrop(m[3] || '')), as = L.map((m, i) => Math.min(8, Math.max(.15, cropAsp(m[2], C[i])))), css = (w ? `width:${Math.min(100, Math.max(20, +w))}%;` : '') + (bg ? `background:#${bg};--pl:${panInk(bg)};-webkit-print-color-adjust:exact;print-color-adjust:exact` : ''), size = css ? ` style="${css}"` : '';
+    const cut = (h, c, r) => `<span class="dx-crp" style="aspect-ratio:${r.toFixed(4)}">${h.replace('<img ', `<img style="${cropCss(c)}" `).replace(/(<img )(style="[^"]*" )(class="dx-img" data-img="\w+")/, '$1$3 $2')}</span>`, one = (i, h) => C[i] ? cut(h, C[i], cropAsp(L[i][2], C[i])) : h;
+    if (/^[hv]/.test(n || '')) {
+      const t = panFit(panTree(n, L.length), as, letters === 'none' ? 0 : PAN_LET), f = x => +x.toFixed(3), pic = z => { const h = img(L[z.i][2], L[z.i][1], z.i); if (!z.a || Math.abs(z.a / as[z.i] - 1) < .004) return one(z.i, h); return z.w ? `<span class="dx-fit" style="aspect-ratio:${z.a}"><span style="width:${f(100 * Math.min(1, as[z.i] / z.a))}%">${one(z.i, h)}</span></span>` : cut(h, panCover(C[z.i], as[z.i], z.a), z.a); };
+      const box = (z, st) => z.c ? `<span class="dx-pt${z.k}"${st}>${z.c.map(y => box(y, z.k === 'v' ? '' : ` style="width:calc(${f(100 * z.A / y.A)}% ${(z.B - y.B) / y.A < 0 ? '-' : '+'} ${f(Math.abs((z.B - y.B) / y.A))}px)"`)).join('')}</span>` : `<span class="dx-pan"${letters === 'none' ? '' : ` data-l="${z.k === 'p' ? String.fromCharCode((letters === 'a' ? 97 : 65) + z.i % 26) : ''}"`}${st}>${z.k === 'p' ? pic(z) : `<span class="dx-slot" data-slot="${z.i}" style="aspect-ratio:${f(z.as)}">${slot ? slot(z.i) : ''}</span>`}</span>`;
+      return `<span class="dx-pans dx-pant"${size}>${box(t, '')}</span>`;
+    }
+    const rows = panelRows(as, +n);
+    return `<span class="dx-pans"${size}>${rows.map(r => `<span class="dx-panr">${r.map(x => x.i < 0 ? `<span class="dx-panf" style="flex:${x.a.toFixed(3)} 1 0"></span>` : `<span class="dx-pan"${letters === 'none' ? '' : ` data-l="${String.fromCharCode((letters === 'a' ? 97 : 65) + x.i % 26)}"`} style="flex:${x.a.toFixed(3)} 1 0">${one(x.i, img(L[x.i][2], L[x.i][1], x.i))}</span>`).join('')}</span>`).join('')}</span>`;
   }
   const PAN_G = new RegExp(PAN_SRC, 'g'), PIC_G = new RegExp('!\\[([^\\]\\n]*)\\]\\(img:([0-9a-f]{16})\\)' + PIC_OPT, 'g');
   function inline(t) {
     const codes = [], imgs = [], maths = [];
-    if (t.includes('{panels:')) t = t.replace(PAN_G, (_, p, l, n, w) => { imgs.push(panelHtml(p, l, n, w, (id, alt) => `<img class="dx-img" data-img="${id}" alt="${alt.replace(/"/g, '&quot;')}">`)); return `\u0001${imgs.length - 1}\u0001\u0006${p.replace(/[^\ue040-\ue05f]/g, '')}`; });
+    if (t.includes('{panels:')) t = t.replace(PAN_G, (_, p, l, n, w, bg) => { imgs.push(panelHtml(p, l, n, w, (id, alt) => `<img class="dx-img" data-img="${id}" alt="${alt.replace(/"/g, '&quot;')}">`, null, bg)); return `\u0001${imgs.length - 1}\u0001\u0006${p.replace(/[^\ue040-\ue05f]/g, '')}`; });
     t = t.replace(PIC_G, (_, alt, id, w, more) => { imgs.push(picHtml(id, alt, picOpt(w, more))); return `\u0001${imgs.length - 1}\u0001`; });
     t = t.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
     if (t.includes('$')) t = t.replace(MATH_G, (...a) => { const k = Maths.make(Object.assign([a[0], a[1], a[2]], {index: 0})); maths.push(mathOut(unesc(k.tex), k.dsp) + (k.dsp ? '\u0005' : '')); return `\u0003${maths.length - 1}\u0003`; });      // \u0005: a line that ends by itself (md)
@@ -572,6 +601,6 @@ const Notes = (() => {
 
   const undock = () => { if (cur?.m?.dock) cur.m.close(); };
   const draft = () => (cur?.m?.dock && $('.nc:not(.nc-edit) .nc-text', cur.m.el)?.value.trim()) || '';
-  return {PIC_SRC, PIC_OPT, PIC_G, picOpt, picMark, picCrop, cropCss, cropAsp, PAN_SRC, panel, perRow, panelHtml, FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, landLines, boxCls, contLines, NOTE_RE, noteHits, noteMarks, COL_MIN, ROW_MIN, tblDec, tblSums, tblPads, FORM, isUp, isLeft, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
+  return {PIC_SRC, PIC_OPT, PIC_G, picOpt, picMark, picCrop, cropCss, cropAsp, PAN_SRC, panel, perRow, panelRows, panLeaves, panTidy, panTree, panStr, panFit, panBoxes, PAN_GAP, PAN_LET, panelHtml, FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, landLines, boxCls, contLines, NOTE_RE, noteHits, noteMarks, COL_MIN, ROW_MIN, tblDec, tblSums, tblPads, FORM, isUp, isLeft, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
     isOpen: () => !!cur && !cur.m.dock, docked: () => !!cur?.m?.dock};
 })();

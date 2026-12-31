@@ -966,7 +966,7 @@ const Docs = (() => {
     const W = D.can;
     return Rich.create(parent, {text: C ? C.text : D.R.B.text, struck: C?.struck, readOnly: !W, placeholder: W ? 'Start writing…  Use the toolbar for titles, bold and lists, and [@ to cite a paper.' : '', img: id => `${base()}/${q(D.id)}/images/${id}`,
       cites: citeLabels, refs: () => refListSoon(0), html: md => boxStyled(Notes.md(md, {spaces: true, mathml: true})).replace(/calc\(([\d.]+) \* var\(--dx-pt, 1pt\)\)/g, '$1pt'), onKey, onPaste, onDrop, onCite: openCite, onMath: formula, named: namedIn, onSelect: () => { if (D.R) { D.sel = selection(); citeNowSoon(); refsSoon(300); capSoon(); } }, resize: () => D.mode === 'write', onSize: () => { paintSideSoon(); tblTools(); }, top: () => $('#dx-stick', D.host)?.getBoundingClientRect().height || 0,
-      notesUp: () => { const t = hasTabs(D.R) ? curTab() : null; return t?.s > 0 ? (Notes.noteMarks(D.R.F.text.slice(0, t.s)).match(/\ue013/g) || []).length : 0; }, onNote: noteBox});
+      notesUp: () => { const t = hasTabs(D.R) ? curTab() : null; return t?.s > 0 ? (Notes.noteMarks(D.R.F.text.slice(0, t.s)).match(/\ue013/g) || []).length : 0; }, onNote: noteBox, slot: () => SLOT_IN});
   }
   // what a citation looks like in the text: numbered over the whole document, as in Preview. Map: where it is -> {t, title, bad}
   // Citations side by side share one parenthesis, as in Preview: [@a] [@b] is (A, 2020; B, 2019). from, to: only the ones in that piece.
@@ -3087,71 +3087,119 @@ ${Links.CSS}`;
     const el = document.getElementById('dx-objp'), ta = D.host && $('#dx-text', D.host), x = el && objNow(ta), r = x && objRect(ta, x); if (!r) return objOff(); const hs = document.getElementById('dx-ph');
     const c = x.cap && !x.own ? ta.spot(x.cap[0]) : null, z = x.cap && !x.own ? ta.spot(x.cap[1]) : null, top = Math.min(r.top, c ? c.top : r.top), low = Math.max(r.bottom, z ? z.bottom : r.bottom), min = Math.max(8, ($('#dx-stick', D.host)?.getBoundingClientRect().bottom || 0) + 6), h = el.offsetHeight;
     el.style.visibility = low < min + h || top > innerHeight - 20 ? 'hidden' : ''; el.style.top = Math.round(Math.max(min, top - h - 7)) + 'px'; el.style.left = Math.round(Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))) + 'px';
-    if (hs) { hs.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.right - r.left}px;height:${r.bottom - r.top}px`; hs.querySelectorAll('i').forEach(i => { const y = i.dataset.h[0] === 'n' ? r.top : r.bottom; i.hidden = y < min - 4; }); }
+    if (hs) { hs.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.right - r.left}px;height:${r.bottom - r.top}px`; hs.querySelectorAll('[data-h]').forEach(i => { const y = i.dataset.h[0] === 'n' ? r.top : r.bottom; i.hidden = y < min - 4; });
+      const G = $('.dx-pg', hs), n = G && $('.dx-r-img.picked', ta), g = (n?.closest('.dx-crp, .dx-fit') || n)?.getBoundingClientRect(); if (G) { G.hidden = !g; if (g) G.style.cssText = `left:${g.left - r.left}px;top:${g.top - r.top}px;width:${g.width}px;height:${g.height}px`; } }
   }
   const objSoon = () => { if (!objP.kind || objP.raf) return; objP.raf = requestAnimationFrame(() => { objP.raf = 0; objPlace(); }); };
   function objMark() {      // what the picture or the table has now
     const el = document.getElementById('dx-objp'), ta = $('#dx-text', D.host), x = el && objNow(ta); if (!x) return objOff();
     const tab = x.kind === 'tab', cell = tab && ta.cell(ta.selectionStart), pn = tab ? null : panRead(ta, x), w = tab ? '' : String(x.pic ? x.pic.o.w : pn?.w || 100), al = tab ? cell?.al || 'left' : curAlign(ta), cp = $('[data-o="cap"]', el); cp.hidden = !!x.loose; $('span', cp).textContent = x.cap ? 'Edit caption' : 'Add caption';
     if (x.pic) { const pl = x.pic.o.fl || (x.loose ? '' : /^\s*\{center\}/.test(ta.value.slice(x.f, x.t)) ? 'center' : ''); el.querySelectorAll('[data-pp]').forEach(b => b.classList.toggle('on', b.dataset.pp === pl)); $('[data-pm="add"]', el).hidden = !!x.loose; $('[data-o="crop"]', el).classList.toggle('on', !!x.pic.o.crop); }
+    { const T = Notes.panLeaves(pn?.T || {c: []}), z = T.filter(y => y.k === 'p')[objP.pan ?? -1], A = $('[data-pf="all"]', el), O = $('[data-pf="own"]', el); if (A) { A.hidden = !z?.a; A.classList.toggle('on', !!z?.w); } if (O) O.hidden = !T.some(y => y.a); }
     el.querySelectorAll('[data-pl]').forEach(b => b.classList.toggle('on', b.dataset.pl === pn?.let)); el.querySelectorAll('[data-ow]').forEach(b => b.classList.toggle('on', b.dataset.ow === w)); el.querySelectorAll('[data-oa]').forEach(b => b.classList.toggle('on', b.dataset.oa === al)); const au = $('[data-ot="auto"]', el); if (au) au.hidden = !cell?.sized || D.mode === 'suggest'; const sp = $('[data-ot="split"]', el); if (sp) sp.hidden = !cell?.merged;
   }
   function objPop(ta, x, pan = null) {
-    objOff(); objP.pan = pan; const many = x.kind === 'fig' && !x.pic && panRead(ta, x)?.P.length > 1; if (x.kind === 'fig' && !many && !x.pic) { const m = new RegExp(Notes.PIC_SRC).exec(ta.value.slice(x.f, x.t)); if (m) x = {...x, pic: picAt(ta, x.f + m.index)}; } objP.p = x.pic ? x.pic.f : null; capChipOff(); chipsOff(true); objP.kind = x.kind; objP.f = x.f; const tab = x.kind === 'tab', sug = D.mode === 'suggest', el = document.createElement('div'); el.id = 'dx-objp'; el.className = 'dx-selhl dx-objp'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', tab ? 'This table' : 'This picture');
+    objOff(); objP.pan = pan; const many = x.kind === 'fig' && !x.pic && isPan(panRead(ta, x)); if (x.kind === 'fig' && !many && !x.pic) { const m = new RegExp(Notes.PIC_SRC).exec(ta.value.slice(x.f, x.t)); if (m) x = {...x, pic: picAt(ta, x.f + m.index)}; } objP.p = x.pic ? x.pic.f : null; capChipOff(); chipsOff(true); objP.kind = x.kind; objP.f = x.f; const tab = x.kind === 'tab', sug = D.mode === 'suggest', el = document.createElement('div'); el.id = 'dx-objp'; el.className = 'dx-selhl dx-objp'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', tab ? 'This table' : 'This picture');
     const b = (at, h, l, wide = false) => `<button ${at} class="st${wide ? ' wide' : ''}" title="${l}" aria-label="${l}">${h}</button>`, sep = '<span class="dx-selsep"></span>', als = (n, w) => ['left', 'center', 'right'].map(k => b(`data-oa="${k}"`, alIcon(k), `${n} ${w[k]}`)).join('');
     const dg = tab || pan != null ? '' : x.pic?.id || ''; el.innerHTML = (isDg(dg) ? b('data-o="dg"', `${DG_ICON}<span>Edit diagram</span>`, 'Open the diagram and change it (or double-click it)', true) : '') + b('data-o="cap"', `${ic('pen')}<span></span>`, 'The name, the title and the explanation', true) + sep
       + (tab ? b('data-ot="addrow"', '+ Row', 'A new row under this one', true) + b('data-ot="delrow"', '− Row', 'Delete this row', true) + (sug ? '' : b('data-ot="addcol"', '+ Column', 'A new column after this one', true) + b('data-ot="delcol"', '− Column', 'Delete this column', true)) + sep + als('This column:', {left: 'left', center: 'centred', right: 'right'}) + b('data-oa="dec"', '1.0', 'This column: numbers lined up on the decimal point') + sep + (sug ? '' : b('data-ot="merge-right"', 'Merge →', 'One cell with the one on its right', true) + b('data-ot="merge-down"', 'Merge ↓', 'One cell with the one below', true) + b('data-ot="split"', 'Split', 'Make single cells again', true)) + b('data-ot="sum"', 'Σ', 'In this cell: the sum of the numbers above, always up to date') + b('data-o="note"', '+ Note', 'A small note under the table: abbreviations, what the asterisks mean…', true) + b('data-ot="auto"', '↔', 'Automatic sizes of the columns and of the rows')
-        : many ? [['A', 'A B'], ['a', 'a b'], ['none', 'No letters']].map(([k, h]) => b(`data-pl="${k}"`, h, 'The letters of the panels', true)).join('') + sep + b('data-pn="-1"', '−', 'Fewer panels in a row') + b('data-pn="1"', '+', 'More panels in a row') + sep + (pan != null ? b('data-pm="-1"', '◀', 'Move this panel before the one on its left') + b('data-pm="1"', '▶', 'Move this panel after the one on its right') + b('data-o="crop"', CROP_ICON, 'Crop this panel') + b('data-pm="0"', 'Remove panel', 'Take this picture out of the figure', true) + sep : '') + b('data-pm="add"', '+ Panel', 'Put another picture next to these', true) + sep + [50, 75, 100].map(w => b(`data-ow="${w}"`, w + '%', `${w}% of the width of the text`, true)).join('') + sep + als('Figure', {left: 'on the left', center: 'in the middle', right: 'on the right'})
-        : b('data-o="crop"', `${CROP_ICON}<span>Crop</span>`, 'Show only a part of the picture. The rest is kept, and can come back', true) + sep + PLACES.map(([k, l]) => b(`data-pp="${k}"`, placeIcon(k), l)).join('') + sep + [25, 50, 75, 100].map(w => b(`data-ow="${w}"`, w + '%', `${w}% of the width of the text. Or drag a corner`, true)).join('') + b('data-ow="0"', 'Own size', 'As large as the picture is', true) + sep + b('data-pm="add"', '+ Panel', 'Put another picture next to this one, as A and B with one caption', true))
+        : many ? [['A', 'A B'], ['a', 'a b'], ['none', 'No letters']].map(([k, h]) => b(`data-pl="${k}"`, h, 'The letters of the panels', true)).join('') + sep + b('data-pn="-1"', '−', 'Fewer panels in a row') + b('data-pn="1"', '+', 'More panels in a row') + sep + (pan != null ? b('data-pm="-1"', '◀', 'Move this panel before the one on its left') + b('data-pm="1"', '▶', 'Move this panel after the one on its right') + b('data-o="crop"', CROP_ICON, 'Crop this panel') + b('data-pm="0"', 'Remove', 'Take this picture out of the figure', true) + sep : '') + b('data-pf="fit"', 'Arrange', 'The arrangements that fit these pictures best, with no empty space', true) + b('data-pf="bg"', 'Background', 'The color of the space that stays empty', true) + b('data-pf="all"', 'Show all', 'All of the picture, or as much as fills its panel', true) + b('data-pf="own"', 'Own shapes', 'Each picture has its own shape again', true) + b('data-pm="add"', '+ Panel', 'An empty panel where you want it, to fill with a picture', true) + sep + [50, 75, 100].map(w => b(`data-ow="${w}"`, w + '%', `${w}% of the width of the text`, true)).join('') + sep + als('Figure', {left: 'on the left', center: 'in the middle', right: 'on the right'})
+        : b('data-o="crop"', `${CROP_ICON}<span>Crop</span>`, 'Show only a part of the picture. The rest is kept, and can come back', true) + sep + PLACES.map(([k, l]) => b(`data-pp="${k}"`, placeIcon(k), l)).join('') + sep + [25, 50, 75, 100].map(w => b(`data-ow="${w}"`, w + '%', `${w}% of the width of the text. Or drag a corner`, true)).join('') + b('data-ow="0"', 'Own size', 'As large as the picture is', true) + sep + b('data-pm="add"', '+ Panel', 'An empty panel at a side of this picture, to fill with another one: A and B, with one caption', true))
       + sep + b('data-o="del"', ic('trash'), tab ? 'Delete the table' : 'Delete the picture');
-    document.body.appendChild(el); if (!tab) picHandles(ta); if (!tab) $$('.dx-r-img', ta).forEach(e => { const p = ta.placeOf(e.closest('.dx-r-pans') || e); if ((x.pic ? p === x.pic.f : p >= x.f && p <= x.t) && (pan == null || +e.dataset.pan === pan)) e.classList.add('picked'); }); objMark(); objPlace();
+    document.body.appendChild(el); if (!tab) picHandles(ta, many && pan != null); if (!tab) $$('.dx-r-img', ta).forEach(e => { const p = ta.placeOf(e.closest('.dx-r-pans') || e); if ((x.pic ? p === x.pic.f : p >= x.f && p <= x.t) && (pan == null || +e.dataset.pan === pan)) e.classList.add('picked'); }); objMark(); objPlace();
     if (window.ResizeObserver) { const ro = new ResizeObserver(() => el.isConnected ? objSoon() : ro.disconnect()), c = $('.cm-content', ta); if (c) ro.observe(c); $$('.dx-r-img.picked', ta).forEach(e => ro.observe(e)); }      // a crop, or a picture that arrives late, changes its size
     el.addEventListener('mousedown', e => e.preventDefault());
     el.addEventListener('click', e => {
       const t = e.target.closest('button'), y = objNow(ta); if (!t || !ta.isConnected || !y) return; const {o, ot, ow, oa} = t.dataset; if (o === 'cap') { objOff(); return y.cap ? editCaption(ta, y) : capForm(ta, y, {keep: ta.selectionStart}); }
       if (o === 'note') { objOff(); return tableNote(ta, y); }
       if (o === 'dg') return editDiagram(y.pic.id, y.pic.f); if (o === 'crop') return picCropNow(); if (t.dataset.pp) return picPlace(ta, y, t.dataset.pp); if (o === 'del') { objOff(); return y.loose ? delLoose(ta, y.pic) : delThing(ta, y); } if (!(y.f <= ta.selectionStart && ta.selectionStart <= y.t)) { const p = tab ? ta.value.indexOf('|', y.f) + 2 : y.t; ta.setSelectionRange(p, p); } if (y.pic) ta.setSelectionRange(y.pic.t, y.pic.t);
-      const {pl, pn, pm} = t.dataset; if (pm === 'add') return pickPanels(y.f);
-      if (pl || pn || pm) {
-        const p = panRead(ta, y), i = objP.pan; if (!p) return; if (pl) p.let = pl; if (pn) { const now = p.n || Notes.perRow(p.P.length); p.n = Math.max(1, Math.min(6, p.P.length, now + +pn)); }
-        if (pm === '0') { p.P.splice(i, 1); if (p.n >= p.P.length) p.n = 0; objP.pan = null; } else if (pm) { const j = i + +pm; if (j < 0 || j >= p.P.length) return; [p.P[i], p.P[j]] = [p.P[j], p.P[i]]; objP.pan = j; }
+      const {pl, pn, pm} = t.dataset; if (pm === 'add') return panMenu(ta, y, t); if (t.dataset.pf === 'fit') return panArrange(ta, y, t); if (t.dataset.pf === 'bg') return panPaint(ta, y, t);
+      if (pl || pn || pm || t.dataset.pf) {
+        const p = panRead(ta, y), i = objP.pan; if (!p) return; if (pl) p.let = pl; if (pn) { const now = p.T ? (p.T.k === 'h' ? p.T.c.length : Math.max(1, ...p.T.c.map(z => z.k === 'h' ? z.c.length : 1))) : p.n || Notes.perRow(p.P.length); p.n = Math.max(1, Math.min(6, p.P.length, now + +pn)); p.T = null; }
+        const T1 = panHas(p)[i]; if (t.dataset.pf === 'all') { if (T1) T1.w = !T1.w; } else if (t.dataset.pf === 'own') for (const z of Notes.panLeaves(p.T || {c: []})) z.a = 0;
+        if (pm === '0') { if (p.T) { if (p.P.length < 2) return delThing(ta, y); panOut(p, T1); } else { p.P.splice(i, 1); if (p.n >= p.P.length) p.n = 0; } objP.pan = null; } else if (pm) { const j = i + +pm; if (j < 0 || j >= p.P.length) return; { const s = p.P[i]; panSet(p, i, p.P[j]); panSet(p, j, s); } objP.pan = j; }
         panWrite(ta, p); const z = thingNow(ta, 'fig'); if (!z) return objOff(); const keep = objP.pan; objPop(ta, z, keep); return void setTimeout(objSoon, 120);
       }
-      if (ow != null && panRead(ta, y)?.P.length > 1) { const p = panRead(ta, y); p.w = +ow === 100 ? 0 : +ow; panWrite(ta, p); }
+      if (ow != null && isPan(panRead(ta, y))) { const p = panRead(ta, y); p.w = +ow === 100 ? 0 : +ow; panWrite(ta, p); }
       else if (ot) tblOp(ot); else if (ow != null) imgWidth(+ow); else if (oa) { if (tab) tblOp('al-' + oa); else if (oa !== curAlign(ta)) align(oa); }
       if (y.pic) { if (!objNow(ta)) return objOff(); } else { const z = thingNow(ta, objP.kind); if (!z) return objOff(); objP.f = z.f; } objMark(); pickNode(ta); objSoon(); setTimeout(objSoon, 120);
     });
   }
   /* ---- pictures: their size (the corners), the part that is shown (Crop) and their place, also by dragging. What is written is in notes.js (picOpt) */
   const PIC_ALL = v => [...v.matchAll(new RegExp(Notes.PIC_G.source, 'g'))];
+  // the text without what a suggestion takes away (as long as before), to find the picture that is there now
+  function seen(ta, a, b) { let s = ta.value.slice(a, b); const S = D.mode === 'suggest' && ta.comp?.struck; if (S) for (const [f, t] of S) if (t > a && f < b) { const x = Math.max(0, f - a), y = Math.min(b, t) - a; s = s.slice(0, x) + '\u0001'.repeat(y - x) + s.slice(y); } return s; }
+  const mineAt = (ta, a, b) => D.mode !== 'suggest' || a === b || !!ta.comp?.items.some(i => i.kind === 'ins' && i.mine && i.f <= a && b <= i.t);      // a suggestion takes a mark whole, or it can't be read
   function picAt(ta, p) {      // the picture at a place of the text: {f, t, at: where its size goes, id, o, ls, le: its line, bare: alone in it}
-    const v = ta.value, ls = v.lastIndexOf('\n', p - 1) + 1, e = v.indexOf('\n', p), le = e < 0 ? v.length : e, s = v.slice(ls, le), L = PIC_ALL(s).map(m => ({f: ls + m.index, t: ls + m.index + m[0].length, at: ls + m.index + m[0].replace(/\{\d{1,3}%[^{}\n]{0,60}\}$/, '').length, id: m[2], o: Notes.picOpt(m[3], m[4])}));
-    const x = L.find(y => y.f === p) || L.find(y => y.f <= p && p <= y.t); return x ? {...x, ls, le, bare: L.length === 1 && !s.replace(new RegExp(Notes.PIC_G.source, 'g'), '').replace(AL_MARK, '').trim()} : null;
+    const v = ta.value, ls = v.lastIndexOf('\n', p - 1) + 1, e = v.indexOf('\n', p), le = e < 0 ? v.length : e, s = seen(ta, ls, le), L = PIC_ALL(s).map(m => ({f: ls + m.index, t: ls + m.index + m[0].length, at: ls + m.index + m[0].replace(/\{\d{1,3}%[^{}\n]{0,60}\}$/, '').length, id: m[2], o: Notes.picOpt(m[3], m[4])}));
+    const x = L.find(y => y.f === p) || L.find(y => y.f <= p && p <= y.t); return x ? {...x, ls, le, bare: L.length === 1 && !s.replace(new RegExp(Notes.PIC_G.source, 'g'), '').replace(/\u0001/g, '').replace(AL_MARK, '').trim()} : null;
   }
   function lineOfPic(n) { const b = n.closest('.dx-r-td, .cm-line'), cs = getComputedStyle(b), r = b.getBoundingClientRect(), z = r.width / (b.offsetWidth || 1) || 1, css = b.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); return {css, w: css * z}; }      // how wide the text is there: in its own px, and on the screen
   const picPct = (ta, x) => { const n = ta.rich && ta.picNode(x.f); return x.o.w || (n ? Math.max(5, Math.min(100, Math.round(100 * n.getBoundingClientRect().width / lineOfPic(n).w))) : 40); };
   // al: the mark at the beginning of its line ('': none; undefined: as it is, but a picture made smaller goes in the middle)
   function picWrite(ta, x, o, al) {
     const line = ta.value.slice(x.ls, x.le), was = AL_MARK.exec(line)?.[0] || '', want = al != null ? (al ? `{${al}}` : '') : x.bare && !was && !o.fl && o.w && o.w < 100 ? '{center}' : was, ed = [];
-    if (x.bare && want !== was) ed.push({at: x.ls, del: was.length, ins: want}); const m = Notes.picMark(o); if (m !== ta.value.slice(x.at, x.t)) ed.push({at: x.at, del: x.t - x.at, ins: m}); const d = x.bare ? want.length - was.length : 0;
-    if (ed.length) put(ta, ed, x.at + d + m.length); if (objP.p === x.f) objP.p = x.f + d; return x.f + d;
+    if (x.bare && want !== was) ed.push({at: x.ls, del: was.length, ins: want}); const m = Notes.picMark(o); if (m !== ta.value.slice(x.at, x.t)) ed.push(mineAt(ta, x.at, x.t) ? {at: x.at, del: x.t - x.at, ins: m} : {at: x.f, del: x.t - x.f, ins: ta.value.slice(x.f, x.at) + m}); const whole = ed.at(-1)?.at === x.f && ed.at(-1).del > 0 && D.mode === 'suggest' ? x.t - x.f : 0; const d = x.bare ? want.length - was.length : 0;
+    if (ed.length) put(ta, ed, x.at + d + m.length + whole); if (objP.p === x.f) objP.p = x.f + d + whole; return x.f + d + whole;
   }
   const pickNode = ta => { if (objP.p != null && !$('.dx-r-img.picked', ta)) ta.picNode(objP.p)?.classList.add('picked'); };
   function picShow(ta, f) { const p = picAt(ta, f); if (!p) return objOff(); const y = p.bare && p.o.fl !== 'in' && ta.things().find(x => x.kind === 'fig' && x.f === p.ls); objPop(ta, y ? {...y, pic: p} : {kind: 'fig', f: p.ls, t: p.le, cap: null, loose: true, pic: p}); setTimeout(objSoon, 120); }
   function delLoose(ta, p) { const v = ta.value, sp = /\s/.test(v[p.f - 1] || ' ') && v[p.t] === ' ' ? 1 : 0; put(ta, [{at: p.f, del: p.t - p.f + sp, ins: ''}], p.f); paintSideSoon(); tblTools(); toast(`Picture deleted. ${MOD}+Z brings it back.`, 'info'); }
 
   /* ---- the four corners */
-  function picHandles(ta) {
-    const box = document.createElement('div'); box.id = 'dx-ph'; box.className = 'dx-ph'; box.innerHTML = ['nw', 'ne', 'sw', 'se'].map(h => `<i data-h="${h}" title="Drag to change its size"></i>`).join('') + '<b></b>'; document.body.appendChild(box);
+  function picHandles(ta, sides) {
+    const box = document.createElement('div'); box.id = 'dx-ph'; box.className = 'dx-ph'; box.innerHTML = ['nw', 'ne', 'sw', 'se'].map(h => `<i data-h="${h}" title="Drag to change its size"></i>`).join('') + '<b></b>'; document.body.appendChild(box); if (sides) panSides(ta, box);
     box.addEventListener('mousedown', e => e.preventDefault());
     box.addEventListener('pointerdown', e => {
-      const h = e.target.closest('[data-h]'), x = objNow(ta); if (!h || e.button || !x) return; e.preventDefault(); e.stopPropagation(); const n = x.pic ? ta.picNode(x.pic.f) : $$('.dx-r-pans', ta).find(p => { const q0 = ta.placeOf(p); return x.f <= q0 && q0 <= x.t; })?.querySelector('.dx-pans'); if (!n) return;
+      const h = e.target.closest('[data-h]'), x = objNow(ta); if (!h || e.button || !x) return; e.preventDefault(); e.stopPropagation(); const n = x.pic ? ta.picNode(x.pic.f) : $$('.dx-r-pans', ta).find(p => ta.placeOf(p) === panRead(ta, x)?.f)?.querySelector('.dx-pans'); if (!n) return;
       const r0 = n.getBoundingClientRect(), W = lineOfPic(n).w, fl = x.pic?.o.fl || '', mid = !fl && getComputedStyle(n.closest('.cm-line')).textAlign === 'center' ? 2 : 1, k = (h.dataset.h[1] === 'e' ? 1 : -1) * mid, was = n.style.width, lo = !x.pic ? 20 : fl === 'in' ? 2 : 5, hi = fl === 'left' || fl === 'right' ? 75 : 100, cl = fl && x.cap ? ta.view.domAtPos(x.cap[0]).node : null, cap = cl && $('.dx-r-fcap', (cl.nodeType === 1 ? cl : cl.parentElement).closest('.cm-line') || cl), tag = $('b', box); let pc = 0;
       const move = ev => { let w = 100 * (r0.width + k * (ev.clientX - e.clientX)) / W; const s = [25, 50, 75, 100].find(y => Math.abs(y - w) < 1.3); w = Math.round(Math.min(hi, Math.max(lo, s ?? w))); if (ev.clientX === e.clientX && !pc) return; pc = w; n.style.width = w + '%'; if (cap) cap.style.width = w + '%'; tag.textContent = w + '%'; ta.view.requestMeasure(); objPlace(); };
       const end = ok => { box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', up); box.removeEventListener('pointercancel', no); window.removeEventListener('keydown', esc, true); tag.textContent = ''; const y = ok && pc && objNow(ta); if (!y) { n.style.width = was; if (cap) cap.style.width = was; return objSoon(); } if (y.pic) picWrite(ta, y.pic, {...y.pic.o, w: pc}); else { const p = panRead(ta, y); p.w = pc >= 100 ? 0 : pc; panWrite(ta, p); } if (!objNow(ta)) return objOff(); tblTools(); objMark(); pickNode(ta); objSoon(); setTimeout(objSoon, 120); };
       const up = () => end(true), no = () => end(false), esc = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); end(false); } };
       box.setPointerCapture(e.pointerId); box.addEventListener('pointermove', move); box.addEventListener('pointerup', up); box.addEventListener('pointercancel', no); window.addEventListener('keydown', esc, true);
     });
+  }
+
+  /* ---- the sides of a panel: the border with the panel next to it, or the height and the width of all of them */
+  function panSides(ta, box) {
+    const G = document.createElement('div'); G.className = 'dx-pg'; G.innerHTML = ['left', 'right', 'up', 'down'].map(s => `<i data-g="${s}" title="Drag to resize this panel"></i>`).join(''); box.appendChild(G);
+    G.addEventListener('pointerdown', e => {
+      const g = e.target.closest('[data-g]')?.dataset.g, x = objNow(ta), p = g && x && panRead(ta, x); if (!p || e.button || objP.pan == null) return; e.preventDefault(); e.stopPropagation(); const host_ = $$('.dx-r-pans', ta).find(n => { const q0 = ta.placeOf(n); return q0 === p.f; }), pans = host_?.querySelector('.dx-pans'); if (!pans) return;
+      const hand = !!p.T, base0 = ta.value.slice(p.f, p.t), i = objP.pan, H0 = host_.innerHTML, L = p.let === 'none' ? 0 : Notes.PAN_LET, flat = g === 'left' || g === 'right', d = g === 'right' || g === 'down' ? 1 : -1, W = pans.offsetWidth, z = pans.getBoundingClientRect().width / (W || 1) || 1, full = lineOfPic(pans).css, mid = getComputedStyle(host_.closest('.cm-line')).textAlign === 'center' ? 2 : 1, tag = $('b', box);
+      const plan = by => {      // the figure as it would be
+        const q1 = panRead(ta, x); panHand(q1); Notes.panBoxes(panFit(q1), W); const MIN = 36 + L; let a = panHas(q1)[i], u = null, nx = null; while (a) { u = panUp(q1.T, a); if (!u) break; const k = u.c.indexOf(a) + d; if (u.k === (flat ? 'h' : 'v') && u.c[k]) { nx = u.c[k]; break; } a = u; }
+        const low = t => !t.c ? (flat ? 36 : MIN) : t.k === (flat ? 'h' : 'v') ? t.c.reduce((s, y) => s + low(y), Notes.PAN_GAP * (t.c.length - 1)) : Math.max(...t.c.map(low));
+        if (nx) { const S = flat ? 'W' : 'H', m = Math.max(low(a) - a[S], Math.min(nx[S] - low(nx), by)); for (const [t, k] of [[a, m], [nx, -m]]) panSize(t, t.W + (flat ? k : 0), t.H + (flat ? 0 : k), L); }
+        else if (flat) { const w = Math.max(full * .2, low(q1.T), Math.min(full, q1.T.W + by * mid)); panSize(q1.T, w, q1.T.H, L); q1.w = Math.round(100 * w / full); if (q1.w >= 100) q1.w = 0; } else panSize(q1.T, q1.T.W, Math.max(low(q1.T), Math.min(1600, q1.T.H + by)), L); return q1;
+      };
+      let now = null;
+      const show = s => { const m = new RegExp(Notes.PAN_SRC).exec(s), t = document.createElement('span'); if (!m) return; t.innerHTML = Notes.panelHtml(m[1], m[2], m[3], m[4], (id, alt, k) => `<img class="dx-r-img" data-pan="${k}" data-id="${id}">`, () => SLOT_IN, m[5]); const old = $$('img', host_); $$('img', t).forEach((n, k) => { const o = old[k]; if (!o) return; o.style.cssText = n.style.cssText; n.replaceWith(o); }); host_.replaceChildren(...t.childNodes); };
+      const move = ev => { const by = ((flat ? ev.clientX - e.clientX : ev.clientY - e.clientY) * d) / z; if (!now && Math.abs(by) < 3) return; now = plan(by); show(panText(now)); ta.view.requestMeasure(); objPlace(); const n = $(`[data-pan="${i}"]`, host_), r = (n?.closest('.dx-crp, .dx-fit') || n)?.getBoundingClientRect(); if (r) tag.textContent = `${Math.round(r.width / z)} × ${Math.round(r.height / z)}`; };
+      const end = ok => { G.removeEventListener('pointermove', move); G.removeEventListener('pointerup', up); G.removeEventListener('pointercancel', no); window.removeEventListener('keydown', esc_, true); tag.textContent = ''; if (!now) return; const cur = panRead(ta, x); if (!ok || !cur || ta.value.slice(p.f, p.t) !== base0) { show(base0); return objSoon(); }
+        const first = !hand || !Notes.panLeaves(p.T).some(y => y.a); panWrite(ta, now, true); const y = figAt(ta, p.f); if (y) { objPop(ta, y, i); setTimeout(objSoon, 120); } if (first) toast('Each picture fills its panel, so its edges can be cut. “Show all” in the bar shows all of it.', 'info', 7000); };
+      const up = () => end(true), no = () => end(false), esc_ = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); end(false); } }; G.setPointerCapture(e.pointerId); G.addEventListener('pointermove', move); G.addEventListener('pointerup', up); G.addEventListener('pointercancel', no); window.addEventListener('keydown', esc_, true);
+    });
+  }
+  function panPop(btn, label, html) {      // a small box under a button of the bar; the same button closes it
+    const old = $('.dx-pmenu', btn.parentNode), was = old?.dataset.of; old?.remove(); if (was === label) return null; const m = document.createElement('div'); m.className = 'dx-pmenu'; m.dataset.of = label; m.setAttribute('role', 'group'); m.setAttribute('aria-label', label); m.innerHTML = html; btn.parentNode.appendChild(m);
+    const bar = btn.parentNode.getBoundingClientRect(); m.style.left = Math.max(8 - bar.left, Math.min(btn.offsetLeft, innerWidth - 8 - m.offsetWidth - bar.left)) + 'px'; m.addEventListener('mousedown', e => { if (e.target.type !== 'color') e.preventDefault(); }); m.addEventListener('click', e => e.stopPropagation()); return m;
+  }
+  const panAgain = (ta, f, i) => { const z = figAt(ta, f); if (z) { objPop(ta, z, i); setTimeout(objSoon, 120); } else objOff(); };
+  function panArrange(ta, y, btn) {      // the best ways to put these pictures together (collage.js), from their shapes and how large they are
+    const p = panRead(ta, y); if (!p || p.P.length < 2) return toast('With two or more pictures, this shows how they fit best.', 'info'); const as = panAsp(p), host_ = $$('.dx-r-pans', ta).find(n => { const q0 = ta.placeOf(n); return y.f <= q0 && q0 <= y.t; }), px = p.P.map((_, i) => { const g = host_ && $(`img[data-pan="${i}"]`, host_), c = Notes.picCrop(p.P[i]); return (g?.naturalWidth * g?.naturalHeight || 5e5) * (c ? c[2] * c[3] / 1e4 : 1); }), mean = px.reduce((s, x) => s + Math.log(x), 0) / px.length, ws = px.map(x => Math.min(1.7, Math.max(.6, Math.exp((Math.log(x) - mean) / 3))));
+    const src = s => `${base()}/${q(D.id)}/images/${/img:(\w+)/.exec(s)[1]}`, T = Collage.best(as, ws, 0, false, .02).slice(0, 8), m = panPop(btn, 'Arrangements', `<div class="arr"><small>The best fits first. Then drag the sides to change them.</small><div>${T.map((t, k) => { const {h, at} = Collage.solve(t, as, .02), W = Math.min(104, 78 / h); return `<button type="button" data-k="${k}" title="Arrangement ${k + 1}" aria-label="Arrangement ${k + 1}"><span style="width:${W}px;height:${W * h}px">${at.map((r, i) => { const c = Notes.picCrop(p.P[i]); return `<span style="left:${r.x * 100}%;top:${r.y / h * 100}%;width:${r.w * 100}%;height:${r.h / h * 100}%"><img alt="" src="${src(p.P[i])}"${c ? ` style="${Notes.cropCss(c)};position:absolute;max-width:none"` : ''}></span>`; }).join('')}</span></button>`; }).join('')}</div></div>`); if (!m) return;
+    m.addEventListener('click', e => { const b = e.target.closest('[data-k]'), z = objNow(ta), p1 = b && z && panRead(ta, z); if (!p1) return; if (p1.P.join() !== p.P.join()) return objOff(); const tree = t => typeof t === 'number' ? {k: 'p', a: 0, s: p.P[t]} : {k: t.d, c: t.c.map(tree)}; p1.T = tree(T[+b.dataset.k]); p1.n = 0; panWrite(ta, p1, true); panAgain(ta, p1.f, 0); });
+  }
+  const PAN_COLORS = [['', 'None (the page)'], ['ffffff', 'White'], ['f4f4f4', 'Light grey'], ['d9d9d9', 'Grey'], ['000000', 'Black'], ['fdf6e3', 'Cream'], ['e8f1fb', 'Light blue'], ['e6f4ea', 'Light green']];
+  function panPaint(ta, y, btn) {
+    const p = panRead(ta, y), m = p && panPop(btn, 'Background', `<div><small>Behind the panels, where nothing is seen</small><div class="sw">${PAN_COLORS.map(([c, l]) => `<button type="button" class="${c ? '' : 'no'}${p.bg === c ? ' on' : ''}" data-c="${c}" style="${c ? `background:#${c}` : ''}" title="${l}" aria-label="${l}"></button>`).join('')}<input type="color" value="#${p.bg || 'ffffff'}" title="Another color" aria-label="Another color"></div></div>`); if (!m) return;
+    const set = c => { const z = objNow(ta), p1 = z && panRead(ta, z); if (!p1) return; const i = objP.pan; p1.bg = c; panWrite(ta, p1, true); panAgain(ta, p1.f, i); }; m.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) set(b.dataset.c); }); $('input', m).addEventListener('change', e => set(e.target.value.slice(1).toLowerCase()));
+  }
+  function panMenu(ta, y, btn) {      // where the empty panel goes
+    const p = panRead(ta, y), many = isPan(p) && Notes.panLeaves(panHand(p)).length > 1;
+    const cross = (w, l) => `<div class="c"><small>${l}</small><div>${[['up', '↑', 'above'], ['left', '←', 'on the left of'], ['right', '→', 'on the right of'], ['down', '↓', 'below']].map(([s, h, n]) => `<button type="button" class="${s}" data-s="${s}" data-w="${w}" title="Empty panel ${n} ${w ? 'the whole figure' : many ? 'this panel' : 'this picture'}" aria-label="Empty panel ${n} ${w ? 'the whole figure' : many ? 'this panel' : 'this picture'}">${h}</button>`).join('')}<span></span></div></div>`;
+    const m = panPop(btn, 'Where the empty panel goes', (many && objP.pan == null ? '' : cross('', many ? 'Next to this panel' : 'Next to this picture')) + (many ? cross('1', 'Next to all of them') : '')); if (!m) return;
+    m.addEventListener('click', e => { const b = e.target.closest('[data-s]'), z = objNow(ta); if (!b || !z) return; panAddTo(ta, z, b.dataset.s, !!b.dataset.w); }); m.querySelector('button.right').focus({preventScroll: true});
   }
 
   /* ---- the part that is shown. The picture stays whole in the document: only what is seen of it changes */
@@ -3180,7 +3228,7 @@ ${Links.CSS}`;
   async function picCropNow() {
     const ta = $('#dx-text', D.host); if (!ta || !D.can || !edMode()) return; const now = objNow(ta), at = now ? null : imgAt(ta), src = id => `${base()}/${q(D.id)}/images/${id}`, doc = D.id;
     const fig = now && !now.pic ? now : at && ta.rich && !picAt(ta, at.from)?.bare ? thingNow(ta, 'fig') : null, P = fig && panRead(ta, fig), i = objP.pan ?? 0, live = () => D.id === doc && ta.isConnected; objOff();
-    if (P?.P.length > 1) { const s = P.P[i], c = await cropBox(src(/img:(\w+)/.exec(s)[1]), Notes.picCrop(s)); if (c === undefined || !live()) return; const p = panRead(ta, {f: P.f, t: P.t}); if (p?.P[i] !== s) return; p.P[i] = s.replace(/\{[^{}\n]*\}$/, '') + (c ? Notes.picMark({w: 100, crop: c}) : ''); panWrite(ta, p); const y = ta.things().find(z => z.kind === 'fig' && z.f <= P.f && P.f <= z.t); if (y) { objPop(ta, y, i); setTimeout(objSoon, 120); } return; }
+    if (isPan(P)) { const s = P.P[i], c = await cropBox(src(/img:(\w+)/.exec(s)[1]), Notes.picCrop(s)); if (c === undefined || !live()) return; const p = panRead(ta, {f: P.f, t: P.t}); if (p?.P[i] !== s) return; panSet(p, i, s.replace(/\{[^{}\n]*\}$/, '') + (c ? Notes.picMark({w: 100, crop: c}) : '')); { const z = panHas(p)[i]; if (z) z.a = 0; } panWrite(ta, p); const y = ta.things().find(z => z.kind === 'fig' && z.f <= P.f && P.f <= z.t); if (y) { objPop(ta, y, i); setTimeout(objSoon, 120); } return; }
     const x = now?.pic || (at && picAt(ta, at.from)); if (!x) return; const w0 = picPct(ta, x), s0 = ta.value.slice(x.f, x.t), c = await cropBox(src(x.id), x.o.crop); if (c === undefined || !live()) return;
     if (ta.value.slice(x.f, x.t) !== s0) return toast('The text changed in the meantime: open Crop again.', 'info');
     const f = picWrite(ta, x, {...x.o, crop: c, w: Math.max(x.o.fl === 'in' ? 2 : 5, Math.min(100, Math.round(w0 * (c?.[2] || 100) / (x.o.crop?.[2] || 100))))}); tblTools(); if (ta.rich) picShow(ta, f);      // what is left keeps its size
@@ -3222,8 +3270,17 @@ ${Links.CSS}`;
     const pans = n.closest('.dx-r-pans'), at = ta.placeOf(pans || n), pic = pans ? null : picAt(ta, at), th = !pic || (pic.bare && pic.o.fl !== 'in') ? ta.things().find(y => y.kind === 'fig' && y.f <= at && at <= y.t) : null, x = th ? {...th, pic} : pic && {kind: 'fig', f: pic.ls, t: pic.le, cap: null, loose: true, pic}; if (!x) return;
     const fl = pic?.o.fl || '', v0 = ta.value, r0 = n.getBoundingClientRect(); let on = false, ghost, line, B, spot = null, last = e, tick = 0;
     const show = (l, t, w, h, box) => { line.hidden = false; line.className = 'dx-mvl' + (box ? ' box' : ''); line.style.cssText = `left:${l}px;top:${t}px;width:${w}px;height:${h}px`; }, skip = p => { const a = ta.atomAt(p, p); return a ? a.f : p; };
+    // over an empty panel, or near a side of another picture: it becomes a panel there
+    const onPic = ev => {
+      const o = document.elementsFromPoint(ev.clientX, ev.clientY).map(y => y.closest('.dx-slot, .dx-crp, .dx-fit, .dx-r-img')).find(y => y && ta.contains(y)); if (!o || o === n || o.contains(n)) return false; const P = o.closest('.dx-r-pans'), at2 = ta.placeOf(P || o), y = figAt(ta, at2), q1 = !P && picAt(ta, at2); if (!y || (!P && (!q1.bare || q1.o.fl === 'in')) || (!P && pic && pic.f === q1.f)) return false; const mine = !!P && P === pans, r = o.getBoundingClientRect(); if (P && !mine && pans && y.f === x.f) return false;
+      if (o.matches('.dx-slot')) { spot = {pan: {at: y.f, slot: +o.dataset.slot}}; show(r.left, r.top, r.width, r.height, true); return true; }
+      const pi = P ? +(o.dataset.pan ?? $('[data-pan]', o)?.dataset.pan) : 0, u = (ev.clientX - r.left) / r.width, w = (ev.clientY - r.top) / r.height, [k, s] = [[u, 'left'], [1 - u, 'right'], [w, 'up'], [1 - w, 'down']].sort((a, b) => a[0] - b[0])[0];
+      if (k > .3) { if (!mine) return false; spot = {pan: {at: y.f, pan: pi, swap: true}}; show(r.left, r.top, r.width, r.height, true); return true; }
+      spot = {pan: {at: y.f, pan: pi, side: s}}; show(s === 'right' ? r.right - r.width * .3 : r.left, s === 'down' ? r.bottom - r.height * .3 : r.top, s === 'left' || s === 'right' ? r.width * .3 : r.width, s === 'up' || s === 'down' ? r.height * .3 : r.height, true); return true;
+    };
     const find = ev => {
-      const R = ta.getBoundingClientRect(), cx = Math.min(R.right - 3, Math.max(R.left + 3, ev.clientX)), p = ta.posAt(cx, ev.clientY); spot = null; line.hidden = true; const s = ta.lineOf(p), txt = v0.slice(s.f, s.t);
+      const R = ta.getBoundingClientRect(), cx = Math.min(R.right - 3, Math.max(R.left + 3, ev.clientX)), p = ta.posAt(cx, ev.clientY); spot = null; line.hidden = true;
+      if (onPic(ev)) return; const s = ta.lineOf(p), txt = v0.slice(s.f, s.t);
       if (fl === 'in') { let q0 = skip(p); if (!txt.trim()) { const y = B.filter(z => isPara(v0.slice(z.f, z.t)) && !B.pics.some(w => w >= z.f && w <= z.t)), a = y.find(z => z.f > p), c = y.filter(z => z.t < p).pop(), k = a && (!c || a.f - p <= p - c.t) ? a.f : c?.t; if (k == null) return; q0 = k; }      // an empty line is not a place among the words: the nearest paragraph is
         const l0 = ta.lineOf(q0), s0 = v0.slice(l0.f, l0.t); q0 = Math.max(q0, l0.f + /^\s*(?:#{1,6}\s+|>\s?|(?:[-*+]|\d+[.)])\s+)?(?:\{(?:left|center|right|justify)\})?/.exec(s0)[0].length); if (/^<!--/.test(txt) || (/^\s*\|/.test(txt) && !ta.cell(q0)) || (q0 >= pic.f && q0 <= pic.t)) return; const c = ta.spot(q0); spot = {to: {at: q0, in: true}}; return show(c.left - 1, c.top, 3, c.bottom - c.top); }
       let b = B.find(y => y.f <= p && p <= y.t); if (!b) { const next = B.find(y => y.f > p), prev = B.filter(y => y.t < p).pop(); b = next && (!prev || ta.spot(next.f).top - ev.clientY < ev.clientY - ta.spot(prev.t).bottom) ? next : prev; } if (!b) return; const top = ta.spot(b.f).top, low = ta.spot(b.t).bottom;
@@ -3236,7 +3293,7 @@ ${Links.CSS}`;
     };
     const move = ev => { last = ev; if (!on) { if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 6) return; on = true; objOff(); capChipOff(); B = picBlocks(ta); B.pics = ta.things().map(y => y.f); document.body.classList.add('dx-moving'); ghost = document.createElement('div'); ghost.className = 'dx-mvg'; ghost.innerHTML = `<img alt="" src="${esc((n.tagName === 'IMG' ? n : n.firstElementChild).src)}">`; line = document.createElement('div'); line.hidden = true; document.body.append(ghost, line); tick = setInterval(() => { const sc = scroller(), top = Math.max(0, $('#dx-stick', D.host)?.getBoundingClientRect().bottom || 0), y = last.clientY, d = y < top + 40 ? y - top - 40 : y > innerHeight - 45 ? y - innerHeight + 45 : 0; if (d) { sc.scrollTop += Math.max(-24, Math.min(24, d / 2)); find(last); } }, 30); } ev.preventDefault(); ghost.style.left = ev.clientX + 12 + 'px'; ghost.style.top = ev.clientY + 12 + 'px'; find(ev); };
     const end = ok => { document.removeEventListener('mousemove', move, true); document.removeEventListener('mouseup', up, true); window.removeEventListener('keydown', esc_, true); clearInterval(tick); if (!on) return; document.body.classList.remove('dx-moving'); ghost.remove(); line.remove(); const quiet = ev => { ev.stopPropagation(); ev.preventDefault(); }; window.addEventListener('click', quiet, {capture: true, once: true}); setTimeout(() => window.removeEventListener('click', quiet, true), 50);
-      if (!ok || !spot || ta.value !== v0 || !ta.isConnected) return; const f = picMove(ta, x, spot.to, spot.o); if (f != null && pic) picShow(ta, f); };
+      if (!ok || !spot || ta.value !== v0 || !ta.isConnected) return; if (spot.pan) return panDrop(ta, {x, i: pans ? +n.dataset.pan : null}, spot.pan); const f = picMove(ta, x, spot.to, spot.o); if (f != null && pic) picShow(ta, f); };
     const up = () => end(true), esc_ = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); end(false); } }; document.addEventListener('mousemove', move, true); document.addEventListener('mouseup', up, true); window.addEventListener('keydown', esc_, true);
   }
   function tableNote(ta, x) {      // the line under the table that begins with "Note." (links.js: NOTED)
@@ -3310,7 +3367,7 @@ ${Links.CSS}`;
   const imgAt = ta => { const v = ta.value, p = ta.selectionStart, ls = v.lastIndexOf('\n', p - 1) + 1, le = v.indexOf('\n', p), m = [...v.slice(ls, le < 0 ? v.length : le).matchAll(/!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(\{\d{1,3}%[^{}\n]{0,60}\})?/g)], x = m.find(y => p - ls >= y.index && p - ls <= y.index + y[0].length) || m[0]; return x ? {at: ls + x.index + x[0].length - (x[1] || '').length, old: x[1] || '', from: ls + x.index, id: /img:(\w+)/.exec(x[0])[1]} : null; };
   function imgWidth(w) {
     const ta = $('#dx-text', D.host), x = ta && D.can && imgAt(ta); if (!x) return;
-    { const v = ta.value, f = v.lastIndexOf('\n', x.from - 1) + 1, e = v.indexOf('\n', x.from), p = panRead(ta, {f, t: e < 0 ? v.length : e}); if (p?.P.length > 1) { p.w = w === 100 ? 0 : Math.max(20, w) * !!w; return panWrite(ta, p); } }
+    { const v = ta.value, f = v.lastIndexOf('\n', x.from - 1) + 1, e = v.indexOf('\n', x.from), p = panRead(ta, {f, t: e < 0 ? v.length : e}); if (isPan(p)) { p.w = w === 100 ? 0 : Math.max(20, w) * !!w; return panWrite(ta, p); } }
     if (!w && isDg(x.id)) return void fetch(`${base()}/${q(D.id)}/images/${x.id}`).then(r => r.arrayBuffer()).then(b => { const d = Diagram.read(b), y = d && ta.isConnected && imgAt(ta); if (y?.id === x.id) imgWidth(Diagram.percent(Diagram.svg(d).w)); }).catch(() => {});      // it is saved larger than it is, to be sharp
     const y = picAt(ta, x.from), o = {...y.o}; o.w = w; if (!w && (o.fl || o.crop)) { const n = ta.rich && ta.picNode(y.f), g = n && (n.tagName === 'IMG' ? n : n.firstElementChild); o.w = g?.naturalWidth ? Math.max(1, Math.min(100, Math.round(g.naturalWidth * (o.crop ? o.crop[2] / 100 : 1) / lineOfPic(n).css * 100))) : 40; }
     picWrite(ta, y, o); tblTools();
@@ -3870,22 +3927,91 @@ ${Links.CSS}`;
   const PAN_ONE = () => new RegExp(Notes.PIC_SRC, 'g');
   const cropOnly = y => { const c = Notes.picCrop(y); return y.replace(/\{\d{1,3}%[^{}\n]{0,60}\}$/, '') + (c ? Notes.picMark({w: 100, crop: c}) : ''); };      // a panel has the width of its place
   // the figure of a line, in its pieces; a picture by itself is a figure with one panel
+  // T: the panels put by hand (notes.js: panTree); there each picture has what is written of it (s)
+  function panParse(m, f = 0) { const P = m[1].match(PAN_ONE()).map(cropOnly), T = /^[hv]/.test(m[3] || '') ? Notes.panTree(m[3], P.length) : null; if (T) for (const y of Notes.panLeaves(T)) if (y.k === 'p') y.s = P[y.i]; return {f: f + m.index, t: f + m.index + m[0].length, P, let: m[2], n: T ? 0 : +m[3] || 0, w: +m[4] || 0, bg: m[5] || '', T}; }
   function panRead(ta, x) {
-    const s = ta.value.slice(x.f, x.t), m = new RegExp(Notes.PAN_SRC).exec(s); if (m) return {f: x.f + m.index, t: x.f + m.index + m[0].length, P: m[1].match(PAN_ONE()).map(cropOnly), let: m[2], n: +m[3] || 0, w: +m[4] || 0};
-    const o = PAN_ONE().exec(s); return o ? {f: x.f + o.index, t: x.f + o.index + o[0].length, P: [cropOnly(o[0])], let: 'A', n: 0, w: 0} : null;
+    const s = seen(ta, x.f, x.t), m = new RegExp(Notes.PAN_SRC).exec(s); if (m) return panParse(m, x.f);
+    const o = PAN_ONE().exec(s); return o ? {f: x.f + o.index, t: x.f + o.index + o[0].length, P: [cropOnly(o[0])], let: 'A', n: 0, w: 0, T: null} : null;
   }
-  const panText = p => p.P.length < 2 ? p.P[0] : `${p.P.join(' ')} {panels:${p.let}${p.n ? ' ' + p.n : ''}${p.w ? ` ${p.w}%` : ''}}`;
-  function panWrite(ta, p) { const s = panText(p), was = ta.value.slice(p.f, p.t); let a = 0, b = 0; while (a < s.length && a < was.length && s[a] === was[a]) a++; while (b < s.length - a && b < was.length - a && s[s.length - 1 - b] === was[was.length - 1 - b]) b++; if (s === was) return; put(ta, [{at: p.f + a, del: was.length - a - b, ins: s.slice(a, s.length - b)}], p.f + s.length); tblTools(); paintSideSoon(); }
-  function pickPanels(at = null) {      // at: added to the figure that begins there; otherwise a new one at the cursor
+  const isPan = p => !!p && (p.P.length > 1 || !!p.T), panHas = p => p.T ? Notes.panLeaves(p.T).filter(y => y.k === 'p') : [], panSet = (p, i, s) => { p.P[i] = s; const y = panHas(p)[i]; if (y) y.s = s; };
+  function panText(p) {
+    if (p.T) { p.T = Notes.panTidy(p.T); const L = panHas(p); p.P = L.map(y => y.s); if (!p.T.c) p.T = null; }
+    if (p.bg && !p.T && p.P.length > 1) panHand(p);
+    if (p.P.length < 2 && !p.T) return p.P[0] ? p.P[0].replace(/\{[^{}\n]*\}$/, '') + (p.w || Notes.picCrop(p.P[0]) ? Notes.picMark({w: p.w || 100, crop: Notes.picCrop(p.P[0])}) : '') : '';
+    return `${p.P.join(' ')} {panels:${p.let}${p.T ? ' ' + Notes.panStr(p.T) : p.n ? ' ' + p.n : ''}${p.w ? ` ${p.w}%` : ''}${p.bg ? ' c' + p.bg : ''}}`;
+  }
+  const panAsp = p => p.P.map(s => Math.min(8, Math.max(.15, Notes.cropAsp(/img:(\w+)/.exec(s)[1], Notes.picCrop(s))))), panFit = p => Notes.panFit(p.T, panAsp(p), p.let === 'none' ? 0 : Notes.PAN_LET);
+  function panHand(p) {      // from rows to panels that can be put anywhere
+    if (p.T) return p.T; const R = p.P.length < 2 ? [[{i: 0}]] : Notes.panelRows(panAsp(p), p.n); let i = 0; p.T = Notes.panTidy({k: 'v', c: R.map(l => ({k: 'h', c: l.map(y => y.i < 0 ? {k: 'o', a: y.a} : {k: 'p', a: 0, i, s: p.P[i++]})}))}); p.n = 0; return p.T;
+  }
+  const panUp = (t, z) => { for (const y of t.c || []) { if (y === z) return t; const u = panUp(y, z); if (u) return u; } return null; };
+  function panAdd(p, at, side, leaf) {      // a piece next to another one (at: null: next to all of them)
+    panHand(p); const k = side === 'left' || side === 'right' ? 'h' : 'v', first = side === 'left' || side === 'up', z = at || p.T, u = z === p.T ? null : panUp(p.T, z);
+    if (u?.k === k) u.c.splice(u.c.indexOf(z) + (first ? 0 : 1), 0, leaf); else { const y = {k, c: first ? [leaf, z] : [z, leaf]}; if (u) u.c[u.c.indexOf(z)] = y; else p.T = y; } p.T = Notes.panTidy(p.T);
+  }
+  function panOut(p, z) {      // a piece goes away, and the others take its room; the last one keeps the size it had
+    if (p.P.length < 2 && !p.T) return; panHand(p); const u = panUp(p.T, z); if (!u) return; const o = Notes.panLeaves(p.T).filter(y => y !== z); let w = 0; if (o.length === 1) { Notes.panBoxes(panFit(p), 600); w = o[0].W / 600; }
+    u.c.splice(u.c.indexOf(z), 1); p.T = Notes.panTidy(p.T); if (w) p.w = Math.max(5, Math.round((p.w || 100) * w)) % 100;
+  }
+  // a piece takes another size, and what is in it with it
+  function panSize(t, W, H, L) { if (!t.c) { t.a = Math.min(20, Math.max(.05, W / Math.max(20, H - L))); return; } const g = Notes.PAN_GAP * (t.c.length - 1); if (t.k === 'h') { const k = (W - g) / (t.W - g); for (const y of t.c) panSize(y, y.W * k, H, L); } else { const k = (H - g) / (t.H - g); for (const y of t.c) panSize(y, W, y.H * k, L); } }
+  const PAN_MOST = 24, SLOT_IN = '<b>+</b><small>Click to add a picture, or drag one here</small><i title="Remove this empty panel">✕</i>';
+  function panAddTo(ta, y, side, whole) {      // an empty panel, from the bar
+    const w0 = y.pic ? picPct(ta, y.pic) : 0, p = panRead(ta, y); if (!p) return; const i = objP.pan ?? 0; panHand(p); if (Notes.panLeaves(p.T).length >= PAN_MOST) return toast('This figure has too many panels already.', 'info');
+    if (w0) { const w = Math.min(100, side === 'left' || side === 'right' ? w0 * 2 : w0); p.w = w >= 100 ? 0 : Math.max(20, w); } panAdd(p, whole ? null : panHas(p)[i] || p.T, side, {k: 'o', a: 0}); objOff(); panWrite(ta, p, true); const z = figAt(ta, p.f); if (z) { objPop(ta, z, null); setTimeout(objSoon, 120); }
+  }
+  const figAt = (ta, f) => ta.things().find(z => z.kind === 'fig' && z.f <= f && f <= z.t) || null;
+  const picFile = async f => { const name = (f.name || 'picture').replace(/\.[^.]+$/, '').replace(/[\[\]()\n]/g, ' ').trim().slice(0, 60) || 'picture', r = await postImage(name, await shrink(f)); absorb(r); return `![${name}](img:${r.image})`; };
+  function slotOf(ta, n) { const x = figAt(ta, ta.placeOf(n.closest('.dx-r-pans'))), p = x && panRead(ta, x), z = p?.T && Notes.panLeaves(p.T).filter(y => y.k === 'o')[+n.dataset.slot]; return z ? {x, p, z} : null; }
+  async function slotFill(ta, n, files) {      // more pictures than one: the next empty panels too, and then new ones after them
+    const F = [...files].filter(f => f.type.startsWith('image/')), s = slotOf(ta, n); if (!F.length || !s) return; const was = ta.value.slice(s.p.f, s.p.t), k = +n.dataset.slot, doc = D.id, at = s.p.f; n.classList.add('busy');
+    try {
+      const P = []; for (const f of F) P.push(await picFile(f)); if (D.id !== doc) return; const t2 = $('#dx-text', D.host), v = t2?.rich ? t2.value : ''; let f = v.slice(at, at + was.length) === was ? at : v.indexOf(was); const x = f >= 0 && figAt(t2, f), p = x && panRead(t2, x); if (!p?.T) { paintSide(); return toast('The empty panel is not there any more: the picture is in the Pictures tab.', 'info', 6000); }
+      let last = null; for (const s1 of P) { const O = Notes.panLeaves(p.T).filter(y => y.k === 'o'), z = last ? O[0] : O[k]; if (z) { z.k = 'p'; z.s = s1; last = z; } else { last = {k: 'p', a: 0, s: s1, i: 0}; panAdd(p, panHas(p).at(-1), 'right', last); } } panWrite(t2, p, true); paintSide();
+    } catch (err) { toast(err.message, 'error'); } finally { n.classList.remove('busy'); }
+  }
+  function slotClick(e) {
+    const n = e.target.closest?.('.dx-slot'), ta = n && inTx(n) ? theTx(n) : null; if (!ta?.rich || !D.can || !edMode() || ta.held()) return false; objOff();
+    if (e.target.closest('i')) { const s = slotOf(ta, n); if (s) { panOut(s.p, s.z); panWrite(ta, s.p, true); } return true; }
+    const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = 'image/jpeg,image/png,image/gif,image/webp'; i.onchange = () => slotFill(ta, n, i.files); i.click(); return true;
+  }
+  // a picture dragged onto an empty panel, or to a side of another picture. src: {x, i: which panel}; to: {at: the figure, slot | pan and side, or swap}
+  function panDrop(ta, src, to) {
+    const x = src.x, y = figAt(ta, to.at), p = y && panRead(ta, y); if (!p) return; const many = src.i != null, same = many && y.f === x.f; const w0 = !isPan(p) ? picPct(ta, picAt(ta, p.f)) : 0; panHand(p); const T = Notes.panLeaves(p.T), z = to.slot != null ? T.filter(k => k.k === 'o')[to.slot] : panHas(p)[to.pan]; if (!z) return;
+    if (to.slot == null && !to.swap && !same && T.length >= PAN_MOST) return toast('This figure has too many panels already.', 'info');
+    const put1 = s => { if (to.slot != null) { z.k = 'p'; z.s = s; return z; } const l = {k: 'p', a: 0, s}; panAdd(p, z, to.side, l); if (w0) { const w = Math.min(100, /left|right/.test(to.side) ? w0 * 2 : w0); p.w = w >= 100 ? 0 : Math.max(20, w); } return l; };
+    if (same) { const a = panHas(p)[src.i]; if (!a || a === z) return; if (to.swap) { [a.s, z.s] = [z.s, a.s]; a.a = z.a = 0; } else { put1(a.s); panOut(p, a); } return panWrite(ta, p, true); }
+    const v = ta.value, ed = []; let num = null, said = '';
+    if (many) { const q0 = panRead(ta, x); panHand(q0); const a = panHas(q0)[src.i]; if (!a) return; const s = a.s; panOut(q0, a); ed.push({at: q0.f, del: q0.t - q0.f, ins: panText(q0)}); put1(s); }
+    else {
+      const P = x.pic, l = put1(cropOnly(v.slice(P.f, P.t)));
+      if (x.loose || x.own) { const sp = /\s/.test(v[P.f - 1] || ' ') && v[P.t] === ' ' ? 1 : 0; ed.push({at: P.f, del: P.t - P.f + sp, ins: ''}); }
+      else {
+        const c = x.cap, a = c ? Math.min(x.f, c[0]) : x.f, b = c ? Math.max(x.t, c[1]) : x.t, n = /^\n{0,2}/.exec(v.slice(b))[0].length, m = n ? 0 : /\n{0,2}$/.exec(v.slice(0, a))[0].length; ed.push({at: a - m, del: b + n - a + m, ins: ''});
+        if (c) {      // its caption goes with it: the caption of the figure, or some more words in the one that is there
+          const raw = v.slice(...c), s = raw.replace(AL_MARK, '').trim(), lab = Links.capOf(raw, true)?.label, k = lab ? s.indexOf(lab) : -1;
+          if (!y.cap) ed.push({at: y.t, del: 0, ins: '\n\n' + raw});
+          else {
+            let more = k < 0 ? s : s.slice(k + lab.length).replace(/^[\s.:|\u2013\u2014\-]+/, ''); if (k > 0 && s.slice(0, k).includes('**')) more = /^\s*\*\*/.test(more) ? more.replace(/^\s*\*\*[\s.:|]*/, '') : '**' + more; more = more.replace(/^\*\*\s*\*\*\s*/, '').trim();
+            const i = panHas(p).indexOf(l), L = p.let === 'none' ? '' : `(${String.fromCharCode((p.let === 'a' ? 97 : 65) + i)}) `; if (more) ed.push({at: y.own ? y.t : y.cap[1], del: 0, ins: ` ${L}${more}`});
+            if (numOn()) { const at = (hasTabs(D.R) ? curTab().s : 0) + c[0], {M} = numGroups(D.R.F.text); for (const [g, G] of M) { const o = G.find(q1 => q1.l === at); if (o && G.every((q1, j) => q1.n === j + 1)) num = {k: g, n: o.n}; } } said = 'Its caption is now part of the caption of the figure.';
+          }
+        }
+      }
+    }
+    const s = panText(p), al = AL_MARK.test(v.slice(y.f, y.t)) || !w0 ? '' : '{center}'; ed.push({at: p.f, del: p.t - p.f, ins: al + s}); ed.sort((a, b) => a.at - b.at || a.del - b.del); const f = p.f + ed.filter(k => k.at < p.f).reduce((t, k) => t + k.ins.length - k.del, 0) + al.length;
+    put(ta, ed, f + s.length); const r = num ? renumber([num.k], {all: true, gone: [num]}) : null; if (r) numKeep(); else if (x.cap) numSoon(true, 0); paintSideSoon(); autoSoon(0); tblTools(); if (said) toast(said + (r?.lost ? ` ${r.lost} mention${r.lost === 1 ? '' : 's'} of it in the text ${r.lost === 1 ? 'is' : 'are'} now “?”.` : ''), 'info', 6000);
+  }
+  function panWrite(ta, p, mid) { const line = ta.value.slice(ta.value.lastIndexOf('\n', p.f - 1) + 1, p.f), al = mid && !line.trim() && (p.w || p.P.length > 1 || p.T) ? '{center}' : '', s = al + panText(p), was = ta.value.slice(p.f, p.t); let a = 0, b = 0; while (a < s.length && a < was.length && s[a] === was[a]) a++; while (b < s.length - a && b < was.length - a && s[s.length - 1 - b] === was[was.length - 1 - b]) b++; if (s === was) return; if (!mineAt(ta, p.f + a, p.t - b)) a = b = 0; put(ta, [{at: p.f + a, del: was.length - a - b, ins: s.slice(a, s.length - b)}], p.f + s.length); tblTools(); paintSideSoon(); }
+  function pickPanels() {      // a new one at the cursor; others are added from the bar of the figure
     const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = 'image/jpeg,image/png,image/gif,image/webp';
     i.onchange = async () => {
       const F = [...i.files], ta = $('#dx-text', D.host); if (!F.length || !ta || !D.can) return; if (!edMode()) return toast('Switch to Edit to insert pictures.');
-      if (at == null && F.length < 2) { toast('Choose two or more pictures at once for a figure with panels. With one, use “+ Panel” in the bar of a picture.', 'info', 7000); return insertImage(F[0]); }
-      if (at == null) F.sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
+      if (F.length < 2) { toast('Choose two or more pictures at once for a figure with panels. With one, use “+ Panel” in the bar of a picture.', 'info', 7000); return insertImage(F[0]); }
+      F.sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
       try {
-        const P = []; for (const f of F) { const name = (f.name || 'picture').replace(/\.[^.]+$/, '').replace(/[\[\]()\n]/g, ' ').trim().slice(0, 60) || 'picture', r = await postImage(name, await shrink(f)); absorb(r); P.push(`![${name}](img:${r.image})`); }
+        const P = []; for (const f of F) P.push(await picFile(f));
         const ta2 = $('#dx-text', D.host); if (!ta2?.isConnected) return;
-        if (at != null) { const x = ta2.things?.().find(y => y.kind === 'fig' && y.f <= at && at <= y.t), p = x && panRead(ta2, x); if (!p) return toast('The figure is not there any more: the pictures are in the Pictures tab.', 'info'); p.P.push(...P); panWrite(ta2, p); objOff(); return toast(P.length > 1 ? 'Panels added.' : 'Panel added.'); }
         let e = ta2.selectionEnd; const T = Clip.tableAt(ta2.value, e); if (T) e = T.end; else { const nl = ta2.value.indexOf('\n', e); e = nl < 0 ? ta2.value.length : nl; }
         const v = ta2.value, pre = !v.slice(0, e).trim() || v.slice(0, e).endsWith('\n\n') ? '' : v[e - 1] === '\n' ? '\n' : '\n\n', post = /^\n[ \t]*(\n|$)/.test(v.slice(e)) ? '' : '\n\n', s = '{center}' + P.join(' ') + ' {panels:A}'; put(ta2, [{at: e, del: 0, ins: pre + s + post}], e + pre.length + s.length); paintSide(); toast('Figure added.');
         if (ta2.rich) { const x = ta2.things().find(y => y.kind === 'fig' && y.f === e + pre.length); if (x) capForm(ta2, x, {keep: ta2.selectionStart, auto: true}); }
@@ -3911,7 +4037,7 @@ ${Links.CSS}`;
     if (!ok) return;
     try {
       if (inUse && ta) {      // take the picture out of the text first (one edit, can be undone)
-        const v = D.R.F.text; let out = v.replace(re, '').replace(/\n{3,}/g, '\n\n');
+        const v = D.R.F.text; let out = v.replace(new RegExp(Notes.PAN_SRC, 'g'), (...a) => { if (!a[0].includes(`img:${id}`)) return a[0]; const p = panParse(Object.assign([a[0], a[1], a[2], a[3], a[4], a[5]], {index: 0})); if (p.T) for (const z of panHas(p)) { if (z.s.includes(`img:${id}`)) { z.k = 'o'; delete z.s; } } else p.P = p.P.filter(s => !s.includes(`img:${id}`)); return p.T ? panHas(p).length ? panText(p) : '' : p.P.length ? panText(p) : ''; }).replace(re, '').replace(/\n{3,}/g, '\n\n');
         if (out !== v) { editFull(out); ta.value = D.R.B.text; autosize(ta); paintMirror(); }
       }
       absorb(await api(`${base()}/${q(D.id)}/images/${id}`, {method: 'DELETE'})); paintSide(); paintMirror();
@@ -4307,6 +4433,7 @@ ${Links.CSS}`;
   function showSug(a, b) {      // the box says again what the document and its suggestions say; a, b: the cursor, as kept by keepAt
     const ta = $('#dx-text', D.host); if (!ta?.rich || D.mode !== 'suggest') return;
     const C = ta.comp = D.C = composite(); D.items = C.items; const x = a && findAt(C, a), y = b ? findAt(C, b) : x; ta.show(C.text, C.struck, x ?? null, y ?? null); richMarks(ta); D.sel = selection();
+    $$('.dx-r-img, .dx-r-pans', ta).forEach(n => { const p = ta.placeOf(n.closest('.dx-r-pans') || n); n.classList.toggle('dx-cut', !n.parentElement.closest('.dx-r-pans') && C.struck.some(([f, t]) => f <= p && p < t)); });      // a picture that a suggestion takes away
   }
   const foreign = () => toast('That text is somebody else\'s suggestion: accept or reject it first.');
   // ed: [{at, del, ins}] in order, places of the box before the change
@@ -4382,6 +4509,8 @@ ${Links.CSS}`;
       const o = B.off[at], ls = B.text.lastIndexOf('\n', o - 1) + 1, nl = B.text.indexOf('\n', B.off[end]), le = nl < 0 ? B.text.length : nl, was = B.text.slice(ls, nl < 0 || nl > le ? le : nl), will = B.text.slice(ls, o) + rep + B.text.slice(B.off[end], le);
       if (!was.includes('\n') && !will.includes('\n') && /\(img:/.test(will)) {      // the width, the place or the crop of a picture
         const G = /(?<=\(img:[0-9a-f]{16}\))(?:\{(\d{1,3})%([^{}\n]{0,60})\})?/g, bare = t => t.replace(G, '').replace(AL_MARK, ''), W0 = [...was.matchAll(G)], W1 = [...will.matchAll(G)], k = W1.findIndex((m, i) => m[0] !== W0[i]?.[0]);
+        const PG = new RegExp(Notes.PAN_SRC, 'g'), noFig = t => bare(t).replace(PG, '').replace(new RegExp(Notes.PIC_SRC, 'g'), '').trim(), pm = new RegExp(Notes.PAN_SRC).exec(will);
+        if (pm && pm[0] !== new RegExp(Notes.PAN_SRC).exec(was)?.[0] && noFig(was) === noFig(will)) { const q1 = panParse(pm), e = Notes.panLeaves(q1.T || {c: []}).filter(z => z.k === 'o').length; return {fmt: `figure with ${q1.P.length + e} panels${e ? `, ${e} of them empty` : ''}, put this way`}; }
         if (k >= 0 && bare(was) === bare(will)) { const m = W1[k], y = Notes.picOpt(m[1], m[2]); return {fmt: `picture ${m[1] ? `${m[1]}% wide` : 'at its own size'}${{left: ', on the left with the text around it', right: ', on the right with the text around it', in: ', in the line'}[y.fl] || ''}${y.crop ? ', cropped' : ''}`}; }
       }
       if (!was.includes('\n') && !will.includes('\n') && o - ls <= (PREFIX.exec(was)?.[0].length || 0)) { const x = blockName(was), y = blockName(will); if (x !== y && words(was).trim() === words(will).trim()) return {fmt: listItem(was) && /^[ \t]+\S/.test(will) && !listItem(will) ? 'no bullet or number' : y}; }
@@ -4964,7 +5093,7 @@ ${Links.CSS}`;
       }
     } catch (err) { toast(err.message, 'error'); } finally { D.citing = false; }
   }
-  function onDrop(e) { if (e.dxDone) return; if (inTx(e.target) && paperDrag(e)) return dropPapers(e); const f = [...(e.dataTransfer?.files || [])].find(x => x.type.startsWith('image/')); if (f && inTx(e.target)) { e.dxDone = true; e.preventDefault(); insertImage(f); } }
+  function onDrop(e) { if (e.dxDone) return; if (inTx(e.target) && paperDrag(e)) return dropPapers(e); const f = [...(e.dataTransfer?.files || [])].find(x => x.type.startsWith('image/')); if (f && inTx(e.target)) { e.dxDone = true; e.preventDefault(); const n = e.target.closest?.('.dx-r-pans .dx-slot'), ta = n && theTx(n); if (ta?.rich && D.can && edMode()) return void slotFill(ta, n, e.dataTransfer.files); insertImage(f); } }
   // Tab and Shift + Tab in the text: a tab at the cursor; with some text selected, all its lines move in or out. In a list the item changes level, as rich.js does for one item.
   function tabKey(ta, dir) {
     const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, ed = [], from = v.lastIndexOf('\n', s - 1) + 1, to = e > s && v[e - 1] === '\n' ? e - 1 : e;
@@ -5068,7 +5197,8 @@ ${Links.CSS}`;
       }
     });
     host.addEventListener('keyup', e => { if (inTx(e.target) && /^(Arrow|Home|End|Page)/.test(e.key)) { refsSoon(350); if (!D.pop) citePopup(theTx(e.target)); } });
-    host.addEventListener('click', e => { if (inTx(e.target)) { refsSoon(150); closePop(); linkClick(e); objClick(e); } });
+    host.addEventListener('click', e => { if (inTx(e.target)) { refsSoon(150); closePop(); linkClick(e); if (!slotClick(e)) objClick(e); } });
+    host.addEventListener('mousedown', e => { if (e.target.closest?.('.dx-r-pans .dx-slot')) { e.preventDefault(); e.stopPropagation(); } }, true);
     window.addEventListener('scroll', objSoon, {passive: true, capture: true}); window.addEventListener('resize', objSoon); document.addEventListener('mousedown', e => { if (!e.target.closest?.('#dx-objp') && !inTx(e.target)) objOff(); }, true); document.addEventListener('keydown', e => { if (objP.kind && e.key === 'Escape') { e.stopPropagation(); objOff(); } }, true);
     host.addEventListener('mousedown', picDown, true); host.addEventListener('mousemove', capHover, {passive: true}); document.addEventListener('mousedown', e => { if (!e.target.closest?.('.dx-lktip')) linkTipOff(); }, true); window.addEventListener('scroll', linkTipOff, {passive: true, capture: true}); document.addEventListener('keydown', linkTipOff, true);
     host.addEventListener('beforeinput', onBeforeInput);

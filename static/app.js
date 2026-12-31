@@ -2197,7 +2197,7 @@ function bind() {
   window.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
   window.addEventListener('drop', e => {
     if (!hasFiles(e)) return;
-    e.preventDefault(); dragDepth = 0; $('#drop-overlay').classList.remove('show');
+    e.preventDefault(); dragDepth = 0; $('#drop-overlay').classList.remove('show'); if (e.dxDone) return;      // a picture for a document (docs.js)
     const row = e.target.closest?.('#detail') && state.openId;
     if (row && e.dataTransfer.files.length === 1) uploadAttach(state.openId, e.dataTransfer.files[0]);
     else importPdfs(e.dataTransfer.files);

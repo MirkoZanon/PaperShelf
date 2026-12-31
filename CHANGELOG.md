@@ -2,6 +2,15 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.2 – 2026-12-31
+- **Empty panels where you want them**: click a picture and choose **+ Panel**, then left, right, above or below. Click the empty panel to add a picture, or drag there a file or a picture that is already in the text. In a figure with more panels, the new one can go next to one of them or next to all.
+- **Drag a picture to a side of another one** and the two become a figure with panels. Its caption goes with it. Inside a figure, drag a panel to another place, or onto another panel to swap them.
+- **Resize each panel**: click it and drag its sides. The others make room, so there are no holes. The picture fills its panel, and **Show all** shows all of it if its edges are cut. **Own shapes** goes back.
+- **Arrange**: shows the arrangements that fit your pictures best, from their shapes and sizes. Choose one, then change it as you like.
+- **Background**: the figure is always a rectangle. The space that stays empty can be left blank or have a color.
+- The same in Preview, PDF and Word.
+- Changing the size of a picture in **Suggest** showed the marks of the text around it: fixed.
+
 ## 5.1 – 2026-12-31
 - **Crop pictures**: click a picture and choose **Crop**, or double-click it. Drag the frame, or choose a shape. The rest is kept: open Crop again to bring it back. It works on each panel of a figure too.
 - **Resize by dragging**: drag a corner of the picture. The buttons 25%, 50%, 75% and 100% are still there.
