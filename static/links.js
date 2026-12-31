@@ -6,8 +6,8 @@
 'use strict';
 const Links = (() => {
   const ID = 'dxl-';      // in the page an id has this before it, so it is never one of the app
-  const IX_SRC = '<!-- (contents|list of figures|list of tables)(?: ([1-4]))?(?: without: ([^\\n>]+?))? -->';
-  const IX_NAME = {contents: 'Contents', 'list of figures': 'List of figures', 'list of tables': 'List of tables'};
+  const IX_SRC = '<!-- (contents|list of figures|list of tables|list of abbreviations)(?: ([1-4]))?(?: without: ([^\\n>]+?))? -->';
+  const IX_NAME = {contents: 'Contents', 'list of figures': 'List of figures', 'list of tables': 'List of tables', 'list of abbreviations': 'Abbreviations'};
   const SUPP = '(?:Supplementary|Supplemental|Supplementare|Suppl\\.?|Supp\\.?|Extended[ \\u00a0]Data|Online|Appendix)';
   const KIND = {fig: 'Figures|Figure|Figura|Figs?\\.?|Figg\\.?', tab: 'Tables?|Tabelle|Tabella|Tabs?\\.', box: 'Box(?:es)?', scheme: 'Schemes?', video: 'Videos?|Movies?', audio: 'Audios?', data: 'Datasets?|Data(?:[ \\u00a0]Files?)?', note: 'Notes?', text: 'Texts?', eq: 'Equations?|Eqs?\\.', app: 'Appendix|Appendices'};
   const NAMES = Object.values(KIND).join('|'), kindOf = w => Object.keys(KIND).find(k => new RegExp(`^(?:${KIND[k]})$`, 'i').test(w)) || '';
@@ -78,6 +78,31 @@ const Links = (() => {
     for (const m of s.matchAll(SUPSEC)) put(m.index, m.index + m[0].length, I.secName.get(m[0].toLowerCase().replace(/\u00a0/g, ' ')));
     return hits;
   }
+  /* ---- the abbreviations that a text explains: "event-related potentials (ERPs)" or "ERP (event-related potential)" -> [{abbr, long, at, from}] (places in s). The same rules are in doclinks.py */
+  const isAbbr = w => w.length > 1 && w.length < 12 && /^[\p{L}\p{N}][\p{L}\p{N}\-\/&]*$/u.test(w) && (w.match(/\p{Lu}/gu) || []).length > 1;
+  const oneOf = w => /^[\p{Lu}\p{N}\-]{2,}s$/u.test(w) ? w.slice(0, -1) : w;
+  // the shortest words, up to the end of `t`, that have the letters of w in their order, the first one at the beginning of a word: where they begin, or -1
+  function longOf(t, w) {
+    const L = [...w.toLowerCase()].filter(c => /[\p{L}\p{N}]/u.test(c)), low = t.toLowerCase(); let p = t.length - 1; if (low.length !== t.length) return -1;
+    for (let i = L.length - 1; i >= 0; i--, p--) { while (p >= 0 && (low[p] !== L[i] || (!i && p > 0 && /[\p{L}\p{N}]/u.test(low[p - 1])))) p--; if (p < 0) return -1; }
+    return Math.max(t.lastIndexOf(' ', p + 1), t.lastIndexOf('\u00a0', p + 1)) + 1;
+  }
+  function abbrIn(s) {
+    const out = [];
+    for (const m of s.matchAll(/\(([^()\n]{2,160})\)/g)) {
+      const head = m[1].split(/[;,]/)[0].trim(), at = m.index + 1 + m[1].indexOf(head); let abbr, long, from, pos;
+      if (isAbbr(head)) {
+        const w = oneOf(head), b = s.slice(0, m.index).split(/[|\n()]|[.;:!?](?=\s)/).pop().replace(/\s+$/, ''), k = b.split(/[ \u00a0]+/), t = k.slice(-Math.min(w.length + 5, w.length * 2)).join(' ').trim(), i = longOf(t, w); if (i < 0) continue;
+        abbr = w; long = t.slice(i); pos = at; from = Math.max(0, s.lastIndexOf(long.split(' ')[0], m.index));
+      } else {
+        const p = /([\p{L}\p{N}][\p{L}\p{N}\-\/&]*)[ \u00a0]$/u.exec(s.slice(Math.max(0, m.index - 14), m.index)); if (!p || !isAbbr(p[1]) || longOf(head, oneOf(p[1])) !== 0 || !head.includes(' ') || head.split(' ').length > p[1].length * 2) continue;
+        abbr = oneOf(p[1]); long = head; from = pos = m.index - p[0].length;
+      }
+      if (long.length > abbr.length + 1 && !/[\ue010-\ue012]/.test(long) && !long.split(/[ \u00a0]/).includes(abbr)) out.push({abbr, long: long.replace(/[ \u00a0]+/g, ' '), at: pos, from});
+    }
+    return out;
+  }
+  const byAbbr = L => { const M = new Map(); for (const x of L) if (!M.has(x.abbr)) M.set(x.abbr, {...x, long: /^\p{Ll}\p{Lu}/u.test(x.long) ? x.long : x.long[0].toUpperCase() + x.long.slice(1)}); return [...M.values()].sort((a, b) => { const x = a.abbr.toLowerCase(), y = b.abbr.toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; }); };
   /* ---- numbers that follow the order of the text (docs.js: renumber). The places are those of the text as it is written, with its marks */
   const CAPN = new RegExp(CAP.source, 'id'), REFN = new RegExp(REF.source, 'gid'), MOREN = new RegExp(MORE.source, 'gid'), SHOW = /^\s*(?:\{(?:left|center|right|justify)\}\s*)?(?:\||!\[[^\]\n]*\]\(img:)/, TABLN = /^<!-- tab: .*? -->$/;
   const group = (key, n) => key.slice(0, key.length - n.length);      // fig-, tab-, fig-s…
@@ -175,7 +200,9 @@ const Links = (() => {
       if (p < s.length) out.push(strip(s.slice(p))); n.replaceWith(...out);
     }
     // the lists
+    I.abbr = ixs.some(x => x.dataset.ix === 'list of abbreviations') ? byAbbr([...art.querySelectorAll('p, li, td, th, h1, h2, h3, h4, h5, h6')].filter(e => !e.closest('.dx-refs, .dx-ix, .dx-fns, .dx-gap')).flatMap(e => abbrIn(clean(wordsOf(e, true))))) : [];
     for (const x of ixs) {
+      if (x.dataset.ix === 'list of abbreviations') { x.replaceChildren(); if (!ixHead.has(near(x, 'previousElementSibling'))) x.appendChild(el('div', 'dx-ixh', IX_NAME[x.dataset.ix])); if (!I.abbr.length) x.classList.add('none'); for (const y of I.abbr) { const d = el('div', 'dx-abr'); d.append(el('b', '', y.abbr), el('span', '', y.long)); x.appendChild(d); } continue; }
       const k = x.dataset.ix, own = ixHead.has(near(x, 'previousElementSibling')), L = list(I, k, x.dataset.n, x.dataset.off);
       x.replaceChildren(); if (!own) x.appendChild(el('div', 'dx-ixh', IX_NAME[k])); if (!L.length) { x.classList.add('none'); continue; }
       for (const y of L) { const a = link(y.id, `dx-ixe l${y.lvl || 0}`), t = el('span', 't'); if (y.label) t.append(el('b', '', y.label + '.'), y.text ? ' ' + y.text : ''); else t.textContent = y.text; const n = el('span', 'n'); n.dataset.p = y.id; a.append(t, el('i', 'd'), n); x.appendChild(a); }
@@ -193,9 +220,9 @@ const Links = (() => {
 .dx-prev.cap-band .dx-cap.cu,.dx-prev.cap-band .dx-cap.co{background:var(--dx-capb,#eef1f3);padding:.45em .7em;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .dx-prev{--dx-fg:1.9em} .dx-prev.gap-l{--dx-fg:3em} .dx-prev.gap-xl{--dx-fg:4.5em} .dx-prev:not(.gap-no) .dx-ft.dx-ft{margin-top:var(--dx-fg)} .dx-prev:not(.gap-no) .dx-fb.dx-fb{margin-bottom:var(--dx-fg)} .dx-prev:not(.gap-no):not(.cap-text) .dx-cap.dx-ft{margin-top:calc(var(--dx-fg)*1.15)} .dx-prev:not(.gap-no):not(.cap-text) .dx-cap.dx-fb{margin-bottom:calc(var(--dx-fg)*1.15)}
 .dx-prev:not(.gap-no) .dx-tbl.dx-ft table{margin-top:0} .dx-prev:not(.gap-no) .dx-tbl.dx-fb table{margin-bottom:0} .dx-prev:not(.gap-no) .dx-ft>.dx-img:first-child{margin-top:0}`;
-  const CSS = CAP_CSS + Maths.CSS + ` .dx-xr,.dx-xu,.dx-ixe{text-decoration:none} .dx-ix{margin:0 0 1.2em} .dx-ix.none{display:none} .dx-ixh{font-weight:bold;font-size:1.25em;margin:0 0 .5em;break-after:avoid}
+  const CSS = CAP_CSS + Maths.CSS + ` .dx-xr,.dx-xu,.dx-ixe{text-decoration:none} .dx-ix{margin:0 0 1.2em} .dx-ix.none{display:none} .dx-abr{display:flex;margin:.2em 0;text-indent:0;text-align:left;break-inside:avoid} .dx-abr b{flex:0 0 7em} .dx-abr span{flex:1 1 auto;min-width:0} .dx-ixh{font-weight:bold;font-size:1.25em;margin:0 0 .5em;break-after:avoid}
 .dx-prev a.dx-ixe{color:inherit} .dx-ixe{display:flex;align-items:baseline;margin:.28em 0;text-indent:0;text-align:left;break-inside:avoid} .dx-ixe .t{flex:0 1 auto;min-width:0} .dx-ixe .t b{font-weight:bold} .dx-ixe .d{flex:1 1 1.5em;min-width:1.5em;margin:0 .4em;border-bottom:1.5px dotted #999} .dx-ixe .n{flex:none;min-width:1.7em;text-align:right}
 .dx-ixe.l1{padding-left:1.4em} .dx-ixe.l2{padding-left:2.8em} .dx-ixe.l3{padding-left:4.2em} .dx-ixe.l4{padding-left:5.6em}`;
   if (typeof document !== 'undefined') { const st = document.createElement('style'); st.textContent = CAP_CSS; document.head.appendChild(st); }      // for Preview without pages
-  return {ID, IX_SRC, IX_NAME, offTabs, offText, list, capOf, captions, mentions, named, typing, apply, fill, urls, CSS, slug};
+  return {ID, IX_SRC, IX_NAME, offTabs, offText, list, capOf, captions, mentions, abbrIn, named, typing, apply, fill, urls, CSS, slug};
 })();

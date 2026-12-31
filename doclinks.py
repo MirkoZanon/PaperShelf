@@ -10,9 +10,9 @@ import re
 import unicodedata
 from urllib.parse import unquote
 
-IX_RE = re.compile(r"^<!-- (contents|list of figures|list of tables)(?: ([1-4]))?(?: without: ([^\n>]+?))? -->[ \t]*$")
+IX_RE = re.compile(r"^<!-- (contents|list of figures|list of tables|list of abbreviations)(?: ([1-4]))?(?: without: ([^\n>]+?))? -->[ \t]*$")
 IN_TAB = "\ue030"          # before the text of a tab, between two of these: its name (docexport.tabs_text), when a list leaves some tabs out
-IX_NAME = {"contents": "Contents", "list of figures": "List of figures", "list of tables": "List of tables"}
+IX_NAME = {"contents": "Contents", "list of figures": "List of figures", "list of tables": "List of tables", "list of abbreviations": "Abbreviations"}
 S = "[ \u00a0]"
 SUPP = rf"(?:Supplementary|Supplemental|Supplementare|Suppl\.?|Supp\.?|Extended{S}Data|Online|Appendix)"
 KIND = {"fig": r"Figures|Figure|Figura|Figs?\.?|Figg\.?", "tab": r"Tables?|Tabelle|Tabella|Tabs?\.", "box": r"Box(?:es)?", "scheme": r"Schemes?", "video": r"Videos?|Movies?",
@@ -183,10 +183,59 @@ def index(lines: list, groups: list | None = None, title: bool = True, tabs: lis
     return out
 
 
+_is_abbr = lambda w: 1 < len(w) < 12 and bool(re.fullmatch(r"[^\W_][\w\-/&]*", w)) and "_" not in w and sum(c.isupper() for c in w) > 1
+_one_of = lambda w: w[:-1] if len(w) > 2 and w[-1] == "s" and all(c.isupper() or c.isdigit() or c == "-" for c in w[:-1]) else w
+
+
+def _long_of(t: str, w: str) -> int:
+    """Where the shortest words, up to the end of t, that have the letters of w in their order begin; -1: there are none (the same in links.js: longOf)."""
+    low, p = t.lower(), len(t) - 1
+    if len(low) != len(t):
+        return -1
+    L = [c for c in w.lower() if c.isalnum()]
+    for i in range(len(L) - 1, -1, -1):
+        while p >= 0 and (low[p] != L[i] or (not i and p > 0 and low[p - 1].isalnum())):
+            p -= 1
+        if p < 0:
+            return -1
+        p -= 1
+    return max(t.rfind(" ", 0, p + 2), t.rfind("\u00a0", 0, p + 2)) + 1
+
+
+def abbreviations(lines: list, groups: list | None = None, code=()) -> list:
+    """[(abbreviation, its words)] that the text explains, "event-related potentials (ERPs)" or "ERP (event-related potential)", in alphabetical order. The same rules are in links.js (abbrIn)."""
+    out = {}
+    for i, l in enumerate(lines):
+        if i in code or "(" not in l or "\u2064" in l or l.startswith("<!--"):
+            continue
+        s = plain(re.sub(r"^#{1,6}\s+", "", re.sub("\ue044[^\ue045]*\ue045", "", _MATH.sub("", l))), groups)
+        for m in re.finditer(r"\(([^()\n]{2,160})\)", s):
+            head = re.split(r"[;,]", m.group(1))[0].strip()
+            if _is_abbr(head):
+                ab = _one_of(head)
+                b = re.split(r"[|\n()]|[.;:!?](?=\s)", s[:m.start()])[-1].rstrip()
+                t = " ".join(re.split(r"[ \u00a0]+", b)[-min(len(ab) + 5, len(ab) * 2):]).strip()
+                k = _long_of(t, ab)
+                if k < 0:
+                    continue
+                long = t[k:]
+            else:
+                p = re.search(r"([^\W_][\w\-/&]*)[ \u00a0]$", s[max(0, m.start() - 14):m.start()])
+                if not p or not _is_abbr(p.group(1)) or _long_of(head, _one_of(p.group(1))) != 0 or " " not in head or len(head.split(" ")) > len(p.group(1)) * 2:
+                    continue
+                ab, long = _one_of(p.group(1)), head
+            if len(long) > len(ab) + 1 and ab not in re.split(r"[ \u00a0]", long):
+                long = re.sub(r"[ \u00a0]+", " ", long)
+                out.setdefault(ab, long if long[0].islower() and long[1:2].isupper() else long[0].upper() + long[1:])
+    return sorted(out.items(), key=lambda x: x[0].lower())
+
+
 def entries(ix: dict, m) -> list:
     """[(id, level, label, text)] of the list that an IX_RE match asks for."""
     off = {unquote(x.strip()).strip() for x in (m.group(3) or "").split("|")} if m.group(3) else set()
     keep = lambda x: x[0] not in ix["tabs"] or ix["tabs"][x[0]] not in off
+    if m.group(1) == "list of abbreviations":
+        return []
     if m.group(1) == "contents":
         toc = [x for x in ix["toc"] if keep(x)]
         lo = min([x[1] for x in toc] or [0])          # the first level is that of the headings that are in it
@@ -267,6 +316,11 @@ def markdown(text: str, title: bool = True, links: bool = True) -> str:
     lists = [(i, IX_RE.match(l)) for i, l in enumerate(lines) if IX_RE.match(l)]
     for i, m in lists:
         E = entries(ix, m)
+        if m.group(1) == "list of abbreviations":
+            A = abbreviations(lines, code=ix["code"])
+            head = [] if any(k < i and not "".join(lines[k + 1:i]).strip() for k in ix["own"]) else [f"**{IX_NAME[m.group(1)]}**", ""]
+            lines[i] = "\n".join(head + [f"- **{a}**: {b}" for a, b in A]) if A else ""
+            continue
         name = [] if any(k < i and not "".join(lines[k + 1:i]).strip() for k in ix["own"]) else [f"**{IX_NAME[m.group(1)]}**", ""]
         used |= {x[0] for x in E}
         row = lambda x: (x[2] + ". " if x[2] else "") + x[3]

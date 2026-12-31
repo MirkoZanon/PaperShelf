@@ -169,7 +169,7 @@ const Notes = (() => {
       const h = ln.match(/^(#{1,6})\s+(.*)$/);
       if (h) { fPara(); fList(); const k = Math.min(6, h[1].length + 2), [al, t] = alOf(h[2]); out.push(`<h${k}${al}>${inline(t)}</h${k}>`); continue; }
       if (/^&lt;!-- references --&gt;\s*$/.test(ln)) { fPara(); fList(); out.push('<div class="dx-refhere"></div>'); continue; }      // where the bibliography goes: docs.js puts it there
-      { const x = /^&lt;!-- (contents|list of figures|list of tables)(?: ([1-4]))?(?: without: ([^\n&]+?))? --&gt;\s*$/.exec(ln); if (x) { fPara(); fList(); out.push(`<nav class="dx-ix" data-ix="${x[1]}"${x[2] ? ` data-n="${x[2]}"` : ''}${x[3] ? ` data-off="${x[3].replace(/"/g, '')}"` : ''}></nav>`); continue; } }      // the contents, a list of figures or tables: links.js fills it
+      { const x = /^&lt;!-- (contents|list of figures|list of tables|list of abbreviations)(?: ([1-4]))?(?: without: ([^\n&]+?))? --&gt;\s*$/.exec(ln); if (x) { fPara(); fList(); out.push(`<nav class="dx-ix" data-ix="${x[1]}"${x[2] ? ` data-n="${x[2]}"` : ''}${x[3] ? ` data-off="${x[3].replace(/"/g, '')}"` : ''}></nav>`); continue; } }      // the contents, a list of figures or tables: links.js fills it
       if (/^&lt;!-- page break --&gt;\s*$/.test(ln)) { fPara(); fList(); out.push('<div class="dx-pb"></div>'); continue; }
       if (/^\s*(-{3,}|\*{3,})\s*$/.test(ln)) { fPara(); fList(); out.push('<hr>'); continue; }
       const l = ln.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);

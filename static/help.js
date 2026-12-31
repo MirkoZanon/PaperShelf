@@ -211,6 +211,7 @@ const Help = (() => {
       <h4>Find your way</h4>
       <ul><li><b>Outline</b>, first button of the toolbar: the headings on the left. Click one to go there.</li>
         <li><b>Find and replace</b>, the lens or ${keys(cmd, 'F')}: ${kbd('Enter')} next, ${keys('Shift', 'Enter')} previous, <b>Aa</b> for capital letters. Replace (${isMac() ? keys('⌘', 'Shift', 'H') : keys('Ctrl', 'H')}) changes one at a time or all those in the tab.</li>
+        <li><b>Export ▸ Check before sending</b> lists what is easy to miss: figures never mentioned, missing captions, abbreviations never explained, words left to write, open comments. Click a line to go there.</li>
         <li><b>Tabs</b>: <b>Insert ▸ New tab</b> adds a page to the same document, for a section or a person. Drag a tab to move it, double-click to rename it.</li>
         <li><b>Zoom</b> (<b>− 100% +</b>) changes only your screen, not the document.</li>
         <li><b>Undo</b> (${keys(cmd, 'Z')}) takes back your own changes, never those of the others.</li>
@@ -253,6 +254,7 @@ const Help = (() => {
         <li><b>Links that make themselves</b>: write <b>Fig. 1</b>, <b>Table 2</b> or <b>Section 2.1</b> and a click goes there, also in PDF and Word. ${keys(cmd, 'click')} follows a link while you write.</li>
         <li><b>Any other link</b>: select some words → <b>Insert ▸ Link…</b> → a figure, a table, a section, a web address or a DOI.</li>
         <li><b>Contents</b>, <b>list of figures</b>, <b>list of tables</b>: in <b>Insert</b>. They stay up to date, with page numbers. With tabs, tick in their box which tabs to include.</li>
+        <li><b>List of abbreviations</b>: in <b>Insert</b>. It collects what you explain in the text, like <i>event-related potentials (ERPs)</i>.</li>
         <li><b>How they look</b>: <b>Layout</b> has the style of captions, tables and links, and the space around figures.</li></ul>
       ${more('Header cells over two columns', 'In a header row, an empty cell right after another one merges with it: <code>| Monday|| Tuesday||</code>. This is written with <b>View ▸ Formatting marks</b> on; a second line <code>|---|---|</code> under a row makes that a header row too.')}`},
 

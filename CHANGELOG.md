@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.74 – 2026-12-31
+- **Check before sending**, in the **Export** menu: one list of what is easy to miss. Figures and tables never mentioned, without a caption or out of order; mentions of a figure that is not there; citations without their paper; abbreviations never explained, or used before they are; words left to write (TODO, XXX, "Table ?"), empty sections, the same word twice; open comments and suggestions. Click a line to go to the place; ✓ ignores it.
+- **List of abbreviations**, in the **Insert** menu: made by itself from what the text explains, like "event-related potentials (ERPs)", in alphabetical order and always up to date. Also in PDF, Word and Markdown.
+
 ## 4.73 – 2026-12-31
 - **Footnotes**: **Insert ▸ Footnote** (**Ctrl/⌘ + Alt + F**) opens a small window for the words of the note. They are numbered by themselves, over all the tabs, and can have citations, links, formulas and formatting. Click a number in the text to change its note or remove it.
 - **At the foot of the page** in Preview and PDF, and real Word footnotes in Word. In a Markdown file they are Markdown's own footnotes; in plain text they are listed at the end.

@@ -1072,6 +1072,10 @@ def _bookmark(xml: str, name: str, n: int) -> str:
 
 def _index(ix: dict, m, own: bool, pages: dict | None) -> list:
     """The contents, or the list of the figures or of the tables. pages: {id: page} as PaperShelf counts them, until Word counts its own; None: no page numbers."""
+    if m.group(1) == "list of abbreviations":
+        A = ix.get("abbr") or []
+        name = [] if own or not A else [f'<w:p><w:pPr><w:pStyle w:val="IndexTitle"/><w:keepNext/></w:pPr>{_leaf(doclinks.IX_NAME[m.group(1)], {})}</w:p>']
+        return name + [f'<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="1700"/></w:tabs><w:spacing w:after="40"/><w:ind w:left="1700" w:hanging="1700"/><w:jc w:val="left"/></w:pPr>{_leaf(a, {"b": ""})}<w:r><w:tab/></w:r>{_leaf(b, {})}</w:p>' for a, b in A]
     E, toc = doclinks.entries(ix, m), m.group(1) == "contents"
     if not E:
         return []
@@ -1115,6 +1119,8 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
     ix = doclinks.index(lines, _W.get("groups"), title=False, tabs=tabs)
     ix["top"] = min([min(4, len(m.group(1))) for i, l in enumerate(lines) if i in ix["at"] and i not in ix["own"] for m in [re.match(r"^(#{1,6})\s", l)] if m] or [1])          # the main headings
     _W.update(links=[], marks={x: f"_PS{k}" for k, x in enumerate(ix["at"].values(), 1)})
+    if "<!-- list of abbreviations" in md:
+        ix["abbr"] = doclinks.abbreviations(lines, _W.get("groups"), ix["code"])
     lines = doclinks.link_lines(lines, ix, lambda to, words: _W["links"].append(to) or f"\u2066{len(_W['links']) - 1}\u2066{words}\u2069", auto=(opts.get("lay") or {}).get("lnk") != "off")
     has_ix = any(doclinks.IX_RE.match(l) for l in lines)
     G = opts.get("fmt") or {}        # a funder's page format (grant proposals): paper, margins in mm, font, size
