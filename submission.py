@@ -459,7 +459,7 @@ def words_of(t: str) -> int:
     import docexport
     t = docexport.math_out(t, lambda _x: " x ")[0]          # a formula is one word
     t = re.sub(r"<!--.*?-->", " ", _ALIGN.sub(r"\1", t or ""), flags=re.S)
-    t = re.sub(r"\{box:[\w ]+\}|\{/box\}", "", t).replace("^[", " (").replace("  (", " (")
+    t = re.sub(r"\{box:[\w ]+\}|\{/box\}", "", t)
     t = _IMG.sub(" ", t.replace("\u2060", "").replace("<br>", " "))
     t = _BAREC.sub(" x", _CITE.sub(" ", t))        # a narrative @Smith2020 reads as one word (Smith (2020))
     t = re.sub(r"^\[[^\]\n]*\]\s*$", " ", t, flags=re.M)         # a placeholder note on its own line

@@ -673,7 +673,7 @@ const Docs = (() => {
     more: () => [['data-fmt="sup"', 'x<sup>2</sup>', 'Superscript', MOD + '+.'], ['data-fmt="sub"', 'x<sub>2</sub>', 'Subscript', MOD + '+,'], ['data-fmt="strike"', '<s>S</s>', 'Strikethrough'], ['data-fmt="code"', '<code>&lt;/&gt;</code>', 'Code']],
     align: () => ALIGNS.map(([k, l]) => [`data-al="${k}"`, alIcon(k), l]),
     list: () => [['', '', 'Bulleted list', '-'], ...LISTS.filter(x => x[0].startsWith('ul')), ['', '', 'Numbered list', '1.'], ...LISTS.filter(x => x[0].startsWith('ol')), ['data-lt="task"', '☐', 'Checklist', '- [ ]']].map(x => /^(ul|ol):/.test(x[0]) ? [`data-lt="${x[0]}" aria-label="${x[2]}"`, x[1], '', '', x[2]] : x),
-    insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-fmt="diagram"', DG_ICON, 'Diagram…', '', 'Draw a flowchart or a scheme with shapes and arrows. It goes in the document as a picture, and can be opened again and changed'], ['data-fmt="math"', '<i class="mx-ic">∑</i>', 'Formula…', MOD + '+Alt+E', 'A mathematical formula: with buttons, or written in LaTeX. Click one in the text to change it'], ['data-fmt="link"', ic('link'), 'Link…', '', 'To a figure, a table, a section or something supplementary of this document, or to a web address'], ['data-dx="footnote"', '<b>a<sup>1</sup></b>', 'Footnote…', MOD + '+Alt+F', 'A note at the foot of the page, with its number'], ['data-dx="page-break"', PB_ICON, 'Page break'], ['data-dx-ix="contents"', LIST_ICON, 'Contents', '', 'The index of the document, made from its headings: always up to date, each line is a link'], ['data-dx-ix="list of figures"', ic('image'), 'List of figures', '', 'Made from the captions, as “Figure 1. Its title”'], ['data-dx-ix="list of tables"', ic('table'), 'List of tables', '', 'Made from the captions, as “Table 1. Its title”'], ...(D.mode === 'write' ? [['data-dx="renum"', '<b>1·2</b>', 'Renumber figures and tables', '', 'Numbers the captions again in the order of the text, from 1, together with every “Fig. 2” in the text']] : []), ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
+    insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-fmt="diagram"', DG_ICON, 'Diagram…', '', 'Draw a flowchart or a scheme with shapes and arrows. It goes in the document as a picture, and can be opened again and changed'], ['data-fmt="math"', '<i class="mx-ic">∑</i>', 'Formula…', MOD + '+Alt+E', 'A mathematical formula: with buttons, or written in LaTeX. Click one in the text to change it'], ['data-fmt="link"', ic('link'), 'Link…', '', 'To a figure, a table, a section or something supplementary of this document, or to a web address'], ['data-dx="page-break"', PB_ICON, 'Page break'], ['data-dx-ix="contents"', LIST_ICON, 'Contents', '', 'The index of the document, made from its headings: always up to date, each line is a link'], ['data-dx-ix="list of figures"', ic('image'), 'List of figures', '', 'Made from the captions, as “Figure 1. Its title”'], ['data-dx-ix="list of tables"', ic('table'), 'List of tables', '', 'Made from the captions, as “Table 1. Its title”'], ...(D.mode === 'write' ? [['data-dx="renum"', '<b>1·2</b>', 'Renumber figures and tables', '', 'Numbers the captions again in the order of the text, from 1, together with every “Fig. 2” in the text']] : []), ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
     table: () => [['data-tbl="addrow"', '+', 'Row below'], ['data-tbl="addcol"', '+', 'Column after'], ['data-tbl="delrow"', '−', 'Delete this row'], ['data-tbl="delcol"', '−', 'Delete this column'], ['data-tbl="fmt"', '', 'Line up the columns'], ['data-dx-cap="tab"', ic('pen'), 'Caption…', '', 'The name, the title and the explanation of the table, over it'], ['data-tbl="auto"', '↔', 'Automatic sizes', '', 'Drag the borders of the table to resize its columns and rows. This gives them their automatic sizes back'], ['data-tbl="deltable"', ic('trash'), 'Delete the table']],
     pic: () => [...[25, 50, 75, 100].map(w => [`data-imw="${w}"`, '', `${w}% of the text`]), ['data-imw="0"', '', 'Its own size'], ...(isDg(imgAt($('#dx-text', D.host))?.id) ? [['data-dx="dg-edit"', DG_ICON, 'Edit the diagram…']] : []), ['data-dx-cap="fig"', ic('pen'), 'Caption…', '', 'The name, the title and the explanation of the picture, under it']],
     view: () => [['data-dx="authors"', ic('users'), 'Who wrote what', D.auth ? '✓' : ''], ['data-dx="pasted"', ic('clipboard'), 'Pasted text', D.pasted ? '✓' : '', 'Text that came in by pasting or dropping, as reported by each writer&#39;s own PaperShelf'], ...((D.mode === 'write' || (D.mode === 'suggest' && D.can)) && typeof Rich !== 'undefined' && Rich ? [['data-dx="marks"', '<b>**</b>', 'Formatting marks', plainBox() ? '✓' : '', 'Show the formatting marks (**bold**, # title) in the text, as it is saved. Off: you see the formatting itself.']] : []), ...($('.dx-words', D.host)?.offsetParent ? [] : [['data-dx="count"', ic('note'), 'Word count']])],
@@ -962,17 +962,15 @@ const Docs = (() => {
   function richBox(parent, C) {
     const W = D.can;
     return Rich.create(parent, {text: C ? C.text : D.R.B.text, struck: C?.struck, readOnly: !W, placeholder: W ? 'Start writing…  Use the toolbar for titles, bold and lists, and [@ to cite a paper.' : '', img: id => `${base()}/${q(D.id)}/images/${id}`,
-      cites: citeLabels, refs: () => refListSoon(0), html: md => boxStyled(Notes.md(md, {spaces: true, mathml: true})).replace(/calc\(([\d.]+) \* var\(--dx-pt, 1pt\)\)/g, '$1pt'), onKey, onPaste, onDrop, onCite: openCite, onMath: formula, named: namedIn, onSelect: () => { if (D.R) { D.sel = selection(); citeNowSoon(); refsSoon(300); capSoon(); } }, resize: () => D.mode === 'write', onSize: () => { paintSideSoon(); tblTools(); }, top: () => $('#dx-stick', D.host)?.getBoundingClientRect().height || 0,
-      notesUp: () => { const t = hasTabs(D.R) ? curTab() : null; return t?.s > 0 ? (Notes.noteMarks(D.R.F.text.slice(0, t.s)).match(/\ue013/g) || []).length : 0; }, onNote: noteBox});
+      cites: citeLabels, refs: () => refListSoon(0), html: md => boxStyled(Notes.md(md, {spaces: true, mathml: true})).replace(/calc\(([\d.]+) \* var\(--dx-pt, 1pt\)\)/g, '$1pt'), onKey, onPaste, onDrop, onCite: openCite, onMath: formula, named: namedIn, onSelect: () => { if (D.R) { D.sel = selection(); citeNowSoon(); refsSoon(300); capSoon(); } }, resize: () => D.mode === 'write', onSize: () => { paintSideSoon(); tblTools(); }, top: () => $('#dx-stick', D.host)?.getBoundingClientRect().height || 0});
   }
   // what a citation looks like in the text: numbered over the whole document, as in Preview. Map: where it is -> {t, title, bad}
   // Citations side by side share one parenthesis, as in Preview: [@a] [@b] is (A, 2020; B, 2019). from, to: only the ones in that piece.
   function citeLabels(toks, text = '', from = 0, to = Infinity) {
     const R = D.R, out = new Map(); if (!R || !toks.length) return out;
     const C = citer(), t = R.refstyle?.numbered && hasTabs(R) ? curTab() : null; if (t && t.s > 0) resolveWith(R.F.text.slice(0, t.s), C);
-    let p0 = 0; const notes = s => { if (s.includes('^[')) for (const m of s.matchAll(Notes.NOTE_RE)) resolveWith(m[1], C); };      // the citations inside a footnote have their number too
     for (const k of toks) {
-      notes(text.slice(p0, k.f)); p0 = k.t; const g = k.raw[0] === '[' ? k.raw.slice(1, -1) : null, x = g == null ? C.bare(k.raw.slice(1)) : C.group(g); if (x == null) continue;
+      const g = k.raw[0] === '[' ? k.raw.slice(1, -1) : null, x = g == null ? C.bare(k.raw.slice(1)) : C.group(g); if (x == null) continue;
       const ps = (g == null ? [{key: k.raw.slice(1)}] : citeSegs(g)).map(y => y.key && C.by.get(y.key)), known = ps.filter(Boolean);
       out.set(k.f, {t: x, n: ps.length, title: known.map(p => p.title).join(' · '), bad: known.length < ps.length});
     }
@@ -1405,7 +1403,7 @@ const Docs = (() => {
     return {by, used, group, bare};
   }
   function resolveWith(text, C) {
-    let out = Notes.noteMarks(text).replace(/<!-- \/?authors -->[ \t]*\n?/g, '').replace(/\][ \t]*[;,]?[ \t]*\[@/g, '; @').replace(/\[([^\]\n]{0,60}?-?@[^\]\n]{1,2000})\](?!\()/g, (m, g) => C.group(g) ?? m);
+    let out = text.replace(/<!-- \/?authors -->[ \t]*\n?/g, '').replace(/\][ \t]*[;,]?[ \t]*\[@/g, '; @').replace(/\[([^\]\n]{0,60}?-?@[^\]\n]{1,2000})\](?!\()/g, (m, g) => C.group(g) ?? m);
     out = out.replace(/(^|[^\w@.\-\/])@([A-Za-z][A-Za-z0-9]*)(?![\w@])/g, (m, pre, key) => { const x = C.bare(key); return x == null ? m : pre + x; });
     return {text: out, used: C.used};
   }
@@ -1444,30 +1442,15 @@ const Docs = (() => {
     const res = resolveWith(oneRefs(src), citer(true)), tabH = (p, k) => (one ? tabHeads() : heads) && (p.name || (only ? only[k] : k)) && !sameTitle(p.name, firstLine(p.body)) ? `<div class="dx-tabh">${esc(p.name || 'Main')}</div>` : '';
     const body = multi ? splitTabsText(res.text).map((p, k) => `<section class="dx-tabpart" data-tab="${esc(p.name)}">${tabH(p, k)}${mdHtml(p.body)}</section>`).join('') : mdHtml(res.text);
     const box = document.createElement('template'); box.innerHTML = prevWrap(title, body, res.used, true, src, sheet, multi && !one && heads);
-<<<<<<< Updated upstream
     const art = box.content.firstElementChild, back = rev ? reviewDom(art, rev) : null, I = Links.apply(art, {auto: R.lay?.lnk !== 'off'}); if (back) back(); if (!only && !rev) D.linkIx = I;
-=======
-    const art = box.content.firstElementChild, fns = footnotes(art), I = Links.apply(art, {auto: R.lay?.lnk !== 'off'}); if (!only) D.linkIx = I;
->>>>>>> Stashed changes
     if (R.lay?.lnk === 'plain') art.classList.add('lnk-plain');
-    if (fns) { fns.remove(); art.querySelectorAll('.dx-fnr > a').forEach(a => { a.textContent = a.parentNode.dataset.n; }); }
     if (one) {      // on pages, a later tab begins its page as in the PDF: without the title
       let k = 0; for (const c of [...art.children]) {
         if (c.matches('.dx-tabpart')) { if (k++ === i) { const h = c.firstElementChild, x = h?.nextElementSibling; if (h?.matches('.dx-tabh')) { h.remove(); if (x?.matches('.dx-ix') && !x.querySelector('.dx-ixh')) x.insertAdjacentHTML('afterbegin', `<div class="dx-ixh">${Links.IX_NAME[x.dataset.ix]}</div>`); } c.replaceWith(...c.childNodes); } else c.remove(); }
         else if (k ? !lastTab() : sheet && i) c.remove();
       }
     }
-    if (fns) { const has = new Set([...art.querySelectorAll('.dx-fnr')].map(e => e.dataset.n)); [...fns.children].forEach(e => { if (!has.has(e.dataset.n)) e.remove(); }); if (fns.children.length) art.appendChild(fns); }
     return art.outerHTML;
-  }
-  // the notes, ^[words] in the text: a number where each one is, and the notes one after the other, numbered over the whole document. Without pages they are at the end; on pages at the foot of theirs (footPages)
-  function footnotes(art) {
-    const L = [...art.querySelectorAll('.dx-fnn')]; if (!L.length) return null; const box = document.createElement('div'); box.className = 'dx-fns';
-    L.forEach((e, i) => {
-      const n = i + 1, s = document.createElement('sup'), d = document.createElement('span'); s.className = 'dx-fnr'; s.dataset.n = n; s.innerHTML = `<a href="#${Links.ID}fn-${n}"></a>`;
-      d.className = 'fnl'; d.id = `${Links.ID}fn-${n}`; d.dataset.n = n; d.innerHTML = `<sup>${n}</sup> `; d.append(...e.childNodes); e.replaceWith(s); box.appendChild(d);
-    });
-    art.appendChild(box); return box;
   }
   /* the bibliography goes at the end of the document, or where a line with only <!-- references --> is (one place: the first).
      Under a title of the writer's own ("Bibliography") it has no title. */
@@ -1746,11 +1729,9 @@ ${TABLES}
 blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:14px;color:#444} code{background:#f2f2f2;padding:0 3px} .dx-rwarn{color:#b4541a;font-size:12px}
 sup,sub{font-size:.72em;line-height:0} mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#bfe0ff} mark.hl-pink{background:#ffc9e3} mark.hl-orange{background:#ffd3a1}
 .dx-refs li{margin:.3em 0} .dx-refs.by-name{list-style:none;padding-left:2em} .dx-refs.by-name li{text-indent:-2em}
-.dx-tabh{font-size:1.5em;font-weight:bold;margin:.2em 0 .6em} .dx-tabpart~.dx-tabpart{break-before:page}
+.dx-tabh{font-size:1.5em;font-weight:bold;margin:.2em 0 .6em} .dx-tabpart+.dx-tabpart{break-before:page}
 .lay-just p,.lay-just li,.lay-just blockquote{text-align:justify} .lay-ind p{text-indent:.75cm} .lay-ind blockquote p,.lay-ind p.al-center,.lay-ind p.al-right{text-indent:0}
 .dx-prev .al-left{text-align:left} .dx-prev .al-center{text-align:center} .dx-prev .al-right{text-align:right} .dx-prev .al-justify{text-align:justify}
-.dx-fns{display:none} .fn-end>.dx-fns{display:block;margin-top:1.5em;padding-top:.5em;border-top:1px solid #999} .fnl,.fnb,.fnf{display:block} .fnl{font-size:.83em;line-height:1.35;margin:.15em 0 0;text-align:left;text-indent:0;white-space:pre-wrap} .fnb{padding-top:.4em;break-inside:avoid} .fnb::before{content:'';display:block;width:30%;border-top:1px solid #888;margin-bottom:.25em}
-.dx-prev .dx-fnr a{color:inherit;text-decoration:none} .dx-fng{display:block;text-indent:0;break-inside:avoid;font-weight:normal;font-style:normal;color:#111} .dx-fng.fl{float:left;width:100%} tr.dx-fng{display:table-row} tr.dx-fng td{vertical-align:bottom}
 .dx-prev p,.dx-prev li{white-space:pre-wrap;tab-size:3em} .dx-ind{display:inline-block;white-space:pre;text-indent:0} .dx-empty+*{margin-top:0}
 .dx-img{display:block;max-width:100%;height:auto;max-height:${F.h - F.t - F.b - 1}mm;object-fit:contain;break-inside:avoid} .al-center .dx-img{margin-left:auto;margin-right:auto} .al-right .dx-img{margin-left:auto}
 .dx-pb{break-after:page;height:0} .dx-pb::after{content:none}
@@ -1781,7 +1762,7 @@ ${Links.CSS}`;
             add(n, x.i, x.r); c = col(x.r); from = x.i;
           }
         } else if (n.nodeType === 1) {
-          const tag = n.tagName; if (tag === 'BR' || n.matches('.dx-pb, .dx-fng, .dx-prev:not(.fn-end) > .dx-fns')) continue;
+          const tag = n.tagName; if (tag === 'BR' || n.classList.contains('dx-pb')) continue;
           const r = [...n.getClientRects()].find(q0 => q0.height); if (!r) continue;
           if (tag === 'IMG' || n.classList.contains('dx-ind') || n.classList.contains('dx-math')) { if (col(r) > c) { add(n, 0, r); c = col(r); } }
           else if (tag === 'TR') { if (col(r) > c) { add(n, 0, r); c = col(r); } c = Math.max(c, ...[...n.children].map(td => walk(td, c))); }
@@ -1809,8 +1790,8 @@ ${Links.CSS}`;
     const F = sheetFormat() || layFormat(), mm = 96 / 25.4, W0 = (F.w - F.l - F.r) * mm, W = Math.ceil(W0), PH = F.h * mm;
     return {F, mm, W, H: (F.h - F.t - F.b) * mm * W / W0, PH, step: PH + PGUT, top: F.t * mm};
   }
-  function unpage(art, feet) {      // the text as it was before paginate; feet: the notes stay at the foot of their pages
-    art.querySelectorAll(feet ? '.dx-gap' : '.dx-gap, .dx-fng').forEach(e => e.remove()); art.normalize();
+  function unpage(art) {      // the text as it was before paginate
+    art.querySelectorAll('.dx-gap').forEach(e => e.remove()); art.normalize();
     art.querySelectorAll('table, tr').forEach(e => { e.style.breakBefore = e.style.breakInside = ''; e.classList.remove('again'); });
     art.classList.remove('dx-paged');
   }
@@ -1818,10 +1799,9 @@ ${Links.CSS}`;
   function paginate(art, W, H) {
     unpage(art);
     art.style.cssText = `width:${W}px;height:${H}px;columns:auto;column-width:${W}px;column-gap:${CGAP}px;column-fill:auto`; art.classList.add('dx-paged');
-    let {n, at} = pageBreaks(art, W); const done = new Set(), foot = footPages(art, W, H);
-    for (let k = 0; k < 900; k++) {      // a table that goes on: printed pages repeat its header row, columns do not
+    let {n, at} = pageBreaks(art, W);
+    for (let k = 0; k < 300; k++) {      // a table that goes on: printed pages repeat its header row, columns do not
       const b = at.find(x => { const t = x.n.tagName === 'TR' && x.n.closest('table'), up = t && x.n.previousElementSibling; return t && t.tHead && !t.tHead.contains(x.n) && !x.n.classList.contains('again') && !up?.classList.contains('again') && (up || !t.style.breakBefore); });
-      const p = foot?.next(done); if (p != null && (!b || p < b.c)) { done.add(p); foot.set(p, at); ({n, at} = pageBreaks(art, W)); continue; }      // the notes of a page take room from its text, so the pages after it change
       if (!b) break;
       const t = b.n.closest('table'), hh = [...t.tHead.rows].reduce((h, x) => h + x.offsetHeight, 0);
       if (!b.n.previousElementSibling) t.style.breakBefore = 'column';      // not even one row under the header: the header goes with it
@@ -1834,40 +1814,11 @@ ${Links.CSS}`;
     const parts = [...art.querySelectorAll('.dx-tabpart')].map(p => ({page: Math.max(0, Math.floor(((p.getClientRects()[0]?.left ?? x0) - x0 + CGAP / 2) / (W + CGAP))), line: lines.filter(l => p.compareDocumentPosition(l.n) & 2).length}));
     return {n, at, lines, parts};
   }
-  /* the notes at the foot of the pages. For a moment a space as high as the notes of a page is put at its top: where the page ends then, its notes go, in a block (.dx-fng) that fills what
-     is left of the page. The PDF gets the same blocks, so its pages end in the same places. next(): the first page with notes still to be placed; set(): places them. null: there are none */
-  function footPages(art, W, H) {
-    const box = $(':scope > .dx-fns', art); if (!box) return null; art.classList.remove('fn-end'); const refs = [...art.querySelectorAll('.dx-fnr')], x0 = () => art.getBoundingClientRect().left;
-    const col = e => { const r = [...e.getClientRects()].find(q0 => q0.height); return r ? Math.max(0, Math.floor((r.left - x0() + CGAP / 2) / (W + CGAP))) : -1; }, on = p => refs.filter(e => col(e) === p), by = new Map([...box.children].map(e => [e.dataset.n, e]));
-    const probe = document.createElement('div'); probe.className = art.className.replace('dx-paged', ''); probe.style.cssText = `position:absolute;visibility:hidden;width:${W}px;left:0;top:0`; art.parentNode.appendChild(probe);
-    const inner = L => { const d = document.createElement('span'); d.className = 'fnb'; for (const e of L) d.appendChild(by.get(e.dataset.n).cloneNode(true)); return d; }, high = L => { if (!L.length) return 0; probe.replaceChildren(inner(L)); return Math.ceil(probe.firstChild.offsetHeight); };
-    if (Math.max(...[...by.values()].map(e => high([{dataset: {n: e.dataset.n}}]))) > H * .5) { probe.remove(); art.classList.add('fn-end'); return null; }      // a note as long as half a page: they all go at the end
-    probe.replaceChildren();
-    return {
-      next(done) { let p = null; for (const e of refs) { const c = col(e); if (c >= 0 && !done.has(c) && (p == null || c < p)) p = c; } if (p == null) probe.remove(); return p; },
-      set(p, at) {
-        let L = on(p), h = high(L); let from = at.find(x => x.c === p), sp, tb0 = null; while (from?.n.matches?.('.again.dx-gap')) from = {n: from.n.nextElementSibling, i: 0};      // under the header row that is repeated
-        if (p && from) { sp = pageGap(art, from); const nx = sp.nextElementSibling; if (nx?.matches('.dx-tabpart')) nx.prepend(sp); else if (nx?.matches('table') && nx.style.breakBefore) { tb0 = nx; sp.style.breakBefore = 'column'; nx.style.breakBefore = ''; } } else { sp = document.createElement('span'); sp.className = 'dx-gap bl'; art.prepend(sp); }
-        sp.style.height = h + 'px'; let L2 = on(p);
-        if (L2.length < L.length) { const h2 = high(L2); sp.style.height = h2 + 'px'; if (on(p).length !== L2.length) sp.style.height = h + 'px'; L = L2; }      // the line of the last ones went on to the next page
-        let b = pageBreaks(art, W).at.find(x => x.c === p + 1), g;
-        if (b) {
-          const tr = b.n.tagName === 'TR' && b.n, tb = tr && tr.closest('table');
-          if (tb && tb.tHead && !tb.tHead.contains(tr) && (() => { const u = tr.previousElementSibling; return !u && tr.parentNode === tb.tBodies[0]; })()) b = {n: tb, i: 0};      // not a header alone: the table goes on the next page
-          let e = b.n; if (!(e.nodeType === 3 && e.data.slice(0, b.i).trim())) { while (e.parentNode !== art && ![...(function* () { for (let q = e.previousSibling; q; q = q.previousSibling) yield q; })()].some(q => q.nodeType === 1 || q.data.trim())) e = e.parentNode; const pb = e.previousElementSibling; if (pb?.matches('.dx-pb')) b = {n: pb, i: 0}; }      // before a page break, not after it
-          g = pageGap(art, b);
-        } else { g = document.createElement('span'); g.className = 'dx-gap bl'; box.before(g); }
-        (sp.closest('tr.dx-gap') || sp).remove(); if (tb0) tb0.style.breakBefore = 'column'; const o = g.closest('tr.dx-gap') || g; o.classList.replace('dx-gap', 'dx-fng'); if (o.nodeName === 'TR') g.style.cssText = 'border:0;padding:0'; g.style.height = '0px';
-        const y = g.getBoundingClientRect(), c = Math.max(0, Math.floor((y.left - x0() + CGAP / 2) / (W + CGAP))), top = y.top - art.getBoundingClientRect().top; if (L.length) g.appendChild(inner(L));
-        const own = L.length ? high(L) : 0; g.style.height = ''; g.insertAdjacentHTML('afterbegin', `<span class="fnf" style="height:${c === p ? Math.max(0, Math.floor(H - top - 2 - own)) : 0}px"></span>`);
-      }
-    };
-  }
   // the lines of text of the columns: page c, y and height h inside it, and the text node n (its rectangle top, left) where the line begins. As in Word, tables have none
   function textLines(art, W) {
     const o = art.getBoundingClientRect(), rg = document.createRange(), out = []; let L = null;
     const walk = node => { for (const n of node.childNodes) {
-      if (n.nodeType === 1) { if (!/^(TABLE|IMG|BR)$/.test(n.tagName) && !n.matches('.dx-math, .dx-fng, .dx-fns, .dx-fnr')) walk(n); continue; }
+      if (n.nodeType === 1) { if (!/^(TABLE|IMG|BR)$/.test(n.tagName) && !n.classList.contains('dx-math')) walk(n); continue; }
       if (n.nodeType !== 3 || !n.data.trim()) continue;
       rg.selectNodeContents(n);
       for (const r of rg.getClientRects()) {
@@ -1899,11 +1850,7 @@ ${Links.CSS}`;
       const t0 = performance.now(), art = $('.dx-prev', box), {n, lines, parts} = paginate(art, W, H), x0 = art.getBoundingClientRect().left;
       const ixp = {}; art.querySelectorAll('.dx-ixe .n').forEach(e => { const id = e.dataset.p, to = art.querySelector('#' + CSS.escape(Links.ID + id)), r = to && [...to.getClientRects()].find(q0 => q0.height); if (r) ixp[id] = Math.max(0, Math.floor((r.left - x0 + CGAP / 2) / (W + CGAP))) + 1; });
       const out = {key, n, parts, ixp, ms: performance.now() - t0};      // ixp: the place (from 1) of the page of each entry of the lists; the number to write is that of pageLabel or of fileLabels
-<<<<<<< Updated upstream
       if (print) { const put = rev?.comments.length ? sideNotes(box, art, rev, only, W, H) : null; markLines(lines); put?.(); unpage(art); art.removeAttribute('style'); out.html = art.outerHTML; } else M[mk] = out;
-=======
-      if (print) { markLines(lines); unpage(art, true); art.removeAttribute('style'); if (!art.classList.contains('fn-end')) $(':scope > .dx-fns', art)?.remove(); out.html = art.outerHTML; } else M[mk] = out;
->>>>>>> Stashed changes
       return out;
     } finally { box.remove(); }
   }
@@ -2877,28 +2824,6 @@ ${Links.CSS}`;
       const k = ev.target.closest('[data-k]')?.dataset.k; if (ev.target.closest('a')) return linkTipOff(); if (!k) return; linkTipOff(); if (k === 'go') return goTo(id);
       const z = ta.isConnected && ta.pairAt(ta.selectionStart, 'link'); if (!z) return; if (k === 'edit') return linkDialog(); put(ta, [{at: z.from, del: z.start - z.from, ins: ''}, {at: z.end, del: z.to - z.end, ins: ''}], ta.selectionStart - (z.start - z.from)); paintSide(); tblTools();
     });
-  }
-  /* ---- footnotes: ^[words] in the text, a small number in Edit. This is the small window where the words are written. x: {f, t} of the one that is there; without it a new one at the cursor */
-  function noteBox(x = null) {
-    const ta = $('#dx-text', D.host); if (!ta || !D.can) return; if (!ta.rich) { const p = ta.selectionStart; put(ta, [{at: ta.selectionEnd, del: 0, ins: '^[]'}], ta.selectionEnd + 2); return p; }
-    popOff(); linkTipOff(); objOff(); $('.dx-notep')?._done(); const cell0 = p => ta.cell(p), p0 = x ? x.f : ta.selectionEnd, raw = x ? ta.value.slice(x.f + 2, x.t - 1) : '', was = cell0(p0) ? raw.replace(/\\\|/g, '|') : raw;
-    const ls = ta.value.lastIndexOf('\n', p0 - 1) + 1; if (!x && /^\s*(```|<!--)/.test(ta.value.slice(ls, p0))) return;
-    const b = document.createElement('div'); b.className = 'dx-notep'; b.setAttribute('role', 'dialog'); b.setAttribute('aria-label', 'Footnote');
-    b.innerHTML = `<b>Footnote</b><textarea class="input" rows="3" maxlength="4000" aria-label="Words of the footnote" placeholder="Write the note. It gets its number by itself."></textarea><div class="r"><button class="btn small primary" data-n="ok">${x ? 'Save' : 'Add'}</button>${x ? '<button class="btn small" data-n="rm">Remove note</button>' : '<button class="btn small" data-n="no">Cancel</button>'}<small class="muted">[@Name2020] cites a paper</small></div>`;
-    document.body.appendChild(b); const T = $('textarea', b), r = ta.spot(p0); T.value = was; b.style.left = Math.max(8, Math.min(innerWidth - b.offsetWidth - 8, r.left - 24)) + 'px'; b.style.top = (r.bottom + b.offsetHeight + 12 > innerHeight ? Math.max(8, r.top - b.offsetHeight - 6) : r.bottom + 6) + 'px';
-    let done = false; const id0 = D.id;
-    const end = (save, back) => {
-      if (done) return; done = true; b.remove(); document.removeEventListener('mousedown', out, true); if (D.id !== id0 || !ta.isConnected) return;
-      let t = T.value.replace(/\s+/g, ' ').trim(); if (t && !new RegExp('^' + Notes.NOTE_RE.source + '$').test(`^[${t}]`)) t = t.replace(/\[(?![^\[\]]*\])|(?<!\[[^\[\]]*)\]/g, m => m === '[' ? '(' : ')'); if (t && !new RegExp('^' + Notes.NOTE_RE.source + '$').test(`^[${t}]`)) t = t.replace(/\[/g, '(').replace(/\]/g, ')');      // only pairs of brackets
-      const at = x ? (ta.value.slice(x.f, x.t) === `^[${raw}]` ? x.f : ta.value.indexOf(`^[${raw}]`)) : Math.min(p0, ta.value.length); if (at < 0) return;
-      if (save && t !== was.trim() && (t || x)) { if (cell0(at)) t = t.replace(/\|/g, '\\|'); const ins = t ? `^[${t}]` : ''; put(ta, [{at, del: x ? x.t - x.f : 0, ins}], at + ins.length); paintSideSoon(); tblTools(); }
-      else if (back) { ta.focus({preventScroll: true}); ta.setSelectionRange(x ? x.t : p0, x ? x.t : p0); }
-    };
-    const out = e => { if (!b.contains(e.target)) end(true, false); }; b._done = () => end(true, false);
-    for (const k of ['keyup', 'keypress', 'input', 'beforeinput', 'paste', 'copy', 'cut']) b.addEventListener(k, e => e.stopPropagation());
-    b.addEventListener('keydown', e => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); end(false, true); } else if (e.key === 'Enter' && !e.shiftKey && e.target === T) { e.preventDefault(); end(true, true); } });
-    b.addEventListener('click', e => { const k = e.target.closest('[data-n]')?.dataset.n; if (k === 'ok') end(true, true); else if (k === 'no') end(false, true); else if (k === 'rm') { T.value = ''; end(true, true); } });
-    document.addEventListener('mousedown', out, true); T.focus({preventScroll: true}); T.setSelectionRange(T.value.length, T.value.length);
   }
   // the name of the next one: "Figure 3", in the words the document already uses
   function nextLabel(kind, supp = '', at = null) {
@@ -4431,15 +4356,9 @@ ${Links.CSS}`;
      the marks f0 (pages before it) and t0 (the total) is corrected by the server, on the pages of the real PDF. */
   async function pdfHtml(f, pp = null, rev = null) {
     const F = sheetFormat() || layFormat(), P = pageNum(), multi = hasTabs(D.R), only = multi && f.tabs.length < D.R.tabs.length ? f.tabs : null;
-<<<<<<< Updated upstream
     if (!pp) pp = ((P && f.restart.length) || hasIx(D.R.F.text)) ? (await filePages([f], rev).catch(() => null))?.[0] : null;
     const side = !!rev?.comments.length, M = lineNums() || side ? await measurePages({print: true, only, rev}).catch(() => null) : null, nums = lineNums() && M?.html || '', S = P && pp ? pp.segs : [], own = S.length > 1 || (S.length && (S[0].from || S[0].tot !== pp.n));
     let html = Links.fill(M?.html || previewHtml(D.R.B, D.R.title, {all: true, heads: tabHeads(), sheet: true, only, rev}), pp?.ix), css = rev ? revCss() : '';
-=======
-    if (!pp) pp = ((P && f.restart.length) || hasIx(D.R.F.text)) ? (await filePages([f]).catch(() => null))?.[0] : null;
-    const LN = !!lineNums(), M = LN || /\^\[/.test(D.R.F.text) ? await measurePages({print: true, only}).catch(() => null) : null, nums = LN ? M?.html || '' : '', S = P && pp ? pp.segs : [], own = S.length > 1 || (S.length && (S[0].from || S[0].tot !== pp.n));
-    let html = Links.fill(M?.html || previewHtml(D.R.B, D.R.title, {all: true, heads: tabHeads(), sheet: true, only}), pp?.ix), css = '';
->>>>>>> Stashed changes
     // nothing is printed in the margin of a page: with line numbers the page has a thin left margin and the text begins further in, on the same width and scale (see pageBox), so that its lines and pages stay the same
     const kx = html.includes('class="katex') ? await Maths.css() : '';      // the letters of the formulas go with the page
     let left = F.l, sheet = ''; if (nums) { const {W, mm} = pageBox(), W0 = (F.w - F.l - F.r) * mm, in0 = Math.round((F.l - 3) * mm), K = W + in0; left = F.w - F.r - Math.max(K * W0 / W, K - .99) / mm; sheet = `@media print{#dx-sheet{width:${W}px;margin-left:${in0}px}}`; }
@@ -4726,7 +4645,6 @@ ${Links.CSS}`;
       }
       if (inTx(e.target) && (e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyZ' || (e.code === 'KeyY' && e.ctrlKey && !e.metaKey))) { e.preventDefault(); undo(e.code === 'KeyY' || e.shiftKey); return; }
       if (D.R && !D.view && (e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyP') { e.preventDefault(); togglePreview(); return; }
-      if (inTx(e.target) && D.can && (e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyF') { e.preventDefault(); noteBox(); return; }
       if (inTx(e.target) && (e.metaKey || e.ctrlKey) && e.altKey && (e.key.toLowerCase() === 'm' || e.code === 'KeyM')) { e.preventDefault(); newBox('comment'); return; }
       if (inTx(e.target) && D.can && (e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyE') { e.preventDefault(); formula(); return; }
       if (inTx(e.target) && D.can && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && (e.key === 'Backspace' || e.key === 'Delete') && citeBack(theTx(e.target), e.key === 'Delete' ? 1 : -1)) { e.preventDefault(); return; }
@@ -4892,7 +4810,7 @@ ${Links.CSS}`;
       const hlc = t.closest('[data-hl]')?.dataset.hl; if (hlc) { popOff(); return highlight(hlc); }
       if (dx === 'refset') return D.refsOpen ? refsOff() : refsOpen(e.detail === 0);
       if (dx === 'layout') { e.stopPropagation(); return layoutMenu(t.closest('button')); }
-      if (dx === 'page-break') return pageBreak(); if (dx === 'footnote') return noteBox(); if (dx === 'renum') return renumberAll();
+      if (dx === 'page-break') return pageBreak(); if (dx === 'renum') return renumberAll();
       if (dx === 'refs-here' || dx === 'refs-end') { refsOff(); return placeRefs(dx === 'refs-end'); }
       const alk = t.closest('[data-al]')?.dataset.al; if (alk) return align(alk);
       const imw = t.closest('[data-imw]')?.dataset.imw; if (imw != null) return imgWidth(+imw);

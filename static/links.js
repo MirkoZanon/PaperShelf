@@ -160,7 +160,7 @@ const Links = (() => {
       if (p && !p.matches('.dx-empty, .dx-pb')) a.classList.add('dx-ft'); if (n && !n.matches('.dx-empty, .dx-pb')) b.classList.add('dx-fb');
     }
     // citations (docs.js: \ue010 number \ue011 words \ue012) and what is written in the text
-    const work = [], w = document.createTreeWalker(art, NodeFilter.SHOW_TEXT), skip = 'a, code, pre, .dx-math, .dx-ix, .dx-refs, .fnl > sup, h1, h2, h3, h4, h5, h6, .dx-tabh';
+    const work = [], w = document.createTreeWalker(art, NodeFilter.SHOW_TEXT), skip = 'a, code, pre, .dx-math, .dx-ix, .dx-refs, h1, h2, h3, h4, h5, h6, .dx-tabh';
     for (let n; (n = w.nextNode());) if (n.data.trim()) work.push(n);
     const labels = new Set([...art.querySelectorAll('.dx-cap')].map(e => lead(e).node));
     for (const n of work) {
