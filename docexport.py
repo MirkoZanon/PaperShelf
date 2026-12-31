@@ -260,6 +260,7 @@ SEP_RE = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 # ---- layout: {center} (left, right, justify) at the start of a paragraph, heading, list item or quote aligns it; ![name](img:id){50%} is the
 # width of a picture; a line with only <!-- page break --> starts a new page (see docs.js). The layout of the whole document is d["lay"].
 ALIGN_RE = re.compile(r"^((?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\{list:\w+\}[ \t]*)?|>\s?)?)\s*\{(left|center|right|justify)\}(?: (?![ \t]))?")
+PAN_MARK = re.compile(r"[ \t]*\{panels:(A|a|none)(?: ([1-6]))?(?: (\d{2,3})%)?\}")          # a figure with panels: some pictures in one line, then this mark (notes.js)
 WIDTH_RE = re.compile(r"(!\[[^\]\n]*\]\(img:[0-9a-f]{16}\))\{(\d{1,3})%\}")
 BREAK_RE = re.compile(r"^<!-- page break -->[ \t]*$")
 REFS_RE = re.compile(r"^<!-- references -->[ \t]*$", re.M)          # where the bibliography goes (the first one counts); without it, at the end
@@ -387,7 +388,7 @@ def no_layout(text: str, labels: bool = False) -> str:
     text = "\n".join(ALIGN_RE.sub(r"\1", l) for l in (text or "").split("\n") if not (BREAK_RE.match(l) or BOX_OPEN.match(l) or BOX_CLOSE.match(l) or doclinks.IX_RE.match(l)))
     text = BOX_RE.sub(r"\2", text)
     text = LIST_RE.sub((lambda m: m.group(1) + list_label(m.group(2), m.group(4)) + m.group(3)) if labels else r"\1\2\3", text)
-    return WIDTH_RE.sub(r"\1", text)
+    return WIDTH_RE.sub(r"\1", PAN_MARK.sub("", text))
 
 
 def layout_md(text: str) -> str:
@@ -529,6 +530,7 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
     if word is not None:
         word.update(groups=groups, cited=cited, items=items, maths=maths)
     if inline_images:
+        body = PAN_MARK.sub("", body)
         body = LIST_RE.sub(r"\1\2\3", layout_md(body))          # Markdown has only one type of numbers and of bullets
         body = WIDTH_RE.sub(lambda m: (lambda i: f'<img src="data:{images[i.group(2)][0]};base64,{base64.b64encode(images[i.group(2)][1]).decode()}" alt="{escape(i.group(1), {chr(34): "&quot;"})}" width="{m.group(2)}%">'
                                        if images and i.group(2) in images else i.group(0))(IMG_RE.match(m.group(1))), body)
@@ -1038,6 +1040,45 @@ def _picture(n: int, rid: str, alt: str, raw: bytes, al: str = "", width: int = 
             '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>')
 
 
+def panel_rows(shares: list, n: int = 0) -> list:
+    """[[(which picture, its share of the row)]]: the pictures of a row are equally tall; -1: an empty piece at the end of the last row. The same rules are in notes.js (panelRows)."""
+    k = len(shares)
+    n = n or (k if k < 4 else 2 if k == 4 else 3 if k < 7 else 4 if k < 9 else 3 if k == 9 else 4)
+    out = [[(i + j, a) for j, a in enumerate(shares[i:i + n])] for i in range(0, k, n)]
+    if len(out) > 1 and len(out[-1]) < n:
+        d = sum(a for _i, a in out[-2]) - sum(a for _i, a in out[-1])
+        if d > .05:
+            out[-1].append((-1, d))
+    return out
+
+
+def _panels(pics: list, letters: str, n: int, al: str, width: int, room: int, add) -> str:
+    """A figure with panels: each row is a table without borders. pics: [(name, (type, picture) or None)]; add: keeps a picture in the file and gives its number."""
+    size = [img_size(p[1]) if p else (3, 2) for _a, p in pics]
+    total, gap, out = room * (width or 100) // 100 // 635, 160, []
+    zero = '<w:keepNext/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:firstLine="0"/><w:jc w:val="left"/>'
+    jc = f'<w:jc w:val="{al}"/>' if al in ("center", "right") else ""
+    for row in panel_rows([min(8, max(.15, w / max(h, 1))) for w, h in size], n):
+        free, s = total - gap * (len(row) - 1), sum(a for _i, a in row)
+        W = [int(free * a / s) + (gap if k < len(row) - 1 else 0) for k, (_i, a) in enumerate(row)]
+        cells = []
+        for k, (i, a) in enumerate(row):
+            x = "<w:p/>"
+            if i >= 0:
+                alt, p = pics[i]
+                x = "" if letters == "none" else f'<w:p><w:pPr>{zero}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:b/><w:sz w:val="22"/></w:rPr><w:t>{chr((97 if letters == "a" else 65) + i % 26)}</w:t></w:r></w:p>'
+                if p:
+                    m = add(p)
+                    x += _picture(m, f"rIdImg{m}", alt, p[1], "", 100, int(free * a / s) * 635).replace("<w:p>", f"<w:p><w:pPr>{zero}</w:pPr>", 1)
+                else:
+                    x += f"<w:p>{_runs('[picture: ' + alt + ']')}</w:p>"
+            cells.append(f'<w:tc><w:tcPr><w:tcW w:w="{W[k]}" w:type="dxa"/></w:tcPr>{x}</w:tc>')
+        out.append(f'<w:tbl><w:tblPr><w:tblW w:w="{sum(W)}" w:type="dxa"/>{jc}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>'
+                   f'<w:tblGrid>{"".join(f"""<w:gridCol w:w="{x}"/>""" for x in W)}</w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>{"".join(cells)}</w:tr></w:tbl>'
+                   '<w:p><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="0" w:line="120" w:lineRule="exact"/></w:pPr></w:p>')
+    return "".join(out)
+
+
 def _links(xml: str, color: str) -> str:
     """The links of the text in their color; a link inside another one (a citation in some linked words) goes: Word does not have them."""
     out, depth = [], 0
@@ -1186,7 +1227,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             if j is None:
                 continue
             old = re.match(r"^<w:p>(?:<w:pPr>(.*?)</w:pPr>)?", body[at])
-            jc = re.search(r"<w:jc [^>]*/>", old.group(1) or "") or re.search(r"^<w:p><w:pPr>.*?(<w:jc [^>]*/>)", body[j])
+            jc = re.search(r"<w:jc [^>]*/>", old.group(1) or "") or re.search(r"^<w:p><w:pPr>.*?(<w:jc [^>]*/>)", body[j]) or re.search(r"^<w:tbl><w:tblPr><w:tblW [^>]*/>(<w:jc [^>]*/>)<w:tblLayout w:type=\"fixed\"/><w:tblCellMar><w:left w:w=\"0\"", body[j])
             jc = (jc.group(1) if jc.lastindex else jc.group(0)) if jc else ""
             ind, pc = "", pics.get(j)
             if pc and pc < 100:          # as wide as its picture
@@ -1318,6 +1359,21 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             if first or block:
                 al = dflt
         run = bool(ln.strip()) and not block
+        pm = PAN_MARK.search(ln) if "{panels:" in ln else None
+        bare = review.strip(ln).strip()
+        if pm and not IMG_RE.sub("", WIDTH_RE.sub(r"\1", PAN_MARK.sub("", bare))).strip():
+            L = [(m.group(1), images.get(m.group(2))) for m in IMG_RE.finditer(bare)]
+            pc = min(100, max(20, int(pm.group(3)))) if pm.group(3) else 0
+            if pc:
+                pics[len(body)] = pc
+            xml = _panels(L, pm.group(1), int(pm.group(2) or 0), al, pc, room - (2 * BOX_PAD * 635 if box else 0), lambda p: media.append((p[0], p[1])) or len(media))
+            body.append(xml.removesuffix("</w:p>") + "".join(review.leaf(x, review.val(y)) for x, y in review.TOK.findall(ln)) + "</w:p>")
+            marked(i, len(body) - 1)
+            if brk:
+                body[-1:], brk = ([f'<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>', body[-1]] if brk is True else [body[-1]]), False
+            i += 1
+            continue
+        ln = PAN_MARK.sub("", ln)
         more = ""          # the comments and the changes of a picture (review.py): the line has to be only the picture
         if "](img:" in ln and IMG_RE.fullmatch(WIDTH_RE.sub(r"\1", review.strip(ln).strip())):
             more, ln = "".join(review.leaf(x, review.val(y)) for x, y in review.TOK.findall(ln)), review.strip(ln)

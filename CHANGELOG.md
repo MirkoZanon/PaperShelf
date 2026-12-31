@@ -2,6 +2,9 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.75 – 2026-12-31
+- **Figures with panels**: **Insert ▸ Figure with panels…** takes several pictures at once and puts them side by side as A, B, C, equally tall, with one caption. **+ Panel** in the bar of a picture adds another one next to it. Click a panel to move it or take it out, to choose the letters (A B, a b, none), how many go in a row and how wide the figure is. The same in Preview, PDF and Word.
+
 ## 4.74 – 2026-12-31
 - **Check before sending**, in the **Export** menu: one list of what is easy to miss. Figures and tables never mentioned, without a caption or out of order; mentions of a figure that is not there; citations without their paper; abbreviations never explained, or used before they are; words left to write (TODO, XXX, "Table ?"), empty sections, the same word twice; open comments and suggestions. Click a line to go to the place; ✓ ignores it.
 - **List of abbreviations**, in the **Insert** menu: made by itself from what the text explains, like "event-related potentials (ERPs)", in alphabetical order and always up to date. Also in PDF, Word and Markdown.

@@ -42,7 +42,7 @@ _CITE = re.compile(r"\[[^\]\n]{0,60}?-?@[^\]\n]{1,2000}\](?!\()(?:[ \t]*[;,]?[ \
 _BARE = re.compile(r"(?<![\w@./\-])@[A-Za-z][A-Za-z0-9]*(?![\w@])")
 _PIC = re.compile(r"!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?")
 _LINK = re.compile(r"(?<!!)\[([^\]\n]+)\](\([^)\s]+\))")
-_MARK = re.compile(r"</?(?:u|su[bp])>|<br>|==(?:\{(?:green|blue|pink|orange|yellow)\})?|\{(?:red|orange|green|blue|purple|grey|gray)\}|\{/\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|\{/(?:pt|font|box)\}"
+_MARK = re.compile(r"\{panels:[^{}\n]*\}|</?(?:u|su[bp])>|<br>|==(?:\{(?:green|blue|pink|orange|yellow)\})?|\{(?:red|orange|green|blue|purple|grey|gray)\}|\{/\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|\{/(?:pt|font|box)\}"
                    r"|\*\*+|~~|`|\u2060|(?<![\w*])\*(?=[^\s*])|(?<=[^\s*])\*(?![\w*])")
 _PREFIX = re.compile(r"^(?:>\s?)*(?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\{list:\w+\}[ \t]*)?(?:\[[ xX]\]\s+)?|\s+)?(?:\s*\{(?:left|center|right|justify)\}(?: (?![ \t]))?)?")
 _EQ = lambda l: bool(l.strip()) and docexport.MATH_RE.fullmatch(l.strip()) is not None and l.strip().startswith("$$")          # a formula on a line of its own

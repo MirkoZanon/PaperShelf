@@ -3366,3 +3366,4 @@ button.dx-dot, .dx-stick .dx-hlpop > button.dx-dot, .dx-selsub button.dx-dot { b
 .dx-check .ck-ok { display: flex; align-items: center; gap: 6px; margin: 14px 6px; } .dx-check .ck-ok .i { width: 18px; height: 18px; color: var(--ok, #1a7f37); } .dx-check footer { display: flex; justify-content: space-between; gap: 8px; padding: 7px 14px 9px; border-top: 1px solid var(--border-soft); }
 .dx-abr { display: flex; margin: .2em 0; } .dx-abr b { flex: 0 0 7em; } .dx-abr span { min-width: 0; }
 @media print { .dx-check { display: none; } }
+.dx-r-pans { display: block; } .dx-r-pans > .dx-pans { display: inline-block; width: 100%; vertical-align: top; } .dx-r-pans .dx-r-img { display: block; width: 100%; margin: 0; }

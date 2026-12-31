@@ -65,7 +65,7 @@ const Docs = (() => {
      line is the first tab. The editor shows one tab at a time: R.F is the whole text, R.B the tab on screen (the same
      fields as build(), with the offsets of the tab). */
   const AL_MARK = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
-  const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\})?|\{(?:left|center|right|justify)\})|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%\}|^()<!-- (?:page break|references|(?:contents(?: [1-4])?|list of (?:figures|tables))(?: without: [^\n>]+)?|box: [\w ]+|\/box) -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
+  const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\})?|\{(?:left|center|right|justify)\})|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%\}|()\{panels:[\w %]+\}|^()<!-- (?:page break|references|(?:contents(?: [1-4])?|list of (?:figures|tables|abbreviations))(?: without: [^\n>]+)?|box: [\w ]+|\/box) -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
   const noMarks = t => String(t || '').replace(MARKS_G, '$1');
   const ALIGNS = [['left', 'Align left'], ['center', 'Centre'], ['right', 'Align right'], ['justify', 'Justify: both margins straight']];
   const svgI = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -279,7 +279,7 @@ const Docs = (() => {
       const out = r.comments.filter(c => !dels.has(c.id)).map(c => keep.get(c.id) || c);
       keep.forEach((c, id) => { if (!r.comments.some(x => x.id === id)) out.push(c); });
       R.comments = out; overlay(); }
-    R.pres = (r.pres || []).map(p => withCur(p)); R.left = r.left || []; R.v = r.v; R.snaps = r.snaps; R.images = r.images || []; R.papers = r.papers; R.kind = r.kind; R.people = r.people; D.can = r.can_write;
+    R.pres = (r.pres || []).map(p => withCur(p)); R.left = r.left || []; R.v = r.v; R.snaps = r.snaps; R.images = r.images || []; for (const i of R.images) ASPECT.set(i.id, i.r); R.papers = r.papers; R.kind = r.kind; R.people = r.people; D.can = r.can_write;
     refListSoon();      // a detail corrected in the library changes only the list
     if (!sameCites) { const ta = $('#dx-text', D.host); if (ta?.rich) setTimeout(() => { if (ta.isConnected && !D.composing) ta.repaint(); }, 0); if (D.side === 'cite' && D.host) setTimeout(() => { if (D.R !== R) return; D.refsKey = null; if ((D.cq || '').trim()) findPapers(); paintSideSoon(); refsSoon(); }, 0); }
     if (JSON.stringify(R.refstyle || null) !== JSON.stringify(r.refstyle || null)) { R.refstyle = r.refstyle; changed = true; D.subKey = null; }
@@ -673,7 +673,7 @@ const Docs = (() => {
     more: () => [['data-fmt="sup"', 'x<sup>2</sup>', 'Superscript', MOD + '+.'], ['data-fmt="sub"', 'x<sub>2</sub>', 'Subscript', MOD + '+,'], ['data-fmt="strike"', '<s>S</s>', 'Strikethrough'], ['data-fmt="code"', '<code>&lt;/&gt;</code>', 'Code']],
     align: () => ALIGNS.map(([k, l]) => [`data-al="${k}"`, alIcon(k), l]),
     list: () => [['', '', 'Bulleted list', '-'], ...LISTS.filter(x => x[0].startsWith('ul')), ['', '', 'Numbered list', '1.'], ...LISTS.filter(x => x[0].startsWith('ol')), ['data-lt="task"', '☐', 'Checklist', '- [ ]']].map(x => /^(ul|ol):/.test(x[0]) ? [`data-lt="${x[0]}" aria-label="${x[2]}"`, x[1], '', '', x[2]] : x),
-    insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-fmt="diagram"', DG_ICON, 'Diagram…', '', 'Draw a flowchart or a scheme with shapes and arrows. It goes in the document as a picture, and can be opened again and changed'], ['data-fmt="math"', '<i class="mx-ic">∑</i>', 'Formula…', MOD + '+Alt+E', 'A mathematical formula: with buttons, or written in LaTeX. Click one in the text to change it'], ['data-fmt="link"', ic('link'), 'Link…', '', 'To a figure, a table, a section or something supplementary of this document, or to a web address'], ['data-dx="footnote"', '<b>a<sup>1</sup></b>', 'Footnote…', MOD + '+Alt+F', 'A note at the foot of the page, with its number'], ['data-dx="page-break"', PB_ICON, 'Page break'], ['data-dx-ix="contents"', LIST_ICON, 'Contents', '', 'The index of the document, made from its headings: always up to date, each line is a link'], ['data-dx-ix="list of figures"', ic('image'), 'List of figures', '', 'Made from the captions, as “Figure 1. Its title”'], ['data-dx-ix="list of tables"', ic('table'), 'List of tables', '', 'Made from the captions, as “Table 1. Its title”'], ['data-dx-ix="list of abbreviations"', '<b>Ab</b>', 'List of abbreviations', '', 'Made from the text: each one that is explained like “event-related potentials (ERPs)”'], ...(D.mode === 'write' ? [['data-dx="renum"', '<b>1·2</b>', 'Renumber figures and tables', '', 'Numbers the captions again in the order of the text, from 1, together with every “Fig. 2” in the text']] : []), ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
+    insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-dx="panels"', '<b>AB</b>', 'Figure with panels…', '', 'Choose two or more pictures: they go side by side, as A, B, C, with one caption'], ['data-fmt="diagram"', DG_ICON, 'Diagram…', '', 'Draw a flowchart or a scheme with shapes and arrows. It goes in the document as a picture, and can be opened again and changed'], ['data-fmt="math"', '<i class="mx-ic">∑</i>', 'Formula…', MOD + '+Alt+E', 'A mathematical formula: with buttons, or written in LaTeX. Click one in the text to change it'], ['data-fmt="link"', ic('link'), 'Link…', '', 'To a figure, a table, a section or something supplementary of this document, or to a web address'], ['data-dx="footnote"', '<b>a<sup>1</sup></b>', 'Footnote…', MOD + '+Alt+F', 'A note at the foot of the page, with its number'], ['data-dx="page-break"', PB_ICON, 'Page break'], ['data-dx-ix="contents"', LIST_ICON, 'Contents', '', 'The index of the document, made from its headings: always up to date, each line is a link'], ['data-dx-ix="list of figures"', ic('image'), 'List of figures', '', 'Made from the captions, as “Figure 1. Its title”'], ['data-dx-ix="list of tables"', ic('table'), 'List of tables', '', 'Made from the captions, as “Table 1. Its title”'], ['data-dx-ix="list of abbreviations"', '<b>Ab</b>', 'List of abbreviations', '', 'Made from the text: each one that is explained like “event-related potentials (ERPs)”'], ...(D.mode === 'write' ? [['data-dx="renum"', '<b>1·2</b>', 'Renumber figures and tables', '', 'Numbers the captions again in the order of the text, from 1, together with every “Fig. 2” in the text']] : []), ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
     table: () => [['data-tbl="addrow"', '+', 'Row below'], ['data-tbl="addcol"', '+', 'Column after'], ['data-tbl="delrow"', '−', 'Delete this row'], ['data-tbl="delcol"', '−', 'Delete this column'], ['data-tbl="fmt"', '', 'Line up the columns'], ['data-dx-cap="tab"', ic('pen'), 'Caption…', '', 'The name, the title and the explanation of the table, over it'], ['data-tbl="auto"', '↔', 'Automatic sizes', '', 'Drag the borders of the table to resize its columns and rows. This gives them their automatic sizes back'], ['data-tbl="deltable"', ic('trash'), 'Delete the table']],
     pic: () => [...[25, 50, 75, 100].map(w => [`data-imw="${w}"`, '', `${w}% of the text`]), ['data-imw="0"', '', 'Its own size'], ...(isDg(imgAt($('#dx-text', D.host))?.id) ? [['data-dx="dg-edit"', DG_ICON, 'Edit the diagram…']] : []), ['data-dx-cap="fig"', ic('pen'), 'Caption…', '', 'The name, the title and the explanation of the picture, under it']],
     view: () => [['data-dx="authors"', ic('users'), 'Who wrote what', D.auth ? '✓' : ''], ['data-dx="pasted"', ic('clipboard'), 'Pasted text', D.pasted ? '✓' : '', 'Text that came in by pasting or dropping, as reported by each writer&#39;s own PaperShelf'], ...((D.mode === 'write' || (D.mode === 'suggest' && D.can)) && typeof Rich !== 'undefined' && Rich ? [['data-dx="marks"', '<b>**</b>', 'Formatting marks', plainBox() ? '✓' : '', 'Show the formatting marks (**bold**, # title) in the text, as it is saved. Off: you see the formatting itself.']] : []), ...($('.dx-words', D.host)?.offsetParent ? [] : [['data-dx="count"', ic('note'), 'Word count']])],
@@ -1137,7 +1137,7 @@ const Docs = (() => {
   }
   // a heading without its marks: alignment, bold, colors, links, citations
   const headText = t => Maths.plain(t).replace(AL_MARK, '').replace(/!\[([^\]]*)\]\([^)]*\)(\{\d{1,3}%\})?/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s*\[[^\]\n]*@[^\]\n]*\]/g, '')
-    .replace(/<\/?(?:u|su[bp])>|==(\{(green|blue|pink|orange|yellow)\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|\{\/(?:pt|font|box)\}|\*\*|~~|`/g, '').replace(/(^|[^\w*])[*_](\S(?:.*?\S)?)[*_](?![\w*])/g, '$1$2').replace(/\s+#+\s*$/, '').trim();
+    .replace(/<\/?(?:u|su[bp])>|==(\{(green|blue|pink|orange|yellow)\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\{[\d.]+pt\}|\{(?:font|box|panels):[\w %]+\}|\{\/(?:pt|font|box)\}|\*\*|~~|`/g, '').replace(/(^|[^\w*])[*_](\S(?:.*?\S)?)[*_](?![\w*])/g, '$1$2').replace(/\s+#+\s*$/, '').trim();
   const olWanted = () => { try { return localStorage.getItem('papershelf-outline') === '1'; } catch (e) { return !!D.olOn; } };
   const olShown = () => !D.view && (D.olSide ? olWanted() : !!D.olPop);
   // every tab with its headings; the tab on screen from the text in the editor
@@ -1944,7 +1944,7 @@ ${Links.CSS}`;
         if (k === '\ue040') { open.add(v); const a = mk('span', 'dx-ra'); a.dataset.c = v; out.push(a); }
         else if (k === '\ue041') { open.delete(v); const a = mk('span', 'dx-rn'); a.dataset.c = v; a.setAttribute('aria-hidden', 'true'); out.push(a); }
         else if (k === '\ue042') st = 'ins'; else if (k === '\ue044') st = 'del'; else if (k === '\ue043' || k === '\ue045') st = '';
-        else { const P = n.parentElement?.closest('p'), img = P && $('img', P); if (img) { const c = mk(k === '\ue046' ? 'ins' : 'del', k === '\ue046' ? 'dx-ri' : 'dx-rd'); img.before(c); c.append(img); } }
+        else { const P = n.parentElement?.closest('p'); for (const img of P ? P.querySelectorAll('img') : []) { const c = mk(k === '\ue046' ? 'ins' : 'del', k === '\ue046' ? 'dx-ri' : 'dx-rd'); img.before(c); c.append(img); } }
       }
       text(s.slice(p)); n.replaceWith(...out);
     }
@@ -3024,34 +3024,41 @@ ${Links.CSS}`;
   const objSoon = () => { if (!objP.kind || objP.raf) return; objP.raf = requestAnimationFrame(() => { objP.raf = 0; objPlace(); }); };
   function objMark() {      // what the picture or the table has now
     const el = document.getElementById('dx-objp'), ta = $('#dx-text', D.host), x = el && objNow(ta); if (!x) return objOff();
-    const tab = x.kind === 'tab', cell = tab && ta.cell(ta.selectionStart), w = tab ? '' : /\{(\d{1,3})%\}/.exec(ta.value.slice(x.f, x.t))?.[1] || '0', al = tab ? cell?.al || 'left' : curAlign(ta); $('[data-o="cap"] span', el).textContent = x.cap ? 'Edit caption' : 'Add caption';
-    el.querySelectorAll('[data-ow]').forEach(b => b.classList.toggle('on', b.dataset.ow === w)); el.querySelectorAll('[data-oa]').forEach(b => b.classList.toggle('on', b.dataset.oa === al)); const au = $('[data-ot="auto"]', el); if (au) au.hidden = !cell?.sized || D.mode === 'suggest';
+    const tab = x.kind === 'tab', cell = tab && ta.cell(ta.selectionStart), pn = tab ? null : panRead(ta, x), w = tab ? '' : String((pn?.P.length > 1 ? pn.w || 100 : pn?.one) || 0), al = tab ? cell?.al || 'left' : curAlign(ta); $('[data-o="cap"] span', el).textContent = x.cap ? 'Edit caption' : 'Add caption';
+    el.querySelectorAll('[data-pl]').forEach(b => b.classList.toggle('on', b.dataset.pl === pn?.let)); el.querySelectorAll('[data-ow]').forEach(b => b.classList.toggle('on', b.dataset.ow === w)); el.querySelectorAll('[data-oa]').forEach(b => b.classList.toggle('on', b.dataset.oa === al)); const au = $('[data-ot="auto"]', el); if (au) au.hidden = !cell?.sized || D.mode === 'suggest';
   }
-  function objPop(ta, x) {
-    objOff(); capChipOff(); chipsOff(true); objP.kind = x.kind; objP.f = x.f; const tab = x.kind === 'tab', sug = D.mode === 'suggest', el = document.createElement('div'); el.id = 'dx-objp'; el.className = 'dx-selhl dx-objp'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', tab ? 'This table' : 'This picture');
+  function objPop(ta, x, pan = null) {
+    objOff(); objP.pan = pan; capChipOff(); chipsOff(true); objP.kind = x.kind; objP.f = x.f; const tab = x.kind === 'tab', sug = D.mode === 'suggest', el = document.createElement('div'); el.id = 'dx-objp'; el.className = 'dx-selhl dx-objp'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', tab ? 'This table' : 'This picture');
     const b = (at, h, l, wide = false) => `<button ${at} class="st${wide ? ' wide' : ''}" title="${l}" aria-label="${l}">${h}</button>`, sep = '<span class="dx-selsep"></span>', als = (n, w) => ['left', 'center', 'right'].map(k => b(`data-oa="${k}"`, alIcon(k), `${n} ${w[k]}`)).join('');
-    const dg = tab ? '' : /img:(\w+)\)/.exec(ta.value.slice(x.f, x.t))?.[1] || ''; el.innerHTML = (isDg(dg) ? b('data-o="dg"', `${DG_ICON}<span>Edit diagram</span>`, 'Open the diagram and change it (or double-click it)', true) : '') + b('data-o="cap"', `${ic('pen')}<span></span>`, 'The name, the title and the explanation', true) + sep
+    const dg = tab || pan != null ? '' : /img:(\w+)\)/.exec(ta.value.slice(x.f, x.t))?.[1] || ''; el.innerHTML = (isDg(dg) ? b('data-o="dg"', `${DG_ICON}<span>Edit diagram</span>`, 'Open the diagram and change it (or double-click it)', true) : '') + b('data-o="cap"', `${ic('pen')}<span></span>`, 'The name, the title and the explanation', true) + sep
       + (tab ? b('data-ot="addrow"', '+ Row', 'A new row under this one', true) + b('data-ot="delrow"', '− Row', 'Delete this row', true) + (sug ? '' : b('data-ot="addcol"', '+ Column', 'A new column after this one', true) + b('data-ot="delcol"', '− Column', 'Delete this column', true)) + sep + als('This column:', {left: 'left', center: 'centred', right: 'right'}) + b('data-ot="auto"', '↔', 'Automatic sizes of the columns and of the rows')
-        : [25, 50, 75, 100].map(w => b(`data-ow="${w}"`, w + '%', `${w}% of the width of the text`, true)).join('') + b('data-ow="0"', 'Own size', 'As large as the picture is', true) + sep + als('Picture', {left: 'on the left', center: 'in the middle', right: 'on the right'}))
+        : (panRead(ta, x)?.P.length > 1 ? [['A', 'A B'], ['a', 'a b'], ['none', 'No letters']].map(([k, h]) => b(`data-pl="${k}"`, h, 'The letters of the panels', true)).join('') + sep + b('data-pn="-1"', '−', 'Fewer panels in a row') + b('data-pn="1"', '+', 'More panels in a row') + sep + (objP.pan != null ? b('data-pm="-1"', '◀', 'Move this panel before the one on its left') + b('data-pm="1"', '▶', 'Move this panel after the one on its right') + b('data-pm="0"', 'Remove panel', 'Take this picture out of the figure', true) + sep : '') : '') + b('data-pm="add"', '+ Panel', 'Put another picture next to this one, as A and B with one caption', true) + sep + (panRead(ta, x)?.P.length > 1 ? [50, 75, 100].map(w => b(`data-ow="${w}"`, w + '%', `${w}% of the width of the text`, true)).join('') : '') + (panRead(ta, x)?.P.length > 1 ? sep + als('Figure', {left: 'on the left', center: 'in the middle', right: 'on the right'}) : '') + (panRead(ta, x)?.P.length > 1 ? '' : [25, 50, 75, 100].map(w => b(`data-ow="${w}"`, w + '%', `${w}% of the width of the text`, true)).join('') + b('data-ow="0"', 'Own size', 'As large as the picture is', true) + sep + als('Picture', {left: 'on the left', center: 'in the middle', right: 'on the right'})))
       + sep + b('data-o="del"', ic('trash'), tab ? 'Delete the table' : 'Delete the picture');
-    document.body.appendChild(el); if (!tab) $$('.dx-r-img', ta).forEach(e => { const p = ta.placeOf(e); if (p >= x.f && p <= x.t) e.classList.add('picked'); }); objMark(); objPlace();
+    document.body.appendChild(el); if (!tab) $$('.dx-r-img', ta).forEach(e => { const p = ta.placeOf(e.closest('.dx-r-pans') || e); if (p >= x.f && p <= x.t && (pan == null || +e.dataset.pan === pan)) e.classList.add('picked'); }); objMark(); objPlace();
     el.addEventListener('mousedown', e => e.preventDefault());
     el.addEventListener('click', e => {
       const t = e.target.closest('button'), y = objNow(ta); if (!t || !ta.isConnected || !y) return; const {o, ot, ow, oa} = t.dataset; if (o === 'cap') { objOff(); return y.cap ? editCaption(ta, y) : capForm(ta, y, {keep: ta.selectionStart}); }
       if (o === 'dg') { const m = /!\[[^\]\n]*\]\(img:(\w+)\)/.exec(ta.value.slice(y.f, y.t)); return m && editDiagram(m[1], y.f + m.index); } if (o === 'del') { objOff(); return delThing(ta, y); } if (!(y.f <= ta.selectionStart && ta.selectionStart <= y.t)) { const p = tab ? ta.value.indexOf('|', y.f) + 2 : y.t; ta.setSelectionRange(p, p); }
-      if (ot) tblOp(ot); else if (ow != null) imgWidth(+ow); else if (oa) { if (tab) tblOp('al-' + oa); else if (oa !== curAlign(ta)) align(oa); }
+      const {pl, pn, pm} = t.dataset; if (pm === 'add') return pickPanels(y.f);
+      if (pl || pn || pm) {
+        const p = panRead(ta, y), i = objP.pan; if (!p) return; if (pl) p.let = pl; if (pn) { const now = p.n || Notes.perRow(p.P.length); p.n = Math.max(1, Math.min(6, p.P.length, now + +pn)); }
+        if (pm === '0') { p.P.splice(i, 1); if (p.n >= p.P.length) p.n = 0; objP.pan = null; } else if (pm) { const j = i + +pm; if (j < 0 || j >= p.P.length) return; [p.P[i], p.P[j]] = [p.P[j], p.P[i]]; objP.pan = j; }
+        panWrite(ta, p); const z = thingNow(ta, 'fig'); if (!z) return objOff(); const keep = objP.pan; objPop(ta, z, keep); return void setTimeout(objSoon, 120);
+      }
+      if (ow != null && panRead(ta, y)?.P.length > 1) { const p = panRead(ta, y); p.w = +ow === 100 ? 0 : +ow; panWrite(ta, p); }
+      else if (ot) tblOp(ot); else if (ow != null) imgWidth(+ow); else if (oa) { if (tab) tblOp('al-' + oa); else if (oa !== curAlign(ta)) align(oa); }
       const z = thingNow(ta, objP.kind); if (!z) return objOff(); objP.f = z.f; objMark(); objSoon(); setTimeout(objSoon, 120);
     });
   }
   function objClick(e) {      // where one can write, with nothing selected
     const n = e.target.closest?.('.dx-r-tr, .dx-r-img, .dx-r-cap'), ta = n && inTx(n) ? theTx(n) : null; if (!ta?.rich || !D.can || !edMode() || ta.held() || ta.selectionStart !== ta.selectionEnd || e.target.closest('.dx-r-link, .dx-r-auto, .dx-r-cite')) return objOff();
-    const p = ta.placeOf(n), x = ta.things().find(y => (y.f <= p && p <= y.t) || (y.cap && y.cap[0] <= p && p <= y.cap[1])); if (!x) return objOff();
-    if (n.matches('.dx-r-img') && !(x.f <= ta.selectionStart && ta.selectionStart <= x.t)) { ta.setSelectionRange(x.t, x.t); D.sel = selection(); tblTools(); } if (objNow(ta)?.f === x.f && objP.kind === x.kind) { objMark(); return objPlace(); } objPop(ta, x);
+    const pans = n.closest('.dx-r-pans'), p = ta.placeOf(pans || n), x = ta.things().find(y => (y.f <= p && p <= y.t) || (y.cap && y.cap[0] <= p && p <= y.cap[1])); if (!x) return objOff();
+    if (n.matches('.dx-r-img') && !(x.f <= ta.selectionStart && ta.selectionStart <= x.t)) { ta.setSelectionRange(x.t, x.t); D.sel = selection(); tblTools(); } const pan = n.dataset.pan != null ? +n.dataset.pan : null; if (objNow(ta)?.f === x.f && objP.kind === x.kind && objP.pan === pan) { objMark(); return objPlace(); } objPop(ta, x, pan);
   }
   // a picture or a table goes away with its caption
   function delThing(ta, x) {
     let num = null; if (x.cap && !x.own && numOn()) { const at = (hasTabs(D.R) ? curTab().s : 0) + x.cap[0], {M} = numGroups(D.R.F.text); for (const [k, l] of M) { const c = l.find(y => y.l === at); if (c && l.every((y, i) => y.n === i + 1)) num = {k, n: c.n}; } }
-    const v = ta.value, line = v.slice(x.f, x.t), rest = x.kind === 'fig' && !x.own ? line.replace(/!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?/g, '').replace(/^\s*\{(?:left|center|right|justify)\}\s*$/, '') : '', cap = x.cap && !x.own;
+    const v = ta.value, line = v.slice(x.f, x.t), rest = x.kind === 'fig' && !x.own ? line.replace(/!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?/g, '').replace(/\{panels:[\w %]+\}/, '').replace(/^\s*\{(?:left|center|right|justify)\}\s*$/, '') : '', cap = x.cap && !x.own;
     if (rest.trim()) { const L = [...line.matchAll(/!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?/g)]; put(ta, L.map(m => ({at: x.f + m.index, del: m[0].length, ins: ''})), x.f + L[0].index); }
     else { const a = cap ? Math.min(x.f, x.cap[0]) : x.f, b = cap ? Math.max(x.t, x.cap[1]) : x.t, n = /^\n{0,2}/.exec(v.slice(b))[0].length, m = n ? 0 : /\n{0,2}$/.exec(v.slice(0, a))[0].length; put(ta, [{at: a - m, del: b + n - a + m, ins: ''}], a - m); }
     const r = num && cap ? renumber([num.k], {all: true, gone: [num]}) : null; if (r) numKeep();
@@ -3078,7 +3085,7 @@ ${Links.CSS}`;
   let capT = 0; function capSoon() { clearTimeout(capT); capT = setTimeout(() => { const ta = D.host && $('#dx-text', D.host); if (ta?.rich && D.R) capChip(ta, thingNow(ta)); }, 60); }
   function capHover(e) {
     if (e.buttons) return; const n = e.target.closest?.('.dx-r-tr, .dx-r-img'), ta = n && inTx(n) ? theTx(n) : null; if (!ta?.rich) { if (chipC.x && !e.target.closest?.('.dx-capb')) capSoon(); return; }
-    const p = ta.placeOf(n), x = ta.things().find(y => y.f <= p && p <= y.t); if (x && !x.cap) capChip(ta, x); else if (chipC.x) capSoon();
+    const p = ta.placeOf(n.closest('.dx-r-pans') || n), x = ta.things().find(y => y.f <= p && p <= y.t); if (x && !x.cap) capChip(ta, x); else if (chipC.x) capSoon();
   }
   const TABLE = '| Column 1 | Column 2 | Column 3 |\n|----------|----------|----------|\n|          |          |          |\n|          |          |          |';
   /* a name that is being typed: "Table 2", "Fig"… The ones of the document are suggested, and one that is not there yet can be made at once. Nothing is chosen until ↓ or Tab: Enter stays Enter */
@@ -3106,9 +3113,11 @@ ${Links.CSS}`;
     if (!e) { const k = D.linkIx?.at.get(id.slice(Links.ID.length)), T = D.R.tabs || [], t = T[k >= 0 ? k : T.length - 1]; if (!t) return; selectTab(t.key); await new Promise(r => setTimeout(r, 250)); e = find(); }
     if (!e) return; const sc = scroller(); sc.scrollTop += e.getBoundingClientRect().top - scTop(sc) - ($('#dx-stick', D.host)?.offsetHeight || 0) - 40; e.classList.add('dx-here'); setTimeout(() => e.classList.remove('dx-here'), 1600);
   }
+  const ASPECT = new Map(); Notes.panel.aspect = id => ASPECT.get(id);
   const imgAt = ta => { const v = ta.value, p = ta.selectionStart, ls = v.lastIndexOf('\n', p - 1) + 1, le = v.indexOf('\n', p), m = [...v.slice(ls, le < 0 ? v.length : le).matchAll(/!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(\{\d{1,3}%\})?/g)], x = m.find(y => p - ls >= y.index && p - ls <= y.index + y[0].length) || m[0]; return x ? {at: ls + x.index + x[0].length - (x[1] || '').length, old: x[1] || '', from: ls + x.index, id: /img:(\w+)/.exec(x[0])[1]} : null; };
   function imgWidth(w) {
     const ta = $('#dx-text', D.host), x = ta && D.can && imgAt(ta); if (!x) return;
+    { const v = ta.value, f = v.lastIndexOf('\n', x.from - 1) + 1, e = v.indexOf('\n', x.from), p = panRead(ta, {f, t: e < 0 ? v.length : e}); if (p?.P.length > 1) { p.w = w === 100 ? 0 : Math.max(20, w) * !!w; return panWrite(ta, p); } }
     if (!w && isDg(x.id)) return void fetch(`${base()}/${q(D.id)}/images/${x.id}`).then(r => r.arrayBuffer()).then(b => { const d = Diagram.read(b), y = d && ta.isConnected && imgAt(ta); if (y?.id === x.id) imgWidth(Diagram.percent(Diagram.svg(d).w)); }).catch(() => {});      // it is saved larger than it is, to be sharp
     const ins = w ? `{${w}%}` : ''; if (ins === x.old) return;
     const p = x.at + ins.length; put(ta, [{at: x.at, del: x.old.length, ins}], p); tblTools();
@@ -3643,6 +3652,31 @@ ${Links.CSS}`;
       if (ta.rich && ta.isConnected) { const x = ta.things().find(y => y.kind === 'fig' && y.f <= s + pre.length && s + pre.length <= y.t); if (x) capForm(ta, x, {label: cap.label, keep: back ?? ta.selectionStart, auto: true}); }
     } catch (err) { if (cap.raw) throw err; toast(err.message, 'error'); }
   }
+  /* ---- a figure with panels (notes.js: panelHtml): the pictures of one line, their letters, how many in a row and how wide it all is */
+  const PAN_ONE = () => new RegExp(Notes.PIC_SRC, 'g');
+  // the figure of a line, in its pieces; a picture by itself is a figure with one panel
+  function panRead(ta, x) {
+    const s = ta.value.slice(x.f, x.t), m = new RegExp(Notes.PAN_SRC).exec(s); if (m) return {f: x.f + m.index, t: x.f + m.index + m[0].length, P: m[1].match(PAN_ONE()).map(y => y.replace(/\{\d{1,3}%\}$/, '')), let: m[2], n: +m[3] || 0, w: +m[4] || 0};
+    const o = PAN_ONE().exec(s), w = o && /\{(\d{1,3})%\}$/.exec(o[0]); return o ? {f: x.f + o.index, t: x.f + o.index + o[0].length, P: [o[0].replace(/\{\d{1,3}%\}$/, '')], let: 'A', n: 0, w: 0, one: +w?.[1] || 0} : null;
+  }
+  const panText = p => p.P.length < 2 ? p.P[0] + (p.one ? `{${p.one}%}` : '') : `${p.P.join(' ')} {panels:${p.let}${p.n ? ' ' + p.n : ''}${p.w ? ` ${p.w}%` : ''}}`;
+  function panWrite(ta, p) { const s = panText(p), was = ta.value.slice(p.f, p.t); let a = 0, b = 0; while (a < s.length && a < was.length && s[a] === was[a]) a++; while (b < s.length - a && b < was.length - a && s[s.length - 1 - b] === was[was.length - 1 - b]) b++; if (s === was) return; put(ta, [{at: p.f + a, del: was.length - a - b, ins: s.slice(a, s.length - b)}], p.f + s.length); tblTools(); paintSideSoon(); }
+  function pickPanels(at = null) {      // at: added to the figure that begins there; otherwise a new one at the cursor
+    const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = 'image/jpeg,image/png,image/gif,image/webp';
+    i.onchange = async () => {
+      const F = [...i.files], ta = $('#dx-text', D.host); if (!F.length || !ta || !D.can) return; if (!edMode()) return toast('Switch to Edit to insert pictures.');
+      if (at == null && F.length < 2) { toast('Choose two or more pictures at once for a figure with panels. With one, use “+ Panel” in the bar of a picture.', 'info', 7000); return insertImage(F[0]); }
+      if (at == null) F.sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
+      try {
+        const P = []; for (const f of F) { const name = (f.name || 'picture').replace(/\.[^.]+$/, '').replace(/[\[\]()\n]/g, ' ').trim().slice(0, 60) || 'picture', r = await postImage(name, await shrink(f)); absorb(r); P.push(`![${name}](img:${r.image})`); }
+        const ta2 = $('#dx-text', D.host); if (!ta2?.isConnected) return;
+        if (at != null) { const x = ta2.things?.().find(y => y.kind === 'fig' && y.f <= at && at <= y.t), p = x && panRead(ta2, x); if (!p) return toast('The figure is not there any more: the pictures are in the Pictures tab.', 'info'); p.P.push(...P); panWrite(ta2, p); objOff(); return toast(P.length > 1 ? 'Panels added.' : 'Panel added.'); }
+        let e = ta2.selectionEnd; const T = Clip.tableAt(ta2.value, e); if (T) e = T.end; else { const nl = ta2.value.indexOf('\n', e); e = nl < 0 ? ta2.value.length : nl; }
+        const v = ta2.value, pre = !v.slice(0, e).trim() || v.slice(0, e).endsWith('\n\n') ? '' : v[e - 1] === '\n' ? '\n' : '\n\n', post = /^\n[ \t]*(\n|$)/.test(v.slice(e)) ? '' : '\n\n', s = P.join(' ') + ' {panels:A}'; put(ta2, [{at: e, del: 0, ins: pre + s + post}], e + pre.length + s.length); paintSide(); toast('Figure added.');
+        if (ta2.rich) { const x = ta2.things().find(y => y.kind === 'fig' && y.f === e + pre.length); if (x) capForm(ta2, x, {keep: ta2.selectionStart, auto: true}); }
+      } catch (err) { toast(err.message, 'error'); }
+    }; i.click();
+  }
   function pickImage(cap) {
     const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/jpeg,image/png,image/gif,image/webp';
     i.onchange = () => i.files[0] && insertImage(i.files[0], cap); i.click();
@@ -4124,7 +4158,7 @@ ${Links.CSS}`;
   // a suggestion in words: "Heading 2", "bold" when only the look changes; otherwise the text without its marks
   const LOOK = [['bold', /\*\*/g], ['italic', /(?<!\*)\*(?!\*)|\*\*\*/g], ['underline', /<u>/g], ['superscript', /<sup>/g], ['subscript', /<sub>/g], ['strikethrough', /~~/g], ['highlight', /==/g], ['text color', /\{(red|orange|green|blue|purple|grey|gray)\}/g], ['link', /\]\(/g], ['code', /`/g], ['box', /\{box:/g]];
   const PREFIX = /^(#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+|\{list:\w+\}[ \t]*)?|\s*>\s?)?(\s*\{(?:left|center|right|justify)\}(?: (?![ \t]))?)?/;
-  const words = t => t.split('\n').filter(l => !Notes.BOX_O.test(l) && !Notes.BOX_C.test(l) && !/^\s*\|[\s:|-]*-[\s:|-]*\|\s*$/.test(l)).map(l => l.replace(PREFIX, '').replace(/<br>/g, ' ').replace(/^\s*\||\|\s*$/g, '').replace(/(?<!\\)\|/g, ' · ').replace(/\*{1,3}|<\/?(?:u|su[bp])>|~~|==(\{\w+\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|\{\/(?:pt|font|box)\}|`|\u2060/g, '').replace(/!\[([^\]]*)\]\(img:[^)]*\)(\{\d+%\})?/g, (_m, n) => `(picture: ${n})`).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')).join('\n');
+  const words = t => t.split('\n').filter(l => !Notes.BOX_O.test(l) && !Notes.BOX_C.test(l) && !/^\s*\|[\s:|-]*-[\s:|-]*\|\s*$/.test(l)).map(l => l.replace(PREFIX, '').replace(/<br>/g, ' ').replace(/^\s*\||\|\s*$/g, '').replace(/(?<!\\)\|/g, ' · ').replace(/\*{1,3}|<\/?(?:u|su[bp])>|~~|==(\{\w+\})?|\{(red|orange|green|blue|purple|grey|gray)\}|\{\/\}|\{[\d.]+pt\}|\{(?:font|box|panels):[\w %]+\}|\{\/(?:pt|font|box)\}|`|\u2060/g, '').replace(/!\[([^\]]*)\]\(img:[^)]*\)(\{\d+%\})?/g, (_m, n) => `(picture: ${n})`).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')).join('\n');
   const listName = t => (/^ol/.test(t) ? 'numbered list' : 'bulleted list') + (/^(ul::|ol::\.)$/.test(t) ? '' : ` (${(LISTS.find(x => x[0] === t) || [])[2]?.toLowerCase().replace(/^i\b.*/, m => /^ol:I/.test(t) ? m.toUpperCase() : m) || 'other numbers'})`);
   const blockName = l => { const p = PREFIX.exec(l) || [], a = p[1] || '', al = /\w+/.exec(p[2] || '')?.[0]; return [/^#/.test(a) ? 'Heading ' + a.trim().length : /^\s*[-*+]\s+\[/.test(a) ? 'checklist' : listItem(a) ? listName(listItem(a).type) : />/.test(a) ? 'quote' : '', al ? (al === 'justify' ? 'justified' : al === 'center' ? 'centred' : 'aligned ' + al) : ''].filter(Boolean).join(', ') || 'normal text'; };
   function sugWords(c, now, B) {      // -> {fmt} or {del, ins}
@@ -4914,7 +4948,7 @@ ${Links.CSS}`;
       const hlc = t.closest('[data-hl]')?.dataset.hl; if (hlc) { popOff(); return highlight(hlc); }
       if (dx === 'refset') return D.refsOpen ? refsOff() : refsOpen(e.detail === 0);
       if (dx === 'layout') { e.stopPropagation(); return layoutMenu(t.closest('button')); }
-      if (dx === 'page-break') return pageBreak(); if (dx === 'footnote') return noteBox(); if (dx === 'renum') return renumberAll(); if (dx === 'check') { popOff(); return checkOpen(); }
+      if (dx === 'page-break') return pageBreak(); if (dx === 'footnote') return noteBox(); if (dx === 'renum') return renumberAll(); if (dx === 'panels') return pickPanels(); if (dx === 'check') { popOff(); return checkOpen(); }
       if (dx === 'refs-here' || dx === 'refs-end') { refsOff(); return placeRefs(dx === 'refs-end'); }
       const alk = t.closest('[data-al]')?.dataset.al; if (alk) return align(alk);
       const imw = t.closest('[data-imw]')?.dataset.imw; if (imw != null) return imgWidth(+imw);

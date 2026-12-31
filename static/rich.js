@@ -40,6 +40,7 @@ const Rich = (() => {
     out = []; let s = line;
     const blank = (a, b) => { s = s.slice(0, a) + FILL.repeat(b - a) + s.slice(b); };
     const each = (re, fn) => { for (const m of [...s.matchAll(re)]) fn(m, m.index, m.index + m[0].length); };
+    if (line.includes('{panels:')) each(new RegExp(Notes.PAN_SRC, 'g'), (m, a, b) => { const p = /!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)/.exec(m[1]); out.push({f: a, t: b, k: 'atom', w: 'img', id: p[2], alt: [...m[1].matchAll(/!\[([^\]\n]*)\]/g)].map(x => x[1]).join(', '), pc: +m[4] || 0, pans: m}); blank(a, b); });
     each(/!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)(?:\{(\d{1,3})%\})?/g, (m, a, b) => { out.push({f: a, t: b, k: 'atom', w: 'img', id: m[2], alt: m[1], pc: +m[3] || 0}); blank(a, b); });
     if (cell) { each(/<br>/g, (m, a, b) => { out.push({f: a, t: b, k: 'atom', w: 'br'}); blank(a, b); }); each(/\\(?=\|)/g, (m, a, b) => { out.push({f: a, t: b, k: 'esc'}); }); }
     each(/`([^`\n]+)`/g, (m, a, b) => { const p = {s: 'code'}; out.push({f: a, t: a + 1, k: 'open', p}, {f: b - 1, t: b, k: 'close', p}); blank(a, b); });
@@ -176,7 +177,7 @@ const Rich = (() => {
     for (const T of S.tables) out.push({kind: 'tab', f: T.f, t: T.t, a: row(T.f), b: row(T.t)});
     for (const k of S.toks) if (k.w === 'img') { const i = row(k.f), x = S.lines[i]; if (x.table || out.some(y => y.kind === 'fig' && y.a === i)) continue; out.push({kind: 'fig', f: x.f, t: x.t, a: i, b: i}); }
     out.sort((x, y) => x.f - y.f); const has = new Map(), is = i => i >= 0 && !S.lines[i].table && !/^#/.test(str(i)) && !out.some(y => y.a === i) && Links.capOf(str(i), true);
-    for (const x of out) if (x.kind === 'fig') { const w = str(x.a).replace(/^.*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?/, ''); if (w.trim() && Links.capOf(w, true)) x.cap = x.a; }      // in the picture's own paragraph: the words after it
+    for (const x of out) if (x.kind === 'fig') { const w = str(x.a).replace(/^.*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?(?:[ \t]*\{panels:[^{}\n]*\})?/, ''); if (w.trim() && Links.capOf(w, true)) x.cap = x.a; }      // in the picture's own paragraph: the words after it
     for (const [side, any] of [[1, false], [-1, false], [1, true]]) for (const x of out) if (x.cap == null) {      // first the ones of its own kind in their usual place
       const d = (x.kind === 'fig' ? 1 : -1) * side, i = next(d > 0 ? x.b : x.a, d); if (has.has(i)) continue; const c = is(i); if (!c || (!any && /^(fig|tab)-/.test(c.key) && !c.key.startsWith(x.kind))) continue; has.set(i, x); x.cap = i;
     }
@@ -204,6 +205,9 @@ const Rich = (() => {
         if (can) e.addEventListener('dblclick', ev => { ev.preventDefault(); const at = view.posAtDOM(e); view.dispatch({selection: {anchor: at + k.raw.length - (k.raw[0] === '[' ? 1 : 0)}}); view.focus(); }); return e; }); }
       if (k.w === 'note') return new Item(`n${k.no}|${k.raw}`, view => {      // a footnote: its number; a click opens its words
         const e = el('sup', 'dx-r-note', String(k.no)); e.title = k.raw.slice(2, -1) + (can ? ' – click to change it' : ''); if (can && opts.onNote) e.addEventListener('click', ev => { if (ev.button || ev.shiftKey) return; const at = view.posAtDOM(e); opts.onNote({f: at, t: at + k.raw.length}); }); return e; });
+      if (k.pans) return new Item('pans' + k.pans[0] + [...k.pans[1].matchAll(/img:(\w+)/g)].map(m => Notes.panel.aspect(m[1])).join(), view => {
+        const e = el('span', 'dx-r-pans'); e.innerHTML = Notes.panelHtml(k.pans[1], k.pans[2], k.pans[3], k.pans[4], (id, alt, i) => `<img class="dx-r-img" data-pan="${i}" data-id="${id}">`);
+        const A = [...k.pans[1].matchAll(/!\[([^\]\n]*)\]/g)]; e.querySelectorAll('img').forEach((g, i) => { g.alt = A[i][1]; g.src = opts.img(g.dataset.id); g.addEventListener('load', () => view.requestMeasure()); g.addEventListener('error', () => { g.classList.add('gone'); view.requestMeasure(); }); }); return e; });
       if (k.w === 'img') return new Item(`i${k.id}|${k.pc}|${k.alt}`, view => { const e = el('img', 'dx-r-img'); e.alt = k.alt; e.src = opts.img(k.id); if (k.pc) e.style.width = Math.min(100, Math.max(5, k.pc)) + '%'; e.addEventListener('load', () => view.requestMeasure()); e.addEventListener('error', () => { e.classList.add('gone'); view.requestMeasure(); }); return e; });
       if (k.w === 'math') return new Item((k.dsp ? 'M' : 'm') + k.tex, view => {
         const e = el('span', 'dx-r-math' + (k.dsp ? ' dsp' : '')); e.innerHTML = Maths.html(k.tex, k.dsp); if (!can || !opts.onMath) return e; e.title = 'Click to change the formula';
@@ -771,7 +775,7 @@ const Rich = (() => {
     ta.things = () => { const I = info(view.state); return I.things.map(x => ({kind: x.kind, f: x.f, t: x.t, own: x.cap === x.a, cap: x.cap == null ? null : [I.lines[x.cap].f, I.lines[x.cap].t]})); };
     ta.thingRect = x => {      // where it is on the screen
       const at = p => { const n = view.domAtPos(p).node; return (n.nodeType === 1 ? n : n.parentElement)?.closest('.cm-line'); }, a = at(x.f), b = at(x.t); if (!a || !b) return null;
-      const r = x.kind === 'tab' ? [a, b].map(e => e.getBoundingClientRect()) : [...a.querySelectorAll('.dx-r-img')].map(e => e.getBoundingClientRect()); if (!r.length) return null;
+      const r = x.kind === 'tab' ? [a, b].map(e => e.getBoundingClientRect()) : [...a.querySelectorAll('.dx-r-pans > .dx-pans, .dx-r-img')].map(e => e.getBoundingClientRect()); if (!r.length) return null;
       return {left: Math.min(...r.map(y => y.left)), top: Math.min(...r.map(y => y.top)), right: Math.max(...r.map(y => y.right)), bottom: Math.max(...r.map(y => y.bottom))};
     };
     ta.placeOf = node => { try { return view.posAtDOM(node); } catch (e) { return -1; } };

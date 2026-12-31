@@ -39,8 +39,24 @@ const Notes = (() => {
   /* ---------------------------------------------------------------- markdown (escaped first: no HTML runs) */
   let mathOut = Maths.html;      // or as MathML, for what is copied
   const MATH_G = new RegExp(Maths.SRC, 'gu'), unesc = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  /* a figure with panels: some pictures in one line, then {panels:A 2 80%}: their letters (A, a or none), how many in a row (without it: as fits) and how wide it all is. The pictures of a row are equally tall.
+     The same rules are in docexport.py (_panels). aspect: how wide a picture is for its height, given by docs.js */
+  const PIC_SRC = '!\\[[^\\]\\n]*\\]\\(img:[0-9a-f]{16}\\)(?:\\{\\d{1,3}%\\})?', PAN_MARK = '\\{panels:(A|a|none)(?: ([1-6]))?(?: (\\d{2,3})%)?\\}', PAN_SRC = `((?:${PIC_SRC}[ \\t\ue040-\ue05f]*)+)${PAN_MARK}`;
+  const panel = {aspect: () => 1.4}, perRow = n => n < 4 ? n : n === 4 ? 2 : n < 7 ? 3 : n < 9 ? 4 : n === 9 ? 3 : 4;
+  // [[{i, a (its share of the row)}…], …]: the rows; the last one, when it is not full, has a piece without picture (i: -1)
+  function panelRows(as, n) {
+    n = n || perRow(as.length); const out = []; for (let i = 0; i < as.length; i += n) out.push(as.slice(i, i + n).map((a, k) => ({i: i + k, a})));
+    const last = out[out.length - 1], up = out[out.length - 2]; if (up && last.length < n) { const s = l => l.reduce((t, x) => t + x.a, 0), d = s(up) - s(last); if (d > .05) last.push({i: -1, a: d}); } return out;
+  }
+  // img: (its id, its name, its place in the line) -> the picture
+  function panelHtml(pics, letters, n, w, img) {
+    const L = [...pics.matchAll(/!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)/g)], rows = panelRows(L.map(m => Math.min(8, Math.max(.15, panel.aspect(m[2]) || 1.4))), +n);
+    return `<span class="dx-pans"${w ? ` style="width:${Math.min(100, Math.max(20, +w))}%"` : ''}>${rows.map(r => `<span class="dx-panr">${r.map(x => x.i < 0 ? `<span class="dx-panf" style="flex:${x.a.toFixed(3)} 1 0"></span>` : `<span class="dx-pan"${letters === 'none' ? '' : ` data-l="${String.fromCharCode((letters === 'a' ? 97 : 65) + x.i % 26)}"`} style="flex:${x.a.toFixed(3)} 1 0">${img(L[x.i][2], L[x.i][1], x.i)}</span>`).join('')}</span>`).join('')}</span>`;
+  }
+  const PAN_G = new RegExp(PAN_SRC, 'g');
   function inline(t) {
     const codes = [], imgs = [], maths = [];
+    if (t.includes('{panels:')) t = t.replace(PAN_G, (_, p, l, n, w) => { imgs.push(panelHtml(p, l, n, w, (id, alt) => `<img class="dx-img" data-img="${id}" alt="${alt.replace(/"/g, '&quot;')}">`)); return `\u0001${imgs.length - 1}\u0001\u0006${p.replace(/[^\ue040-\ue05f]/g, '')}`; });
     t = t.replace(/!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)(?:\{(\d{1,3})%\})?/g, (_, alt, id, w) => { imgs.push(`<img class="dx-img" data-img="${id}"${w ? ` style="width:${Math.min(100, Math.max(5, +w))}%"` : ''} alt="${alt.replace(/"/g, '&quot;')}">`); return `\u0001${imgs.length - 1}\u0001`; });
     t = t.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
     if (t.includes('$')) t = t.replace(MATH_G, (...a) => { const k = Maths.make(Object.assign([a[0], a[1], a[2]], {index: 0})); maths.push(mathOut(unesc(k.tex), k.dsp) + (k.dsp ? '\u0005' : '')); return `\u0003${maths.length - 1}\u0003`; });      // \u0005: a line that ends by itself (md)
@@ -192,7 +208,7 @@ const Notes = (() => {
     }
     if (inCode) out.push('<pre><code>' + code.join('\n') + '</code></pre>');
     fPara(); fList(); fQuote();
-    return out.join('\n').replace(/<br>(?=[\ue040-\ue05f]*<span class="dx-math dsp")/g, '').replace(/\u0005([\ue040-\ue05f]*)(?:<br>)?/g, '$1');
+    return out.join('\n').replace(/\u0006([\ue040-\ue05f]*)(?:<br>)?/g, '$1').replace(/<br>(?=[\ue040-\ue05f]*<span class="dx-math dsp")/g, '').replace(/\u0005([\ue040-\ue05f]*)(?:<br>)?/g, '$1');
   }
   const plain = s => String(s || '').replace(/\{(left|center|right|justify)\}[ \t]*/g, '').replace(/\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g, '$2')
     .replace(/\{(?:box:[\w ]+|\/box)\}|^<!-- (?:box: [\w ]+|\/box) -->\n?/gm, '').replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, '$1').replace(/\*\*|__|~~|==|`|<\/?u>/g, '').replace(/^#{1,6}\s+/gm, '').replace(/^\s*>\s?/gm, '');
@@ -492,6 +508,6 @@ const Notes = (() => {
 
   const undock = () => { if (cur?.m?.dock) cur.m.close(); };
   const draft = () => (cur?.m?.dock && $('.nc:not(.nc-edit) .nc-text', cur.m.el)?.value.trim()) || '';
-  return {FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, boxCls, contLines, NOTE_RE, noteHits, noteMarks, COL_MIN, ROW_MIN, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
+  return {PIC_SRC, PAN_SRC, panel, perRow, panelHtml, FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, boxCls, contLines, NOTE_RE, noteHits, noteMarks, COL_MIN, ROW_MIN, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
     isOpen: () => !!cur && !cur.m.dock, docked: () => !!cur?.m?.dock};
 })();

@@ -457,7 +457,7 @@ def info(sid: str, pages: dict | None = None) -> dict:
 
 # ---------------------------------------------------------------- finding the sections in the text
 def _norm(t: str) -> str:
-    t = re.sub(r"</?u>|~~|==(?:\{[a-z]+\})?|\{/?[a-z]*\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}", "", t or "")      # underline, strikethrough, colors, size
+    t = re.sub(r"</?u>|~~|==(?:\{[a-z]+\})?|\{/?[a-z]*\}|\{[\d.]+pt\}|\{(?:font|box|panels):[\w %]+\}", "", t or "")      # underline, strikethrough, colors, size
     t = (t or "").lower().replace("’", "'").replace("**", "").replace("–", "-").replace("—", "-")
     t = re.sub(r"^\s*(?:section\s+)?(?:[0-9]+(?:\.[0-9]+)*\.?|[ivx]+\.|[a-z]\))\s*", "", t)       # leading numbering: 1.1, 2., iv., a)
     t = re.sub(r"\s*\((?:max(?:imum)?|up to|\d+)[^)]*\)\s*$", "", t)                              # "(max 5 pages)"
@@ -559,7 +559,7 @@ def _clean(s: str) -> str:
     s = _IMG.sub("", s)
     s = _CITE.sub("[12]", s)
     s = _BAREC.sub("Smith (2020)", s)
-    s = re.sub(r"\{(?:font|box):[\w ]+\}|\{/?[a-z]*[^}\n]{0,12}\}", "", s)
+    s = re.sub(r"\{(?:font|box|panels):[\w %]+\}|\{/?[a-z]*[^}\n]{0,12}\}", "", s)
     s = re.sub(r"</?u>|[*_`=~]+", "", s)
     s = re.sub(r"\[([^\]\n]+)\]\([^)\n]+\)", r"\1", s)
     return s
@@ -650,7 +650,7 @@ def words_of(t: str) -> int:
     import docexport
     t = docexport.math_out(t, lambda _x: " x ")[0]          # a formula is one word
     t = re.sub(r"<!--.*?-->", " ", no_marks(t), flags=re.S)
-    t = re.sub(r"\{box:[\w ]+\}|\{/box\}", "", t)
+    t = re.sub(r"\{(?:box|panels):[\w %]+\}|\{/box\}", "", t)
     t = _IMG.sub(" ", t.replace("\u2060", "").replace("<br>", " "))
     t = _BAREC.sub(" x", _CITE.sub(" ", t))
     t = re.sub(r"^\s*\[[^\]\n]*\]\s*$", " ", t, flags=re.M)

@@ -5361,6 +5361,18 @@ def _doc_names(db, st, ident):
     return names, author
 
 
+_ASPECT: dict = {}
+
+
+def _aspect(k: str, i: dict) -> float:
+    """How wide a picture is for its height (docs.js: the figures with panels). A picture never changes, so it is read only once, and only its beginning."""
+    if k not in _ASPECT:
+        raw = base64.b64decode(i["b64"][:120000])
+        w, h = docexport.img_size(raw)
+        _ASPECT[k] = round(w / max(h, 1), 3)
+    return _ASPECT[k]
+
+
 def _doc_items(st) -> dict:
     return {k: e for k, e in (st.get("items") or {}).items() if sharing.present(e)}
 
@@ -5466,7 +5478,7 @@ def _doc_payload(db, sid, did, have=None, st=None, **extra):
                                          if c.get("assign") else None),
                               "name": who(c["by"], c.get("name")), "mine": c["by"] in ({ident["user"], ident["local"]} - {""})} for c in cmv["comments"]],
                    snaps=[{"id": s["id"], "label": s.get("label"), "upto": s.get("upto"), "created": s.get("created"), "name": who(s["by"], s.get("name"))} for s in cmv["snaps"]],
-                   images=[{"id": k, "name": i.get("name") or "", "n": i["n"], "dg": sharing.is_diagram(i), "mine": i["by"] in ({ident["user"], ident["local"]} - {""})}
+                   images=[{"id": k, "name": i.get("name") or "", "n": i["n"], "r": _aspect(k, i), "dg": sharing.is_diagram(i), "mine": i["by"] in ({ident["user"], ident["local"]} - {""})}
                            for k, i in sorted(sharing.live_images(d).items(), key=lambda kv: kv[1].get("at") or "")],
                    sub=(d.get("sub") or {}).get("v") or {"authors": [], "affils": []}, credit=submission.CREDIT, lay=(d.get("lay") or {}).get("v") or {},
                    papers=papers, refstyle={"id": rs, "numbered": bool(rs and citations.STYLES[rs]["numbered"]), "br": list(citations.INLINE_BRACKETS.get(rs, ("[", "]")))},
