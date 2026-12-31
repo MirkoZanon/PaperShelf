@@ -269,6 +269,7 @@ REFS_RE = re.compile(r"^<!-- references -->[ \t]*$", re.M)          # where the 
 BOX = r"(?:rect|round|oval|bar) (?:grey|blue|green|orange|red|purple) (?:fill|line)"
 BOX_OPEN = re.compile(r"^<!-- box: (" + BOX + r") -->[ \t]*$")
 BOX_CLOSE = re.compile(r"^<!-- /box -->[ \t]*$")
+LAND_RE = re.compile(r"^<!-- (/?)landscape -->[ \t]*$")          # what is between the two goes on pages turned on their side
 BOX_RE = re.compile(r"\{box:(" + BOX + r")\}(.+?)\{/box\}")
 LIST_RE = re.compile(r"^(\s*)([-*+]|\d+[.)])(\s+)\{list:(\w+)\}[ \t]*", re.M)          # the type of a list: "1. {list:i} text" is shown as "i. text" (the same names as in notes.js)
 BULLETS = {"circle": "○", "square": "▪", "dash": "–", "arrow": "→", "check": "✓"}
@@ -342,6 +343,27 @@ def box_lines(lines: list) -> dict:
     return out
 
 
+def land_lines(lines: list) -> dict:
+    """{line index: 0 where a landscape page begins, 1 where it ends} (as landLines in notes.js: in the same tab, not in a box)."""
+    out, start, code, inside = {}, None, False, False
+    boxes = box_lines(lines)
+    for i, l in enumerate(lines):
+        if re.match(r"^\s*```", l):
+            code = not code
+        elif code:
+            continue
+        elif l in (PAGE_BREAK, NEW_NUMBERS) or TAB_LINE.match(l):
+            start = None
+        elif i in boxes:
+            inside = bool(boxes[i])
+        elif LAND_RE.match(l) and not inside:
+            if "/" not in l:
+                start = i
+            elif start is not None:
+                out[start], out[i], start = 0, 1, None
+    return out
+
+
 def cont_lines(lines: list) -> dict:
     """{line index: (index of its item, its level, how many characters are only the place)} for the other lines of the items of a list: "- one", then "  two" (as contLines in notes.js)."""
     out, st, code = {}, [], False
@@ -385,7 +407,7 @@ def box_css(spec: str, inline: bool = False) -> str:
 
 def no_layout(text: str, labels: bool = False) -> str:
     """The text without its layout marks; labels: the items of a list with a type as they are shown (i., a), an arrow)."""
-    text = "\n".join(ALIGN_RE.sub(r"\1", l) for l in (text or "").split("\n") if not (BREAK_RE.match(l) or BOX_OPEN.match(l) or BOX_CLOSE.match(l) or doclinks.IX_RE.match(l)))
+    text = "\n".join(ALIGN_RE.sub(r"\1", l) for l in (text or "").split("\n") if not (BREAK_RE.match(l) or BOX_OPEN.match(l) or BOX_CLOSE.match(l) or LAND_RE.match(l) or doclinks.IX_RE.match(l)))
     text = BOX_RE.sub(r"\2", text)
     text = LIST_RE.sub((lambda m: m.group(1) + list_label(m.group(2), m.group(4)) + m.group(3)) if labels else r"\1\2\3", text)
     return WIDTH_RE.sub(r"\1", PAN_MARK.sub("", _MERGED.sub(" ", text)))
@@ -408,7 +430,7 @@ def layout_md(text: str) -> str:
             if i in boxes:
                 out.extend([f'<div style="{box_css(boxes[i])}">', ""] if boxes[i] else ["", "</div>"])
             continue
-        if BREAK_RE.match(line):
+        if BREAK_RE.match(line) or LAND_RE.match(line):          # Markdown has no pages on their side: only the page break
             flush()
             out.append('<div style="page-break-after: always"></div>')
             continue
@@ -439,6 +461,7 @@ FONT_RE = re.compile(r"\{font:(" + "|".join(LAY_FONTS) + r")\}(.+?)\{/font\}")  
 
 # ---- tabs: a document can have several tabs (pages), each starting with a line "<!-- tab: Name -->" (see docs.js)
 TAB_LINE = re.compile(r"^<!-- tab: (.*?) -->$")
+LAND = ("<!-- land -->", "<!-- upright -->")          # in docx_bytes: here the pages are turned, and here they are upright again
 SECTION = "<!-- section -->"      # in docx_bytes: here a tab ends, and the page numbers begin again
 NEW_NUMBERS = "\x0c\x0c"          # the same, and the page numbers begin again from 1
 PAGE_BREAK = "\x0c"          # a line with only this is a page break in the Word export (typed text never has it: sharing.clean_text)
@@ -1328,7 +1351,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
 
     def spaced(xml, kind, k):          # line k, written as a paragraph: how close it is to the one after it, as in Preview
         nxt = lines[k + 1] if k + 1 < len(lines) else ""
-        if not nxt.strip() or BOX_OPEN.match(nxt) or BOX_CLOSE.match(nxt) or BREAK_RE.match(nxt) or nxt in (PAGE_BREAK, NEW_NUMBERS):
+        if not nxt.strip() or BOX_OPEN.match(nxt) or BOX_CLOSE.match(nxt) or BREAK_RE.match(nxt) or LAND_RE.match(nxt) or nxt in (PAGE_BREAK, NEW_NUMBERS):
             return xml
         item = bool(re.match(r"^\s*([-*+]|\d+[.)])\s", nxt))
         if kind == "li":
@@ -1346,6 +1369,11 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
     if letter and not mm:
         twips = 12240 - 2 * 1304
 
+    lands, flat = land_lines(lines), False          # flat: we are on a landscape page, where there is more room
+    high = 15840 if letter else 16838
+    wide = high - (int(round(sum((mm.get("margins") or [25.4, 23, 25.4, 23])[0:3:2]) * 56.693)) if mm else 2880)          # the width of the text there: the height of a page without its margins
+    upright, wide = (twips, room), (wide, wide * 635)
+
     def box_end():
         nonlocal box
         spec, at, new_page = box
@@ -1353,6 +1381,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         xml = _box(spec, inner, twips)
         body.append(_break_before(xml) if new_page is True else xml)
     stay = []          # the captions next to a picture or a table: (place in body, whether it is of a table)
+    rooms = {}          # and the width of the text there
     pics = {}          # place in body of a picture: its width, in % of the text
 
     def marked(k, at):          # line k, written as body[at]: a heading or a caption that something can go to
@@ -1383,7 +1412,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             jc = (jc.group(1) if jc.lastindex else jc.group(0)) if jc else ""
             ind, pc = "", pics.get(j)
             if pc and pc < 100:          # as wide as its picture
-                free = (room - (2 * BOX_PAD * 635 if box else 0)) // 635 * (100 - max(45, pc)) // 100
+                free = (rooms.get(j, room) - (2 * BOX_PAD * 635 if box else 0)) // 635 * (100 - max(45, pc)) // 100
                 ind = f'<w:ind w:left="{free // 2}" w:right="{free // 2}"/>' if '"center"' in jc else f'<w:ind w:left="{free}"/>' if '"right"' in jc else f'<w:ind w:right="{free}"/>'
             brk_ = "<w:pageBreakBefore/>" if "<w:pageBreakBefore/>" in (old.group(1) or "") else ""
             body[at] = f'<w:p><w:pPr><w:pStyle w:val="Caption"/>{"<w:keepNext/>" if j > at else ""}{brk_}{ind}{jc}</w:pPr>' + body[at][old.end():]
@@ -1452,6 +1481,16 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                 if i + 1 < len(lines) and not lines[i + 1].strip():          # the empty line that separates the box from the text
                     i += 1
             i += 1
+            continue
+        if LAND_RE.match(ln):
+            if i in lands:
+                while body and body[-1] == "<w:p/>":
+                    body.pop()
+                flat = lands[i] == 0
+                twips, room = wide if flat else upright
+                body.append(LAND[lands[i]])
+                brk = "section"
+            i, run, empty = i + 1, False, 0
             continue
         if box and BREAK_RE.match(ln):          # a page break in a box: it goes on, as another box, on the next page
             spec = box[0]
@@ -1529,6 +1568,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             pc = min(100, max(20, int(pm.group(3)))) if pm.group(3) else 0
             if pc:
                 pics[len(body)] = pc
+                rooms[len(body)] = room
             xml = _panels(L, pm.group(1), int(pm.group(2) or 0), al, pc, room - (2 * BOX_PAD * 635 if box else 0), lambda p: media.append((p[0], p[1])) or len(media))
             body.append(xml.removesuffix("</w:p>") + "".join(review.leaf(x, review.val(y)) for x, y in review.TOK.findall(ln)) + "</w:p>")
             marked(i, len(body) - 1)
@@ -1549,6 +1589,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             media.append((images[m.group(2)][0], raw))
             if wm:
                 pics[len(body)] = min(100, max(5, int(wm.group(2))))
+                rooms[len(body)] = room
             body.append(_picture(len(media), f"rIdImg{len(media)}", m.group(1), raw, al, min(100, max(5, int(wm.group(2)))) if wm else 0, room - (2 * BOX_PAD * 635 if box else 0)))
         elif m:
             body.append(f"<w:p>{_runs('[picture: ' + m.group(1) + ']')}</w:p>")
@@ -1582,11 +1623,31 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             + (f'<w:lnNumType w:countBy="{5 if ln.endswith("5") else 1}" w:restart="{"newPage" if ln.startswith("page") else "continuous"}"/>' if opts.get("lines") else '') + '@@</w:sectPr>')
     begin, start = '<w:pgNumType w:start="%d"/>', int(opts.get("start") or 1)
     first = begin % start if start > 1 or SECTION in body else ""          # the first section may go on from another file
+    W_, H_ = ("12240", "15840") if letter else ("11906", "16838")
+    turned = (sect.replace(pg, f'<w:pgSz w:w="{H_}" w:h="{W_}" w:orient="landscape"/>')          # a page on its side: its margins turn with it
+              .replace(mar, re.sub(r'w:top="(\d+)" w:right="(\d+)" w:bottom="(\d+)" w:left="(\d+)"', r'w:top="\4" w:right="\1" w:bottom="\2" w:left="\3"', mar)))
     tab_end = f'<w:p><w:pPr><w:suppressLineNumbers/><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>{sect}</w:pPr></w:p>'
-    pages = "SECTIONPAGES" if SECTION in body else "NUMPAGES"
-    n0 = body.index(SECTION) if SECTION in body else -1
-    body = [tab_end.replace("@@", first if k == n0 else begin % 1) if x == SECTION else x for k, x in enumerate(body)]
-    sect = sect.replace("@@", begin % 1 if n0 >= 0 else first)
+    pages = ("" if any(x in body for x in LAND) else "SECTIONPAGES") if SECTION in body else "NUMPAGES"          # no total when a tab has sections of its own: Word would count only their pages
+    # where a section ends: its last paragraph says how its pages are and whether their numbers begin again. Two ends with nothing between them are one
+    parts, num, side, k = [], first, False, 0
+    while k < len(body):
+        if body[k] not in (SECTION, *LAND):
+            parts.append(body[k])
+            k += 1
+            continue
+        was, again, some = side, False, bool(parts) and not parts[-1].startswith("<!-- end -->")
+        while k < len(body) and body[k] in (SECTION, *LAND):
+            again = again or body[k] == SECTION
+            side = side if body[k] == SECTION else body[k] == LAND[0]
+            k += 1
+        if k == len(body) and not again:          # nothing after a landscape page: it is the last one
+            side = was
+            break
+        if some:
+            parts.append("<!-- end -->" + tab_end.replace(sect, turned if was else sect).replace("@@", num))
+            num = begin % 1 if again else ""
+    body = [x.removeprefix("<!-- end -->") for x in parts]
+    sect = (turned if side else sect).replace("@@", num)
     inner = _links("".join(body), "" if (opts.get("lay") or {}).get("lnk") == "plain" else LINK_COLOR)
     if "comments" in rev:
         inner = review.finish(inner, rev["comments"], rev["authors"], rev.get("mode") == "color", rev["date"])
@@ -1678,7 +1739,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                                '<w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>')
             tag = "hdr" if hf == "head" else "ftr"
             z.writestr(f"word/{hf}er1.xml", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:{tag} {ns}><w:p><w:pPr><w:jc w:val="{"right" if pn in ("br", "tr") else "center"}"/></w:pPr>'
-                       + field("PAGE") + ('<w:r><w:t xml:space="preserve"> / </w:t></w:r>' + field(pages) if lay.get("ptot") else "") + f"</w:p></w:{tag}>")
+                       + field("PAGE") + ('<w:r><w:t xml:space="preserve"> / </w:t></w:r>' + field(pages) if lay.get("ptot") and pages else "") + f"</w:p></w:{tag}>")
         z.writestr("word/_rels/document.xml.rels", drels)
         if fnotes:
             z.writestr("word/footnotes.xml", foot)

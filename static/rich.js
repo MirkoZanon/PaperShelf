@@ -141,6 +141,7 @@ const Rich = (() => {
       const up = lines[lines.length - 2]; if (up?.raw > i) { x.cls = 'dx-r-table'; x.raw = up.raw; continue; }
       if (!s.trim()) { al = ''; continue; }
       if (/^<!-- page break -->\s*$/.test(s)) { add({f: 0, t: s.length, k: 'atom', w: 'pb'}); al = ''; continue; }
+      { const x = /^<!-- (\/?)landscape -->\s*$/.exec(s); if (x) { add({f: 0, t: s.length, k: 'atom', w: x[1] ? 'ld1' : 'ld0'}); al = ''; continue; } }
       if (/^<!-- references -->\s*$/.test(s)) { add({f: 0, t: s.length, k: 'atom', w: 'refs'}); al = ''; continue; }
       { const x = IX.exec(s); if (x) { add({f: 0, t: s.length, k: 'atom', w: 'ix', ix: x[1], n: x[2] || '', off: x[3] || ''}); al = ''; continue; } }
       if (/^<!--.*-->\s*$/.test(s)) { x.cls = 'dx-r-dim'; al = ''; continue; }
@@ -221,6 +222,7 @@ const Rich = (() => {
       if (k.w === 'sum') return new Item('sum' + k.v, () => { const e = el('span', 'dx-r-sum', k.v); e.title = k.form === 'sum' ? 'The sum of the numbers above' : k.form.endsWith('%') ? `${k.form} of the numbers above` : 'The sum of the numbers on the left'; return e; });
       if (k.w === 'ix') return new Item('ix' + k.ix + k.n + '|' + k.off, view => { const e = el('div', 'dx-r-refs dx-r-ix', ''); e.dataset.ix = k.ix; e.dataset.n = k.n; e.dataset.off = k.off; opts.refs?.(e); if (window.ResizeObserver) new ResizeObserver(() => view.requestMeasure()).observe(e); return e; }, true);      // the contents, the lists of figures and tables: docs.js too
       if (k.w === 'bx') return new Item('bx', () => el('span', 'dx-r-bxe', ''));
+      if (k.w === 'ld0' || k.w === 'ld1') return new Item(k.w, () => el('span', 'dx-r-pb', k.w === 'ld0' ? 'Landscape page' : 'End of the landscape page'));
       if (k.w === 'pb') return new Item('pb', () => el('span', 'dx-r-pb', 'Page break'));
       return new Item('hr', () => el('span', 'dx-r-hr', ''));
     };
@@ -323,7 +325,18 @@ const Rich = (() => {
     const inside = (k, f, t) => k.f >= f && k.t <= t;
     // next to a box: what is typed goes on a line of its own; a box loses both its edges or none
     const ownLine = (state, p, s) => { const B = info(state).boxes; return !s ? s : B.some(b => b.o.f === p) ? s + (s.endsWith('\n') ? '' : '\n') : B.some(b => b.c.t === p) ? (s[0] === '\n' ? '' : '\n') + s : s; };
+    // the two lines of a landscape page go away together
     function adjust(state, f, t, ins, ev) {
+      const r = adjustBox(state, f, t, ins, ev); if (f === t || !info(state).toks.some(k => k.w === 'ld0')) return r;
+      const text = info(state).text, L = text.split('\n'), at = []; let o = 0; for (const l of L) { at.push(o); o += l.length + 1; } const cut = i => r.ch.some(c => c.from <= at[i] && c.to >= at[i] + L[i].length), more = [];
+      for (const [a, b] of Notes.landLines(L)) {
+        // the line next to one of the two would join it: that is the way to take the landscape page away
+        const join = i => r.ch.some(c => !c.insert && !(c.from <= at[i] && c.to >= at[i] + L[i].length) && ((c.from <= at[i] + L[i].length && c.to > at[i] + L[i].length && c.to < text.length && text[c.to] !== '\n') || (c.from < at[i] && c.to >= at[i] && c.from && text[c.from - 1] !== '\n')));
+        if (join(a) || join(b)) return {ch: [a, b].map(i => ({from: at[i], to: Math.min(text.length, at[i] + L[i].length + 1), insert: ''})), caret: {at: t === f + 1 && t === at[b] + L[b].length + 1 ? t : f, add: 0}};
+        const x = cut(a), y = cut(b); if (x !== y) { const i = x ? b : a; more.push({from: at[i], to: Math.min(text.length, at[i] + L[i].length + 1), insert: ''}); } }
+      const ok = more.filter(m => !r.ch.some(c => c.from < m.to && c.to > m.from)); return ok.length ? {...r, ch: [...r.ch, ...ok].sort((x, y) => x.from - y.from)} : r;
+    }
+    function adjustBox(state, f, t, ins, ev) {
       const I = info(state), text = I.text, n = text.length, STOP = go => ({ch: [], caret: null, go}); if (!I.boxes.length) return adjustIn(state, f, t, ins, ev);
       if (f === t) {
         const p = offEdge(state, f, 0), s = ownLine(state, p, ins); if (s !== ins) return {ch: [{from: p, to: p, insert: s}], caret: {at: p, add: s.length - (s.length > ins.length && s.endsWith('\n') ? 1 : 0)}};

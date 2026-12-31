@@ -6,7 +6,7 @@
 
 const Find = (() => {
   /* ------------------------------------------------------------- reading the page */
-  const SKIP = 'style, script, button, select, textarea, [hidden], .dx-gap, .dx-pgs, .dx-rail, .dx-pvbar, .dx-sugbar, .dx-viewbar, .dx-legend, .dx-mirror, .dx-rem, .dx-findl, .dx-olflash, .dx-erh .muted, .dx-r-refs > .muted, .dx-rwarn, .dx-r-bul, .dx-r-pb, .cm-placeholder, .cm-announced';
+  const SKIP = 'style, script, button, select, textarea, [hidden], .dx-gap, .dx-lh, .dx-pgs, .dx-rail, .dx-pvbar, .dx-sugbar, .dx-viewbar, .dx-legend, .dx-mirror, .dx-rem, .dx-findl, .dx-olflash, .dx-erh .muted, .dx-r-refs > .muted, .dx-rwarn, .dx-r-bul, .dx-r-pb, .cm-placeholder, .cm-announced';
   const BLOCK = /^(?:DIV|P|LI|UL|OL|H[1-6]|TABLE|THEAD|TBODY|TR|TD|TH|BR|HR|PRE|BLOCKQUOTE|SECTION|ARTICLE|FIGURE)$/, END = '\u0001';      // END: a word is never looked for across two blocks
   // {s: the text, nodes: [{n: a text node, at: where it begins in s}]}
   function gather(root) {

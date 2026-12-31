@@ -65,12 +65,12 @@ const Docs = (() => {
      line is the first tab. The editor shows one tab at a time: R.F is the whole text, R.B the tab on screen (the same
      fields as build(), with the offsets of the tab). */
   const AL_MARK = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
-  const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\})?|\{(?:left|center|right|justify)\})|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%\}|()\{panels:[\w %]+\}|^()<!-- (?:page break|references|(?:contents(?: [1-4])?|list of (?:figures|tables|abbreviations))(?: without: [^\n>]+)?|box: [\w ]+|\/box) -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
+  const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\})?|\{(?:left|center|right|justify)\})|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%\}|()\{panels:[\w %]+\}|^()<!-- (?:page break|references|(?:contents(?: [1-4])?|list of (?:figures|tables|abbreviations))(?: without: [^\n>]+)?|box: [\w ]+|\/box|\/?landscape) -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
   const noMarks = t => String(t || '').replace(MARKS_G, '$1');
   const ALIGNS = [['left', 'Align left'], ['center', 'Centre'], ['right', 'Align right'], ['justify', 'Justify: both margins straight']];
   const svgI = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
   const alIcon = k => svgI({left: 'M4 6h16M4 10h10M4 14h16M4 18h10', center: 'M4 6h16M7 10h10M4 14h16M7 18h10', right: 'M4 6h16M10 10h10M4 14h16M10 18h10', justify: 'M4 6h16M4 10h16M4 14h16M4 18h16'}[k === 'dec' ? 'right' : k]);
-  const OL_ICON = svgI('M4 6h11M8 11h11M8 16h11M4 20h7'), BOX_ICON = svgI('M6 5h12a2.5 2.5 0 0 1 2.5 2.5v9A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5v-9A2.5 2.5 0 0 1 6 5zM7.5 10h9M7.5 14h6'), PB_ICON = svgI('M6 9V4h12v5M6 15v5h12v-5M3 12h3M9 12h2M14 12h2M19 12h2'), LAY_ICON = svgI('M5 4h14v16H5zM8 8h8M8 11h8M8 14h5');
+  const OL_ICON = svgI('M4 6h11M8 11h11M8 16h11M4 20h7'), BOX_ICON = svgI('M6 5h12a2.5 2.5 0 0 1 2.5 2.5v9A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5v-9A2.5 2.5 0 0 1 6 5zM7.5 10h9M7.5 14h6'), LD_ICON = svgI('M3 6h18v12H3zM7 10h10M7 14h6'), PB_ICON = svgI('M6 9V4h12v5M6 15v5h12v-5M3 12h3M9 12h2M14 12h2M19 12h2'), LAY_ICON = svgI('M5 4h14v16H5zM8 8h8M8 11h8M8 14h5');
   const TAB_RE = /^<!-- tab: (.*?) -->$/;
   const tabName = s => String(s || '').replace(/<!--|-->/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
   const tabLine = name => `<!-- tab: ${tabName(name) || 'Untitled tab'} -->`;
@@ -673,7 +673,7 @@ const Docs = (() => {
     more: () => [['data-fmt="sup"', 'x<sup>2</sup>', 'Superscript', MOD + '+.'], ['data-fmt="sub"', 'x<sub>2</sub>', 'Subscript', MOD + '+,'], ['data-fmt="strike"', '<s>S</s>', 'Strikethrough'], ['data-fmt="code"', '<code>&lt;/&gt;</code>', 'Code']],
     align: () => ALIGNS.map(([k, l]) => [`data-al="${k}"`, alIcon(k), l]),
     list: () => [['', '', 'Bulleted list', '-'], ...LISTS.filter(x => x[0].startsWith('ul')), ['', '', 'Numbered list', '1.'], ...LISTS.filter(x => x[0].startsWith('ol')), ['data-lt="task"', '☐', 'Checklist', '- [ ]']].map(x => /^(ul|ol):/.test(x[0]) ? [`data-lt="${x[0]}" aria-label="${x[2]}"`, x[1], '', '', x[2]] : x),
-    insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-dx="blocks"', ic('table'), 'Tables for a proposal…', '', 'Work packages, deliverables, milestones, risks, person-months, budget with its totals, time plan: ready to fill in'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-dx="panels"', '<b>AB</b>', 'Figure with panels…', '', 'Choose two or more pictures: they go side by side, as A, B, C, with one caption'], ['data-fmt="diagram"', DG_ICON, 'Diagram…', '', 'Draw a flowchart or a scheme with shapes and arrows. It goes in the document as a picture, and can be opened again and changed'], ['data-fmt="math"', '<i class="mx-ic">∑</i>', 'Formula…', MOD + '+Alt+E', 'A mathematical formula: with buttons, or written in LaTeX. Click one in the text to change it'], ['data-fmt="link"', ic('link'), 'Link…', '', 'To a figure, a table, a section or something supplementary of this document, or to a web address'], ['data-dx="footnote"', '<b>a<sup>1</sup></b>', 'Footnote…', MOD + '+Alt+F', 'A note at the foot of the page, with its number'], ['data-dx="page-break"', PB_ICON, 'Page break'], ['data-dx-ix="contents"', LIST_ICON, 'Contents', '', 'The index of the document, made from its headings: always up to date, each line is a link'], ['data-dx-ix="list of figures"', ic('image'), 'List of figures', '', 'Made from the captions, as “Figure 1. Its title”'], ['data-dx-ix="list of tables"', ic('table'), 'List of tables', '', 'Made from the captions, as “Table 1. Its title”'], ['data-dx-ix="list of abbreviations"', '<b>Ab</b>', 'List of abbreviations', '', 'Made from the text: each one that is explained like “event-related potentials (ERPs)”'], ...(D.mode === 'write' ? [['data-dx="renum"', '<b>1·2</b>', 'Renumber figures and tables', '', 'Numbers the captions again in the order of the text, from 1, together with every “Fig. 2” in the text']] : []), ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
+    insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-dx="blocks"', ic('table'), 'Tables for a proposal…', '', 'Work packages, deliverables, milestones, risks, person-months, budget with its totals, time plan: ready to fill in'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-dx="panels"', '<b>AB</b>', 'Figure with panels…', '', 'Choose two or more pictures: they go side by side, as A, B, C, with one caption'], ['data-fmt="diagram"', DG_ICON, 'Diagram…', '', 'Draw a flowchart or a scheme with shapes and arrows. It goes in the document as a picture, and can be opened again and changed'], ['data-fmt="math"', '<i class="mx-ic">∑</i>', 'Formula…', MOD + '+Alt+E', 'A mathematical formula: with buttons, or written in LaTeX. Click one in the text to change it'], ['data-fmt="link"', ic('link'), 'Link…', '', 'To a figure, a table, a section or something supplementary of this document, or to a web address'], ['data-dx="footnote"', '<b>a<sup>1</sup></b>', 'Footnote…', MOD + '+Alt+F', 'A note at the foot of the page, with its number'], ['data-dx="page-break"', PB_ICON, 'Page break'], ['data-dx="landscape"', LD_ICON, 'Landscape page', '', 'Turns the table or the figure with the cursor, or the selected text, on a page on its side: more room for something wide. Again: back upright'], ['data-dx-ix="contents"', LIST_ICON, 'Contents', '', 'The index of the document, made from its headings: always up to date, each line is a link'], ['data-dx-ix="list of figures"', ic('image'), 'List of figures', '', 'Made from the captions, as “Figure 1. Its title”'], ['data-dx-ix="list of tables"', ic('table'), 'List of tables', '', 'Made from the captions, as “Table 1. Its title”'], ['data-dx-ix="list of abbreviations"', '<b>Ab</b>', 'List of abbreviations', '', 'Made from the text: each one that is explained like “event-related potentials (ERPs)”'], ...(D.mode === 'write' ? [['data-dx="renum"', '<b>1·2</b>', 'Renumber figures and tables', '', 'Numbers the captions again in the order of the text, from 1, together with every “Fig. 2” in the text']] : []), ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
     table: () => [['data-tbl="addrow"', '+', 'Row below'], ['data-tbl="addcol"', '+', 'Column after'], ['data-tbl="delrow"', '−', 'Delete this row'], ['data-tbl="delcol"', '−', 'Delete this column'], ['data-tbl="merge-right"', '⇥', 'Merge with the cell on the right'], ['data-tbl="merge-down"', '⤓', 'Merge with the cell below'], ['data-tbl="split"', '', 'Split the merged cell'], ['data-tbl="sum"', 'Σ', 'Total of the column', '', 'In this cell: the sum of the numbers above it, always up to date'], ['data-tbl="sumrow"', 'Σ', 'Total of the row', '', 'In this cell: the sum of the numbers on its left, from the second column'], ['data-tbl="al-dec"', '1.0', 'Line up the decimal points', '', 'The numbers of this column go one under the other, on the decimal point'], ['data-tbl="fmt"', '', 'Line up the columns'], ['data-dx-cap="tab"', ic('pen'), 'Caption…', '', 'The name, the title and the explanation of the table, over it'], ['data-tbl="auto"', '↔', 'Automatic sizes', '', 'Drag the borders of the table to resize its columns and rows. This gives them their automatic sizes back'], ['data-tbl="deltable"', ic('trash'), 'Delete the table']],
     pic: () => [...[25, 50, 75, 100].map(w => [`data-imw="${w}"`, '', `${w}% of the text`]), ['data-imw="0"', '', 'Its own size'], ...(isDg(imgAt($('#dx-text', D.host))?.id) ? [['data-dx="dg-edit"', DG_ICON, 'Edit the diagram…']] : []), ['data-dx-cap="fig"', ic('pen'), 'Caption…', '', 'The name, the title and the explanation of the picture, under it']],
     view: () => [['data-dx="authors"', ic('users'), 'Who wrote what', D.auth ? '✓' : ''], ['data-dx="pasted"', ic('clipboard'), 'Pasted text', D.pasted ? '✓' : '', 'Text that came in by pasting or dropping, as reported by each writer&#39;s own PaperShelf'], ...((D.mode === 'write' || (D.mode === 'suggest' && D.can)) && typeof Rich !== 'undefined' && Rich ? [['data-dx="marks"', '<b>**</b>', 'Formatting marks', plainBox() ? '✓' : '', 'Show the formatting marks (**bold**, # title) in the text, as it is saved. Off: you see the formatting itself.']] : []), ...($('.dx-words', D.host)?.offsetParent ? [] : [['data-dx="count"', ic('note'), 'Word count']])],
@@ -1751,6 +1751,7 @@ sup,sub{font-size:.72em;line-height:0} mark{color:inherit} mark.hl-green{backgro
 .dx-prev p,.dx-prev li{white-space:pre-wrap;tab-size:3em} .dx-ind{display:inline-block;white-space:pre;text-indent:0} .dx-empty+*{margin-top:0}
 .dx-img{display:block;max-width:100%;height:auto;max-height:${F.h - F.t - F.b - 1}mm;object-fit:contain;break-inside:avoid} .al-center .dx-img{margin-left:auto;margin-right:auto} .al-right .dx-img{margin-left:auto}
 .dx-pb{break-after:page;height:0} .dx-pb::after{content:none}
+.dx-land{border:0;margin:0;padding:0} .dx-land::before{content:none} .dx-lp{display:block;break-before:page;break-after:page;break-inside:avoid;margin:0} .dx-lp.end{break-after:auto} .dx-lp .dx-pb{break-after:column} .dx-lc{display:block;transform-origin:0 0;text-align:left} .dx-lw .dx-img{max-height:var(--lh)} .dx-lh{visibility:hidden}
 ${Object.keys(TEXT_COLORS).map(c => `.bx-${c}{--bx:${TEXT_COLORS[c]};--bxf:color-mix(in srgb,${TEXT_COLORS[c]} 10%,#fff)}`).join(' ')}
 .dx-box{margin:.9em 1px;padding:.7em 1em;border:1.5px solid var(--bx);break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact} .dx-box>:first-child{margin-top:0} .dx-box>:last-child{margin-bottom:0}
 .dx-ibox{padding:0 .3em;border:1.5px solid var(--bx);box-decoration-break:clone;-webkit-box-decoration-break:clone;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -1780,7 +1781,7 @@ ${Links.CSS}`;
         } else if (n.nodeType === 1) {
           const tag = n.tagName; if (tag === 'BR' || n.matches('.dx-pb, .dx-fng, .dx-prev:not(.fn-end) > .dx-fns')) continue;
           const r = [...n.getClientRects()].find(q0 => q0.height); if (!r) continue;
-          if (tag === 'IMG' || n.classList.contains('dx-ind') || n.classList.contains('dx-math')) { if (col(r) > c) { add(n, 0, r); c = col(r); } }
+          if (tag === 'IMG' || n.classList.contains('dx-lp') || n.classList.contains('dx-ind') || n.classList.contains('dx-math')) { if (col(r) > c) { add(n, 0, r); c = col(r); } }
           else if (tag === 'TR') { if (col(r) > c) { add(n, 0, r); c = col(r); } c = Math.max(c, ...[...n.children].map(td => walk(td, c))); }
           else c = Math.max(c, walk(n, c));
         }
@@ -1807,13 +1808,34 @@ ${Links.CSS}`;
     return {F, mm, W, H: (F.h - F.t - F.b) * mm * W / W0, PH, step: PH + PGUT, top: F.t * mm};
   }
   function unpage(art, feet) {      // the text as it was before paginate; feet: the notes stay at the foot of their pages
-    art.querySelectorAll(feet ? '.dx-gap' : '.dx-gap, .dx-fng').forEach(e => e.remove()); art.normalize();
-    art.querySelectorAll('table, tr').forEach(e => { e.style.breakBefore = e.style.breakInside = ''; e.classList.remove('again'); });
+    if (!feet) art.querySelectorAll('.dx-lp').forEach(e => { if (e.land) e.replaceWith(e.land); else e.remove(); });
+    art.querySelectorAll(feet ? '.dx-gap' : '.dx-gap, .dx-fng').forEach(e => { if (!e.closest('.dx-lp')) e.remove(); }); art.normalize();
+    art.querySelectorAll('table, tr').forEach(e => { if (e.closest('.dx-lp')) return; e.style.breakBefore = e.style.breakInside = ''; e.classList.remove('again'); });
     art.classList.remove('dx-paged');
   }
   // sets the text in columns as large as a page and says how many there are (n), what begins each one (at) and where every line of text is (lines). The columns stay: unpage or the caller takes them away
+  /* landscape pages: what is in a .dx-land is set in columns as large as a page on its side; each of them becomes a block (.dx-lp) as large as an upright page, with the text turned to be read
+     from the right. The pages of the document stay all of the same size: the PDF says that these are to be shown turned (doclinks.pdfs), Preview shows them upright, smaller (markPages) */
+  function landPages(art, W, H) {
+    const h = Math.floor(H) - 1; let no = 0;
+    for (const e of [...art.querySelectorAll('.dx-land')]) {
+      const p = document.createElement('article'), w = document.createElement('div'); p.className = art.className.replace('dx-paged', ''); w.className = 'dx-lw'; w.style.setProperty('--lh', W + 'px'); w.append(...e.cloneNode(true).childNodes); p.append(w);
+      const N = [...w.querySelectorAll('.dx-fnr')].map(r => art.querySelector(`:scope > .dx-fns > [data-n="${r.dataset.n}"]`)?.cloneNode(true)).filter(Boolean); if (N.length) { const b = document.createElement('span'); b.className = 'fnb'; b.append(...N); w.append(b); }      // its notes stay with it
+      e.before(p); const hide = e.style.display; e.style.display = 'none'; p.style.cssText = `position:absolute;width:${h}px`; for (const t of w.querySelectorAll('table')) for (let k = 0, z = 1; k < 3 && t.offsetWidth > h + 1 && z > .6; k++) t.style.fontSize = (z = Math.max(.6, z * (h / t.offsetWidth) - .01)).toFixed(3) + 'em';      // too wide also for this page: smaller letters
+      p.style.position = 'absolute'; const {n} = paginate(p, h, W), css = p.style.cssText.replace(/position:\s*absolute;?/, ''), cls = p.className, x0 = p.getBoundingClientRect().left, All = [...w.querySelectorAll('*')];
+      const on = All.map(x => new Set([...x.getClientRects()].filter(r => r.width || r.height).flatMap(r => { const a = Math.floor((r.left - x0 + CGAP / 2) / (h + CGAP)), b = Math.floor((r.right - 1 - x0 + CGAP / 2) / (h + CGAP)); return Array.from({length: Math.max(1, b - a + 1)}, (_, k) => a + k); }))), seen = new Set(), out = [];
+      for (let k = 0; k < n; k++) {
+        const c = w.cloneNode(true), lp = document.createElement('div'), lc = document.createElement('div'); lp.className = 'dx-lp'; lp.id = `dxld${no}`; lc.className = 'dx-lc'; lp.style.height = h + 'px'; lc.style.cssText = `width:${h}px;height:${W}px;overflow:hidden;transform:translateY(${h}px) rotate(-90deg)`;
+        c.querySelectorAll('thead').forEach(x => { x.style.display = 'table-row-group'; });      // printing would repeat it once more
+        [...c.querySelectorAll('*')].forEach((x, i) => { const here = !on[i].size || on[i].has(k); if (!here) { x.classList.add('dx-lh'); x.classList.remove('dx-ra', 'dx-rn'); } if (x.id) { if (!here || seen.has(x.id)) x.removeAttribute('id'); else seen.add(x.id); } });
+        c.style.cssText += n > 1 ? `;${css};${k ? `margin-left:${-k * (h + CGAP)}px` : ''}` : `;width:${h}px`; if (n > 1) c.className = 'dx-lw ' + cls.replace(/dx-prev|fn-end/g, ''); lc.append(c); lp.append(lc); lp.insertAdjacentHTML('beforeend', `<a href="#dxld${no}" style="position:absolute;color:transparent;font-size:1px" aria-hidden="true" tabindex="-1">.</a>`); out.push(lp); no++;
+      }
+      p.remove(); e.style.display = hide; out[0].land = e; e.replaceWith(...out);
+      { let x = out[n - 1].nextSibling; while (x && (x.nodeType !== 1 ? !x.data?.trim() : x.matches('.dx-fns'))) x = x.nextSibling; if (!x) out[n - 1].classList.add('end'); }      // nothing after it: no empty page
+    }
+  }
   function paginate(art, W, H) {
-    unpage(art);
+    unpage(art); landPages(art, W, H);
     art.style.cssText = `width:${W}px;height:${H}px;columns:auto;column-width:${W}px;column-gap:${CGAP}px;column-fill:auto`; art.classList.add('dx-paged');
     let {n, at} = pageBreaks(art, W); const done = new Set(), foot = footPages(art, W, H);
     for (let k = 0; k < 900; k++) {      // a table that goes on: printed pages repeat its header row, columns do not
@@ -1834,7 +1856,7 @@ ${Links.CSS}`;
   /* the notes at the foot of the pages. For a moment a space as high as the notes of a page is put at its top: where the page ends then, its notes go, in a block (.dx-fng) that fills what
      is left of the page. The PDF gets the same blocks, so its pages end in the same places. next(): the first page with notes still to be placed; set(): places them. null: there are none */
   function footPages(art, W, H) {
-    const box = $(':scope > .dx-fns', art); if (!box) return null; art.classList.remove('fn-end'); const refs = [...art.querySelectorAll('.dx-fnr')], x0 = () => art.getBoundingClientRect().left;
+    const box = $(':scope > .dx-fns', art); if (!box) return null; art.classList.remove('fn-end'); const refs = [...art.querySelectorAll('.dx-fnr')].filter(e => !e.closest('.dx-lp')), x0 = () => art.getBoundingClientRect().left;
     const col = e => { const r = [...e.getClientRects()].find(q0 => q0.height); return r ? Math.max(0, Math.floor((r.left - x0() + CGAP / 2) / (W + CGAP))) : -1; }, on = p => refs.filter(e => col(e) === p), by = new Map([...box.children].map(e => [e.dataset.n, e]));
     const probe = document.createElement('div'); probe.className = art.className.replace('dx-paged', ''); probe.style.cssText = `position:absolute;visibility:hidden;width:${W}px;left:0;top:0`; art.parentNode.appendChild(probe);
     const inner = L => { const d = document.createElement('span'); d.className = 'fnb'; for (const e of L) d.appendChild(by.get(e.dataset.n).cloneNode(true)); return d; }, high = L => { if (!L.length) return 0; probe.replaceChildren(inner(L)); return Math.ceil(probe.firstChild.offsetHeight); };
@@ -1864,7 +1886,7 @@ ${Links.CSS}`;
   function textLines(art, W) {
     const o = art.getBoundingClientRect(), rg = document.createRange(), out = []; let L = null;
     const walk = node => { for (const n of node.childNodes) {
-      if (n.nodeType === 1) { if (!/^(TABLE|IMG|BR)$/.test(n.tagName) && !n.matches('.dx-math, .dx-fng, .dx-fns, .dx-fnr')) walk(n); continue; }
+      if (n.nodeType === 1) { if (!/^(TABLE|IMG|BR)$/.test(n.tagName) && !n.matches('.dx-math, .dx-fng, .dx-fns, .dx-fnr, .dx-lp')) walk(n); continue; }
       if (n.nodeType !== 3 || !n.data.trim()) continue;
       rg.selectNodeContents(n);
       for (const r of rg.getClientRects()) {
@@ -1962,7 +1984,7 @@ ${Links.CSS}`;
     const html = (c, no) => `<u>${no}</u><b>${esc(c.name)}</b> <i>${esc(day(c.date))}</i><q>${esc(c.words)}</q>${c.replies.map(r => `<em><b>${esc(r.name)}</b> <i>${esc(day(r.date))}</i><q>${esc(r.body)}</q></em>`).join('')}`;
     const list = [...lost.map(c => ({c, e: null})), ...used].map((x, i) => {
       const s = document.createElement('span'); s.className = 'dx-rs'; s.setAttribute('aria-hidden', 'true');      // out of the headings: the bookmarks of the PDF are made from them
-      let host = x.e; if (!host) { host = document.createElement('span'); art.firstElementChild?.prepend(host); } else if (x.th) { host = document.createElement('span'); (x.th.closest('.dx-tbl') || x.th.closest('table').parentElement).prepend(host); }      // a header is printed again on each page: not its comments
+      let host = x.e; if (!host) { host = document.createElement('span'); art.firstElementChild?.prepend(host); } else if (host.closest('.dx-lp')) { const lp = host.closest('.dx-lp'); host = document.createElement('span'); lp.prepend(host); } else if (x.th) { host = document.createElement('span'); (x.th.closest('.dx-tbl') || x.th.closest('table').parentElement).prepend(host); }      // a header is printed again on each page: not its comments
       host.append(s); return {...x, s, no: i + 1};
     });
     for (const x of list) {      // y0: where the comment would be by itself; the page is the one of its words
@@ -2010,23 +2032,27 @@ ${Links.CSS}`;
     let whole = later > 0 ? null : {n: 0, parts: []}, last = null;
     const numbers = () => {      // over the sheets: the number of each page and of each line
       const {n, lines, parts} = last, P = pageNum(), g = $('.dx-nums', sh); if (!g || !whole) return;
+      const {T, LD, sc} = last, side = up => up ? F.w - F.t * sc / 2 : F.b * sc / 2;
       if (whole.ixp) art.querySelectorAll('.dx-ixe .n').forEach(e => { const p = whole.ixp[e.dataset.p], t = p ? String(pageLabel(p - 1, whole.parts, whole.n).no) : ''; if (e.textContent !== t) e.textContent = t; });
       const lb = k => later > 0 ? pageLabel((whole.parts[later]?.page || 0) + k, whole.parts, whole.n) : pageLabel(k, parts, n), up = P?.at[0] === 'top';
-      g.innerHTML = (P ? Array.from({length: n}, (_, k) => [k, lb(k)]).map(([k, x]) => `<b style="top:${k * step + (up ? F.t * mm / 2 : PH - F.b * mm / 2)}px;text-align:${P.at[1]};padding:0 ${F.r}mm 0 ${F.l}mm">${x.no}${P.tot ? ' / ' + x.tot : ''}</b>`).join('') : '')
-        + numberLines(lines, whole.parts[later]?.line || 0).map(([l, k]) => `<u style="top:${(l.c * step + top + l.y + .8 * (l.h - 10.67)).toFixed(1)}px;width:${F.l - 4}mm">${k}</u>`).join('');
+      g.innerHTML = (P ? Array.from({length: n}, (_, k) => [k, lb(k)]).map(([k, x]) => LD.has(k) ? `<b style="top:${T[k]}px;height:${F.w * mm * sc}px;margin:0;right:auto;left:${side(up)}mm;transform:translateX(-50%);writing-mode:vertical-rl;font-size:${10 * sc}pt;text-align:${P.at[1]};padding:${F.l * sc}mm 0 ${F.r * sc}mm">${x.no}${P.tot ? ' / ' + x.tot : ''}</b>` : `<b style="top:${T[k] + (up ? F.t * mm / 2 : PH - F.b * mm / 2)}px;text-align:${P.at[1]};padding:0 ${F.r}mm 0 ${F.l}mm">${x.no}${P.tot ? ' / ' + x.tot : ''}</b>`).join('') : '')
+        + numberLines(lines, later > 0 ? whole.parts[later]?.line || 0 : 0).map(([l, k]) => `<u style="top:${(T[l.c] + top + l.y + .8 * (l.h - 10.67)).toFixed(1)}px;width:${F.l - 4}mm">${k}</u>`).join('');
     };
     const run = () => {
       sh.style.transform = ''; $('.dx-pgs', sh)?.remove();
-      const {n, at, lines, parts} = paginate(art, W, H); last = {n, lines, parts};
+      const {n, at, lines, parts} = paginate(art, W, H), sc = F.w / F.h, LD = new Set(), x0 = art.getBoundingClientRect().left, T = [0];
+      const lps = [...art.querySelectorAll('.dx-lp')]; for (const e of lps) LD.add(Math.max(0, Math.floor((e.getBoundingClientRect().left - x0 + CGAP / 2) / (W + CGAP))));
+      const tall = k => LD.has(k) ? F.w * mm * sc : PH; for (let k = 0; k < n; k++) T.push(T[k] + tall(k) + PGUT); last = {n, lines, parts, T, LD, sc};
       art.classList.remove('dx-paged'); art.style.cssText = `width:${W}px`;
+      for (const e of lps) { e.style.height = '10px'; e.firstChild.style.transform = `translate(${(F.b * sc - F.l) * mm}px,${(F.l * sc - F.t) * mm}px) scale(${sc})`; }
       const gaps = at.slice().reverse().map(b => { const e = b.n, g = pageGap(art, b); return {...b, g, u: e.nodeType === 3 ? (g.classList.contains('fl') && g.nextSibling?.nodeType === 3 ? g.nextSibling : e) : e}; }).reverse();
       const y0 = sh.getBoundingClientRect().top, rg = document.createRange();
       const now = b => { if (b.u.nodeType === 1) return b.u.getBoundingClientRect().top - y0; const t = b.u, k = Math.max(0, t.data.search(/\S/)); rg.setStart(t, k); rg.setEnd(t, k + 1); return rg.getBoundingClientRect().top - y0; };
-      for (const b of gaps) for (let k = 0, h = 0; k < 3; k++) { const d = b.c * step + top + b.y - now(b); if (Math.abs(d) < .1) break; h = Math.max(0, h + d); b.g.style.height = h + 'px'; }
+      for (const b of gaps) for (let k = 0, h = 0; k < 3; k++) { const d = T[b.c] + top + b.y - now(b); if (Math.abs(d) < .1) break; h = Math.max(0, h + d); b.g.style.height = h + 'px'; }
       const pgs = document.createElement('div'); pgs.className = 'dx-pgs'; pgs.setAttribute('aria-hidden', 'true');
-      pgs.innerHTML = Array.from({length: n}, (_, k) => `<i class="pg" style="top:${k * step}px;height:${PH}px"></i>${k ? `<i class="cut" style="top:${k * step - PGUT - F.b * mm}px;height:${PGUT + (F.b + F.t) * mm}px;--b:${F.b}mm;--t:${F.t}mm"></i>` : ''}`).join('') + '<div class="dx-nums"></div>';
-      sh.appendChild(pgs); sh.style.height = n * step - PGUT + 'px'; numbers();
-      D.pgN = {k: pagesKey(), n, step}; fitSheet(); D.olPos = null; paintPages(); railSoon();
+      pgs.innerHTML = Array.from({length: n}, (_, k) => { const b = LD.has(k - 1) ? 0 : F.b, t = LD.has(k) ? 0 : F.t; return `<i class="pg" style="top:${T[k]}px;height:${tall(k)}px"></i>${k ? `<i class="cut" style="top:${T[k] - PGUT - b * mm}px;height:${PGUT + (b + t) * mm}px;--b:${b}mm;--t:${t}mm"></i>` : ''}`; }).join('') + '<div class="dx-nums"></div>';
+      sh.appendChild(pgs); sh.style.height = T[n] - PGUT + 'px'; numbers();
+      D.pgN = {k: pagesKey(), n, step, T}; fitSheet(); D.olPos = null; paintPages(); railSoon();
     };
     run();
     if (!whole || $('.dx-ixe .n', art)) measurePages().then(m => { if (m && art.isConnected && D.id === id) { whole = m; numbers(); } }).catch(() => {});
@@ -2050,7 +2076,7 @@ ${Links.CSS}`;
   function pageNow() {
     const box = $('#dx-sheetbox', D.host), sh = $('#dx-sheet', D.host), P = D.pgN; if (!box || !P?.step) return 1; const sc = scroller(), {st, hi} = railRange(sc); if (st <= 2) return 1; if (st >= hi - 2) return P.n;
     const a = $('#dx-stick', D.host)?.getBoundingClientRect().bottom || 0, y = a + (scTop(sc) + sc.clientHeight - a) * .45, z = box.offsetHeight / sh.offsetHeight || 1;
-    return Math.min(P.n, Math.max(1, Math.floor((y - box.getBoundingClientRect().top) / (P.step * z)) + 1));
+    return Math.min(P.n, Math.max(1, P.T.findLastIndex(t => t * z <= y - box.getBoundingClientRect().top) + 1));
   }
   function paintPages() {
     const el = $('#dx-count-p', D.host); if (!el || !D.R) return; const P = D.pgN, ok = P && P.k === pagesKey() && !D.view;
@@ -2759,6 +2785,28 @@ ${Links.CSS}`;
     if (T) p = T.end;      // never inside a table
     const pre = !p || v.slice(0, p).endsWith('\n\n') ? '' : v[p - 1] === '\n' ? '\n' : '\n\n', rest = v.slice(p), post = rest.startsWith('\n\n') ? '' : rest.startsWith('\n') ? '\n' : '\n\n';
     const t = `${pre}<!-- page break -->${post}`; put(ta, [{at: p, del: 0, ins: t}], p + t.length); paintSide();
+  }
+  // what is at the cursor (a table or a picture with its caption, a paragraph) or what is selected goes between the two lines of a landscape page; inside one already: it goes back upright
+  function landscape() {
+    const ta = $('#dx-text', D.host); if (!ta || !D.can) return; const v = ta.value, L = v.split('\n'), at = []; let o = 0; for (const l of L) { at.push(o); o += l.length + 1; }
+    const s = ta.selectionStart, e = ta.selectionEnd, ln = p => { let i = 0; while (i + 1 < at.length && at[i + 1] <= p) i++; return i; }; let a = ln(s), b = ln(e); if (b > a && e === at[b]) b--;
+    const was = Notes.landLines(L).filter(([x, y]) => x <= b && y >= a);
+    if (was.length) {
+      const ed = was.flatMap(([x, y]) => [[x, 1], [y, 0]]).map(([i, up]) => ({at: at[i], del: Math.min(v.length - at[i], L[i].length + 1 + (up && L[i + 1] === '' && (!i || L[i - 1] === '') ? 1 : 0) + (!up && L[i - 1] === '' && L[i + 1] === '' ? 1 : 0)), ins: ''}));
+      const move = p => ed.reduce((q, x) => x.at < p ? q - Math.min(x.del, p - x.at) : q, p); put(ta, ed, move(s), move(e)); paintSide(); return toast('Back on upright pages.');
+    }
+    const full = i => i >= 0 && i < L.length && L[i].trim() && !/^<!--/.test(L[i]), up = i => { while (full(i - 1)) i--; return i; }, down = i => { while (full(i + 1)) i++; return i; }, plain = i => L[i].replace(/^[*_{}\w]*?[*_]+|^\{\w+\}\s*/, '');
+    const next = (i, d) => { let k = i + d; if (k >= 0 && k < L.length && !L[k].trim()) k += d; return full(k) ? k : -1; }, cap = i => i >= 0 && Links.captions(L.slice(up(i), down(i) + 1).join('\n')).length > 0, thing = i => i >= 0 && (/^\s*\|/.test(L[i]) || /\]\(img:/.test(L[i]));
+    if (full(a)) a = up(a); if (full(b)) b = down(b);
+    if (s === e && full(a)) {      // a table or a picture takes its caption with it, and the note under it
+      if (!thing(a) && cap(a)) { const n = next(b, 1), p = next(a, -1); if (thing(n)) b = down(n); else if (thing(p)) a = up(p); }
+      else if (thing(a)) { const p = next(a, -1), n = next(b, 1); if (cap(p) && !thing(p)) a = up(p); else if (cap(n) && !thing(n)) b = down(n); }
+      const n = next(b, 1); if (thing(b) && n >= 0 && Links.NOTED.test(L[n].replace(/[*_]/g, ''))) b = down(n);
+    }
+    if (Notes.boxLines(L).some(x => x.a <= b && x.b >= a && !(x.a >= a && x.b <= b))) return toast('A landscape page can’t begin inside a box.', 'error');
+    const none = !L.slice(a, b + 1).join('').trim(), f = at[a], t = at[b] + L[b].length, pre = (!a || L[a - 1] === '' ? '' : '\n') + '<!-- landscape -->\n\n', post = '\n\n<!-- /landscape -->' + (b + 1 >= L.length ? '\n\n' : L[b + 1] === '' ? '' : '\n');
+    put(ta, none ? [{at: f, del: t - f, ins: pre + post.replace(/^\n/, '\n')}] : [{at: f, del: 0, ins: pre}, {at: t, del: 0, ins: post}], none ? f + pre.length : s + pre.length, none ? f + pre.length : e + pre.length); paintSide();
+    toast('This part goes on a landscape page: you see it in Preview, Word and PDF.');
   }
   function placeIx(k) {      // the contents, or a list, on its own line at the cursor
     const ta = $('#dx-text', D.host); if (!ta || !D.can) return; const v = ta.value; let p = ta.selectionStart; const T = Clip.tableAt(v, p); if (T) p = T.end;
@@ -4516,7 +4564,7 @@ ${Links.CSS}`;
   async function pdfHtml(f, pp = null, rev = null) {
     const F = sheetFormat() || layFormat(), P = pageNum(), multi = hasTabs(D.R), only = multi && f.tabs.length < D.R.tabs.length ? f.tabs : null;
     if (!pp) pp = ((P && f.restart.length) || hasIx(D.R.F.text)) ? (await filePages([f], rev).catch(() => null))?.[0] : null;
-    const side = !!rev?.comments.length, LN = !!lineNums(), M = LN || side || /\^\[/.test(D.R.F.text) ? await measurePages({print: true, only, rev}).catch(() => null) : null, nums = LN && M?.html || '', S = P && pp ? pp.segs : [], own = S.length > 1 || (S.length && (S[0].from || S[0].tot !== pp.n));
+    const side = !!rev?.comments.length, LN = !!lineNums(), M = LN || side || /\^\[|^<!-- landscape -->/m.test(D.R.F.text) ? await measurePages({print: true, only, rev}).catch(() => null) : null, nums = LN && M?.html || '', S = P && pp ? pp.segs : [], own = S.length > 1 || (S.length && (S[0].from || S[0].tot !== pp.n));
     let html = Links.fill(M?.html || previewHtml(D.R.B, D.R.title, {all: true, heads: tabHeads(), sheet: true, only, rev}), pp?.ix), css = rev ? revCss() : '';
     // nothing is printed in the margin of a page: with line numbers the page has a thin left margin and the text begins further in, on the same width and scale (see pageBox), so that its lines and pages stay the same
     const kx = html.includes('class="katex') ? await Maths.css() : '';      // the letters of the formulas go with the page
@@ -4528,7 +4576,7 @@ ${Links.CSS}`;
       const t = document.createElement('template'); t.innerHTML = html; const T = [...t.content.querySelectorAll('.dx-tabpart')], end = T[T.length - 1]; while (end.nextSibling) end.appendChild(end.nextSibling);      // the references are on the pages of the last tab
       const h1 = T[0].previousElementSibling; if (h1) h1.style.page = 'dxs0'; let k = -1; const go = [];
       T.forEach((e, i) => { if (S[k + 1]?.k === i) { k++; if (k) { e.id = 'dxg' + k; go.push(`<a href="#dxg${k}" style="position:absolute;color:transparent;font-size:1px">.</a>`); } } e.style.page = 'dxs' + k; });
-      if (go.length) end.insertAdjacentHTML('beforeend', go.join(''));      // links that nobody sees: with them the PDF says on which page each part begins
+      if (go.length) (end.lastElementChild?.matches('.dx-lp') ? end.lastElementChild : end).insertAdjacentHTML('beforeend', go.join(''));      // links that nobody sees: with them the PDF says on which page each part begins
       css += `html{counter-reset:${S.map((x, j) => `dxs${j} /*f${j}*/${x.from}/*-*/`).join(' ')}}` + S.map((x, j) => `@page dxs${j}{counter-increment:dxs${j};${num('dxs' + j, `/*t${j}*/" / ${x.tot}"/*-*/`)}}`).join(''); html = t.innerHTML;
     }
     return {runs: S.length ? S.map(x => x.run.i) : [0], html: `<!doctype html><meta charset="utf-8"><title>${esc(D.R.title)}</title><style>${Notes.LIST_CSS}${kx}@page{size:${F.w + wide}mm ${F.h}mm;margin:${F.t}mm ${right}mm ${F.b}mm ${left}mm;${P && !own ? num('page', '" / "counter(pages)') : ''}}${css}#dx-sheet{position:relative}${sheet}#dx-sheet .dx-ln{position:absolute;left:${4 - F.l}mm;width:${F.l - 8}mm;text-align:right;text-indent:0;white-space:nowrap}#dx-sheet .dx-ln i{font:normal 8pt/1 Georgia,"Times New Roman",serif;color:#777}body{max-width:700px;margin:40px auto;padding:0 20px}@media print{body{max-width:none;margin:0;padding:0}}${sheetCss()}</style><div id="dx-sheet">${html}</div>`};
@@ -4970,7 +5018,7 @@ ${Links.CSS}`;
       const hlc = t.closest('[data-hl]')?.dataset.hl; if (hlc) { popOff(); return highlight(hlc); }
       if (dx === 'refset') return D.refsOpen ? refsOff() : refsOpen(e.detail === 0);
       if (dx === 'layout') { e.stopPropagation(); return layoutMenu(t.closest('button')); }
-      if (dx === 'page-break') return pageBreak(); if (dx === 'footnote') return noteBox(); if (dx === 'renum') return renumberAll(); if (dx === 'panels') return pickPanels(); if (dx === 'blocks') return blocksDialog(); if (dx === 'check') { popOff(); return checkOpen(); }
+      if (dx === 'page-break') return pageBreak(); if (dx === 'landscape') return landscape(); if (dx === 'footnote') return noteBox(); if (dx === 'renum') return renumberAll(); if (dx === 'panels') return pickPanels(); if (dx === 'blocks') return blocksDialog(); if (dx === 'check') { popOff(); return checkOpen(); }
       if (dx === 'refs-here' || dx === 'refs-end') { refsOff(); return placeRefs(dx === 'refs-end'); }
       const alk = t.closest('[data-al]')?.dataset.al; if (alk) return align(alk);
       const imw = t.closest('[data-imw]')?.dataset.imw; if (imw != null) return imgWidth(+imw);

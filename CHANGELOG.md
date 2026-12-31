@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.78 – 2026-12-31
+- **Landscape pages**: click in a wide table or in a figure (or select a piece of text) and choose **Insert ▸ Landscape page**. It goes on a page on its side with its caption and its note, while the rest of the document stays upright, in Preview, PDF and Word. If a table is too wide even for that page, its letters become a little smaller. The same command turns it back.
+- In Preview, the line numbers of a document with tabs and a list of contents began from 2: now from 1.
+
 ## 4.77 – 2026-12-31
 - **Tables for a proposal**: **Insert ▸ Tables for a proposal…** Tick what you need: time plan (Gantt), list and description of the work packages, deliverables, milestones, risks, person-months, budget. Say how many work packages, months, years and partners, and they arrive ready to fill in, with their captions already numbered. Totals and indirect costs are calculated by themselves.
 - In any table, a cell with `{=25%}` is 25% of the numbers above it.

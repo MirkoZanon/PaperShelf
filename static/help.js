@@ -236,6 +236,7 @@ const Help = (() => {
         <li><b>Paste</b> from Word, the web or Excel keeps headings, bold, links, lists and tables.</li></ul>
       <h4>Page</h4>
       <ul><li><b>Align</b> a paragraph or a table column with the alignment menu. <b>Insert ▸ Page break</b> starts a new page.</li>
+        <li><b>Something wide</b>: click in a table or a figure and choose <b>Insert ▸ Landscape page</b>. It goes on a page on its side, the rest stays upright. The same command turns it back.</li>
         <li><b>Layout</b> is for the whole document, and for everybody in it: justified text, first-line indent, headings, tables, font, size, line spacing, spaces, margins, paper.</li>
         <li><b>Page numbers and line numbers</b>: on and off at the top of <b>Preview</b>, with more choices in <b>Layout</b>.</li>
         <li><b>Length</b>: words and pages are next to the title. Click them for the details.</li></ul>

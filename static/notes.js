@@ -20,6 +20,19 @@ const Notes = (() => {
     });
     return out;
   }
+  // the pieces of text on pages turned on their side: from a line with only <!-- landscape --> to one with <!-- /landscape -->, in the same tab and not in a box: [[line, line]]. Also in docexport.py
+  function landLines(L) {
+    if (!L.some(l => l.startsWith('<!-- landscape'))) return [];
+    const out = [], B = boxLines(L); let st = -1, code = false;
+    L.forEach((l, i) => {
+      if (/^\s*```/.test(l)) code = !code; else if (code || !l.startsWith('<!-- ')) return;
+      else if (/^<!-- tab: .*? -->$/.test(l)) st = -1;
+      else if (B.some(b => b.a < i && b.b > i)) return;
+      else if (/^<!-- landscape -->[ \t]*$/.test(l)) st = i;
+      else if (st >= 0 && /^<!-- \/landscape -->[ \t]*$/.test(l)) { out.push([st, i]); st = -1; }
+    });
+    return out;
+  }
   /* the sizes of a table, set by dragging its borders. They are written where every version already hides them: the line of dashes has, for each column, as many
      signs as the hundredths of the width of the text it takes, then two spaces ("|------------------------------  |--------------------:  |"); a row has, after its
      last bar, a space for every 2 points of its least height. Anything else is a table with automatic sizes. The same rules are in docexport.py. */
@@ -160,6 +173,7 @@ const Notes = (() => {
   function md(src, {spaces = false, mathml = false} = {}) {
     if (mathml) { const was = mathOut; mathOut = Maths.mathml; try { return md(src, {spaces}); } finally { mathOut = was; } }
     const src0 = String(src || '').replace(/\r\n/g, '\n'), boxes = new Map(src0.includes('<!-- box: ') ? boxLines(src0.split('\n')).flatMap(b => [[b.a, `<div class="dx-box ${boxCls(b.spec)}">`], [b.b, '</div>']]) : []);
+    for (const [a, b] of landLines(src0.split('\n'))) { boxes.set(a, '<div class="dx-land">'); boxes.set(b, '</div>'); }
     const lines = src0.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split('\n');
     const cont = spaces ? contLines(src0.split('\n')) : [];
     const out = []; let para = [], pAl = '', list = null, quote = [], inCode = false, code = [], empty = 0;
@@ -174,7 +188,7 @@ const Notes = (() => {
     const SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
     for (let i = 0; i < lines.length; i++) {
       const ln = lines[i];
-      if (!inCode && /^&lt;!-- (?:box: [\w ]+|\/box) --&gt;\s*$/.test(ln)) { fPara(); fList(); fQuote(); if (boxes.has(i)) out.push(boxes.get(i)); empty = 0; continue; }
+      if (!inCode && /^&lt;!-- (?:box: [\w ]+|\/box|\/?landscape) --&gt;\s*$/.test(ln)) { fPara(); fList(); fQuote(); if (boxes.has(i)) out.push(boxes.get(i)); empty = 0; continue; }
       if (cont[i] && !cont[i].end && list) {      // one more line in an item
         while (list.up && list.lvl > Math.min(6, cont[i].lvl)) endList();
         const t = line(ln.slice(cont[i].n)); list.items.push(list.items.pop().replace(/<\/li>$/, '') .replace(/(<\/[uo]l>)?$/, (_, sub) => (sub || '<br>') + t + '</li>')); empty = 0; continue;
@@ -244,7 +258,7 @@ const Notes = (() => {
     return out.join('\n').replace(/\u0006([\ue040-\ue05f]*)(?:<br>)?/g, '$1').replace(/<br>(?=[\ue040-\ue05f]*<span class="dx-math dsp")/g, '').replace(/\u0005([\ue040-\ue05f]*)(?:<br>)?/g, '$1');
   }
   const plain = s => String(s || '').replace(/\{(left|center|right|justify)\}[ \t]*/g, '').replace(/\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g, '$2')
-    .replace(/\{(?:box:[\w ]+|\/box)\}|^<!-- (?:box: [\w ]+|\/box) -->\n?/gm, '').replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, '$1').replace(/\*\*|__|~~|==|`|<\/?u>/g, '').replace(/^#{1,6}\s+/gm, '').replace(/^\s*>\s?/gm, '');
+    .replace(/\{(?:box:[\w ]+|\/box)\}|^<!-- (?:box: [\w ]+|\/box|\/?landscape) -->\n?/gm, '').replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, '$1').replace(/\*\*|__|~~|==|`|<\/?u>/g, '').replace(/^#{1,6}\s+/gm, '').replace(/^\s*>\s?/gm, '');
 
   /* ---------------------------------------------------------------- list row, detail panel */
   function counts(p) { return p.note_counts || {private: (p.note_list || []).length, public: 0}; }
@@ -541,6 +555,6 @@ const Notes = (() => {
 
   const undock = () => { if (cur?.m?.dock) cur.m.close(); };
   const draft = () => (cur?.m?.dock && $('.nc:not(.nc-edit) .nc-text', cur.m.el)?.value.trim()) || '';
-  return {PIC_SRC, PAN_SRC, panel, perRow, panelHtml, FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, boxCls, contLines, NOTE_RE, noteHits, noteMarks, COL_MIN, ROW_MIN, tblDec, tblSums, tblPads, FORM, isUp, isLeft, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
+  return {PIC_SRC, PAN_SRC, panel, perRow, panelHtml, FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, landLines, boxCls, contLines, NOTE_RE, noteHits, noteMarks, COL_MIN, ROW_MIN, tblDec, tblSums, tblPads, FORM, isUp, isLeft, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
     isOpen: () => !!cur && !cur.m.dock, docked: () => !!cur?.m?.dock};
 })();

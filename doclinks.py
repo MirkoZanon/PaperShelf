@@ -347,13 +347,13 @@ def pdfs(files: list) -> list:
     spots = re.compile(r'(<span class="n" data-p="([^"]*)">)(\d+)(?=</span>)')
     mark = re.compile(r"/\*([ft])(\d+)\*/(.*?)/\*-\*/")          # how many pages come before a part in its numbering, and the total
     if not any(spots.search(h) or mark.search(h) for h in docs):
-        return raws
+        return [_turned(x, h) for x, h in zip(raws, docs)]
     done, total = [], {}
     for raw, (_h, runs) in zip(raws, files):
         at, n = _dest_pages(raw), cv.pdf_pages(raw)
         starts = [1] + [at.get(f"dxg{k}") for k in range(1, len(runs))]
         if not n or None in starts:          # they can't be read: every number stays as it was measured
-            return raws
+            return [_turned(x, h) for x, h in zip(raws, docs)]
         part = []
         for k, r in enumerate(runs):
             part.append((starts[k], total.get(r, 0), r))
@@ -373,7 +373,28 @@ def pdfs(files: list) -> list:
         fixed = mark.sub(count, spots.sub(label, h))
         if fixed != h:
             raws[i] = make(fixed)
-    return raws
+    return [_turned(x, h) for x, h in zip(raws, docs)]
+
+
+def _turned(raw: bytes, html: str) -> bytes:
+    """The landscape pages of docs.js (.dx-lp) have their text on its side, on a page like the others: here the PDF is told to show them turned."""
+    if 'id="dxld0"' not in html:
+        return raw
+    pages = {p for k, p in _dest_pages(raw).items() if re.fullmatch(r"dxld\d+", k)}
+    if not pages:
+        return raw
+    try:
+        import io
+
+        from pypdf import PdfWriter
+        w = PdfWriter(clone_from=io.BytesIO(raw))
+        for p in pages:
+            w.pages[p - 1].rotate(90)
+        out = io.BytesIO()
+        w.write(out)
+        return out.getvalue()
+    except Exception:  # noqa: BLE001 - they stay on their side
+        return raw
 
 
 def _dest_pages(raw: bytes) -> dict:
