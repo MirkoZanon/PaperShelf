@@ -363,17 +363,17 @@ function viewTitle() {
     || (v.type === 'status' ? (v.value === 'reading' ? 'Reading now' : STATUS_LABEL[v.value]) : v.type === 'group' ? groupPath(v.id)
       : v.type === 'share' ? (state.shares.find(x => x.id === v.id)?.name || 'Group') : 'Papers');
 }
-// ⚙︎ Settings → General: Look (glass or flat) and Colour (the accent of buttons, tabs, selection)
-const ACCENTS = [['green', '#2e7d55', 'Green'], ['teal', '#0e7c80', 'Teal'], ['blue', '#2f62d0', 'Blue'], ['violet', '#6a4fd1', 'Violet'],
-  ['rose', '#c0396b', 'Rose'], ['amber', '#b2620c', 'Amber'], ['graphite', '#3f4652', 'Graphite']];
+// ⚙︎ Settings → General: Look (soft or flat) and Colour (the accent of buttons, tabs, selection)
+const ACCENTS = [['green', '#b4dfc7', 'Green', '#2f7557'], ['teal', '#a6dcdc', 'Teal', '#12696d'], ['blue', '#b5d0f7', 'Blue', '#2f5cb8'], ['violet', '#cfc4f5', 'Violet', '#6249bd'],
+  ['rose', '#f5bfd2', 'Rose', '#ad3562'], ['amber', '#f8d79c', 'Amber', '#945208'], ['graphite', '#c9cfd8', 'Graphite', '#464d59']];   // name, --fill and --accent of look.css
 function applyLook(look, accent) {
   document.body.classList.toggle('look-glass', (look || 'glass') !== 'flat');
   const a = accent ?? state.settings?.accent;
   if (a && a !== 'green') document.body.dataset.accent = a; else delete document.body.dataset.accent;
   try {   // the tab icon follows the accent colour too
-    const col = (ACCENTS.find(x => x[0] === (a || 'green')) || ACCENTS[0])[1], fav = document.getElementById('fav-svg');
-    if (fav) {   // PNG (not SVG): Windows app windows and the taskbar show SVG icons as a blank page
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28"><rect width="28" height="28" rx="7.5" fill="${col}"/><g transform="translate(2 2)" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 4.5h3.2v15H4.5zM9.6 4.5h3.2v15H9.6zM14.6 5.6l3.1-.8 3.8 14.5-3.1.8z"/><path d="M4.5 8h3.2M9.6 8h3.2M4.5 16h3.2M9.6 16h3.2"/></g></svg>`;
+    const [, col, , deep] = ACCENTS.find(x => x[0] === (a || 'green')) || ACCENTS[0], fav = document.getElementById('fav-svg'), logo = document.querySelector('.brand .logo');
+    if (fav && logo) {   // PNG (not SVG): Windows app windows and the taskbar show SVG icons as a blank page
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 512 512">${logo.innerHTML.replaceAll('var(--fill)', col).replaceAll('var(--logo-d)', deep)}</svg>`;
       const img = new Image();
       img.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = 64; c.getContext('2d').drawImage(img, 0, 0, 64, 64); fav.type = 'image/png'; fav.href = c.toDataURL('image/png'); } catch { /* keep the PNG file */ } };
       img.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
@@ -1238,7 +1238,7 @@ function openSettings(startTab) {
     <div class="section-label">Start on</div>
     <select class="input wide" id="set-start">${[['home', 'Home'], ['reading', 'Library – reading list'], ['library', 'Library – all papers'], ['write', 'Write'], ['lab', 'Lab'], ['people', 'Researchers']].map(([v, l]) => `<option value="${v}" ${(s.start_page || 'home') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <div class="section-label">Look & colour</div>
-    <div class="seg look-seg"><button type="button" data-look="glass" class="${s.look !== 'flat' ? 'on' : ''}">Glass</button><button type="button" data-look="flat" class="${s.look === 'flat' ? 'on' : ''}">Flat</button></div>
+    <div class="seg look-seg"><button type="button" data-look="glass" class="${s.look !== 'flat' ? 'on' : ''}">Soft</button><button type="button" data-look="flat" class="${s.look === 'flat' ? 'on' : ''}">Flat</button></div>
         <div class="acc-row">${ACCENTS.map(([k, c, l]) => `<button type="button" class="acc-sw ${(s.accent || 'green') === k ? 'on' : ''}" data-accent="${k}" style="--c:${c}" title="${l}" aria-label="${l}"></button>`).join('')}</div>
     <details class="more"><summary>App, window & shortcuts</summary>
     <div id="ia-section"><p class="muted small">…</p></div>
