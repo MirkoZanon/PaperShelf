@@ -2,6 +2,14 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.0 – 2026-12-31
+PaperShelf 5 has a new look, and brings together what was added since 4.0.
+- **Softer colors**: a pastel green, with dark text on it so that it is easy to read. The other colors (**Settings ▸ General ▸ Look & colour**) are pastel too, and dark mode goes with them. **Soft** is what *Glass* was called before; **Flat** is a white page with thin lines.
+- **New icon**: books of different colors on a light green ground. Icons already in the Dock, on the Desktop or in the Start menu change after the update.
+- **A shelf on Home**: up to ten papers of your reading list as books. Each has the color of its label, the ones you are reading have a bookmark; click one to open it. In a narrow window the shelf is not shown.
+- **A lighter Library**: the papers are in one list with thin lines instead of separate boxes, and the empty space above the reading list is gone. Titles have a rounder typeface, and the bars are quieter. Every button is where it was.
+- **Since 4.0, in documents**: text that shows its formatting while you write, an outline, formulas, diagrams, figures with panels, footnotes, merged cells and totals in tables, landscape pages, numbers of figures and tables that follow by themselves, find and replace, a check before sending, and Word and PDF files with comments and tracked changes.
+
 ## 4.78 – 2026-12-31
 - **Landscape pages**: click in a wide table or in a figure (or select a piece of text) and choose **Insert ▸ Landscape page**. It goes on a page on its side with its caption and its note, while the rest of the document stays upright, in Preview, PDF and Word. If a table is too wide even for that page, its letters become a little smaller. The same command turns it back.
 - In Preview, the line numbers of a document with tabs and a list of contents began from 2: now from 1.
