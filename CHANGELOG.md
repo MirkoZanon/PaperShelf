@@ -2,6 +2,9 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.63 – 2026-12-31
+- **More space around tables and pictures**: a table or a picture, together with its caption, now stands a bit further from the text before and after it, in Edit, Preview, PDF and Word. **Layout ▸ Figure/table gap** changes it for the whole document: *None added*, *Large* or *Very large*. Documents in a funder's format keep their own spacing, so that the page count doesn't change.
+
 ## 4.62 – 2026-12-31
 - **Captions stand out from the text**: they are smaller and grey, right next to their picture or table, as wide as the picture and lined up with it, with more space before the text that follows. The same in Edit, Preview, PDF and Word (where they have Word's own *Caption* style). **Layout ▸ Captions** can put them on a light grey band, or make them like the text as before.
 - **Click a picture or a table and its tools appear over it**, like the ones for highlight and colors: caption, width and position for a picture; caption, rows, columns and alignment of the column for a table; and delete. A click on the caption opens them too. They go away when you write, with **Esc** or with a click elsewhere.

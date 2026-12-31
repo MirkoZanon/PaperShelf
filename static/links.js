@@ -111,6 +111,11 @@ const Links = (() => {
     const link = (id, cls) => { const a = el('a', cls); a.setAttribute('href', '#' + ID + id); return a; };
     // the links written in the text: to a place that is not there any more, only the words stay
     art.querySelectorAll('a[data-xr]').forEach(a => { const id = a.dataset.xr; if (ids.has(id)) { a.setAttribute('href', '#' + ID + id); a.className = 'dx-xr'; a.removeAttribute('data-xr'); } else a.replaceWith(...a.childNodes); });
+    // where a picture or a table (with its caption) begins and ends: there is more space there
+    for (const s of art.querySelectorAll('.dx-tbl, .dx-img')) {
+      if (s.closest('td, th, li')) continue; const e = s.matches('.dx-img') ? s.closest('p') || s : s, a = e.matches('.dx-capo') ? near(e, 'previousElementSibling') : e, b = e.matches('.dx-capd') ? near(e, 'nextElementSibling') : e, p = a.previousElementSibling, n = b.nextElementSibling;
+      if (p && !p.matches('.dx-empty, .dx-pb')) a.classList.add('dx-ft'); if (n && !n.matches('.dx-empty, .dx-pb')) b.classList.add('dx-fb');
+    }
     // citations (docs.js: \ue010 number \ue011 words \ue012) and what is written in the text
     const work = [], w = document.createTreeWalker(art, NodeFilter.SHOW_TEXT), skip = 'a, code, pre, .dx-ix, .dx-refs, h1, h2, h3, h4, h5, h6, .dx-tabh';
     for (let n; (n = w.nextNode());) if (n.data.trim()) work.push(n);
@@ -142,7 +147,9 @@ const Links = (() => {
   const CAP_CSS = `.dx-prev .dx-cap.cu{break-before:avoid;margin:0 0 1.5em} .dx-prev .dx-cap.co{break-after:avoid;margin:0 0 .4em} .dx-prev .dx-cap.cu,.dx-prev .dx-cap.co{text-indent:0;box-sizing:border-box} .dx-prev .dx-cap.al-center{margin-left:auto;margin-right:auto;text-align:center} .dx-prev .dx-cap.al-right{margin-left:auto;text-align:right}
 .dx-prev p.dx-capd{margin-bottom:.4em} .dx-prev p.dx-capd .dx-img{margin-bottom:0} .dx-prev .dx-tbl.dx-capd{margin-bottom:.4em} .dx-prev .dx-tbl.dx-capo,.dx-prev .dx-tbl.dx-capo table{margin-top:0} .dx-prev .dx-tbl.dx-capo{margin-bottom:1.5em}
 .dx-prev:not(.cap-text) .dx-cap.cu,.dx-prev:not(.cap-text) .dx-cap.co{font-size:.87em;line-height:1.45;color:var(--dx-capc,#50555b)} .dx-prev.lay-just .dx-cap.cu:not([class*="al-"]),.dx-prev.lay-just .dx-cap.co:not([class*="al-"]){text-align:left}
-.dx-prev.cap-band .dx-cap.cu,.dx-prev.cap-band .dx-cap.co{background:var(--dx-capb,#eef1f3);padding:.45em .7em;-webkit-print-color-adjust:exact;print-color-adjust:exact}`;
+.dx-prev.cap-band .dx-cap.cu,.dx-prev.cap-band .dx-cap.co{background:var(--dx-capb,#eef1f3);padding:.45em .7em;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.dx-prev{--dx-fg:1.9em} .dx-prev.gap-l{--dx-fg:3em} .dx-prev.gap-xl{--dx-fg:4.5em} .dx-prev:not(.gap-no) .dx-ft.dx-ft{margin-top:var(--dx-fg)} .dx-prev:not(.gap-no) .dx-fb.dx-fb{margin-bottom:var(--dx-fg)} .dx-prev:not(.gap-no):not(.cap-text) .dx-cap.dx-ft{margin-top:calc(var(--dx-fg)*1.15)} .dx-prev:not(.gap-no):not(.cap-text) .dx-cap.dx-fb{margin-bottom:calc(var(--dx-fg)*1.15)}
+.dx-prev:not(.gap-no) .dx-tbl.dx-ft table{margin-top:0} .dx-prev:not(.gap-no) .dx-tbl.dx-fb table{margin-bottom:0} .dx-prev:not(.gap-no) .dx-ft>.dx-img:first-child{margin-top:0}`;
   const CSS = CAP_CSS + ` .dx-xr,.dx-xu,.dx-ixe{text-decoration:none} .dx-ix{margin:0 0 1.2em} .dx-ix.none{display:none} .dx-ixh{font-weight:bold;font-size:1.25em;margin:0 0 .5em;break-after:avoid}
 .dx-prev a.dx-ixe{color:inherit} .dx-ixe{display:flex;align-items:baseline;margin:.28em 0;text-indent:0;text-align:left;break-inside:avoid} .dx-ixe .t{flex:0 1 auto;min-width:0} .dx-ixe .t b{font-weight:bold} .dx-ixe .d{flex:1 1 1.5em;min-width:1.5em;margin:0 .4em;border-bottom:1.5px dotted #999} .dx-ixe .n{flex:none;min-width:1.7em;text-align:right}
 .dx-ixe.l1{padding-left:1.4em} .dx-ixe.l2{padding-left:2.8em} .dx-ixe.l3{padding-left:4.2em} .dx-ixe.l4{padding-left:5.6em}`;

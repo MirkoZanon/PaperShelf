@@ -3310,6 +3310,7 @@ button.dx-dot, .dx-stick .dx-hlpop > button.dx-dot, .dx-selsub button.dx-dot { b
 
 /* captions and links while writing: the form of a caption, the button for it, where a link goes (docs.js) */
 .dx-r-auto { color: var(--accent, #2f6fd6); } .dx-r-link, .dx-r-auto { cursor: pointer; } .dx-sugrich .dx-del .dx-r-auto, .dx-sugrich .dx-ins .dx-r-auto { color: inherit; }
+#dx-page:not(.gap-no) .dx-r-fa { padding-bottom: .5em; } #dx-page:not(.gap-no) .dx-r-fz { padding-top: .5em; } #dx-page.gap-l .dx-r-fa { padding-bottom: 1.6em; } #dx-page.gap-l .dx-r-fz { padding-top: 1.6em; } #dx-page.gap-xl .dx-r-fa { padding-bottom: 3.1em; } #dx-page.gap-xl .dx-r-fz { padding-top: 3.1em; }
 .dx-r-capg { font-size: 5px !important; line-height: 1.2 !important; }
 .dx-r-cap { box-sizing: border-box; text-indent: 0 !important; } #dx-page:not(.cap-text) .dx-r-cap { font-size: .87em; line-height: 1.45; color: color-mix(in srgb, currentColor 72%, transparent); } #dx-page.ed-just .dx-r-cap:not([class*="al-"]) { text-align: left; } .dx-r-cap.al-center { margin-left: auto; margin-right: auto; text-align: center; } .dx-r-cap.al-right { margin-left: auto; text-align: right; }
 #dx-page.cap-band .dx-r-cap { background: color-mix(in srgb, currentColor 7%, transparent); padding: .4em .7em !important; } .dx-prev { --dx-capc: color-mix(in srgb, currentColor 72%, transparent); --dx-capb: color-mix(in srgb, currentColor 7%, transparent); } .dx-sheet .dx-prev { --dx-capc: #50555b; --dx-capb: #eef1f3; }

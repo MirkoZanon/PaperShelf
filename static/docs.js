@@ -1301,8 +1301,8 @@ const Docs = (() => {
   function setPt() { const pg = $('#dx-page', D.host); if (!pg || !D.R) return; const v = `calc(${+(16 / basePt()).toFixed(4)}px * var(--dx-z, 1))`; if (pg.style.getPropertyValue('--dx-pt') !== v) pg.style.setProperty('--dx-pt', v);
     const f = docFont(); if (f) pg.style.setProperty('--dx-font', FONTS[f]); else pg.style.removeProperty('--dx-font');
     // the layout of the whole document, while writing too: justified text, first-line indent, line spacing (a funder's page format has its own)
-    const L = D.R.lay || {}, sp = !sheetFormat() && L.spacing ? String(+(1.2 * L.spacing).toFixed(3)) : '', key = [!!L.align, !!L.indent, sp, f, L.cap].join(); if (pg.dataset.lay === key) return;
-    pg.dataset.lay = key; pg.classList.toggle('ed-just', !!L.align); pg.classList.toggle('ed-ind', !!L.indent); pg.classList.toggle('cap-text', L.cap === 'text' || !!sheetFormat()); pg.classList.toggle('cap-band', L.cap === 'band' && !sheetFormat()); if (sp) pg.style.setProperty('--dx-lh', sp); else pg.style.removeProperty('--dx-lh');
+    const L = D.R.lay || {}, sp = !sheetFormat() && L.spacing ? String(+(1.2 * L.spacing).toFixed(3)) : '', key = [!!L.align, !!L.indent, sp, f, L.cap, L.gap].join(); if (pg.dataset.lay === key) return;
+    pg.dataset.lay = key; pg.classList.toggle('ed-just', !!L.align); pg.classList.toggle('ed-ind', !!L.indent); pg.classList.toggle('cap-text', L.cap === 'text' || !!sheetFormat()); pg.classList.toggle('cap-band', L.cap === 'band' && !sheetFormat()); for (const k of ['no', 'l', 'xl']) pg.classList.toggle('gap-' + k, gapOf(L) === k); if (sp) pg.style.setProperty('--dx-lh', sp); else pg.style.removeProperty('--dx-lh');
     const ta = $('#dx-text', pg); if (ta?.rich) { ta.view.requestMeasure(); remoteSoon(); } else if (ta) autosize(ta); }
   const docFont = () => { const f = sheetFormat() ? '' : D.R?.lay?.font; return FONTS[f] ? f : ''; };      // the font chosen for the whole document; with a funder's page format it is the funder's
   // the pages of the page view are enlarged as a picture, so that their lines and their number stay the same
@@ -1443,7 +1443,7 @@ const Docs = (() => {
     if (hasRefs(whole)) { bodyHtml = bodyHtml.split(HERE).join(list && (ownHead(whole, heads) ? '' : '<h2>References</h2>') + list); atEnd = false; }
     const withImgs = h => h.replace(/<img class="dx-img" data-img="([0-9a-f]{16})"/g, (_m, id) => `<img class="dx-img" src="${location.origin}${base()}/${q(D.id)}/images/${id}" data-img="${id}"`);
     const L = D.R.lay || {}, own = sheet ? '' : `${L.font ? `font-family:${FONTS[L.font]};` : ''}${L.spacing ? `line-height:${1.2 * L.spacing};` : ''}`;      // on a sheet: sheetCss
-    return `<article class="dx-prev${L.align ? ' lay-just' : ''}${L.indent ? ' lay-ind' : ''}${sheetFormat() || L.cap === 'text' ? ' cap-text' : L.cap === 'band' ? ' cap-band' : ''}"${own ? ` style="${own}"` : ''}>${title ? `<h1>${esc(title)}</h1>` : ''}${withImgs(bodyHtml)}${atEnd && list ? `${ownHead(whole, heads) ? '' : '<h2>References</h2>'}${list}` : ''}</article>`;
+    return `<article class="dx-prev${L.align ? ' lay-just' : ''}${L.indent ? ' lay-ind' : ''}${sheetFormat() || L.cap === 'text' ? ' cap-text' : L.cap === 'band' ? ' cap-band' : ''}${gapOf(L) ? ' gap-' + gapOf(L) : ''}"${own ? ` style="${own}"` : ''}>${title ? `<h1>${esc(title)}</h1>` : ''}${withImgs(bodyHtml)}${atEnd && list ? `${ownHead(whole, heads) ? '' : '<h2>References</h2>'}${list}` : ''}</article>`;
   }
   const refOrder = used => D.R.refstyle?.numbered ? used.slice() : used.slice().sort((a, b) => a.ref.toLowerCase().localeCompare(b.ref.toLowerCase()));
   // numbers only when the citations are numbers; a list ordered by name has a hanging indent, as in APA
@@ -2832,6 +2832,7 @@ ${Links.CSS}`;
   }
   const FONTS = Notes.FONTS;
   // the page of a document that has a layout of its own (a grant proposal uses the funder's: sheetFormat)
+  const gapOf = L => sheetFormat() ? 'no' : L.gap || '';      // the space around pictures and tables; a funder's format keeps its own
   function layFormat() {
     const L = D.R?.lay || {}, [w, h] = L.paper === 'letter' ? [215.9, 279.4] : [210, 297], m = L.margin || 25;
     return {w, h, t: m, r: m, b: m, l: m, pt: L.pt || 12, font: FONTS[L.font] || "Georgia, 'Times New Roman', serif", sp: L.spacing || 0};
@@ -2851,7 +2852,7 @@ ${Links.CSS}`;
     const row = (k, l, opts, dflt, dis = G) => `<label for="ly-${k}">${l}</label><select class="input" id="ly-${k}" data-ly="${k}" ${dis ? 'disabled' : ''}><option value="">${dflt}</option>${opts.map(([v, t]) => `<option value="${v}" ${String(L0[k] ?? '') === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
     const pop = popOpen(btn, 'dx-lypop', 'Layout of the document', `<div class="dx-row"><b>Layout</b><span class="grow"></span><small class="muted">Whole document, for everyone in it</small></div>
       <div class="ly-g">${row('font', 'Font', Object.keys(FONTS).map(f => [f, f]), 'Default')}${row('pt', 'Size', [9, 10, 11, 12, 13, 14].map(x => [x, x + ' pt']), 'Default (12 pt)')}${row('spacing', 'Line spacing', [[1, 'Single'], [1.15, '1.15'], [1.5, '1.5'], [2, 'Double']], 'Default')}${row('margin', 'Margins', [[15, 'Narrow (1.5 cm)'], [20, 'Medium (2 cm)'], [25, 'Normal (2.5 cm)'], [30, 'Wide (3 cm)']], 'Default (2.5 cm)')}${row('paper', 'Paper', [['A4', 'A4'], ['letter', 'US Letter']], 'Default (A4)')}
-      ${row('pnum', 'Page numbers', [['br', 'Bottom right'], ['tc', 'Top centre'], ['tr', 'Top right'], ['none', 'None']], 'Bottom centre', false)}${row('lnum', 'Line numbers', [['all', 'Every line'], ['all5', 'Every 5 lines'], ['page', 'Every line, from 1 on each page'], ['page5', 'Every 5 lines, from 1 on each page']], 'None', false)}${row('lnk', 'Links', [['plain', 'Color of the text'], ['off', 'Only the ones I add']], 'Blue', false)}${row('cap', 'Captions', [['band', 'Small, on a grey band'], ['text', 'As the text']], 'Small and grey')}</div>
+      ${row('pnum', 'Page numbers', [['br', 'Bottom right'], ['tc', 'Top centre'], ['tr', 'Top right'], ['none', 'None']], 'Bottom centre', false)}${row('lnum', 'Line numbers', [['all', 'Every line'], ['all5', 'Every 5 lines'], ['page', 'Every line, from 1 on each page'], ['page5', 'Every 5 lines, from 1 on each page']], 'None', false)}${row('lnk', 'Links', [['plain', 'Color of the text'], ['off', 'Only the ones I add']], 'Blue', false)}${row('cap', 'Captions', [['band', 'Small, on a grey band'], ['text', 'As the text']], 'Small and grey')}${row('gap', 'Figure/table gap', [['no', 'None added'], ['l', 'Large'], ['xl', 'Very large']], 'Default (a bit more)')}</div>
       <label class="ly-c"><input type="checkbox" data-ly="ptot" ${L0.ptot ? 'checked' : ''}><span>Total next to the page number (1 / 12)</span></label>
       <label class="ly-c" ${hasTabs(D.R) ? '' : 'hidden'}><input type="checkbox" data-ly="ptab" ${L0.ptab ? 'checked' : ''}><span>Page numbers from 1 in each tab</span></label>
       <label class="ly-c"><input type="checkbox" data-ly="align" ${L0.align ? 'checked' : ''}><span>Justified text</span></label>

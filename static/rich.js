@@ -223,6 +223,11 @@ const Rich = (() => {
         capt.add(x.cap); const pl = S.lines[x.a], cl = S.lines[x.cap], im = x.kind === 'fig' && S.toks.find(k => k.w === 'img' && k.f >= x.f && k.t <= x.t), pc = im ? im.pc : 0, al = !cl.al && x.kind === 'fig' && /^(center|right)$/.test(pl.al) ? pl.al : '';
         all.push(Decoration.line({attributes: {class: `dx-r-cap ${x.kind}${al ? ' al-' + al : ''}`, ...(pc && pc < 100 ? {style: `max-width:${Math.max(45, pc)}%`} : {})}}).range(cl.f)); const [a, b] = x.cap > x.b ? [x.b, x.cap] : [x.cap, x.a]; for (let i = a + 1; i < b; i++) all.push(Decoration.line({attributes: {class: 'dx-r-capg'}}).range(S.lines[i].f));
       }
+      const near = new Set();      // the lines before and after a picture or a table (with its caption): a bit more space there
+      for (const x of things) {
+        const a = Math.min(x.a, x.cap ?? x.a) - 1, b = Math.max(x.b, x.cap ?? x.b) + 1;
+        for (const [i, c] of [[a, 'dx-r-fa'], [b, 'dx-r-fz']]) if (i >= 0 && i < S.lines.length && !near.has(i) && !S.lines[i].table) { near.add(i); all.push(Decoration.line({attributes: {class: c}}).range(S.lines[i].f)); }
+      }
       if (opts.named) {      // "Fig. 1", "Table 2", "Section 3": links by themselves
         const mask = [...S.toks.filter(k => k.k === 'open' && /^(link|code)$/.test(k.p.s)).map(k => ({f: k.f, t: k.p.close.t})), ...S.toks, ...cut.map(([f, t]) => ({f, t}))].sort((x, y) => x.f - y.f); let q = 0;
         S.lines.forEach((x, i) => {

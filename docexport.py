@@ -212,7 +212,7 @@ def clean_layout(raw) -> dict:
         out["indent"] = True
     if raw.get("font") in LAY_FONTS:
         out["font"] = raw["font"]
-    for k, ok in (("paper", ("A4", "letter")), ("pnum", ("br", "tc", "tr", "none")), ("lnum", ("all", "all5", "page", "page5")), ("lnk", ("plain", "off")), ("cap", ("band", "text"))):      # paper, where the page numbers go (nothing: bottom centre), line numbers, the links (nothing: blue; plain: as the text; off: only the ones made by hand)
+    for k, ok in (("paper", ("A4", "letter")), ("pnum", ("br", "tc", "tr", "none")), ("lnum", ("all", "all5", "page", "page5")), ("lnk", ("plain", "off")), ("cap", ("band", "text")), ("gap", ("no", "l", "xl"))):      # paper, where the page numbers go (nothing: bottom centre), line numbers, the links (nothing: blue; plain: as the text; off: only the ones made by hand)
         if raw.get(k) in ok:
             out[k] = raw[k]
     if raw.get("ptot") is True:      # the total next to the page number
@@ -957,7 +957,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
 
     def together():          # a caption has its own look and is right next to its picture or table, on the same page
         void = lambda x: x.startswith("<w:p") and "<w:t" not in x and "<w:drawing>" not in x and "<w:br" not in x
-        shown = lambda j: 0 <= j < len(body) and (body[j].startswith("<w:tbl>") or (body[j].startswith("<w:p>") and "<w:drawing>" in body[j]))
+        shown = lambda j: 0 <= j < len(body) and ((body[j].startswith("<w:tbl>") and '<w:bottom w:w="20" w:type="dxa"/>' not in body[j][:1500]) or (body[j].startswith("<w:p>") and "<w:drawing>" in body[j]))
 
         def look(at, d):
             j = at + d
@@ -981,6 +981,33 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             if j < at and body[j].startswith("<w:p>"):
                 body[j] = re.sub(r"^<w:p>(<w:pPr>)?", lambda m: "<w:p><w:pPr><w:keepNext/>" + ("" if m.group(1) else "</w:pPr>"), body[j], count=1)
             del body[min(at, j) + 1:max(at, j)]
+        more = 0 if G else {"no": 0, "l": 320, "xl": 640}.get(lay.get("gap"), 110)          # more space before and after them, given to the paragraph next to them (a table has none of its own)
+
+        def widen(k, side):
+            if 0 <= k < len(body) and body[k] == "<w:p/>":
+                body[k] = "<w:p></w:p>"
+            if not 0 <= k < len(body) or not body[k].startswith("<w:p>") or shown(k) or '<w:pStyle w:val="Caption"' in body[k]:
+                return
+            p = body[k] if body[k].startswith("<w:p><w:pPr>") else "<w:p><w:pPr></w:pPr>" + body[k][5:]
+            ppr, rest = p[12:].split("</w:pPr>", 1)
+            if "<w:pStyle" in ppr:
+                return
+            sp = re.search(r"<w:spacing [^>]*/>", ppr)
+            old, tag = sp.group(0) if sp else "", sp.group(0) if sp else "<w:spacing/>"
+            v = re.search(rf' w:{side}="(\d+)"', tag)
+            n = (int(v.group(1)) if v else 120 if side == "after" else 0) + more
+            tag = tag.replace(v.group(0), f' w:{side}="{n}"') if v else tag.replace("<w:spacing", f'<w:spacing w:{side}="{n}"')
+            if old:
+                ppr = ppr.replace(old, tag, 1)
+            else:
+                m = re.search(r"<w:(?:ind|contextualSpacing|jc|rPr)\b", ppr)
+                ppr = ppr[:m.start()] + tag + ppr[m.start():] if m else ppr + tag
+            body[k] = f"<w:p><w:pPr>{ppr}</w:pPr>{rest}"
+        if more:
+            capt = lambda k: 0 <= k < len(body) and '<w:pStyle w:val="Caption"' in body[k][:60]
+            for j in [k for k in range(len(body)) if shown(k)]:
+                widen(j - 2 if capt(j - 1) and "<w:keepNext/>" in body[j - 1][:80] else j - 1, "after")
+                widen(j + 2 if capt(j + 1) and "<w:keepNext/>" not in body[j + 1][:80] else j + 1, "before")
     if title:
         body.append(f'<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{_runs(title)}</w:p>')
     while i < len(lines):
