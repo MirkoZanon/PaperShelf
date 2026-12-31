@@ -163,6 +163,22 @@ const Rich = (() => {
   }
   const el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text != null) e.textContent = text; return e; };
 
+  // something that is not in the text, between two of its lines (the form of a caption): it has its own keys and mouse
+  class Hold extends WidgetType { constructor(node) { super(); this.node = node; } eq(o) { return o.node === this.node; } toDOM() { return this.node; } ignoreEvent() { return true; } destroy() { /* it is used again */ } }
+  // the pictures and the tables of the text: [{kind, a, b: their lines, f, t}], and the line with the caption of one: under a picture, over a table, or the other way round when that one is not of its neighbour
+  function thingsOf(S, text) {
+    const out = [], n = S.lines.length, str = i => text.slice(S.lines[i].f, S.lines[i].t), next = (i, d) => { do i += d; while (i >= 0 && i < n && !str(i).trim()); return i >= 0 && i < n ? i : -1; };
+    const row = p => { let a = 0, b = n - 1; while (a < b) { const m = (a + b) >> 1; if (S.lines[m].t < p) a = m + 1; else b = m; } return a; };
+    for (const T of S.tables) out.push({kind: 'tab', f: T.f, t: T.t, a: row(T.f), b: row(T.t)});
+    for (const k of S.toks) if (k.w === 'img') { const i = row(k.f), x = S.lines[i]; if (x.table || out.some(y => y.kind === 'fig' && y.a === i)) continue; out.push({kind: 'fig', f: x.f, t: x.t, a: i, b: i}); }
+    out.sort((x, y) => x.f - y.f); const has = new Map(), is = i => i >= 0 && !S.lines[i].table && !/^#/.test(str(i)) && !out.some(y => y.a === i) && Links.capOf(str(i), true);
+    for (const x of out) if (x.kind === 'fig') { const w = str(x.a).replace(/^.*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?/, ''); if (w.trim() && Links.capOf(w, true)) x.cap = x.a; }      // in the picture's own paragraph: the words after it
+    for (const [side, any] of [[1, false], [-1, false], [1, true]]) for (const x of out) if (x.cap == null) {      // first the ones of its own kind in their usual place
+      const d = (x.kind === 'fig' ? 1 : -1) * side, i = next(d > 0 ? x.b : x.a, d); if (has.has(i)) continue; const c = is(i); if (!c || (!any && /^(fig|tab)-/.test(c.key) && !c.key.startsWith(x.kind))) continue; has.set(i, x); x.cap = i;
+    }
+    return out;
+  }
+
   function create(parent, opts) {
     const can = !opts.readOnly, ext = Annotation.define(), setMarks = StateEffect.define(), setCiteMarks = StateEffect.define(), redraw = StateEffect.define(), setStruck = StateEffect.define(), setSize = StateEffect.define(), setKeep = StateEffect.define();
     const K = StateField.define({create: () => opts.struck || [], update(v, tr) { for (const e of tr.effects) if (e.is(setStruck)) return e.value; return tr.docChanged ? v.map(([a, b]) => [tr.changes.mapPos(a, 1), tr.changes.mapPos(b, -1)]).filter(([a, b]) => b > a) : v; }});
@@ -202,13 +218,26 @@ const Rich = (() => {
         k.shown = (k.w === 'cite' || k.url) && openAt(k, sel); if (k.shown) { all.push(Decoration.mark({class: 'dx-r-raw'}).range(k.f, k.t)); continue; }
         const r = (k.w ? Decoration.replace({widget: widget(k, cites)}) : HIDE).range(k.f, k.t); all.push(r); hid.push(r); const sk = k.w === 'cite' && cites.get(k.f)?.skip; if (sk) { const h = HIDE.range(k.t, sk); all.push(h); hid.push(h); }
       }
+      const things = S.tables.length || S.toks.some(k => k.w === 'img') ? thingsOf(S, text) : [], capt = new Set(); let auto = [];
+      for (const x of things) if (x.cap != null && x.cap !== x.a) {      // the caption stays close to its picture or table
+        capt.add(x.cap); all.push(Decoration.line({attributes: {class: 'dx-r-cap'}}).range(S.lines[x.cap].f)); const [a, b] = x.cap > x.b ? [x.b, x.cap] : [x.cap, x.a]; for (let i = a + 1; i < b; i++) all.push(Decoration.line({attributes: {class: 'dx-r-capg'}}).range(S.lines[i].f));
+      }
+      if (opts.named) {      // "Fig. 1", "Table 2", "Section 3": links by themselves
+        const mask = [...S.toks.filter(k => k.k === 'open' && /^(link|code)$/.test(k.p.s)).map(k => ({f: k.f, t: k.p.close.t})), ...S.toks, ...cut.map(([f, t]) => ({f, t}))].sort((x, y) => x.f - y.f); let q = 0;
+        S.lines.forEach((x, i) => {
+          while (q < mask.length && mask[q].t <= x.f) q++; if (x.block === 'h' || /dx-r-(?:code|dim)/.test(x.cls) || x.t - x.f < 4) return;
+          let s = text.slice(x.f, x.t); for (let j = q; j < mask.length && mask[j].f < x.t; j++) { const a = Math.max(0, mask[j].f - x.f), b = Math.min(s.length, mask[j].t - x.f); if (b > a) s = s.slice(0, a) + (mask[j].w === 'cite' ? '\ue010' : FILL) + FILL.repeat(b - a - 1) + s.slice(b); }
+          for (const [a, b, id] of opts.named(s, capt.has(i))) auto.push({f: x.f + a, t: x.f + b, id});
+        });
+        for (const x of auto) all.push(Decoration.mark({class: 'dx-r-auto'}).range(x.f, x.t));
+      }
       for (const b of S.boxes) for (let i = b.a; i <= b.b; i++) { const cls = `dx-r-bx ${Notes.boxCls(b.spec)}${i === b.a ? ' bxo' : i === b.b ? ' bxc' : ''}`; let d = lineOf.get(cls); if (!d) lineOf.set(cls, d = Decoration.line({attributes: {class: cls}})); all.push(d.range(S.lines[i].f)); }
       const box = [], z = state.field(Z), zt = z && S.tables.find(T => T.f === z.f); if (zt) { if (z.w?.length === zt.cols) sizeCols(zt, z.w); if (z.rf != null) { const r = zt.rows.find(y => y.f === z.rf); if (r) r.h = z.h; } }
       for (const T of S.tables) T.rows.forEach((r, i) => {
         all.push(Decoration.line({attributes: {class: 'dx-r-tr' + (r.head ? ' head' : '') + (i ? '' : ' first'), style: `--tw:${T.cw ? T.all.toFixed(2) + '%' : T.em.toFixed(1) + 'em'}${r.h ? `;min-height:calc(${r.h} * var(--dx-pt, 1pt))` : ''}`}}).range(r.f));
         for (const c of r.cells) { let w = 0; for (let q = 0; q < c.span; q++) w += T.w[c.col + q] || 0; if (c === r.cells[r.cells.length - 1]) for (let q = c.col + c.span; q < T.cols; q++) w += T.w[q]; if (c.to > c.from) box.push(Decoration.mark({inclusive: true, attributes: {class: 'dx-r-td al-' + (T.al[c.col] || 'left'), style: `width:${w.toFixed(2)}%`}}).range(c.from, c.to)); }
       });
-      return {text, toks: S.toks, lines: S.lines, tables: S.tables, boxes: S.boxes, box: Decoration.set(box, true), deco: Decoration.set(all, true), hid: Decoration.set(hid, true)};
+      return {text, auto, things, toks: S.toks, lines: S.lines, tables: S.tables, boxes: S.boxes, box: Decoration.set(box, true), deco: Decoration.set(all, true), hid: Decoration.set(hid, true)};
     }
     const F = StateField.define({
       create: read,
@@ -233,6 +262,11 @@ const Rich = (() => {
       provide: f => Prec.low(EditorView.decorations.from(f))
     });
     const info = state => state.field(F);
+    const setHold = StateEffect.define(), H = StateField.define({      // {pos, side, node, keep}: keep: another place of the text that is remembered
+      create: () => null,
+      update(v, tr) { for (const e of tr.effects) if (e.is(setHold)) return e.value; return v && tr.docChanged ? {...v, pos: tr.changes.mapPos(v.pos, -v.side), keep: v.keep == null ? null : tr.changes.mapPos(v.keep, 1)} : v; },
+      provide: f => EditorView.decorations.from(f, v => v ? Decoration.set([Decoration.widget({widget: new Hold(v.node), block: true, side: v.side}).range(v.pos)]) : Decoration.none)
+    });
 
     /* ---- tables: the cell with a place of the text in it, and the nearest place where one can write */
     const tableOf = (st, p) => info(st).tables.find(T => p >= T.f && p <= T.t);
@@ -468,7 +502,7 @@ const Rich = (() => {
     const tell = (type, inputType, ch, ev) => { const e = new InputEvent(type, {bubbles: true, inputType}); e.dxRich = true; e.dxChanges = ch; e.dxEvent = ev; ta.dispatchEvent(e); };
     const hand = name => (e) => { opts[name]?.(e); return e.defaultPrevented; };
     const view = new EditorView({parent, state: EditorState.create({doc: opts.text || '', extensions: [
-      K, Z, F, M, MC, A, EditorView.focusChangeEffect.of((_st, on) => setKeep.of(!on && document.activeElement !== ta)), guard, EditorView.lineWrapping, EditorState.lineSeparator.of('\n'), EditorState.readOnly.of(!can), EditorView.editable.of(can),
+      K, Z, F, H, M, MC, A, EditorView.focusChangeEffect.of((_st, on) => setKeep.of(!on && document.activeElement !== ta)), guard, EditorView.lineWrapping, EditorState.lineSeparator.of('\n'), EditorState.readOnly.of(!can), EditorView.editable.of(can),
       Prec.highest(EditorView.domEventHandlers({keydown: hand('onKey'), paste: hand('onPaste'), drop: hand('onDrop'), copy: e => copy(e), cut: e => copy(e, true)})),
       Prec.high(keymap.of(keys)), keymap.of(standardKeymap),
       EditorView.contentAttributes.of({id: 'dx-text', class: 'dx-text dx-rich', spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences', 'aria-label': 'Document text', ...(can ? {} : {tabindex: '0'})}),
@@ -708,6 +742,17 @@ const Rich = (() => {
       view.dispatch({effects: [setMarks.of(Decoration.set(out, true)), setCiteMarks.of(Decoration.set(around, true))], annotations: ext.of(true)}); last = {key, doc: view.state.doc};
     };
     ta.unseen = (a, b) => { const t = info(view.state); let p = a; if (t.text[p] === '\n') p++; for (const k of t.toks) if (!k.shown && k.k !== 'atom' && k.f <= p && k.t > p) p = k.t; return p >= b; };      // only hidden marks
+    /* ---- pictures and tables, their captions, what is a link by itself */
+    ta.autoAt = p => info(view.state).auto.find(x => x.f <= p && p <= x.t) || null;
+    ta.things = () => { const I = info(view.state); return I.things.map(x => ({kind: x.kind, f: x.f, t: x.t, cap: x.cap == null ? null : [I.lines[x.cap].f, I.lines[x.cap].t]})); };
+    ta.thingRect = x => {      // where it is on the screen
+      const at = p => { const n = view.domAtPos(p).node; return (n.nodeType === 1 ? n : n.parentElement)?.closest('.cm-line'); }, a = at(x.f), b = at(x.t); if (!a || !b) return null;
+      const r = x.kind === 'tab' ? [a, b].map(e => e.getBoundingClientRect()) : [...a.querySelectorAll('.dx-r-img')].map(e => e.getBoundingClientRect()); if (!r.length) return null;
+      return {left: Math.min(...r.map(y => y.left)), top: Math.min(...r.map(y => y.top)), right: Math.max(...r.map(y => y.right)), bottom: Math.max(...r.map(y => y.bottom))};
+    };
+    ta.placeOf = node => { try { return view.posAtDOM(node); } catch (e) { return -1; } };
+    ta.hold = h => view.dispatch({effects: setHold.of(h), annotations: ext.of(true)});
+    ta.held = () => view.state.field(H);
     ta.repaint = () => view.dispatch({effects: redraw.of(null), annotations: ext.of(true)});
     ta.destroy = () => { if (ta.stopSize) { ta.stopSize(); window.removeEventListener('scroll', ta.offScroll, true); } window.removeEventListener('afterprint', afterPrint); view.destroy(); };
     return ta;

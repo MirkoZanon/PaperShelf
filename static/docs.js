@@ -672,8 +672,8 @@ const Docs = (() => {
     align: () => ALIGNS.map(([k, l]) => [`data-al="${k}"`, alIcon(k), l]),
     list: () => [['', '', 'Bulleted list', '-'], ...LISTS.filter(x => x[0].startsWith('ul')), ['', '', 'Numbered list', '1.'], ...LISTS.filter(x => x[0].startsWith('ol')), ['data-lt="task"', '☐', 'Checklist', '- [ ]']].map(x => /^(ul|ol):/.test(x[0]) ? [`data-lt="${x[0]}" aria-label="${x[2]}"`, x[1], '', '', x[2]] : x),
     insert: () => [['data-fmt="table"', ic('table'), 'Table'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-fmt="link"', ic('link'), 'Link…', '', 'To a figure, a table, a section or something supplementary of this document, or to a web address'], ['data-dx="page-break"', PB_ICON, 'Page break'], ['data-dx-ix="contents"', LIST_ICON, 'Contents', '', 'The index of the document, made from its headings: always up to date, each line is a link'], ['data-dx-ix="list of figures"', ic('image'), 'List of figures', '', 'Made from the captions, as “Figure 1. Its title”'], ['data-dx-ix="list of tables"', ic('table'), 'List of tables', '', 'Made from the captions, as “Table 1. Its title”'], ...(D.mode === 'write' ? [['data-dx="refs-here"', ic('books'), 'Bibliography here', '', 'Put the bibliography at the cursor: the list of the papers cited in the whole document, always up to date']] : []), ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : [])],
-    table: () => [['data-tbl="addrow"', '+', 'Row below'], ['data-tbl="addcol"', '+', 'Column after'], ['data-tbl="delrow"', '−', 'Delete this row'], ['data-tbl="delcol"', '−', 'Delete this column'], ['data-tbl="fmt"', '', 'Line up the columns'], ['data-tbl="auto"', '↔', 'Automatic sizes', '', 'Drag the borders of the table to resize its columns and rows. This gives them their automatic sizes back'], ['data-tbl="deltable"', ic('trash'), 'Delete the table']],
-    pic: () => [...[25, 50, 75, 100].map(w => [`data-imw="${w}"`, '', `${w}% of the text`]), ['data-imw="0"', '', 'Its own size']],
+    table: () => [['data-tbl="addrow"', '+', 'Row below'], ['data-tbl="addcol"', '+', 'Column after'], ['data-tbl="delrow"', '−', 'Delete this row'], ['data-tbl="delcol"', '−', 'Delete this column'], ['data-tbl="fmt"', '', 'Line up the columns'], ['data-dx-cap="tab"', ic('pen'), 'Caption…', '', 'The name, the title and the explanation of the table, over it'], ['data-tbl="auto"', '↔', 'Automatic sizes', '', 'Drag the borders of the table to resize its columns and rows. This gives them their automatic sizes back'], ['data-tbl="deltable"', ic('trash'), 'Delete the table']],
+    pic: () => [...[25, 50, 75, 100].map(w => [`data-imw="${w}"`, '', `${w}% of the text`]), ['data-imw="0"', '', 'Its own size'], ['data-dx-cap="fig"', ic('pen'), 'Caption…', '', 'The name, the title and the explanation of the picture, under it']],
     view: () => [['data-dx="authors"', ic('users'), 'Who wrote what', D.auth ? '✓' : ''], ['data-dx="pasted"', ic('clipboard'), 'Pasted text', D.pasted ? '✓' : '', 'Text that came in by pasting or dropping, as reported by each writer&#39;s own PaperShelf'], ...((D.mode === 'write' || (D.mode === 'suggest' && D.can)) && typeof Rich !== 'undefined' && Rich ? [['data-dx="marks"', '<b>**</b>', 'Formatting marks', plainBox() ? '✓' : '', 'Show the formatting marks (**bold**, # title) in the text, as it is saved. Off: you see the formatting itself.']] : []), ...($('.dx-words', D.host)?.offsetParent ? [] : [['data-dx="count"', ic('note'), 'Word count']])],
   };
   // under its button; where there is no room on the right, its right side stays on the one of the button. Never out of the bars or the window.
@@ -947,11 +947,11 @@ const Docs = (() => {
   /* ---- the writing box: Rich (rich.js) shows the formatting, a plain <textarea> shows the marks (** and #). Both answer to the same names. */
   const inTx = t => !!t?.closest?.('#dx-text'), theTx = t => t.closest('#dx-text');
   const plainBox = () => { if (typeof Rich === 'undefined' || !Rich) return true; try { return localStorage.getItem('papershelf-marks') === '1'; } catch (e) { return !!D.marksOn; } };
-  function dropBox() { const ta = $('#dx-text', D.host); if (ta?.rich) ta.destroy(); }
+  function dropBox() { capChipOff(); linkTipOff(); const ta = $('#dx-text', D.host); if (ta?.rich) ta.destroy(); }
   function richBox(parent, C) {
     const W = D.can;
     return Rich.create(parent, {text: C ? C.text : D.R.B.text, struck: C?.struck, readOnly: !W, placeholder: W ? 'Start writing…  Use the toolbar for titles, bold and lists, and [@ to cite a paper.' : '', img: id => `${base()}/${q(D.id)}/images/${id}`,
-      cites: citeLabels, refs: () => refListSoon(0), html: md => boxStyled(mdHtml(md)).replace(/calc\(([\d.]+) \* var\(--dx-pt, 1pt\)\)/g, '$1pt'), onKey, onPaste, onDrop, onCite: openCite, onSelect: () => { if (D.R) { D.sel = selection(); citeNowSoon(); refsSoon(300); } }, resize: () => D.mode === 'write', onSize: () => { paintSideSoon(); tblTools(); }, top: () => $('#dx-stick', D.host)?.getBoundingClientRect().height || 0});
+      cites: citeLabels, refs: () => refListSoon(0), html: md => boxStyled(mdHtml(md)).replace(/calc\(([\d.]+) \* var\(--dx-pt, 1pt\)\)/g, '$1pt'), onKey, onPaste, onDrop, onCite: openCite, named: namedIn, onSelect: () => { if (D.R) { D.sel = selection(); citeNowSoon(); refsSoon(300); capSoon(); } }, resize: () => D.mode === 'write', onSize: () => { paintSideSoon(); tblTools(); }, top: () => $('#dx-stick', D.host)?.getBoundingClientRect().height || 0});
   }
   // what a citation looks like in the text: numbered over the whole document, as in Preview. Map: where it is -> {t, title, bad}
   // Citations side by side share one parenthesis, as in Preview: [@a] [@b] is (A, 2020; B, 2019). from, to: only the ones in that piece.
@@ -1451,7 +1451,7 @@ const Docs = (() => {
   const refHtml = p => Links.urls(esc(p.ref)) + ((p.issues || []).length ? ` <span class="dx-rwarn small" title="${esc(p.issues.map(i => i.msg).join('; '))}">check: ${esc(p.issues.filter(i => i.sev === 'miss').map(i => (RC_LABEL[i.f] || i.f).toLowerCase()).join(', ') || 'details')}</span>` : '');
   // the reference list under the text while writing: the same as in Preview, only to look at. It is made from the citations, so it is corrected in the library
   let refListT = null;
-  function refListSoon(ms = 350) { clearTimeout(refListT); refListT = setTimeout(paintRefList, ms); }
+  function refListSoon(ms = 350) { autoSoon(ms); clearTimeout(refListT); refListT = setTimeout(paintRefList, ms); }
   function paintRefList() {
     const pg = D.host && $('#dx-page', D.host); if (!pg || !D.R) return;
     const edit = !D.view && (D.mode === 'write' || D.mode === 'suggest'), F = hasTabs(D.R) ? autoRefs(D.R.F.text) : D.R.F.text, auto = F !== D.R.F.text, refs = edit ? refOrder(resolveCites(F).used) : [], W = D.can && D.mode === 'write';
@@ -1477,7 +1477,7 @@ const Docs = (() => {
       const none = hasTabs(D.R) && D.R.tabs.every(t => off.includes(t.name)) ? 'No tab is selected.' : k === 'contents' ? 'The headings of the document will be here (Heading 1, Heading 2… in the toolbar).' : `Nothing yet: write a caption for each ${what[0]}, in a line ${what[1]}, that begins like “${what[2]}”.`;
       const h = `<div class="dx-erh">${own[i] ? '' : `<h2>${Links.IX_NAME[k]}</h2>`}<span class="muted small">${ic('lock')}Written from the ${k === 'contents' ? 'headings' : 'captions'}</span>${W && k === 'contents' ? `<label class="small">Levels <select class="input" data-dx-ixn="${i}">${[1, 2, 3, 4].map(x => `<option ${x === n ? 'selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}</div>`
         + (T.length ? `<div class="dx-ixtabs" role="group" aria-label="Tabs in this list"><span>Tabs</span>${T.map((t, j) => `<label><input type="checkbox" data-dx-ixt="${i}" data-i="${j}" ${off.includes(t.name) ? '' : 'checked'}> ${esc(tabLabel(t))}</label>`).join('')}</div>` : '')
-        + (X.length ? X.map(x => `<div class="dx-ixr l${x.lvl || 0}"><span class="t">${x.label ? `<b>${esc(x.label)}.</b> ` : ''}${esc(x.text)}</span><i class="d"></i><span class="n">${N[x.id] || ''}</span></div>`).join('') : `<span class="muted small">${none}</span>`);
+        + (X.length ? X.map(x => `<div class="dx-ixr l${x.lvl || 0}" data-go="${esc(x.id)}" title="Go there"><span class="t">${x.label ? `<b>${esc(x.label)}.</b> ` : ''}${esc(x.text)}</span><i class="d"></i><span class="n">${N[x.id] || ''}</span></div>`).join('') : `<span class="muted small">${none}</span>`);
       e.classList.add('dx-prev'); if (e._h !== h) { const f = document.activeElement, at = e.contains(f) && f.dataset.dxIxt ? f.dataset.i : null; e.innerHTML = h; e._h = h; if (at != null) $(`[data-dx-ixt][data-i="${at}"]`, e)?.focus({preventScroll: true}); }
     });
     // the page numbers: counted a moment after the last change
@@ -2635,6 +2635,127 @@ ${Links.CSS}`;
     m.el.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('input')) { ev.preventDefault(); const one = Ls.querySelectorAll('[data-to]'); if (!to && !url() && one.length === 1) to = one[0].dataset.to; go(); } });
     setTimeout(() => (words ? Q : T).focus(), 40);
   }
+  /* ---- captions and links while writing. A picture or a table without a caption has a small button for it; the form of the caption is shown in its place in the text, and it
+     becomes text ("**Figure 1. Title.** Explanation") only when it is filled: leaving it empty leaves the picture or the table alone. */
+  let ixText = null, autoT = 0;
+  function ixNow() {      // the figures, the tables and the sections of the document as it is now
+    const v = sugRich() ? $('#dx-text', D.host)?.value || '' : '', t = D.id + '\n' + v + '\n' + D.R.F.text; if (ixText === t && D.linkIx) return D.linkIx;
+    previewHtml(D.R.B, '', {all: true, heads: tabHeads()}); ixText = t; const I = D.linkIx;
+    for (const l of v ? v.split('\n') : []) { const c = Links.capOf(l), k = c?.key.slice(0, 3); if (c && !I.ids.has(c.key) && (k === 'fig' || k === 'tab')) { I.ids.add(c.key); I[k].push({id: c.key, label: c.label, text: c.text.split(/[.?!](?=\s)/)[0].replace(/\.$/, '')}); I.at.set(c.key, hasTabs(D.R) ? D.R.tabs.indexOf(curTab()) : -1); } }      // the captions that are only suggested so far
+    return I;
+  }
+  // what is written as "Fig. 1" is colored as a link when there is a Figure 1: read again a moment after the last change
+  const namedIn = (s, cap) => { const I = D.ixAuto; if (!I || I.id !== D.id || D.R?.lay?.lnk === 'off') return []; const n = /^\u0001*/.exec(s)[0].length, c = Links.capOf(s, cap); return Links.named(s, I, c ? Math.max(n, s.search(/\d/) + 1) : 0); };
+  function autoSoon(ms = 400) {
+    clearTimeout(autoT); autoT = setTimeout(() => {
+      const ta = D.host && $('#dx-text', D.host); if (!ta?.rich || !D.R || D.view) return; if (D.composing) return autoSoon();
+      const t0 = performance.now(), I = ixNow(); D.ixMs = performance.now() - t0; const key = JSON.stringify([D.id, D.R.lay?.lnk, [...I.ids], [...I.secNum]]); if (key === D.ixAuto?.key && ta._auto) return; ta._auto = true; D.ixAuto = {id: D.id, key, ids: I.ids, secNum: I.secNum, secName: I.secName}; ta.repaint();
+    }, Math.max(ms, Math.min(6000, (D.ixMs || 0) * 10)));
+  }
+  const entryOf = id => { const I = ixNow(); return [...I.fig, ...I.tab, ...I.other, ...I.toc].find(x => x.id === id) || null; }, entryName = x => x.label ? `<b>${esc(x.label)}</b>${x.text ? ' ' + esc(x.text) : ''}` : `<b>${esc(x.text)}</b>`;
+  // where the caption or the heading of an id is, in the text of its tab
+  function srcOf(v, id) {
+    let o = 0, code = false; const base = id.replace(/-\d+$/, ''), heads = []; let hit = -1;
+    v.split('\n').forEach(l => { const at = o; o += l.length + 1; if (/^\s*```/.test(l)) { code = !code; return; } if (code || hit >= 0) return; const h = /^#{1,6}\s+(.*)$/.exec(l), pic = l.replace(/^.*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%\})?/, ''); if (Links.capOf(h ? h[1] : pic, !h)?.key === id) hit = at; else if (h) heads.push([at, 'sec-' + Links.slug(stripMd('x ' + h[1]).slice(2))]); });
+    if (hit >= 0) return hit; const E = heads.find(x => x[1] === id); if (E) return E[0];
+    const same = heads.filter(x => x[1] === base), n = +/-(\d+)$/.exec(id)?.[1]; return same.length ? same[Math.min(same.length, n || 1) - 1][0] : -1;
+  }
+  async function goTo(id) {      // to a figure, a table or a section, in the text that is being written; also in another tab
+    const I = ixNow(), k = I.at.get(id); linkTipOff(); if (k == null) return toast('That place is not in the document any more.', 'info');
+    const T = D.R.tabs || [], t = hasTabs(D.R) ? T[k >= 0 ? k : T.length - 1] : null; if (t && t.key !== curTab().key) { selectTab(t.key, {focus: false}); await new Promise(r => setTimeout(r, 120)); }
+    const ta = $('#dx-text', D.host); if (!ta?.rich) return; const p = Math.max(0, srcOf(ta.value, id)), x = ta.things().find(y => y.cap && y.cap[0] <= p && p <= y.cap[1]);
+    const box = () => { const c = ta.spot(p), e = ta.value.indexOf('\n', p), z = ta.spot(e < 0 ? ta.value.length : e), W = ta.getBoundingClientRect(), r = x && ta.thingRect(x); return {left: W.left, right: W.right, top: Math.min(c.top, r ? r.top : c.top), bottom: Math.max(z.bottom, r ? r.bottom : c.bottom)}; };
+    ta.setSelectionRange(p, p); ta.focus({preventScroll: true}); const sc = scroller(), go = () => { sc.scrollTop += box().top - scTop(sc) - ($('#dx-stick', D.host)?.offsetHeight || 0) - 40; }; go();
+    requestAnimationFrame(() => { go(); const b = box(), wr = $('.dx-richwrap', D.host); if (!wr) return; const w = wr.getBoundingClientRect(), f = document.createElement('div'); f.className = 'dx-goto'; f.style.cssText = `left:${b.left - w.left - 8}px;top:${b.top - w.top - 4}px;width:${b.right - b.left + 16}px;height:${b.bottom - b.top + 8}px`; wr.appendChild(f); setTimeout(() => f.remove(), 1700); });
+  }
+  // a click on a link while writing says where it goes; with Ctrl or ⌘, or in a document that can only be read, it goes there
+  function linkTipOff() { $('.dx-lktip')?.remove(); }
+  function linkClick(e) {
+    const el = e.target.closest('.dx-r-link, .dx-r-auto'), ta = el && theTx(e.target); linkTipOff(); if (!ta?.rich || ta.selectionStart !== ta.selectionEnd) return; const at = ta.placeOf(el), made = ta.pairAt(at, 'link'), a = made ? null : ta.autoAt(at), url = made ? made.url : a ? '#' + a.id : ''; if (!url) return;
+    const id = url[0] === '#' ? url.slice(1) : '', x = id && entryOf(id), ext = !id ? (/^doi:/i.test(url) ? 'https://doi.org/' + url.slice(4) : url) : '', now = e.metaKey || e.ctrlKey || !D.can;
+    if (now) { if (x) { e.preventDefault(); goTo(id); return; } if (ext && /^(https?:|mailto:)/i.test(ext)) window.open(ext, '_blank', 'noopener'); return; }
+    const b = document.createElement('div'); b.className = 'dx-lktip'; b.setAttribute('role', 'dialog'); b.setAttribute('aria-label', 'Link');
+    b.innerHTML = (x ? `<button class="go" data-k="go" title="${MOD}+click on the link goes there at once">${entryName(x)}<i>Go to ${/^(fig|tab)-/.test(id) ? (id[0] === 'f' ? 'figure' : 'table') : 'it'} →</i></button>` : id ? '<span class="dx-rwarn">The place it goes to is not in the document any more</span>' : `<a class="go" href="${esc(ext)}" target="_blank" rel="noopener"><b>${esc(truncate(ext.replace(/^https?:\/\//, ''), 60))}</b><i>Open →</i></a>`) + (made ? '<button data-k="edit">Change</button><button data-k="off">Remove link</button>' : '');
+    document.body.appendChild(b); const r = el.getClientRects()[0] || el.getBoundingClientRect(); b.style.left = Math.max(8, Math.min(innerWidth - b.offsetWidth - 8, r.left)) + 'px'; b.style.top = (r.bottom + b.offsetHeight + 12 > innerHeight ? r.top - b.offsetHeight - 6 : r.bottom + 6) + 'px';
+    b.addEventListener('mousedown', ev => ev.preventDefault());
+    b.addEventListener('click', ev => {
+      const k = ev.target.closest('[data-k]')?.dataset.k; if (ev.target.closest('a')) return linkTipOff(); if (!k) return; linkTipOff(); if (k === 'go') return goTo(id);
+      const z = ta.isConnected && ta.pairAt(ta.selectionStart, 'link'); if (!z) return; if (k === 'edit') return linkDialog(); put(ta, [{at: z.from, del: z.start - z.from, ins: ''}, {at: z.end, del: z.to - z.end, ins: ''}], ta.selectionStart - (z.start - z.from)); paintSide(); tblTools();
+    });
+  }
+  // the name of the next one: "Figure 3", in the words the document already uses
+  function nextLabel(kind, supp = '') {
+    const I = ixNow(), L = I[kind], pre = supp ? (/^ext/i.test(supp) ? 'ed' : 's') : '', n = 1 + Math.max(0, ...[...I.ids].map(k => +new RegExp(`^${kind}-${pre}(\\d+)$`).exec(k)?.[1] || 0)), was = L.filter(x => new RegExp(`^${kind}-\\d+$`).test(x.id)).pop(), w = was && /^(.*?)[\s\u00a0]*\d+$/.exec(was.label)?.[1];
+    return supp ? `${supp} ${kind === 'fig' ? 'Fig.' : 'Table'} ${n}` : `${w || (kind === 'fig' ? 'Figure' : 'Table')} ${n}`;
+  }
+  /* the form of a caption next to a picture or a table: x: one of ta.things(); label: its name when it is already known; keep: where the cursor goes afterwards; auto: nobody asked for it (it was just added) */
+  function capForm(ta, x, {label = '', keep = null, sel = 0, auto = false} = {}) {
+    if (!ta.rich || !D.can) return; capChipOff(); const old = ta.held(); if (old) old.node._leave?.();
+    const f = document.createElement('div'), tab = x.kind === 'tab', what = tab ? 'table' : 'picture'; f.className = 'dx-capf ' + x.kind; f.contentEditable = 'false';
+    f.innerHTML = `<div class="r"><input class="input" data-c="label" maxlength="60" aria-label="Name" title="Its name and number: the text can be linked to it" value="${esc(label || nextLabel(x.kind))}"><input class="input" data-c="title" maxlength="400" aria-label="Title" placeholder="Title of the ${what}"></div>
+      <textarea class="input" data-c="more" rows="1" maxlength="6000" aria-label="Explanation" placeholder="Explanation, abbreviations, notes (if you like)"></textarea>
+      <div class="r"><button class="btn small primary" data-c="ok">Add caption</button><button class="btn small" data-c="no">${auto ? 'No caption' : 'Cancel'}</button><span class="muted small" data-c="msg">Enter adds it, Esc leaves the ${what} without a caption</span></div>`;
+    const g = k => f.querySelector(`[data-c="${k}"]`), msg = g('msg'), txt = msg.textContent; let done = false;
+    const close = back => { if (done) return null; done = true; const h = ta.isConnected && ta.held(); if (!h || h.node !== f) return null; ta.hold(null); if (back) { const p = h.keep ?? h.pos; ta.focus({preventScroll: true}); ta.setSelectionRange(p, p + sel); D.sel = selection(); tblTools(); } return h; };
+    const read = () => { const one = k => g(k).value.replace(/\s+/g, ' ').trim(); return {label: one('label').replace(/[.:\s]+$/, ''), title: one('title').replace(/\*\*/g, ''), more: one('more')}; };
+    const wrong = v => { const c = Links.capOf(v.label + '.'); if (!c || !/^(fig|tab|scheme|box|video|audio|data)-/.test(c.key) || c.text.trim()) return `Write the name like “${tab ? 'Table 2' : 'Figure 2'}” or “${tab ? 'Table S1' : 'Fig. S1'}”.`; return ixNow().ids.has(c.key) ? `${v.label} is already in the document: give it another number.` : ''; };
+    const add = back => {
+      const v = read(), w = wrong(v); if (w) { msg.textContent = w; msg.className = 'dx-rwarn small'; if (back) g('label').focus(); return false; } const h = close(false); if (!h) return true;
+      const s = `**${v.label}.${v.title ? ' ' + v.title + (/[.?!…]$/.test(v.title) ? '' : '.') : ''}**${v.more ? ' ' + v.more : ''}`, t = ta.value, p = h.pos;
+      const ins = tab ? (p && !/(^|\n)[ \t]*\n$/.test(t.slice(0, p)) ? '\n' : '') + s + '\n\n' : '\n\n' + s + (/^\n[ \t]*(\n|$)/.test(t.slice(p)) || p >= t.length ? '' : '\n'), k = h.keep ?? p, to = k >= p && (tab || k > p) ? k + ins.length : k;
+      if (back) put(ta, [{at: p, del: 0, ins}], to, to + sel); else ta.user([{at: p, del: 0, ins}], null); paintSideSoon(); autoSoon(0); tblTools(); return true;
+    };
+    const has = () => g('title').value.trim() || g('more').value.trim(); f._leave = () => { if (done) return; if (has()) add(false); else close(false); };
+    for (const k of ['keyup', 'keypress', 'input', 'beforeinput', 'paste', 'copy', 'cut', 'drop', 'dragover', 'mouseup', 'dblclick', 'compositionstart', 'compositionend']) f.addEventListener(k, e => e.stopPropagation());
+    f.addEventListener('input', () => { const m = g('more'); m.style.height = 'auto'; m.style.height = m.scrollHeight + 2 + 'px'; if (msg.textContent !== txt) { msg.textContent = txt; msg.className = 'muted small'; } ta.view.requestMeasure(); });
+    f.addEventListener('mousedown', e => { e.stopPropagation(); if (!e.target.closest('input, textarea')) e.preventDefault(); });
+    f.addEventListener('click', e => { e.stopPropagation(); const k = e.target.closest('button')?.dataset.c; if (k === 'ok') add(true); else if (k === 'no') close(true); });
+    f.addEventListener('keydown', e => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); close(true); } else if (e.key === 'Enter' && !e.shiftKey && !e.target.closest('button')) { e.preventDefault(); add(true); } });
+    f.addEventListener('focusout', e => { if (done || !document.hasFocus() || (e.relatedTarget && f.contains(e.relatedTarget))) return; setTimeout(() => { if (!done && document.hasFocus() && !f.contains(document.activeElement)) f._leave(); }, 0); });
+    const out = e => { if (done || (f._was && !f.isConnected)) return document.removeEventListener('mousedown', out, true); f._was = true; if (!done && !f.contains(e.target)) f._leave(); }; document.addEventListener('mousedown', out, true);
+    ta.hold({pos: tab ? x.f : x.t, side: tab ? -1 : 1, node: f, keep}); const i = g('title'); i.focus({preventScroll: true});
+    requestAnimationFrame(() => { if (!f.isConnected) return; const r = f.getBoundingClientRect(), sc = scroller(), top = scTop(sc) + ($('#dx-stick', D.host)?.offsetHeight || 0) + 12, low = innerHeight - 80; if (r.top < top) sc.scrollTop += r.top - top; else if (r.bottom > low) sc.scrollTop += Math.min(r.bottom - low, r.top - top); });
+  }
+  const thingNow = (ta, kind) => ta.things().find(x => (!kind || x.kind === kind) && x.f <= ta.selectionStart && ta.selectionStart <= x.t);
+  function addCaption(kind) {      // from the menus of the table and of the picture
+    const ta = $('#dx-text', D.host); if (!ta || !D.can) return; if (!ta.rich) return toast('Switch off “Formatting marks” in View to add a caption, or write a line like “Figure 1. Its title”.', 'info', 6000);
+    const x = thingNow(ta, kind) || (kind === 'fig' && ta.things().find(y => y.kind === 'fig' && y.cap && y.cap[0] <= ta.selectionStart && ta.selectionStart <= y.cap[1])); if (!x) return toast(`Put the cursor on a ${kind === 'tab' ? 'table' : 'picture'} first.`, 'info');
+    if (x.cap) { ta.focus({preventScroll: true}); ta.setSelectionRange(x.cap[1], x.cap[1]); D.sel = selection(); return toast('It already has a caption: change it in the text.', 'info'); }
+    capForm(ta, x, {keep: ta.selectionStart});
+  }
+  // the button "Add caption": over a table or under a picture that has none, when the mouse or the cursor is on it
+  const chipC = {x: null, off: 0};
+  function capChipOff() { clearTimeout(chipC.off); chipC.off = 0; chipC.x = null; $('.dx-capb')?.remove(); }
+  function capChip(ta, x) {
+    if (!x || x.cap || ta.held() || !D.can || !edMode()) { if (chipC.x && !chipC.off) chipC.off = setTimeout(capChipOff, 500); return; }
+    clearTimeout(chipC.off); chipC.off = 0; const r = ta.thingRect(x), wr = $('.dx-richwrap', D.host); if (!r || !wr) return; let b = $('.dx-capb', wr);
+    if (!b) { b = document.createElement('button'); b.className = 'dx-capb'; b.type = 'button'; b.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); }); b.addEventListener('mouseenter', () => { clearTimeout(chipC.off); chipC.off = 0; }); b.addEventListener('mouseleave', () => capSoon()); b.addEventListener('click', e => { e.stopPropagation(); const t = $('#dx-text', D.host), y = chipC.x && t?.rich && t.things().find(z => z.kind === chipC.x.kind && z.f === chipC.x.f); capChipOff(); if (y) capForm(t, y, {keep: thingNow(t) ? t.selectionStart : null}); }); wr.appendChild(b); }
+    chipC.x = x; const h = '+ Add caption'; if (b.textContent !== h) b.textContent = h; const w = wr.getBoundingClientRect(); b.style.left = r.left - w.left + 'px'; b.style.top = (x.kind === 'tab' ? r.top - w.top - b.offsetHeight - 2 : r.bottom - w.top + 3) + 'px';
+  }
+  let capT = 0; function capSoon() { clearTimeout(capT); capT = setTimeout(() => { const ta = D.host && $('#dx-text', D.host); if (ta?.rich && D.R) capChip(ta, thingNow(ta)); }, 60); }
+  function capHover(e) {
+    if (e.buttons) return; const n = e.target.closest?.('.dx-r-tr, .dx-r-img'), ta = n && inTx(n) ? theTx(n) : null; if (!ta?.rich) { if (chipC.x && !e.target.closest?.('.dx-capb')) capSoon(); return; }
+    const p = ta.placeOf(n), x = ta.things().find(y => y.f <= p && p <= y.t); if (x && !x.cap) capChip(ta, x); else if (chipC.x) capSoon();
+  }
+  const TABLE = '| Column 1 | Column 2 | Column 3 |\n|----------|----------|----------|\n|          |          |          |\n|          |          |          |';
+  /* a name that is being typed: "Table 2", "Fig"… The ones of the document are suggested, and one that is not there yet can be made at once. Nothing is chosen until ↓ or Tab: Enter stays Enter */
+  function refPopup(ta) {
+    const c = ta.selectionStart, v = ta.value, ls = v.lastIndexOf('\n', c - 1) + 1, T = Links.typing(v.slice(Math.max(ls, c - 60), c)); if (!T || !ta.rich || /^[\p{L}\p{N}]/u.test(v.slice(c, c + 1)) || /^#/.test(v.slice(ls, ls + 1)) || ta.pairAt(c, 'link') || ta.pairAt(c, 'code')) return closePop();
+    const start = Math.max(ls, c - 60) + T.at, lead = !v.slice(ls, start).replace(/[*\s{}a-z]/g, ''), x = lead && ta.things().find(y => y.cap && y.cap[0] <= c && c <= y.cap[1]); if (x) return closePop();      // it is a caption
+    const I = ixNow(), abbr = /^tabs?$/i.test(T.word); if (T.num && I.ids.has(T.key) && !abbr) return closePop();      // already a link by itself
+    const num = id => { const n = id.slice(4); return /^(s?\d|a\d)/.test(n) ? n.replace(/^[a-z]/, y => y.toUpperCase()).replace('-', '.') : ''; }, off = D.R.lay?.lnk === 'off';
+    const pick = y => { const n = num(y.id), w = n ? `${abbr ? T.word + '.' : T.word} ${n}` : y.label, s = off ? `[${w}](#${y.id})` : w; put(ta, [{at: start, del: c - start, ins: s}], start + s.length); autoSoon(0); };
+    const items = I[T.kind].filter(y => T.num ? y.id === T.key || (y.id.startsWith(T.key) && !/s?\d*-/.test(y.id.slice(T.key.length))) : !T.supp || !/^\w+-\d/.test(y.id)).slice(0, 7).map(y => ({cite: y.label, title: y.text, run: () => pick(y)}));
+    if (!(T.num && I.ids.has(T.key)) && !ta.cell(c)) {
+      const name = T.num ? `${T.supp ? T.supp + ' ' : ''}${T.kind === 'fig' ? 'Figure' : 'Table'} ${T.num}` : nextLabel(T.kind, T.supp), n = /(\S+)$/.exec(name)[1];
+      items.push({cite: T.kind === 'fig' ? '+ Add the picture' : '+ Create the table', title: `${name}, under this paragraph`, run: () => {
+        let to = c; if (!T.num) { const s = `${T.supp ? T.supp + ' ' : ''}${abbr ? T.word + '.' : T.word} ${n}`; put(ta, [{at: start, del: c - start, ins: s}], start + s.length); to = start + s.length; }
+        if (T.kind === 'fig') return pickImage({label: name, keep: to}); const w = ta.value; let e = w.indexOf('\n', to); while (e >= 0 && w.slice(e + 1).split('\n', 1)[0].trim() && !/^(#|<!--)/.test(w.slice(e + 1))) e = w.indexOf('\n', e + 1); if (e < 0) e = w.length;
+        const pre = '\n\n', post = /^\n[ \t]*(\n|$)/.test(w.slice(e)) || e === w.length ? '' : '\n'; put(ta, [{at: e, del: 0, ins: pre + TABLE + post}], to); paintSideSoon(); const y = ta.things().find(z => z.f === e + 2); if (y) capForm(ta, y, {label: name, keep: to, auto: true});
+      }});
+    }
+    if (!items.length) return closePop(); D.pop = {items, sel: -1, ...caretXY(ta, c)}; drawPop();
+  }
   // a click on a link of the document in Preview: to its place, also in another tab
   async function followLink(a) {
     const id = decodeURIComponent(a.getAttribute('href').slice(1)), pg = $('#dx-page', D.host), find = () => pg.querySelector('.dx-prev #' + CSS.escape(id)) || $('#dx-page', D.host)?.querySelector('.dx-prev #' + CSS.escape(id)); let e = find();
@@ -2787,12 +2908,13 @@ ${Links.CSS}`;
       case 'code': out = v.slice(0, s) + '`' + (sel || 'code') + '`' + v.slice(e); from = s + 1; to = from + (sel || 'code').length; break;
       case 'h0': prefixLine(l => l.replace(/^(#{1,6}\s+|>\s?)/, '')); break;
       case 'h1': case 'h2': case 'h3': case 'h4': { const h = '#'.repeat(+kind[1]) + ' '; const all = v.slice(lineStart, e).split('\n').every(l => l.startsWith(h)); prefixLine(l => (all ? '' : h) + l.replace(/^#{1,6}\s+/, '')); break; }      // the same button again: normal text
-      case 'table': { const T = '| Column 1 | Column 2 | Column 3 |\n|----------|----------|----------|\n|          |          |          |\n|          |          |          |'; const pre = s && v[s - 1] !== '\n' ? '\n\n' : s && v[s - 2] !== '\n' ? '\n' : '', post = v[e] === '\n' ? '\n' : '\n\n'; out = v.slice(0, s) + pre + T + post + v.slice(e); from = s + pre.length + 2; to = from + 8; break; }
+      case 'table': { const T = TABLE; const pre = s && v[s - 1] !== '\n' ? '\n\n' : s && v[s - 2] !== '\n' ? '\n' : '', post = v[e] === '\n' ? '\n' : '\n\n'; out = v.slice(0, s) + pre + T + post + v.slice(e); from = s + pre.length + 2; to = from + 8; break; }
       case 'quote': prefixLine(l => l.startsWith('> ') ? l.slice(2) : '> ' + l); break;
       default: return;
     }
     if (ta.rich && s === e && /^(h\d|quote)$/.test(kind)) { const le = v.indexOf('\n', e) < 0 ? v.length : v.indexOf('\n', e), left = le - s; from = to = Math.max(lineStart, (out.indexOf('\n', lineStart) < 0 ? out.length : out.indexOf('\n', lineStart)) - left); }      // the cursor stays where it was
     setText(ta, out, from, to); paintSide(); tblTools();
+    if (kind === 'table' && ta.rich) { const x = thingNow(ta, 'tab'); if (x) capForm(ta, x, {keep: from, sel: to - from, auto: true}); }
   }
   /* ---- lists. An item: its level, its type as in LISTS ("ol:i:."; 'task' with a box), its number, the length of what comes before the text */
   function listItem(l) {
@@ -3133,7 +3255,7 @@ ${Links.CSS}`;
     }
     throw new Error('This picture is too detailed to fit. Try a smaller one.');
   }
-  async function insertImage(file) {
+  async function insertImage(file, cap = {}) {
     if (!D.can) return;
     if (!edMode()) { toast('Switch to Edit to insert pictures.'); return; }
     try {
@@ -3142,13 +3264,14 @@ ${Links.CSS}`;
       const r = await api(`${base()}/${q(D.id)}/images?name=${encodeURIComponent(name)}`, {method: 'POST', raw: blob});
       absorb(r); paintSide();
       const ta = $('#dx-text', D.host); let e = ta.selectionEnd; if (ta.selectionStart === e) { const t = ta.value; let nl = t.indexOf('\n', e); e = nl < 0 ? t.length : nl; while (t.slice(t.lastIndexOf('\n', e - 1) + 1, e).includes('|') && e < t.length) { nl = t.indexOf('\n', e + 1); e = nl < 0 ? t.length : nl; } ta.setSelectionRange(e, e); }   // a picture goes on its own line, after the current one
-      const v = ta.value, s = ta.selectionStart, pre = s && v[s - 1] !== '\n' ? '\n\n' : '', md = `${pre}![${name}](img:${r.image})\n\n`;
-      insertAtCursor(md); toast('Picture added.');
+      const v = ta.value, s = ta.selectionStart, pre = s && v[s - 1] !== '\n' ? '\n\n' : '', md = `${pre}![${name}](img:${r.image})${cap.keep != null && (e = v.slice(ta.selectionEnd), !e.trim() || e.startsWith('\n\n')) ? '' : '\n\n'}`;
+      const back = cap.keep != null && ta.rich ? s : null; insertAtCursor(md); toast('Picture added.');
+      if (ta.rich && ta.isConnected) { const x = ta.things().find(y => y.kind === 'fig' && y.f <= s + pre.length && s + pre.length <= y.t); if (x) capForm(ta, x, {label: cap.label, keep: back ?? ta.selectionStart, auto: true}); }
     } catch (err) { toast(err.message, 'error'); }
   }
-  function pickImage() {
+  function pickImage(cap) {
     const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/jpeg,image/png,image/gif,image/webp';
-    i.onchange = () => i.files[0] && insertImage(i.files[0]); i.click();
+    i.onchange = () => i.files[0] && insertImage(i.files[0], cap); i.click();
   }
   function mediaHtml() {
     const R = D.R, used = id => R.F.text.includes(`img:${id}`);
@@ -3269,16 +3392,16 @@ ${Links.CSS}`;
     const P = D.pop; if (!P) return; let el = $('.dx-cpop');
     if (!el) { el = document.createElement('div'); el.className = 'dx-cpop'; el.setAttribute('role', 'listbox'); document.body.appendChild(el);      // outside the editor, so it listens to its own clicks
       el.onclick = e => { const b = e.target.closest('[data-dx-pop]'); if (b) pickPop(+b.dataset.dxPop); }; }
-    el.innerHTML = P.items.map((x, i) => `<button class="${i === P.sel ? 'on' : ''}" role="option" data-dx-pop="${i}" onmousedown="event.preventDefault()"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 70))}</span>${x.lib ? `<em>${inGroup() ? 'add to group' : 'your library'}</em>` : ''}</button>`).join('');
+    el.innerHTML = P.items.map((x, i) => `<button class="${i === P.sel ? 'on' : ''}" role="option" data-dx-pop="${i}" onmousedown="event.preventDefault()"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, 70))}</span>${x.lib ? `<em>${inGroup() ? 'add to group' : 'your library'}</em>` : ''}</button>`).join('') + (P.items[0]?.run ? '<small class="hint">↓ or Tab to choose, or just go on writing</small>' : '');
     const w = 360; el.style.left = Math.max(8, Math.min(innerWidth - w - 8, P.x)) + 'px'; el.style.top = Math.min(innerHeight - el.offsetHeight - 8, P.y) + 'px';
   }
   let popSeq = 0;
-  async function citePopup(ta) {
+  async function citePopup(ta, typed) {
     if (!edMode() || !D.can) return closePop();
     const c = ta.selectionStart, near = ta.value.slice(Math.max(0, c - 400), c);
     let m = /\[@([^\]\s;,]*)$/.exec(near), more = false;
     if (!m && /\[[^\[\]\n]*@[^\[\]\n]*[;,][ \t]*@[^\]\s;,]*$/.test(near)) { m = /@([^\]\s;,]*)$/.exec(near); more = true; }      // one more paper inside a citation: [@a; @
-    if (!m) return closePop();
+    if (!m) { popSeq++; return typed ? refPopup(ta) : closePop(); }
     const seq = ++popSeq; let r;
     try { r = await askRefs({...refsAt(ta), before: ta.value.slice(Math.max(0, c - 6000), c - m[0].length)}, m[1]); } catch (e) { return; }
     if (seq !== popSeq || ta.selectionStart !== c) return;
@@ -3288,7 +3411,7 @@ ${Links.CSS}`;
     const xy = caretXY(ta, c); D.pop = {items, sel: 0, start: c - m[0].length, end: c, more, ...xy}; drawPop();
   }
   async function pickPop(i) {
-    const P = D.pop, x = P?.items[i]; if (!x) return; closePop();
+    const P = D.pop, x = P?.items[i]; if (!x) return; closePop(); if (x.run) return x.run();
     const ta = $('#dx-text', D.host); if (!ta) return;
     let label = x.label;
     if (x.lib) {
@@ -4146,8 +4269,8 @@ ${Links.CSS}`;
   function onKey(e) {
       if (e.dxDone) return; e.dxDone = true; const host = D.host; if (D.composing || e.isComposing) return;
       if (D.pop && inTx(e.target)) {
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); D.pop.sel = (D.pop.sel + (e.key === 'ArrowDown' ? 1 : D.pop.items.length - 1)) % D.pop.items.length; drawPop(); return; }
-        if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); return pickPop(D.pop.sel); }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); { const n = D.pop.items.length; D.pop.sel = e.key === 'ArrowDown' ? (D.pop.sel + 1) % n : D.pop.sel <= 0 ? n - 1 : D.pop.sel - 1; } drawPop(); return; }
+        if (e.key === 'Tab' || (e.key === 'Enter' && D.pop.sel >= 0)) { e.preventDefault(); return pickPop(Math.max(0, D.pop.sel)); } if (e.key === 'Enter') closePop();
         if (e.key === 'Escape') { e.preventDefault(); return closePop(); }
       }
       if (e.key === 'Tab' && D.can && !D.view && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -4214,9 +4337,9 @@ ${Links.CSS}`;
     host.addEventListener('input', e => {
       if (inTx(e.target)) {
         if (D.composing) return; if (!D.can) return;
-        const ch = e.dxChanges; if (D.mode === 'suggest') { const tb = theTx(e.target); sugInput(tb, ch, e.dxEvent); citePopup(tb); refsSoon(); return; }
+        const ch = e.dxChanges; if (D.mode === 'suggest') { const tb = theTx(e.target); sugInput(tb, ch, e.dxEvent); citePopup(tb, /^input\.type/.test(e.dxEvent || '')); autoSoon(); refsSoon(); return; }
         if (ch?.length > 1) { editMany(ch); if (D.R.B.text !== e.target.value) editTo(e.target.value); } else editTo(e.target.value, /^insertFrom(Paste|Drop)/.test(e.inputType || ''));
-        autosize(e.target); paintNow(); D.sel = selection(); citePopup(theTx(e.target)); refsSoon();
+        autosize(e.target); paintNow(); D.sel = selection(); citePopup(theTx(e.target), /^input\.type/.test(e.dxEvent || '')); refsSoon(); linkTipOff();
         const open = D.R.comments.length; if (open) paintSideSoon();
       } else if (e.target.id === 'dx-cq') {
         D.cq = e.target.value; clearTimeout(D.cqT); D.cqT = setTimeout(findPapers, 250);
@@ -4225,7 +4348,8 @@ ${Links.CSS}`;
       }
     });
     host.addEventListener('keyup', e => { if (inTx(e.target) && /^(Arrow|Home|End|Page)/.test(e.key)) { refsSoon(350); if (!D.pop) citePopup(theTx(e.target)); } });
-    host.addEventListener('click', e => { if (inTx(e.target)) { refsSoon(150); closePop(); } });
+    host.addEventListener('click', e => { if (inTx(e.target)) { refsSoon(150); closePop(); linkClick(e); } });
+    host.addEventListener('mousemove', capHover, {passive: true}); document.addEventListener('mousedown', e => { if (!e.target.closest?.('.dx-lktip')) linkTipOff(); }, true); window.addEventListener('scroll', linkTipOff, {passive: true, capture: true}); document.addEventListener('keydown', linkTipOff, true);
     host.addEventListener('beforeinput', onBeforeInput);
     host.addEventListener('compositionstart', e => { if (e.target.id === 'dx-src' || e.target.closest?.('#dx-src')) { const sel = getSelection(), r = sel.rangeCount ? sel.getRangeAt(0) : null; D.comp = r ? {s: posOf(r.startContainer, r.startOffset), e: posOf(r.endContainer, r.endOffset)} : null; } });
     host.addEventListener('compositionend', e => { if (D.mode === 'suggest' && D.comp && e.target.closest?.('#dx-src')) { const c = D.comp; D.comp = null; const data = clean(e.data || ''); repaintSuggest(null); if (c.s && c.e) applyEdit(c.s, c.e, data); } });
@@ -4292,6 +4416,8 @@ ${Links.CSS}`;
       const ddel = t.closest('[data-dx-del]'); if (ddel) { e.stopPropagation(); return deleteDocId(ddel.dataset.dxDel); }
       const open = t.closest('[data-dx-open]'); if (open) { await openDoc(open.dataset.dxOpen); return; }
       const xl = t.closest('.dx-prev a[href^="#dxl-"]'); if (xl) { e.preventDefault(); return followLink(xl); }
+      const cpk = t.closest('[data-dx-cap]')?.dataset.dxCap; if (cpk) { tmOff(); return addCaption(cpk); }
+      const ixr = t.closest('.dx-r-ix [data-go]')?.dataset.go; if (ixr) return goTo(ixr);
       const ixk = t.closest('[data-dx-ix]')?.dataset.dxIx; if (ixk) return placeIx(ixk);
       const dx = t.closest('[data-dx]')?.dataset.dx;
       const tabk = t.closest('[data-dx-tab]')?.dataset.dxTab;

@@ -943,11 +943,36 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         inner, body[at:], box = body[at:], [], None
         xml = _box(spec, inner, twips)
         body.append(_break_before(xml) if new_page is True else xml)
+    stay = []          # the captions next to a picture or a table: (place in body, whether it comes after them)
+
     def marked(k, at):          # line k, written as body[at]: a heading or a caption that something can go to
         if k in ix["own"]:
             body[at] = re.sub(r'w:val="Heading\d"', 'w:val="IndexTitle"', body[at], count=1)
         elif k in ix["at"] and body[at].startswith("<w:p>"):
             body[at] = _bookmark(body[at], _W["marks"][ix["at"][k]], 100000 + at)
+            if re.match(r"(fig|tab|scheme|box|video|audio|data)-", ix["at"][k]) and "<w:drawing>" not in body[at]:          # a caption stays on the page of its picture or table
+                near = next((l for l in lines[k + 1:] if l.strip()), "")
+                if not box:
+                    stay.append((at, near.lstrip().startswith("|") or bool(IMG_RE.match(near))))
+
+    def together():          # nothing between a caption and its picture or table goes to another page, the empty lines too
+        keep = lambda x: x if "<w:keepNext/>" in x else "<w:p><w:pPr><w:keepNext/></w:pPr></w:p>" if x == "<w:p/>" else re.sub(r"^<w:p>(?:(<w:pPr>(?:<w:pStyle [^>]*/>)?))?", lambda m: m.group(0) + "<w:keepNext/>" if m.group(1) else "<w:p><w:pPr><w:keepNext/></w:pPr>", x, count=1)
+        void = lambda x: x.startswith("<w:p") and "<w:t" not in x and "<w:drawing>" not in x and "<w:br" not in x
+        for at, down in stay:
+            j = at - 1
+            while j >= 0 and void(body[j]):
+                j -= 1
+            if j >= 0 and body[j].startswith("<w:p>") and "<w:drawing>" in body[j]:
+                rng = range(j, at)
+            elif down:
+                j = at + 1
+                while j < len(body) and void(body[j]):
+                    j += 1
+                rng = range(at, j) if j < len(body) else ()
+            else:
+                continue
+            for k in rng:
+                body[k] = keep(body[k])
     if title:
         body.append(f'<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{_runs(title)}</w:p>')
     while i < len(lines):
@@ -1047,6 +1072,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         if brk and len(body) > n0:
             body[n0], brk = _break_before(body[n0]) if brk is True else body[n0], False
         i += 1
+    together()
     ns = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
           'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"')
     tw = lambda mm: int(round(float(mm) * 56.693))

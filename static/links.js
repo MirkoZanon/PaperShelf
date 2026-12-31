@@ -55,9 +55,33 @@ const Links = (() => {
     }
     return {text: clean(t), node, img};
   }
+  // a caption in the text as it is written, with its marks (**, {center}…): {key, label} or null. by: it is next to its picture or table
+  function capOf(raw, by = false) {
+    const t = raw.replace(/^\s*(?:\{(?:left|center|right|justify)\}\s*)?/, '').replace(/\*\*|~~|<\/?u>|\{[^{}\n]{1,24}\}|==|[\u0001\u2060]/g, '').replace(/^\*/, ''), m = CAP.exec(t); if (!m) return null; const rest = t.slice(m[0].length);
+    if (!(m[5] || !rest.trim() || (by && /^[^\p{Ll}]/u.test(rest)))) return null; const key = keyOf(m[1], m[2], m[3]);
+    return key ? {key, label: m[0].replace(/[\s.:|)\u2013\u2014\-]+$/, '').trim(), text: rest} : null;
+  }
+  // what a piece of text names, from its place `from` on: [[from, to, id]]; I: what `apply` gives
+  function named(s, I, from = 0, hits = []) {
+    const free = (a, b) => a >= from && !hits.some(h => a < h[1] && b > h[0]), put = (a, b, id) => { if (id && I.ids.has(id) && free(a, b)) hits.push([a, b, id]); };
+    for (const m of s.matchAll(REF)) {
+      if (/^\s*(?:of|in|from|by|di|da)\s+(?:[(\[]?\ue010|\p{Lu}\p{L}+(?:\s+(?:et|and|&)\s|,?\s*\())/u.test(s.slice(m.index + m[0].length))) continue;      // "Fig. 2 of Smith (2020)": another paper's
+      const first = m[0].slice(0, m[0].length - m[4].length); put(m.index, m.index + first.length, keyOf(m[1], m[2], m[3]));
+      for (const k of m[4].matchAll(MORE)) { const a = m.index + first.length + k.index; put(a, a + k[0].length, keyOf(m[1], m[2], k[1])); }
+    }
+    for (const m of s.matchAll(SEC)) put(m.index, m.index + m[0].length, I.secNum.get(m[1]));
+    for (const m of s.matchAll(SUPSEC)) put(m.index, m.index + m[0].length, I.secName.get(m[0].toLowerCase().replace(/\u00a0/g, ' ')));
+    return hits;
+  }
+  // the name of a figure or of a table that is being typed at the end of a text: {at, supp, word, num, kind, key}. Without a number yet only with a capital letter ("the table" is a word like the others)
+  const TYPING = new RegExp(`(?<![\\w\\u2010-])(?:(${SUPP})${S}+)?(Figures|Figure|Figura|Figs?\\.?|Tables?|Tabella|Tabelle|Tabs?\\.?)(?:${S}*(${NUM})[a-zA-Z]?|${S}*)$`, 'i');
+  function typing(s) {
+    const m = TYPING.exec(s); if (!m || (!m[3] && !/^\p{Lu}/u.test(m[2]))) return null; const kind = /^f/i.test(m[2]) ? 'fig' : 'tab';
+    return {at: m.index, supp: m[1] || '', word: m[2], num: m[3] || '', kind, key: m[3] ? keyOf(m[1], kind === 'fig' ? 'Fig' : 'Table', m[3]) : ''};
+  }
   /* art: the formatted document (an element). auto: link also what is only written in the text (citations, "Fig. 2"). -> {toc: [{id, lvl, text}], fig: [{id, label, text}], tab: [...], other: [...], ids: Set} */
   function apply(art, {auto = true} = {}) {
-    const ids = new Set(), I = {toc: [], fig: [], tab: [], other: [], ids, at: new Map()}, secNum = new Map(), secName = new Map(), parts = [...art.querySelectorAll('.dx-tabpart')]; I.tabs = parts.map(p => p.dataset.tab || '');
+    const ids = new Set(), I = {toc: [], fig: [], tab: [], other: [], ids, at: new Map(), secNum: new Map(), secName: new Map()}, {secNum, secName} = I, parts = [...art.querySelectorAll('.dx-tabpart')]; I.tabs = parts.map(p => p.dataset.tab || '');
     const give = (e, id) => { let k = id; for (let n = 2; ids.has(k); n++) k = `${id}-${n}`; ids.add(k); e.id = ID + k; const p = e.closest('.dx-tabpart'); I.at.set(k, p ? parts.indexOf(p) : -1); return k; };
     art.querySelectorAll('.dx-refs > li').forEach(li => { if (li.dataset.ref) give(li, 'ref-' + li.dataset.ref); });
     const title = art.firstElementChild?.matches('h1') ? art.firstElementChild : null;
@@ -70,7 +94,7 @@ const Links = (() => {
         const rest = text.slice(m[0].length), key = keyOf(m[1], m[2], m[3]);
         const sure = H || m[5] || !rest.trim(), by = img || isShow(near(e, 'previousElementSibling')) || isShow(near(e, 'nextElementSibling')), up = /^[^\p{Ll}]/u.test(rest);
         if (key && !seen.has(key) && (sure || (by && up))) {
-          seen.add(key); const x = {id: give(e, key), label: text.slice(0, m[0].length).replace(/[\s.:|)\u2013\u2014\-]+$/, '').trim(), text: cut(firstSentence(rest))}; e.classList.add('dx-cap');
+          seen.add(key); const x = {id: give(e, key), label: text.slice(0, m[0].length).replace(/[\s.:|)\u2013\u2014\-]+$/, '').trim(), text: cut(firstSentence(rest))}; e.classList.add('dx-cap'); if (!H) { const u = isShow(near(e, 'previousElementSibling')), o = isShow(near(e, 'nextElementSibling')); if (u || o) e.classList.add(u && !(o && key.startsWith('tab-')) ? 'cu' : 'co'); }
           (I[key.split('-')[0]]?.push ? I[key.split('-')[0]] : I.other).push(x);
           if (!H) continue;
         } else if (!H) continue;
@@ -85,21 +109,14 @@ const Links = (() => {
     // the links written in the text: to a place that is not there any more, only the words stay
     art.querySelectorAll('a[data-xr]').forEach(a => { const id = a.dataset.xr; if (ids.has(id)) { a.setAttribute('href', '#' + ID + id); a.className = 'dx-xr'; a.removeAttribute('data-xr'); } else a.replaceWith(...a.childNodes); });
     // citations (docs.js: \ue010 number \ue011 words \ue012) and what is written in the text
-    const fig = (id) => ids.has(id) ? id : null, work = [], w = document.createTreeWalker(art, NodeFilter.SHOW_TEXT), skip = 'a, code, pre, .dx-ix, .dx-refs, h1, h2, h3, h4, h5, h6, .dx-tabh';
+    const work = [], w = document.createTreeWalker(art, NodeFilter.SHOW_TEXT), skip = 'a, code, pre, .dx-ix, .dx-refs, h1, h2, h3, h4, h5, h6, .dx-tabh';
     for (let n; (n = w.nextNode());) if (n.data.trim()) work.push(n);
     const labels = new Set([...art.querySelectorAll('.dx-cap')].map(e => lead(e).node));
     for (const n of work) {
       const s = n.data, inA = n.parentElement.closest('a'), hits = [], cites = [...s.matchAll(/\ue010(\d+)\ue011([^\ue010-\ue012]*)\ue012/g)];
       if (!inA && auto) for (const m of cites) if (ids.has('ref-' + m[1])) hits.push([m.index, m.index + m[0].length, 'ref-' + m[1]]);
       if (auto && !n.parentElement.closest(skip)) {
-        const from = labels.has(n) ? (CAP.exec(s)?.[0].length || 0) : 0, free = (a, b) => a >= from && !hits.some(h => a < h[1] && b > h[0]), put = (a, b, id) => { if (id && free(a, b)) hits.push([a, b, id]); };
-        for (const m of s.matchAll(REF)) {
-          if (/^\s*(?:of|in|from|by|di|da)\s+(?:[(\[]?\ue010|\p{Lu}\p{L}+(?:\s+(?:et|and|&)\s|,?\s*\())/u.test(s.slice(m.index + m[0].length))) continue;      // "Fig. 2 of Smith (2020)": another paper's
-          const first = m[0].slice(0, m[0].length - m[4].length), id = keyOf(m[1], m[2], m[3]); put(m.index, m.index + first.length, fig(id));
-          for (const k of m[4].matchAll(MORE)) { const a = m.index + first.length + k.index; put(a, a + k[0].length, fig(keyOf(m[1], m[2], k[1]))); }
-        }
-        for (const m of s.matchAll(SEC)) put(m.index, m.index + m[0].length, secNum.get(m[1]));
-        for (const m of s.matchAll(SUPSEC)) put(m.index, m.index + m[0].length, secName.get(m[0].toLowerCase().replace(/\u00a0/g, ' ')));
+        named(s, I, labels.has(n) ? (CAP.exec(s)?.[0].length || 0) : 0, hits);
       }
       if (!hits.length) { if (/[\ue010-\ue012]/.test(s)) n.data = strip(s); continue; }
       hits.sort((x, y) => x[0] - y[0]); const out = []; let p = 0;
@@ -118,8 +135,8 @@ const Links = (() => {
   const fill = (html, pages) => html.replace(/(<span class="n" data-p="([^"]*)">)[^<]*/g, (all, a, id) => pages && pages[id.replace(/&amp;/g, '&')] ? a + pages[id.replace(/&amp;/g, '&')] : a);
   // web addresses and DOIs in a reference (already escaped)
   const urls = h => h.replace(/https?:\/\/[^\s<]+[^\s<.,;:)\]]|(?<![\w/])doi:\s?(10\.\d{4,9}\/[^\s<]+[^\s<.,;:)\]])/gi, (u, d) => `<a class="dx-xu" href="${d ? 'https://doi.org/' + d : u}" target="_blank" rel="noopener">${u}</a>`);
-  const CSS = `.dx-xr,.dx-xu,.dx-ixe{text-decoration:none} .dx-ix{margin:0 0 1.2em} .dx-ix.none{display:none} .dx-ixh{font-weight:bold;font-size:1.25em;margin:0 0 .5em;break-after:avoid}
+  const CSS = `.dx-cap.cu{break-before:avoid} .dx-cap.co{break-after:avoid} .dx-xr,.dx-xu,.dx-ixe{text-decoration:none} .dx-ix{margin:0 0 1.2em} .dx-ix.none{display:none} .dx-ixh{font-weight:bold;font-size:1.25em;margin:0 0 .5em;break-after:avoid}
 .dx-prev a.dx-ixe{color:inherit} .dx-ixe{display:flex;align-items:baseline;margin:.28em 0;text-indent:0;text-align:left;break-inside:avoid} .dx-ixe .t{flex:0 1 auto;min-width:0} .dx-ixe .t b{font-weight:bold} .dx-ixe .d{flex:1 1 1.5em;min-width:1.5em;margin:0 .4em;border-bottom:1.5px dotted #999} .dx-ixe .n{flex:none;min-width:1.7em;text-align:right}
 .dx-ixe.l1{padding-left:1.4em} .dx-ixe.l2{padding-left:2.8em} .dx-ixe.l3{padding-left:4.2em} .dx-ixe.l4{padding-left:5.6em}`;
-  return {ID, IX_SRC, IX_NAME, offTabs, offText, list, apply, fill, urls, CSS, slug};
+  return {ID, IX_SRC, IX_NAME, offTabs, offText, list, capOf, named, typing, apply, fill, urls, CSS, slug};
 })();

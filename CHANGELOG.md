@@ -2,6 +2,13 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.61 – 2026-12-31
+- **Links work while you write**: click a link in Edit and a small bar says where it goes, with *Go to table →*, *Change* and *Remove link*. **Ctrl + click** (⌘ on a Mac) goes there at once. *Table 1*, *Fig. 2* or *Section 3* are now colored in Edit too when they are links, and the lines of the contents can be clicked.
+- **Suggestions while you type** *Table*, *Tab*, *Figure* or *Fig*: the tables and figures of the document appear, choose one with **↓** or **Tab**. If the one you name is not there yet, you can create the table or add the picture at once, under the paragraph. Go on typing to ignore it.
+- **Captions made for you**: a new table or picture comes with a space for its name (*Table 2*, already numbered), its title and an explanation. **Enter** adds it, **Esc** leaves the table or the picture alone.
+- **Add caption** on the ones you already have: a button appears over a table, or under a picture, when the mouse or the cursor is on it. It is also in the *Table* and *Size* menus.
+- In Preview, PDF and Word a caption stays on the same page as its picture, and a table begins on the page of its caption.
+
 ## 4.60 – 2026-12-30
 - **Fixed: titles written twice when saving a document with tabs**, for example *References*. With *Tab names as headings* on, a tab that already begins with its own name doesn't get it again, and the bibliography no longer adds its own *References* under yours. The same for *Contents* and any other tab, in PDF, Word, Markdown and Preview, with the option on or off.
 - **A tab called References** (or Bibliography) that is empty, or has only its title, is now where the bibliography goes, also when other tabs come after it. To put it somewhere else, use *Put it at the cursor*.
