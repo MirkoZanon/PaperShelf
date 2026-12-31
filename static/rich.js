@@ -43,6 +43,7 @@ const Rich = (() => {
     each(/!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)(?:\{(\d{1,3})%\})?/g, (m, a, b) => { out.push({f: a, t: b, k: 'atom', w: 'img', id: m[2], alt: m[1], pc: +m[3] || 0}); blank(a, b); });
     if (cell) { each(/<br>/g, (m, a, b) => { out.push({f: a, t: b, k: 'atom', w: 'br'}); blank(a, b); }); each(/\\(?=\|)/g, (m, a, b) => { out.push({f: a, t: b, k: 'esc'}); }); }
     each(/`([^`\n]+)`/g, (m, a, b) => { const p = {s: 'code'}; out.push({f: a, t: a + 1, k: 'open', p}, {f: b - 1, t: b, k: 'close', p}); blank(a, b); });
+    if (s.includes('^[')) for (const [a, b] of Notes.noteHits(s)) { out = out.filter(x => x.f < a || x.f >= b); out.push({f: a, t: b, k: 'atom', w: 'note', raw: line.slice(a, b)}); blank(a, b); }
     if (s.includes('$')) each(new RegExp(Maths.SRC, 'gu'), (m, a, b) => { const k = Maths.make(m); out = out.filter(x => x.k !== 'esc' || x.f < a || x.f >= b); out.push({f: a, t: b, k: 'atom', w: 'math', tex: cell ? k.tex.replace(/\\\|/g, '|') : k.tex, dsp: k.dsp}); blank(a, b); });
     each(/\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:|doi:|#)[^)\s]*)\)/g, (m, a, b) => { const p = {s: 'link', url: m[2]}, u = a + 1 + m[1].length; out.push({f: a, t: a + 1, k: 'open', p}, {f: u, t: b, k: 'close', p, url: 1}); blank(a, a + 1); blank(u, b); });
     each(/\[([^\]\n]{0,60}?-?@[^\]\n]{1,2000})\](?!\()/g, (m, a, b) => { out.push({f: a, t: b, k: 'atom', w: 'cite', raw: m[0]}); blank(a, b); });
@@ -201,6 +202,8 @@ const Rich = (() => {
       if (k.w === 'cite') { const c = cites.get(k.f) || {t: k.raw}; return new Item('c' + c.t + k.raw, view => { const L = c.n > 1 ? [/(?<=;)/, /(?<=,)/].map(r => c.t.split(r)).find(x => x.length === c.n) : null, e = el('span', 'dx-r-cite' + (c.bad ? ' bad' : ''), L ? null : c.t); if (L) for (const x of L) e.appendChild(el('span', 'p', x));      // each paper of a citation by itself
         e.title = (c.title || k.raw) + (can ? ' – click to change it, double-click to write in it' : ''); if (can && opts.onCite) e.addEventListener('click', ev => { if (ev.button || ev.detail > 1 || ev.shiftKey || !view.state.selection.main.empty) return; const at = view.posAtDOM(e); view.dispatch({selection: {anchor: at + k.raw.length}}); view.focus(); opts.onCite(at, L ? [...e.children].indexOf(ev.target.closest('.p')) : -1); });
         if (can) e.addEventListener('dblclick', ev => { ev.preventDefault(); const at = view.posAtDOM(e); view.dispatch({selection: {anchor: at + k.raw.length - (k.raw[0] === '[' ? 1 : 0)}}); view.focus(); }); return e; }); }
+      if (k.w === 'note') return new Item(`n${k.no}|${k.raw}`, view => {      // a footnote: its number; a click opens its words
+        const e = el('sup', 'dx-r-note', String(k.no)); e.title = k.raw.slice(2, -1) + (can ? ' – click to change it' : ''); if (can && opts.onNote) e.addEventListener('click', ev => { if (ev.button || ev.shiftKey) return; const at = view.posAtDOM(e); opts.onNote({f: at, t: at + k.raw.length}); }); return e; });
       if (k.w === 'img') return new Item(`i${k.id}|${k.pc}|${k.alt}`, view => { const e = el('img', 'dx-r-img'); e.alt = k.alt; e.src = opts.img(k.id); if (k.pc) e.style.width = Math.min(100, Math.max(5, k.pc)) + '%'; e.addEventListener('load', () => view.requestMeasure()); e.addEventListener('error', () => { e.classList.add('gone'); view.requestMeasure(); }); return e; });
       if (k.w === 'math') return new Item((k.dsp ? 'M' : 'm') + k.tex, view => {
         const e = el('span', 'dx-r-math' + (k.dsp ? ' dsp' : '')); e.innerHTML = Maths.html(k.tex, k.dsp); if (!can || !opts.onMath) return e; e.title = 'Click to change the formula';
@@ -218,6 +221,7 @@ const Rich = (() => {
     const lineMark = x => { const key = x.cls + (x.al || '') + (x.ind || 0) + (x.wide || ''); let d = lineOf.get(key); if (!d) lineOf.set(key, d = Decoration.line({attributes: {class: x.cls + (x.al ? ' al-' + x.al : ''), ...(x.ind || x.wide ? {style: `--ind:${x.ind || 0}${x.wide ? ';--lw:2.4em' : ''}`} : {})}})); return d; };
     function read(state) {
       const text = state.doc.toString(), sel = state.selection.main, S = scan(text, sel.empty ? sel.head : -1, state.field(K)), cut = state.field(K), cites = opts.cites ? opts.cites(S.toks.filter(k => k.w === 'cite' && ((k.gone = cut.some(([a, b]) => a <= k.f && b >= k.t)) || true)), text) : new Map(), all = [], hid = [];
+      { let n = null; for (const k of S.toks) if (k.w === 'note') { if (n == null) n = opts.notesUp?.() || 0; k.no = cut.some(([a, b]) => a <= k.f && b >= k.t) ? '×' : ++n; } }
       S.toks = S.toks.filter(k => k.w !== 'cite' || cites.has(k.f));      // not one of our papers and not written as a citation: plain text
       for (const x of S.lines) if (x.cls || x.al) all.push(lineMark(x).range(x.f));
       for (const k of S.toks) {

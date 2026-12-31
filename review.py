@@ -61,6 +61,8 @@ def _atoms(line: str) -> list:
         if b > a and not any(taken[a:b]):
             out.append((a, b, k))
             taken[a:b] = [True] * (b - a)
+    for m in docexport.NOTE_RE.finditer(line) if "^[" in line else ():          # a footnote is one piece: its number in the text, its words at the foot
+        put(m.start(), m.end(), "note")
     for m in docexport._MATH_OR_CODE.finditer(line) if "$" in line else ():
         if m.group(0)[0] == "$":
             put(m.start(), m.end(), "math")

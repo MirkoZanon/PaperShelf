@@ -51,7 +51,7 @@ const Notes = (() => {
       if (/^doi:/i.test(u)) u = 'https://doi.org/' + u.slice(4);
       return `<a href="${esc(u)}" target="_blank" rel="noopener">${label}</a>`;
     });
-    t = t.replace(/(^|[^"'>=\w])(https?:\/\/[^\s<\ue040-\ue05f]+[^\s<.,;:)\]\ue040-\ue05f])/g, (_, pre, u) => `${pre}<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+    t = t.replace(/(^|[^"'>=\w])(https?:\/\/[^\s<\ue014\ue040-\ue05f]+[^\s<.,;:)\]\ue014\ue040-\ue05f])/g, (_, pre, u) => `${pre}<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
     t = t.replace(/&lt;(u|sup|sub)&gt;(.+?)&lt;\/\1&gt;/g, '<$1>$2</$1>').replace(/&lt;(sup|sub)&gt;(.+?)&lt;\/\1&gt;/g, '<$1>$2</$1>');
     t = t.replace(/\*\*\*(?!\s)([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>').replace(/\*\*(.+?)\*\*(?!\*)/g, '<strong>$1</strong>').replace(/__(.+?)__/g, '<strong>$1</strong>');
     t = t.replace(/(^|[^\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)/g, '$1<em>$2</em>');
@@ -61,6 +61,7 @@ const Notes = (() => {
     t = t.replace(/\{((?:[5-9]|[1-9]\d)(?:\.5)?)pt\}(.+?)\{\/pt\}/g, (_, n, x) => `<span class="dx-sz" style="font-size:calc(${n} * var(--dx-pt, 1pt))">${x}</span>`);      // --dx-pt: a point on this screen (docs.js)
     t = t.replace(BOX_RE, (_, b, x) => `<span class="dx-ibox ${boxCls(b)}">${x}</span>`);
     t = t.replace(FONT_RE, (_, f, x) => `<span class="dx-fn" style="font-family:${FONTS[f]}">${x}</span>`);
+    t = t.replace(/\ue013([^\ue013\ue014]*)\ue014/g, '<span class="dx-fnn">$1</span>');
     return t.replace(/\u2060/g, '').replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`).replace(/\u0001(\d+)\u0001/g, (_, i) => imgs[+i]).replace(/\u0003(\d+)\u0003/g, (_, i) => maths[+i]);
   }
   /* the types of lists of the documents: a mark after the bullet or the number, "1. {list:i} text" is shown as "i. text" and "- {list:arrow} text" with
@@ -97,6 +98,15 @@ const Notes = (() => {
       out[i] = {i: own.i, lvl: own.lvl, n}; if (l.trim()) blank = []; else blank.push(out[i]);
     }
     stop(); return out;
+  }
+  /* footnotes: ^[the words of the note], right after a word. The words can have citations, links and formatting. Before anything else reads the brackets
+     they become \ue013words\ue014 (the same in docexport.py); inline() gives <span class="dx-fnn">, and docs.js makes the numbers and the notes out of it */
+  const NOTE_RE = /\^\[((?:[^\[\]\n]|\[[^\[\]\n]*\])+)\]/g;
+  const NOTE_ANY = new RegExp(NOTE_RE.source + '|`[^`\\n]+`|' + Maths.SRC, 'gu');      // not in code, nor in a formula
+  const noteHits = l => [...l.matchAll(NOTE_ANY)].filter(m => m[1] != null).map(m => [m.index, m.index + m[0].length]);
+  function noteMarks(t) {
+    if (!t.includes('^[')) return t; let code = false;
+    return t.split('\n').map(l => { if (/^\s*```/.test(l)) { code = !code; return l; } return code || !l.includes('^[') ? l : l.replace(NOTE_ANY, (m, x) => x == null ? m : `\ue013${x}\ue014`); }).join('\n');
   }
   // layout marks of the documents: {center} (left, right, justify) at the start of a paragraph, heading, list item or quote; <!-- page break -->
   const ALIGN = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
@@ -482,6 +492,6 @@ const Notes = (() => {
 
   const undock = () => { if (cur?.m?.dock) cur.m.close(); };
   const draft = () => (cur?.m?.dock && $('.nc:not(.nc-edit) .nc-text', cur.m.el)?.value.trim()) || '';
-  return {FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, boxCls, contLines, COL_MIN, ROW_MIN, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
+  return {FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, boxCls, contLines, NOTE_RE, noteHits, noteMarks, COL_MIN, ROW_MIN, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
     isOpen: () => !!cur && !cur.m.dock, docked: () => !!cur?.m?.dock};
 })();

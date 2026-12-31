@@ -32,8 +32,8 @@ SEC = re.compile(rf"(?<![\w\u2010-])(?:Sections?|Sect?s?\.|Sezione|Sezioni|Chapt
 SUPSEC = re.compile(rf"(?<!\w)(?:Supplementary|Supplemental|Supporting){S}(?:Materials?|Methods|Information|Results|Discussion|References)(?:{S}and{S}Methods)?(?!\w)", re.I)
 OTHERS = re.compile("^\\s*(?:of|in|from|by|di|da)\\s+(?:[(\\[]?\u2063|[^\\W\\d_a-z]\\w+(?:\\s+(?:et|and|&)\\s|,?\\s*\\())")          # "Fig. 2 of Smith (2020)": another paper's
 LINK = re.compile(r"(?<!!)\[([^\]\n]+)\]\(((?:https?://|mailto:|doi:|#)[^)\s]+)\)", re.I)
-URL = re.compile(r"(?<![\w\"'=/])https?://[^\s<>\u2063-\u2069\ue040-\ue05f]+[^\s<>.,;:)\]\u2063-\u2069\ue040-\ue05f]")
-DOI = re.compile(r"(?<![\w/])doi:\s?(10\.\d{4,9}/[^\s<>\u2063-\u2069\ue040-\ue05f]+[^\s<>.,;:)\]\u2063-\u2069\ue040-\ue05f])", re.I)
+URL = re.compile(r"(?<![\w\"'=/])https?://[^\s<>\u2063-\u2069\ue014\ue040-\ue05f]+[^\s<>.,;:)\]\u2063-\u2069\ue014\ue040-\ue05f]")
+DOI = re.compile(r"(?<![\w/])doi:\s?(10\.\d{4,9}/[^\s<>\u2063-\u2069\ue014\ue040-\ue05f]+[^\s<>.,;:)\]\u2063-\u2069\ue014\ue040-\ue05f])", re.I)
 _TOKENS = re.compile("\u2063\\d+\u2063|\u2064\\d+\u2064|\u2065[BE]\u2065|\u2066\\d+\u2066|\u2069|\ue044[^\ue045]*\ue045|[\ue040-\ue05f]")          # the last ones: a document saved for review (review.py), without what was removed
 _AL = re.compile(r"^\s*\{(?:left|center|right|justify)\}\s?")
 _IMG = re.compile(r"(?:!\[[^\]\n]*\]\((?:img:[0-9a-f]{16}|data:[^)\n]*)\)(?:\{\d{1,3}%\})?|<img [^>\n]*>|\[picture: [^\]\n]*\])")
@@ -63,7 +63,7 @@ def eq_id(tag: str) -> str:
 
 def plain(t: str, groups: list | None = None) -> str:
     """The words of a piece of text, without its marks; groups: the citations of the Word export (docexport.py)."""
-    t = re.sub("\u2063(\\d+)\u2063", lambda m: groups[int(m.group(1))]["text"] if groups else "", _IMG.sub("", t))
+    t = re.sub("\u2063(\\d+)\u2063", lambda m: groups[int(m.group(1))]["text"] if groups else "", _IMG.sub("", re.sub("\ue013[^\ue014]*\ue014", "", t)))
     t = LINK.sub(r"\1", _TOKENS.sub("", _AL.sub("", t)))
     t = _MARK.sub("", t).replace("<br>", " ")
     return re.sub(r"(^|[^\w*])[*_](\S(?:.*?\S)?)[*_](?![\w*])", r"\1\2", t)
