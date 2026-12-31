@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import html
 import io
 import json
 import re
@@ -212,7 +213,7 @@ def clean_layout(raw) -> dict:
         out["indent"] = True
     if raw.get("font") in LAY_FONTS:
         out["font"] = raw["font"]
-    for k, ok in (("paper", ("A4", "letter")), ("pnum", ("br", "tc", "tr", "none")), ("lnum", ("all", "all5", "page", "page5")), ("lnk", ("plain", "off")), ("cap", ("band", "text")), ("gap", ("no", "l", "xl"))):      # paper, where the page numbers go (nothing: bottom centre), line numbers, the links (nothing: blue; plain: as the text; off: only the ones made by hand)
+    for k, ok in (("paper", ("A4", "letter")), ("pnum", ("br", "tc", "tr", "none")), ("lnum", ("all", "all5", "page", "page5")), ("lnk", ("plain", "off")), ("cap", ("band", "text")), ("gap", ("no", "l", "xl")), ("hd", ("sm", "blue", "line")), ("tbl", ("grid", "zebra")), ("psp", ("no", "s", "l")), ("ttl", ("center",))):      # the look of headings and tables, the space between paragraphs, the title; paper, where the page numbers go (nothing: bottom centre), line numbers, the links (nothing: blue; plain: as the text; off: only the ones made by hand)
         if raw.get(k) in ok:
             out[k] = raw[k]
     if raw.get("ptot") is True:      # the total next to the page number
@@ -638,6 +639,26 @@ def _run(s: str, fmt: dict) -> str:
     return f'<w:r>{_rpr(fmt)}<w:t xml:space="preserve">{t}</w:t></w:r>'
 
 
+RULE_RE = re.compile(r"^\s*(-{3,}|\*{3,})\s*$")
+
+
+def _after(xml: str, n: int) -> str:
+    """The same paragraph with n twentieths of a point after it, if it doesn't say its own."""
+    m = re.match(r"^<w:p>(?:<w:pPr>(.*?)</w:pPr>)?", xml)
+    if not m or "<w:spacing" in (m.group(1) or ""):
+        return xml
+    ppr = m.group(1) or ""
+    k = re.search(r"<w:(?:ind|jc)\b", ppr)
+    at = k.start() if k else len(ppr)
+    return f'<w:p><w:pPr>{ppr[:at]}<w:spacing w:after="{n}"/>{ppr[at:]}</w:pPr>{xml[m.end():]}'
+
+
+def _code(lines: list) -> str:
+    """A block of code: one paragraph on a light grey ground, its lines as they were typed."""
+    f = {"rFonts": 'w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"'}
+    return '<w:p><w:pPr><w:pStyle w:val="Code"/></w:pPr>' + "<w:r><w:br/></w:r>".join(_leaf(l, f) for l in lines) + "</w:p>"
+
+
 def _para(line: str, al: str = "", first: bool = False):
     """al: the alignment of this line ('' = as the document); first: indent its first line."""
     jc = f'<w:jc w:val="{"both" if al == "justify" else al}"/>' if al else ""
@@ -663,6 +684,8 @@ def _para(line: str, al: str = "", first: bool = False):
     m = re.match(r"^>\s?(.*)$", line)
     if m:
         return f'<w:p><w:pPr><w:pStyle w:val="Quote"/>{jc}</w:pPr>{_runs(m.group(1))}</w:p>'
+    if RULE_RE.match(line):          # a line across the page
+        return '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="BBBBBB"/></w:pBdr><w:spacing w:before="0" w:after="240" w:line="120" w:lineRule="exact"/></w:pPr></w:p>'
     if not line.strip():
         return "<w:p/>"
     pr = ('<w:ind w:firstLine="425"/>' if first and al not in ("center", "right") else "") + jc
@@ -754,8 +777,30 @@ def _table_row(line: str) -> int:
     return min(n, 1000) if n >= 16 else 0
 
 
-def _table(rows: list, align: list, nhead: int = 1, cols=None, heights=(), width: int = 9298) -> str:
-    """cols, heights: the sizes set by hand (_table_cols, _table_row); width: of the text, in twentieths of a point."""
+def _fit(rows: list, made: list, n: int, width: int, hs: int) -> list:
+    """The widths of the columns of a table without sizes set by hand: as wide as what is in them, in the width of the text. An estimate: Word adjusts them."""
+    full, word = [700] * n, [500] * n          # the longest line and the longest word of each column
+    for r, xs in zip(rows, made):
+        c = 0
+        for (_t, sp, _g), x in zip(r, xs):
+            if sp == 1 and c < n:
+                k = hs * (5.6 if "<w:b/>" in x else 5.1)
+                for l in x.split("<w:br/>"):
+                    t = html.unescape("".join(re.findall(r"<w:t [^>]*>([^<]*)", l)))
+                    full[c] = max(full[c], int(len(t) * k) + 260)
+                    word[c] = max(word[c], int(max(map(len, re.split(r"[\s-]", t))) * k) + 260)
+            c += sp
+    if sum(full) <= width:
+        return full
+    if sum(word) >= width:
+        return [width * w // sum(word) for w in word]
+    left, more = width - sum(word), [f - w for f, w in zip(full, word)]
+    return [w + left * m // (sum(more) or 1) for w, m in zip(word, more)]
+
+
+def _table(rows: list, align: list, nhead: int = 1, cols=None, heights=(), width: int = 9298, look: str = "grid", hs: int = 22) -> str:
+    """cols, heights: the sizes set by hand (_table_cols, _table_row); width: of the text, in twentieths of a point;
+    look: '' (a line above, under the header and below, thin ones between the rows), 'zebra' (every other row on light grey) or 'grid' (every cell in a box); hs: the size of the text, in half points."""
     n = max(sum(sp for _t, sp in r) for r in rows)
     # the main separation lines (the column edges of the first header row) stay visible: a merged cell crossing one is cut there
     edges, c0 = set(), 0
@@ -776,27 +821,31 @@ def _table(rows: list, align: list, nhead: int = 1, cols=None, heights=(), width
         cut.append(out)
     rows = cut
     sized = bool(cols) and len(cols) >= n
-    ws = [width * c // 100 for c in cols[:n]] if sized else [9298 // n] * n
-    total = sum(cols[:n]) * 50 if sized else 5000
+    made = [[_runs(txt, {"b": ""} if ri < nhead else None) for txt, _sp, _g in r] for ri, r in enumerate(rows)]
+    ws = [width * c // 100 for c in cols[:n]] if sized else _fit(rows, made, n, width, hs)
     jc = {"c": "center", "r": "right"}
-    out = [f'<w:tbl><w:tblPr><w:tblW w:w="{total}" w:type="pct"/><w:tblBorders>'
-           + "".join(f'<w:{e} w:val="single" w:sz="4" w:space="0" w:color="999999"/>' for e in ("top", "left", "bottom", "right", "insideH", "insideV"))
+    out = [f'<w:tbl><w:tblPr><w:tblW ' + (f'w:w="{sum(cols[:n]) * 50}" w:type="pct"' if sized else f'w:w="{sum(ws)}" w:type="dxa"') + '/><w:tblBorders>'
+           + "".join(f'<w:{e} w:val="single" w:sz="4" w:space="0" w:color="999999"/>' if look == "grid" else f'<w:{e} w:val="single" w:sz="12" w:space="0" w:color="222222"/>' if e in ("top", "bottom")
+                     else f'<w:{e} w:val="single" w:sz="4" w:space="0" w:color="DDDDDD"/>' if e == "insideH" and look != "zebra" else f'<w:{e} w:val="nil"/>' for e in ("top", "left", "bottom", "right", "insideH", "insideV"))
            + '</w:tblBorders>' + ('<w:tblLayout w:type="fixed"/>' if sized else "") + '<w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>'
            + "".join(f'<w:gridCol w:w="{w}"/>' for w in ws) + "</w:tblGrid>"]
     for ri, r in enumerate(rows):
         head = ri < nhead
         h = heights[ri] if ri < len(heights) else 0
-        pr = (f'<w:trHeight w:val="{h * 20}" w:hRule="atLeast"/>' if h else "") + ("<w:tblHeader/>" if head else "")
+        pr = (f'<w:trHeight w:val="{h * 20}" w:hRule="atLeast"/>' if h else "") + "<w:cantSplit/>" + ("<w:tblHeader/>" if head else "")
         out.append("<w:tr>" + (f"<w:trPr>{pr}</w:trPr>" if pr else ""))
         ci = 0
-        for txt, sp, grp in r:
-            runs = _runs(txt, {"b": ""} if head else None)
-            al = align[ci] if ci < len(align) else ""
+        for k, (txt, sp, grp) in enumerate(r):
+            runs = made[ri][k]
+            al = (align[ci] if ci < len(align) else "") or ("c" if head and sp > 1 else "")
+            edge = ('<w:bottom w:val="single" w:sz="8" w:space="0" w:color="222222"/>' if head and look != "grid" else "") + (
+                ('<w:right w:val="single" w:sz="12" w:space="0" w:color="555555"/>' if look == "grid" else '<w:right w:val="single" w:sz="6" w:space="0" w:color="999999"/>') if grp and (look == "grid" or ci + sp < n) else "")
+            fill = "EEEEEE" if head and look == "grid" else "F3F5F7" if look == "zebra" and not head and (ri - nhead) % 2 else ""
             jc_xml = f'<w:jc w:val="{jc[al]}"/>' if al in jc else ""
             out.append(f'<w:tc><w:tcPr><w:tcW w:w="{sum(ws[ci:ci + sp])}" w:type="dxa"/>' + (f'<w:gridSpan w:val="{sp}"/>' if sp > 1 else "")
-                       + ('<w:tcBorders><w:right w:val="single" w:sz="12" w:space="0" w:color="555555"/></w:tcBorders>' if grp else "")
-                       + ('<w:shd w:val="clear" w:color="auto" w:fill="EEEEEE"/>' if head else "") + "</w:tcPr>"
-                       f'<w:p><w:pPr><w:spacing w:after="40"/>{jc_xml}</w:pPr>{runs}</w:p></w:tc>')
+                       + (f"<w:tcBorders>{edge}</w:tcBorders>" if edge else "")
+                       + (f'<w:shd w:val="clear" w:color="auto" w:fill="{fill}"/>' if fill else "") + "</w:tcPr>"
+                       f'<w:p><w:pPr><w:spacing w:before="{0 if look == "grid" else 40}" w:after="40"/>{jc_xml}</w:pPr>{runs}</w:p></w:tc>')
             ci += sp
         out.append("</w:tr>")
     out.append("</w:tbl><w:p/>")
@@ -810,6 +859,8 @@ def _box(spec: str, inner: list, width: int) -> str:
     line = lambda e: f'<w:{e} w:val="single" w:sz="{32 if shape == "bar" else 12}" w:space="0" w:color="{c}"/>' if shape != "bar" or e == "left" else f'<w:{e} w:val="nil"/>'
     while len(inner) > 1 and inner[-1] == "<w:p/>" and not inner[-2].endswith("</w:tbl>"):
         inner = inner[:-1]
+    if inner and inner[-1].startswith("<w:p>"):
+        inner = inner[:-1] + [_after(inner[-1], 100)]
     body = "".join(inner) or "<w:p/>"
     if body.endswith("</w:tbl>"):
         body += "<w:p/>"          # a cell ends with a paragraph
@@ -891,11 +942,12 @@ def _index(ix: dict, m, own: bool, pages: dict | None) -> list:
     mark = lambda t: f'<w:r><w:fldChar w:fldCharType="{t}"/></w:r>'
     out = [] if own else [f'<w:p><w:pPr><w:pStyle w:val="IndexTitle"/><w:keepNext/></w:pPr>{run(doclinks.IX_NAME[m.group(1)])}</w:p>']
     first, field = ix["top"], toc and not m.group(3)          # with some tabs left out it is a list of links: Word would put all the headings again
+    no_num = "" if pages is not None else " \\n"          # not inside the f-string: Python 3.10 and 3.11 don't take a backslash there
     for k, (x, lvl, label, text) in enumerate(E):
         num = "" if pages is None else "<w:r><w:tab/></w:r>" + _fld(f"PAGEREF {_W['marks'][x]} \\h", run(str(pages.get(x) or "")))
         body = f'<w:hyperlink w:anchor="{_W["marks"][x]}" w:history="1">' + (run(label + ".", True) + run(" " + text if text else "") if label else run(text)) + num + "</w:hyperlink>"
         if field and k == 0:          # a table of contents of Word: it can be updated there
-            body = mark("begin") + f'<w:r><w:instrText xml:space="preserve"> TOC \\o "{first}-{min(4, first + int(m.group(2) or 3) - 1)}" \\h \\z{"" if pages is not None else " \\n"} </w:instrText></w:r>' + mark("separate") + body
+            body = mark("begin") + f'<w:r><w:instrText xml:space="preserve"> TOC \\o "{first}-{min(4, first + int(m.group(2) or 3) - 1)}" \\h \\z{no_num} </w:instrText></w:r>' + mark("separate") + body
         if field and k == len(E) - 1:
             body += mark("end")
         out.append(f'<w:p><w:pPr><w:pStyle w:val="{f"TOC{lvl + 1}" if toc else "TableofFigures"}"/></w:pPr>{body}</w:p>')
@@ -928,6 +980,21 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
     letter = (G or lay).get("paper") == "letter"
     room = int(((215.9 if letter else 210) - sum((mm["margins"][1], mm["margins"][3]))) * 36000) if mm.get("margins") else 5_400_000
     dflt = lay.get("align") or ""
+    look = "grid" if G else lay.get("tbl") or ""
+    hs = int(round(float((G or lay).get("pt") or 11) * 2))          # the size of the text, in half points
+    par = 80 if G else round({"no": 0, "s": 4, "l": 15}.get(lay.get("psp"), 10) * hs)          # the space after a paragraph: as in Preview, 1 em
+
+    def spaced(xml, kind, k):          # line k, written as a paragraph: how close it is to the one after it, as in Preview
+        nxt = lines[k + 1] if k + 1 < len(lines) else ""
+        if not nxt.strip() or BOX_OPEN.match(nxt) or BOX_CLOSE.match(nxt) or BREAK_RE.match(nxt) or nxt in (PAGE_BREAK, NEW_NUMBERS):
+            return xml
+        item = bool(re.match(r"^\s*([-*+]|\d+[.)])\s", nxt))
+        if kind == "li":
+            return _after(xml, 40) if item else xml
+        if kind == "q":
+            return _after(xml, 0) if nxt.startswith(">") else xml
+        return xml if item or _BLOCK.match(nxt) or RULE_RE.match(nxt) or nxt.lstrip().startswith("```") or IMG_RE.search(nxt) or (
+            "|" in nxt and k + 2 < len(lines) and "|" in lines[k + 2] and SEP_RE.match(lines[k + 2])) else _after(xml, 0)
     body, media, i = [], [], 0
     empty = 0          # how many empty lines in a row
     al, run, brk = dflt, False, False          # the alignment of the paragraph being written, whether we are inside one, a page break to come
@@ -981,9 +1048,9 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             if j < at and body[j].startswith("<w:p>"):
                 body[j] = re.sub(r"^<w:p>(<w:pPr>)?", lambda m: "<w:p><w:pPr><w:keepNext/>" + ("" if m.group(1) else "</w:pPr>"), body[j], count=1)
             del body[min(at, j) + 1:max(at, j)]
-        more = 0 if G else {"no": 0, "l": 320, "xl": 640}.get(lay.get("gap"), 110)          # more space before and after them, given to the paragraph next to them (a table has none of its own)
+        gap = round({"no": 10, "l": 30, "xl": 45}.get(lay.get("gap"), 19) * hs)          # the space before and after them, as in Preview (links.js: --dx-fg), given to the paragraph next to them (a table has none of its own)
 
-        def widen(k, side):
+        def widen(k, side, has=0):          # has: the space that is already there
             if 0 <= k < len(body) and body[k] == "<w:p/>":
                 body[k] = "<w:p></w:p>"
             if not 0 <= k < len(body) or not body[k].startswith("<w:p>") or shown(k) or '<w:pStyle w:val="Caption"' in body[k]:
@@ -995,7 +1062,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             sp = re.search(r"<w:spacing [^>]*/>", ppr)
             old, tag = sp.group(0) if sp else "", sp.group(0) if sp else "<w:spacing/>"
             v = re.search(rf' w:{side}="(\d+)"', tag)
-            n = (int(v.group(1)) if v else 120 if side == "after" else 0) + more
+            n = max(gap - has, 0)
             tag = tag.replace(v.group(0), f' w:{side}="{n}"') if v else tag.replace("<w:spacing", f'<w:spacing w:{side}="{n}"')
             if old:
                 ppr = ppr.replace(old, tag, 1)
@@ -1003,15 +1070,22 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                 m = re.search(r"<w:(?:ind|contextualSpacing|jc|rPr)\b", ppr)
                 ppr = ppr[:m.start()] + tag + ppr[m.start():] if m else ppr + tag
             body[k] = f"<w:p><w:pPr>{ppr}</w:pPr>{rest}"
-        if more:
+        if not G:
             capt = lambda k: 0 <= k < len(body) and '<w:pStyle w:val="Caption"' in body[k][:60]
             for j in [k for k in range(len(body)) if shown(k)]:
                 widen(j - 2 if capt(j - 1) and "<w:keepNext/>" in body[j - 1][:80] else j - 1, "after")
-                widen(j + 2 if capt(j + 1) and "<w:keepNext/>" not in body[j + 1][:80] else j + 1, "before")
+                widen(j + 2 if capt(j + 1) and "<w:keepNext/>" not in body[j + 1][:80] else j + 1, "before", 60 if capt(j + 1) and "<w:keepNext/>" not in body[j + 1][:80] else hs * 13 if body[j].startswith("<w:tbl>") else par)          # after a table comes an empty line
     if title:
         body.append(f'<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{_runs(title)}</w:p>')
     while i < len(lines):
         ln = lines[i]
+        if ln.lstrip().startswith("```"):
+            j = next((k for k in range(i + 1, len(lines)) if lines[k].lstrip().startswith("```")), None)
+            if j is not None:
+                xml = _code(lines[i + 1:j])
+                body.append(_break_before(xml) if brk is True else xml)
+                i, brk, run, empty = j + 1, False, False, 0
+                continue
         if "|" in ln and i + 1 < len(lines) and SEP_RE.match(lines[i + 1]) and "|" in lines[i + 1]:
             cal = ["c" if c.startswith(":") and c.endswith(":") else "r" if c.endswith(":") else "" for c in _cells(lines[i + 1])]
             cols, tl, j = _table_cols(lines[i + 1]), [], i + 2
@@ -1023,7 +1097,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             nhead = 1 + sum(1 for k, l in enumerate(tl) if k < last_mid and not _MID_RE.match(l))
             heights = [_table_row(ln)] + [_table_row(l) for l in tl if not _MID_RE.match(l)]
             i, run, empty = j, False, 0
-            tbl = _table(rows, cal, nhead, cols, heights, twips - (2 * BOX_PAD if box else 0))
+            tbl = _table(rows, cal, nhead, cols, heights, twips - (2 * BOX_PAD if box else 0), look, hs)
             body.append(_break_before(tbl) if brk is True else tbl)
             brk = False
             continue
@@ -1048,7 +1122,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             new = _index(ix, im, any(k < i and not "".join(lines[k + 1:i]).strip() for k in ix["own"]), opts.get("ixpages") or {})
             if brk and new:
                 new[0], brk = _break_before(new[0]) if brk is True else new[0], False
-            body, run, empty, i = body + new, False, 0, i + 1
+            body, run, empty, i = body + new + ["<w:p/>"] * bool(new), False, 0, i + 1
             continue
         if ln in (PAGE_BREAK, NEW_NUMBERS) or BREAK_RE.match(ln):             # a new tab on a new page, or a page break in the text: the next paragraph starts the page
             brk, run, empty = brk or True, False, 0
@@ -1066,13 +1140,13 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         if i in conts and ln.strip() and not IMG_RE.fullmatch(WIDTH_RE.sub(r"\1", ln.strip())):          # one more line in an item: right under the one before
             at, lvl, n = conts[i]
             if i - 1 == at or i - 1 in conts:
-                body[-1] = re.sub(r"^(<w:p><w:pPr>(?:<w:pageBreakBefore/>)?)(<w:ind )", r'\1<w:spacing w:after="0"/>\2', body[-1])
-            body.append(_cont(WIDTH_RE.sub(r"\1", ln[n:]), lines[at], lvl, al))
+                body[-1] = re.sub(r"^(<w:p><w:pPr>(?:<w:pageBreakBefore/>)?)(<w:ind )", r'\1<w:spacing w:after="0"/>\2', re.sub(r'<w:spacing w:after="40"/>(?=<w:ind )', "", body[-1], count=1))
+            body.append(spaced(_cont(WIDTH_RE.sub(r"\1", ln[n:]), lines[at], lvl, al), "li", i))
             run, i = False, i + 1
             continue
-        by = re.fullmatch(r"_(.+)_", ln) if len(body) <= 2 and not media else None       # the line with the authors and the date, under the title
+        by = re.fullmatch(r"_(.+)_", ln) if len(body) <= 1 and not media else None       # the line with the authors and the date, under the title
         if by:
-            body.append(_para(f"*{by.group(1)}*"))
+            body.append(_para(f"*{by.group(1)}*", lay.get("ttl") or ""))
             i += 1
             continue
         am = ALIGN_RE.match(ln)
@@ -1100,16 +1174,21 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             body.append(_picture(len(media), f"rIdImg{len(media)}", m.group(1), raw, al, min(100, max(5, int(wm.group(2)))) if wm else 0, room - (2 * BOX_PAD * 635 if box else 0)))
         elif m:
             body.append(f"<w:p>{_runs('[picture: ' + m.group(1) + ']')}</w:p>")
-        elif opts.get("fmt") and empty == 1:
-            pass                     # funder formats: the paragraph spacing is enough, the line between two paragraphs must not eat the page limit
+        elif empty == 1:
+            pass                     # the line between two paragraphs is not one more empty line: the space after a paragraph is enough
         else:
-            body.append(_para(ln, "" if ln.startswith("#") and not am else al, bool(lay.get("indent")) and first))
+            kind = "li" if re.match(r"^\s*([-*+]|\d+[.)])\s", ln) else "q" if ln.startswith(">") else "" if block else "p"
+            xml = _para(ln, "" if ln.startswith("#") and not am else al, bool(lay.get("indent")) and first)
+            body.append(spaced(xml, kind, i) if kind and ln.strip() else xml)
         if len(body) > n0:
             marked(i, n0)
         if brk and len(body) > n0:
             body[n0], brk = _break_before(body[n0]) if brk is True else body[n0], False
         i += 1
     together()
+    body = [re.sub(r"^<w:p>(?:<w:pPr>((?:(?!<w:spacing|</w:pPr>).)*)(?:<w:spacing w:before=\"(\d+)\"/>)?((?:(?!<w:spacing|</w:pPr>).)*)</w:pPr>)?</w:p>$",          # an empty line is as tall as a line, no more
+                   lambda m: f'<w:p><w:pPr>{m.group(1) or ""}<w:spacing w:before="{m.group(2) or 0}" w:after="0"/>{m.group(3) or ""}</w:pPr></w:p>', "<w:p></w:p>" if x == "<w:p/>" else x)
+            if x == "<w:p/>" or x.startswith("<w:p>") else x.replace("</w:tbl><w:p/>", '</w:tbl><w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p>') for x in body]
     ns = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
           'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"')
     tw = lambda mm: int(round(float(mm) * 56.693))
@@ -1131,32 +1210,42 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
     doc = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {ns}><w:body>{_links("".join(body), "" if (opts.get("lay") or {}).get("lnk") == "plain" else LINK_COLOR)}{sect}</w:body></w:document>')
     ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
+    blue, line_ = lay.get("hd") == "blue" and not G, lay.get("hd") == "line" and not G
+
+    tint = f'<w:color w:val="{LINK_COLOR}"/>' if blue else ""
+
     def style(sid, name, size, bold=False, italic=False, after=120, before=0, ind=0):
+        head = sid.startswith("Heading") or sid == "IndexTitle"          # never alone at the foot of a page
+        pre = ("<w:keepNext/><w:keepLines/>" if head else "") + ('<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="2" w:color="BBBBBB"/></w:pBdr>' if line_ and sid in ("Heading1", "IndexTitle") else "")
+        jc = '<w:jc w:val="center"/>' if sid == "Title" and lay.get("ttl") and not G else '<w:jc w:val="left"/>' if head else ""
         ind_xml = f'<w:ind w:left="{ind}"/>' if ind else ""
         return (f'<w:style w:type="paragraph" w:styleId="{sid}"><w:name w:val="{name}"/><w:basedOn w:val="Normal"/><w:qFormat/>'
-                f'<w:pPr><w:spacing w:before="{before}" w:after="{after}"/>{ind_xml}</w:pPr>'
-                f'<w:rPr>{"<w:b/>" if bold else ""}{"<w:i/>" if italic else ""}<w:sz w:val="{size}"/></w:rPr></w:style>')
+                f'<w:pPr>{pre}<w:spacing w:before="{before}" w:after="{after}"/>{ind_xml}{jc}</w:pPr>'
+                f'<w:rPr>{"<w:b/>" if bold else ""}{"<w:i/>" if italic else ""}{tint if head else ""}<w:sz w:val="{size}"/></w:rPr></w:style>')
     fn = re.sub(r"[^A-Za-z0-9 ]", "", (G or lay).get("font") or "Calibri") or "Calibri"
-    hs = int(round(float((G or lay).get("pt") or 11) * 2))
     line = "480" if opts.get("double") else "240" if G else str(int(round(240 * lay["spacing"]))) if lay.get("spacing") else "276"
     sz = lambda k: int(round(k * hs / 22))          # the headings follow the size of the text
+    small = lay.get("hd") == "sm"
+    edges = "".join(f'<w:{e} w:val="single" w:sz="4" w:space="5" w:color="F3F4F6"/>' for e in ("top", "left", "bottom", "right"))
+    above = lambda k: max(0, round(k * hs) - par)          # the space above a heading, with what the paragraph before it leaves
     big = (lambda k: hs + k * 2) if G else None
     styles = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles {ns}>'
               f'<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="{fn}" w:hAnsi="{fn}" w:cs="{fn}"/><w:sz w:val="{hs}"/></w:rPr></w:rPrDefault>'
-              '<w:pPrDefault><w:pPr><w:spacing w:after="' + ("80" if G else "120") + '" w:line="' + line + '" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
+              '<w:pPrDefault><w:pPr><w:spacing w:after="' + str(par) + '" w:line="' + line + '" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
               '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>'
               + (style("Title", "Title", big(5), True, after=160) + style("Heading1", "heading 1", big(3), True, before=200, after=80)
                  + style("Heading2", "heading 2", big(1), True, before=160, after=60) + style("Heading3", "heading 3", hs, True, before=120, after=40)
                  + style("Heading4", "heading 4", hs, True, True, before=100, after=40) if G else
-                 style("Title", "Title", sz(44), True, after=240) + style("Heading1", "heading 1", sz(32), True, before=280)
-                 + style("Heading2", "heading 2", sz(28), True, before=220) + style("Heading3", "heading 3", sz(24), True, before=160)
-                 + style("Heading4", "heading 4", hs, True, True, before=140))
-              + style("Quote", "Quote", hs, italic=True, ind=567)
+                 style("Title", "Title", sz(40), True, after=sz(200)) + style("Heading1", "heading 1", sz(24 if small else 31), True, before=above(19), after=sz(90))
+                 + style("Heading2", "heading 2", sz(22 if small else 27), True, before=above(16), after=sz(80)) + style("Heading3", "heading 3", sz(22 if small else 23), True, before=above(14), after=sz(80))
+                 + style("Heading4", "heading 4", hs, True, True, before=above(13), after=sz(80)))
+              + f'<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:pBdr><w:left w:val="single" w:sz="18" w:space="10" w:color="CCCCCC"/></w:pBdr><w:ind w:left="284"/></w:pPr><w:rPr><w:color w:val="444444"/></w:rPr></w:style>'
+              + f'<w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Code"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:pBdr>{edges}</w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="F3F4F6"/><w:spacing w:before="100" w:after="{par + 100}" w:line="252" w:lineRule="auto"/><w:ind w:left="120" w:right="120"/><w:jc w:val="left"/></w:pPr><w:rPr><w:sz w:val="{int(round(hs * .86))}"/></w:rPr></w:style>'
               + (style("Caption", "caption", hs, after=160) if G or lay.get("cap") == "text" else          # smaller and grey, next to its picture or table; on a grey band
                  '<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr>'
                  + ('<w:shd w:val="clear" w:color="auto" w:fill="EEF1F3"/>' if lay.get("cap") == "band" else "")
                  + f'<w:spacing w:before="60" w:after="{100 if lay.get("cap") == "band" else 60}"/></w:pPr><w:rPr><w:color w:val="50555B"/><w:sz w:val="{int(round(hs * .87))}"/></w:rPr></w:style>')
-              + (style("IndexTitle", "Index Title", big(3) if G else sz(32), True, before=200) + "".join(
+              + (style("IndexTitle", "Index Title", big(3) if G else sz(24 if small else 31), True, before=200) + "".join(
                   f'<w:style w:type="paragraph" w:styleId="{sid}"><w:name w:val="{name}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="39"/><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="{twips}"/></w:tabs>'
                   f'<w:spacing w:after="60"/><w:ind w:left="{ind}" w:right="567"/><w:jc w:val="left"/></w:pPr></w:style>'
                   for sid, name, ind in [(f"TOC{k}", f"toc {k}", 240 * (k - 1)) for k in range(1, 5)] + [("TableofFigures", "table of figures", 0)]) if has_ix else "") + "</w:styles>")
@@ -1165,7 +1254,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
           '<Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Default Extension="gif" ContentType="image/gif"/><Default Extension="webp" ContentType="image/webp"/>'
           '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
           '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
-          + ('<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' if has_ix and opts.get("pages") else "")
+          + ('<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>')
           + (f'<Override PartName="/word/{hf}er1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{hf}er+xml"/>' if opts.get("pages") else '') + '</Types>')
     rels = ('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
@@ -1174,7 +1263,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
              + (f'<Relationship Id="rIdFtr" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{hf}er" Target="{hf}er1.xml"/>' if opts.get("pages") else '')
              + "".join(f'<Relationship Id="rIdImg{k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/img{k}.{mt.split("/")[1].replace("jpeg", "jpeg")}"/>' for k, (mt, _) in enumerate(media, 1))
              + "".join(f'<Relationship Id="rIdLnk{k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="{escape(u, {chr(34): "&quot;"})}" TargetMode="External"/>' for k, u in enumerate(_W["links"]) if u[0] != "#")
-             + ('<Relationship Id="rIdSet" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' if has_ix and opts.get("pages") else "")
+             + ('<Relationship Id="rIdSet" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>')
              + '</Relationships>')
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -1182,8 +1271,8 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         z.writestr("_rels/.rels", rels)
         z.writestr("word/document.xml", doc)
         z.writestr("word/styles.xml", styles)
-        if has_ix and opts.get("pages"):          # Word asks to update the page numbers of the lists when it opens the file
-            z.writestr("word/settings.xml", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings {ns}><w:updateFields w:val="true"/></w:settings>')
+        up = '<w:updateFields w:val="true"/>' if has_ix and opts.get("pages") else ""          # Word asks to update the page numbers of the lists when it opens the file; the space after a paragraph and the one before the next add up
+        z.writestr("word/settings.xml", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings {ns}>{up}<w:compat><w:doNotUseHTMLParagraphAutoSpacing/></w:compat></w:settings>')
         if opts.get("pages"):
             field = lambda f: (f'<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> {f} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>'
                                '<w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>')

@@ -2,6 +2,13 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.64 – 2026-12-31
+- **Finished documents look better**, in Preview, PDF and Word, also the ones you already have. Headings have clear sizes that follow the size of the text (the small ones were smaller than the text) and stand next to the text they introduce. Tables have a few thin lines instead of a grid, code is on a light grey ground, and a long title is split in even lines. While you write, tables keep their grid.
+- **More choices in Layout**, for the whole document: **Title** (left or centred), **Headings** (default, a line under the main ones, blue, small), **Paragraph gap** (none, small, one line, large) and **Tables** (few thin lines, every other row in grey, or the grid as before).
+- **Word files are closer to the PDF**: no double space between paragraphs, no heading alone at the foot of a page, columns as wide as what is in them, no row split between two pages, tighter lists. Blocks of code, quotes and lines across the page now come out as in Preview.
+- Documents in a funder's format keep their headings, spacing and table grid.
+- **Fixed: PaperShelf 4.57 to 4.63 could not start with Python 3.10 or 3.11.**
+
 ## 4.63 – 2026-12-31
 - **More space around tables and pictures**: a table or a picture, together with its caption, now stands a bit further from the text before and after it, in Edit, Preview, PDF and Word. **Layout ▸ Figure/table gap** changes it for the whole document: *None added*, *Large* or *Very large*. Documents in a funder's format keep their own spacing, so that the page count doesn't change.
 

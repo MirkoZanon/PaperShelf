@@ -1443,7 +1443,7 @@ const Docs = (() => {
     if (hasRefs(whole)) { bodyHtml = bodyHtml.split(HERE).join(list && (ownHead(whole, heads) ? '' : '<h2>References</h2>') + list); atEnd = false; }
     const withImgs = h => h.replace(/<img class="dx-img" data-img="([0-9a-f]{16})"/g, (_m, id) => `<img class="dx-img" src="${location.origin}${base()}/${q(D.id)}/images/${id}" data-img="${id}"`);
     const L = D.R.lay || {}, own = sheet ? '' : `${L.font ? `font-family:${FONTS[L.font]};` : ''}${L.spacing ? `line-height:${1.2 * L.spacing};` : ''}`;      // on a sheet: sheetCss
-    return `<article class="dx-prev${L.align ? ' lay-just' : ''}${L.indent ? ' lay-ind' : ''}${sheetFormat() || L.cap === 'text' ? ' cap-text' : L.cap === 'band' ? ' cap-band' : ''}${gapOf(L) ? ' gap-' + gapOf(L) : ''}"${own ? ` style="${own}"` : ''}>${title ? `<h1>${esc(title)}</h1>` : ''}${withImgs(bodyHtml)}${atEnd && list ? `${ownHead(whole, heads) ? '' : '<h2>References</h2>'}${list}` : ''}</article>`;
+    return `<article class="dx-prev${L.align ? ' lay-just' : ''}${L.indent ? ' lay-ind' : ''}${sheetFormat() || L.cap === 'text' ? ' cap-text' : L.cap === 'band' ? ' cap-band' : ''}${gapOf(L) ? ' gap-' + gapOf(L) : ''}${lookCls(L)}"${own ? ` style="${own}"` : ''}>${title ? `<h1>${esc(title)}</h1>` : ''}${withImgs(bodyHtml)}${atEnd && list ? `${ownHead(whole, heads) ? '' : '<h2>References</h2>'}${list}` : ''}</article>`;
   }
   const refOrder = used => D.R.refstyle?.numbered ? used.slice() : used.slice().sort((a, b) => a.ref.toLowerCase().localeCompare(b.ref.toLowerCase()));
   // numbers only when the citations are numbers; a list ordered by name has a hanging indent, as in APA
@@ -1674,6 +1674,20 @@ const Docs = (() => {
   /* The style of a page, the same for the page view and for the PDF (doExport): only so do the lines, and the pages, break in the same places.
      "all: revert" keeps the style of the app out of the sheet. A rule changed here changes both. */
   const LINK_COLOR = '#1f4e9e';      // the same in docexport.py
+  /* The look of headings, tables, code and lines in a finished document, for the page view, the PDF and Preview without pages. The choices of Layout are classes of the article (lookCls):
+     hd-sm, hd-blue, hd-line (headings), tb-grid, tb-zebra (tables), ps-no, ps-s, ps-l (space between paragraphs), tt-center (title). The same in docexport.py for Word */
+  const PAGE_LOOK = `h1{font-size:1.8em;line-height:1.25;margin:0 0 .6em;text-wrap:balance} h2{font-size:var(--dx-h3,1.4em);line-height:1.3;margin:1.36em 0 .35em} h3{font-size:var(--dx-h3,1.4em);line-height:1.3;margin:1.36em 0 .35em} h4{font-size:var(--dx-h4,1.2em);line-height:1.35;margin:1.33em 0 .35em} h5{font-size:var(--dx-h5,1.05em);line-height:1.4;margin:1.33em 0 .35em} h6{font-size:1em;line-height:1.4;margin:1.3em 0 .35em}
+h2,h3,h4,h5,h6{color:var(--dx-hc,inherit);text-wrap:balance} h2,h3{border-bottom:var(--dx-hl,0 none);padding-bottom:var(--dx-hp,0)} h3+h4,h4+h5,h5+h6{margin-top:.6em}
+p{margin:var(--dx-ps,1em) 0} h2+p,h3+p,h4+p,h5+p,h6+p{margin-top:0} :not(li)>ul,:not(li)>ol{margin-top:var(--dx-ps,1em);margin-bottom:var(--dx-ps,1em)}
+pre{margin:1.1em 0;padding:.7em .9em;border-radius:5px;background:var(--dx-soft,#f3f4f6);font-size:.86em;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-print-color-adjust:exact;print-color-adjust:exact} pre code{background:none;padding:0;font-size:1em}
+hr{border:0;border-top:1px solid var(--dx-line,#bbb);margin:1.6em 0}`;
+  const TABLES = `.dx-prev:not(.tb-grid) table{border-collapse:separate;border-spacing:0} .dx-prev:not(.tb-grid) td{border:0 solid var(--dx-hair,#ddd);border-bottom-width:1px} .dx-prev:not(.tb-grid) th{border:0 solid;border-bottom-width:1px;background:none} .dx-prev:not(.tb-grid) thead tr:first-child th{border-top-width:2px} .dx-prev:not(.tb-grid) :not(.again)+tr.again th{border-top-width:2px} .dx-prev:not(.tb-grid) tbody tr:last-child td{border-bottom:2px solid currentColor} .dx-prev:not(.tb-grid) th[colspan]{text-align:center}
+.dx-prev:not(.tb-grid) tr>.tg:not(:last-child){border-right:1px solid var(--dx-line,#bbb)}
+.dx-prev.tb-zebra td{border-bottom-width:0} .dx-prev.tb-zebra tbody tr:nth-child(even of :not(.dx-gap)) td{background:var(--dx-soft,#f3f4f6);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.dx-prev.hd-sm{--dx-h3:1.1em;--dx-h4:1em;--dx-h5:1em} .dx-prev.hd-blue{--dx-hc:var(--dx-blue,${LINK_COLOR})} .dx-prev.hd-line{--dx-hl:1px solid var(--dx-line,#bbb);--dx-hp:.18em} .dx-prev.ps-no{--dx-ps:0em} .dx-prev.ps-s{--dx-ps:.4em} .dx-prev.ps-l{--dx-ps:1.5em} .dx-prev.tt-center>h1{text-align:center}`;
+  const lookCls = L => sheetFormat() ? ' tb-grid' : [['hd', L.hd], ['tb', L.tbl], ['ps', L.psp], ['tt', L.ttl]].map(([k, v]) => v ? ` ${k}-${v}` : '').join('');      // a funder's format keeps its own
+  { const st = document.createElement('style'), bare = PAGE_LOOK.replace(/([^{}]*)(\{[^}]*\})/g, (_, sel, body) => sel.trim().split(',').map(x => `.dx-prev ${x.trim()}`).join(',') + body);      // for Preview without pages
+    st.textContent = bare + TABLES + '.dx-prev{--dx-soft:color-mix(in srgb,currentColor 7%,transparent);--dx-line:color-mix(in srgb,currentColor 35%,transparent);--dx-hair:color-mix(in srgb,currentColor 16%,transparent)} .dx-prev.hd-blue{--dx-blue:var(--accent)} .dx-sheet .dx-prev{--dx-soft:#f3f4f6;--dx-line:#bbb;--dx-hair:#ddd;--dx-blue:' + LINK_COLOR + '}'; document.head.appendChild(st); }
   function sheetCss() {
     const SF = sheetFormat(), F = SF || layFormat(), sp = F.sp || +ownSpacing(), lh = SF ? 1.15 : sp ? +(1.2 * sp).toFixed(3) : 1.5;
     const rules = `{color:#111;font:${F.pt}pt/${lh} ${F.font};text-rendering:geometricPrecision;-webkit-text-size-adjust:none}
@@ -1681,10 +1695,12 @@ const Docs = (() => {
 :where(.dx-prev *){all:revert;box-sizing:border-box}
 h1,h2,h3,h4,h5,h6{break-after:avoid}
 ${SF ? 'h1{font-size:1.45em;margin:0 0 .4em} h2{font-size:1.3em;margin:.8em 0 .3em} h3{font-size:1.3em;margin:.8em 0 .3em} h4{font-size:1.12em;margin:.8em 0 .3em} h5{font-size:1.02em;margin:.6em 0 .25em} h6{font-size:1.02em;margin:.6em 0 .25em} p{margin:0 0 .35em}'
-    : 'h1{font-size:20pt;line-height:1.25;margin:0 0 .6em} h2{font-size:15pt;margin:1.4em 0 .4em} h3{font-size:12.75pt}'}
+    : PAGE_LOOK}
+${SF ? PAGE_LOOK.slice(PAGE_LOOK.indexOf('pre{')) : ''}
 h6{font-style:italic} h6 em{font-style:normal}
 ol.rom{padding-left:3em} li.task{list-style:none;margin-left:-1.35em}
-table{border-collapse:collapse;margin:.8em 0} tr{break-inside:avoid} td,th{border:1px solid #888;padding:4px 9px;vertical-align:top} th{background:#eee} th.tg,td.tg{border-right-width:2px}
+table{border-collapse:collapse;margin:.8em 0;font-variant-numeric:tabular-nums} th{text-align:left} tr{break-inside:avoid} td,th{border:1px solid #888;padding:4px 9px;vertical-align:top} th{background:#eee} th.tg,td.tg{border-right-width:2px}
+${TABLES}
 blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:14px;color:#444} code{background:#f2f2f2;padding:0 3px} .dx-rwarn{color:#b4541a;font-size:12px}
 mark{color:inherit} mark.hl-green{background:#bff0c2} mark.hl-blue{background:#bfe0ff} mark.hl-pink{background:#ffc9e3} mark.hl-orange{background:#ffd3a1}
 .dx-refs li{margin:.3em 0} .dx-refs.by-name{list-style:none;padding-left:2em} .dx-refs.by-name li{text-indent:-2em}
@@ -2851,13 +2867,13 @@ ${Links.CSS}`;
     const G = !!sheetFormat(), L0 = D.R.lay || {};
     const row = (k, l, opts, dflt, dis = G) => `<label for="ly-${k}">${l}</label><select class="input" id="ly-${k}" data-ly="${k}" ${dis ? 'disabled' : ''}><option value="">${dflt}</option>${opts.map(([v, t]) => `<option value="${v}" ${String(L0[k] ?? '') === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
     const pop = popOpen(btn, 'dx-lypop', 'Layout of the document', `<div class="dx-row"><b>Layout</b><span class="grow"></span><small class="muted">Whole document, for everyone in it</small></div>
-      <div class="ly-g">${row('font', 'Font', Object.keys(FONTS).map(f => [f, f]), 'Default')}${row('pt', 'Size', [9, 10, 11, 12, 13, 14].map(x => [x, x + ' pt']), 'Default (12 pt)')}${row('spacing', 'Line spacing', [[1, 'Single'], [1.15, '1.15'], [1.5, '1.5'], [2, 'Double']], 'Default')}${row('margin', 'Margins', [[15, 'Narrow (1.5 cm)'], [20, 'Medium (2 cm)'], [25, 'Normal (2.5 cm)'], [30, 'Wide (3 cm)']], 'Default (2.5 cm)')}${row('paper', 'Paper', [['A4', 'A4'], ['letter', 'US Letter']], 'Default (A4)')}
+      <div class="ly-g">${row('ttl', 'Title', [['center', 'Centred']], 'Left')}${row('hd', 'Headings', [['line', 'Line under main ones'], ['blue', 'Blue'], ['sm', 'Small']], 'Default')}${row('psp', 'Paragraph gap', [['no', 'None'], ['s', 'Small'], ['l', 'Large']], 'Default (one line)')}${row('tbl', 'Tables', [['zebra', 'Every other row in grey'], ['grid', 'Grid, all the lines']], 'Few thin lines')}${row('font', 'Font', Object.keys(FONTS).map(f => [f, f]), 'Default')}${row('pt', 'Size', [9, 10, 11, 12, 13, 14].map(x => [x, x + ' pt']), 'Default (12 pt)')}${row('spacing', 'Line spacing', [[1, 'Single'], [1.15, '1.15'], [1.5, '1.5'], [2, 'Double']], 'Default')}${row('margin', 'Margins', [[15, 'Narrow (1.5 cm)'], [20, 'Medium (2 cm)'], [25, 'Normal (2.5 cm)'], [30, 'Wide (3 cm)']], 'Default (2.5 cm)')}${row('paper', 'Paper', [['A4', 'A4'], ['letter', 'US Letter']], 'Default (A4)')}
       ${row('pnum', 'Page numbers', [['br', 'Bottom right'], ['tc', 'Top centre'], ['tr', 'Top right'], ['none', 'None']], 'Bottom centre', false)}${row('lnum', 'Line numbers', [['all', 'Every line'], ['all5', 'Every 5 lines'], ['page', 'Every line, from 1 on each page'], ['page5', 'Every 5 lines, from 1 on each page']], 'None', false)}${row('lnk', 'Links', [['plain', 'Color of the text'], ['off', 'Only the ones I add']], 'Blue', false)}${row('cap', 'Captions', [['band', 'Small, on a grey band'], ['text', 'As the text']], 'Small and grey')}${row('gap', 'Figure/table gap', [['no', 'None added'], ['l', 'Large'], ['xl', 'Very large']], 'Default (a bit more)')}</div>
       <label class="ly-c"><input type="checkbox" data-ly="ptot" ${L0.ptot ? 'checked' : ''}><span>Total next to the page number (1 / 12)</span></label>
       <label class="ly-c" ${hasTabs(D.R) ? '' : 'hidden'}><input type="checkbox" data-ly="ptab" ${L0.ptab ? 'checked' : ''}><span>Page numbers from 1 in each tab</span></label>
       <label class="ly-c"><input type="checkbox" data-ly="align" ${L0.align ? 'checked' : ''}><span>Justified text</span></label>
       <label class="ly-c"><input type="checkbox" data-ly="indent" ${L0.indent ? 'checked' : ''}><span>Indent the first line of paragraphs</span></label>
-      <p class="muted small">${isGrant() ? 'In the funder’s page format, only the numbers, justified text and the indent count: the rest is set by the funder.' : 'Size, margins, paper and numbers show in Preview, Word and PDF.'}</p>`, {keep: true, dialog: true});
+      <p class="muted small">${isGrant() ? 'In the funder’s page format, only the numbers, justified text and the indent count: the rest is set by the funder.' : 'Title, headings, tables, paragraph gap, size, margins, paper and numbers show in Preview, Word and PDF.'}</p>`, {keep: true, dialog: true});
     if (!pop) return;
     pop.addEventListener('change', e => {
       if (!e.target.dataset.ly) return; const lay = {};

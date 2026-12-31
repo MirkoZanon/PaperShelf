@@ -2082,7 +2082,7 @@ button:empty > .ei { margin-right: 0; }
 .dx-legend span { display: inline-flex; align-items: center; gap: 6px; } .dx-legend i { width: 11px; height: 11px; border-radius: 3px; }
 .dx-viewbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 12px; margin: -6px -10px 16px; background: var(--accent-soft); border-radius: 10px; font-size: 13px; }
 .dx-viewbar .i { width: 15px; height: 15px; vertical-align: -2px; }
-.dx-prev { font: calc(16px * var(--dx-z, 1))/1.7 var(--dx-font, Georgia, "Iowan Old Style", serif); max-width: 70ch; } .dx-prev h1 { font-size: calc(28px * var(--dx-z, 1)); line-height: 1.25; margin: 0 0 .6em; } .dx-prev h2 { font-size: calc(21px * var(--dx-z, 1)); margin: 1.4em 0 .4em; } .dx-prev h3 { font-size: calc(17px * var(--dx-z, 1)); } .dx-prev h6 { font-size: .83em; margin: 1.67em 0; }
+.dx-prev { font: calc(16px * var(--dx-z, 1))/1.7 var(--dx-font, Georgia, "Iowan Old Style", serif); max-width: 70ch; } /* its headings, tables, code: PAGE_LOOK in docs.js */
 .dx-prev p, .dx-prev li { white-space: pre-wrap; tab-size: 3em; } .dx-src, .dx-mirror, .dx-tawrap .dx-text { tab-size: 3em !important; }      /* a tab as wide as in Word */ .dx-ind { display: inline-block; white-space: pre; text-indent: 0; } .dx-empty + * { margin-top: 0 !important; }      /* spaces and empty lines as typed */
 .dx-prev blockquote { margin: 1em 0; padding-left: 14px; border-left: 3px solid var(--border); color: var(--muted); } .dx-refs { padding-left: 1.4em; font-size: calc(14px * var(--dx-z, 1)); } .dx-refs li { margin: .35em 0; }
 /* side panel */
