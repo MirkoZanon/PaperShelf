@@ -900,7 +900,7 @@ def _spans(line: str, merge: bool = True) -> list:
 
 _NOTED = re.compile(r"^\s*(?:Notes?|Nota|Note alla tabella)\s*[.:](?=\s|$)", re.I)          # links.js: NOTED
 _MERGED = re.compile(r"(?<=\|) *\{[<^]\} *(?=\|)")          # a cell that is one with the one on its left or above it: empty where a table cannot do it
-_FORM = re.compile(r"\{=(sum|row)\}")
+_FORM = re.compile(r"\{=(sum|row|\d{1,2}(?:\.\d{1,2})?%)\}")
 _IN = re.compile(r"\*\*|~~|==(?:\{\w+\})?|</?[a-z]+>|\{[^{}\n]*\}|\^\[[^\]\n]*\]|[\ue040-\ue05f\u2060]|(?<!\w)\*|\*(?!\w)")
 _THIN = "'\u2019\u00a0\u202f "
 
@@ -912,7 +912,7 @@ def _num(c: str):
     return m and (s[:m.start(2)] if m.group(1) else "", m.group(2), m.group(3))
 
 
-def tbl_sum(cells: list) -> str:
+def tbl_sum(cells: list, by: str = "1") -> str:
     """The sum of some cells, written as their numbers are (notes.js: tblSum)."""
     L = [x for x in map(_num, cells) if x]
     if not L:
@@ -932,7 +932,7 @@ def tbl_sum(cells: list) -> str:
     else:
         m = re.search(rf"\d([{_THIN}])\d", "|".join(N))
         sep = m.group(1) if m else ""
-    from decimal import Decimal, InvalidOperation
+    from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
     places, t = 0, Decimal(0)
     for n in N:
         s = re.sub(f"[{_THIN}]", "", n).replace("," if dec == "." else ".", "").replace(dec, ".", 1).replace("\u2212", "-")
@@ -941,6 +941,9 @@ def tbl_sum(cells: list) -> str:
             t += Decimal(s)
         except InvalidOperation:
             pass
+    t *= Decimal(by)
+    if by != "1":
+        t = t.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
     a, _p, b = f"{abs(t):.{places}f}".partition(".")
     g = re.sub(r"\B(?=(?:\d{3})+$)", lambda _m: sep, a) if sep and len(a) > 3 else a
 
@@ -951,7 +954,7 @@ def tbl_sum(cells: list) -> str:
 
 
 def tbl_sums(text: str) -> str:
-    """The totals of the tables in their place: {=sum} is the sum of the numbers over a cell, {=row} of those on its left, not the first column (notes.js: tblSums)."""
+    """The totals of the tables in their place: {=sum} is the sum of the numbers over a cell, {=row} of those on its left, not the first column, {=25%} that part of the numbers over it (notes.js: tblSums)."""
     if "{=" not in (text or ""):
         return text
     L, i, code = text.split("\n"), 0, False
@@ -971,16 +974,24 @@ def tbl_sums(text: str) -> str:
         if any(_FORM.search(L[k]) for k in at):
             src = [re.split(r"(?<!\\)\|", re.sub(r"(?<!\\)\|\s*$", "", re.sub(r"^\s*\|", "", L[k]))) for k in at]
             R = [r[:] for r in src]
-            has = lambda c, k: bool((m := _FORM.search(c)) and m.group(1) == k)
+            has = lambda c, k: bool((m := _FORM.search(c)) and (m.group(1) == k or (k == "%" and m.group(1).endswith("%"))))
 
             def row(n):
                 for c, x in enumerate(src[n]):
                     if has(x, "row"):
                         v = tbl_sum([R[n][q] for q in range(1, c) if not has(src[n][q], "row")])
                         R[n][c] = _FORM.sub(lambda _m: v, x, count=1)
-            sums = [any(has(c, "sum") for c in r) for r in src]
+            kind = [2 if any(has(c, "sum") for c in r) else 1 if any(has(c, "%") for c in r) else 0 for r in src]
             for n in range(len(src)):
-                if not sums[n]:
+                if kind[n] == 0:
+                    row(n)
+            for n, r in enumerate(src):
+                for c, x in enumerate(r):
+                    if has(x, "%"):
+                        v = tbl_sum([R[q][c] for q in range(head, n) if c < len(src[q]) and not has(src[q][c], "sum") and not has(src[q][c], "%")], f"{float(_FORM.search(x).group(1)[:-1]) / 100:.4f}")
+                        R[n][c] = _FORM.sub(lambda _m: v, x, count=1)
+            for n in range(len(src)):
+                if kind[n] == 1:
                     row(n)
             for n, r in enumerate(src):
                 for c, x in enumerate(r):
@@ -988,7 +999,7 @@ def tbl_sums(text: str) -> str:
                         v = tbl_sum([R[q][c] for q in range(head, n) if c < len(src[q]) and not has(src[q][c], "sum")])
                         R[n][c] = _FORM.sub(lambda _m: v, x, count=1)
             for n in range(len(src)):
-                if sums[n]:
+                if kind[n] == 2:
                     row(n)
             for k, r in zip(at, R):
                 if _FORM.search(L[k]):

@@ -218,7 +218,7 @@ const Rich = (() => {
       });
       if (k.w === 'br') return new Item('br', () => document.createElement('br'));
       if (k.w === 'refs') return new Item('refs', view => { const e = el('div', 'dx-r-refs', ''); opts.refs?.(e); if (window.ResizeObserver) new ResizeObserver(() => view.requestMeasure()).observe(e); return e; }, true);      // the bibliography: docs.js fills it
-      if (k.w === 'sum') return new Item('sum' + k.v, () => { const e = el('span', 'dx-r-sum', k.v); e.title = k.form === 'sum' ? 'The sum of the numbers above' : 'The sum of the numbers on the left'; return e; });
+      if (k.w === 'sum') return new Item('sum' + k.v, () => { const e = el('span', 'dx-r-sum', k.v); e.title = k.form === 'sum' ? 'The sum of the numbers above' : k.form.endsWith('%') ? `${k.form} of the numbers above` : 'The sum of the numbers on the left'; return e; });
       if (k.w === 'ix') return new Item('ix' + k.ix + k.n + '|' + k.off, view => { const e = el('div', 'dx-r-refs dx-r-ix', ''); e.dataset.ix = k.ix; e.dataset.n = k.n; e.dataset.off = k.off; opts.refs?.(e); if (window.ResizeObserver) new ResizeObserver(() => view.requestMeasure()).observe(e); return e; }, true);      // the contents, the lists of figures and tables: docs.js too
       if (k.w === 'bx') return new Item('bx', () => el('span', 'dx-r-bxe', ''));
       if (k.w === 'pb') return new Item('pb', () => el('span', 'dx-r-pb', 'Page break'));

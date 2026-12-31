@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.77 – 2026-12-31
+- **Tables for a proposal**: **Insert ▸ Tables for a proposal…** Tick what you need: time plan (Gantt), list and description of the work packages, deliverables, milestones, risks, person-months, budget. Say how many work packages, months, years and partners, and they arrive ready to fill in, with their captions already numbered. Totals and indirect costs are calculated by themselves.
+- In any table, a cell with `{=25%}` is 25% of the numbers above it.
+
 ## 4.76 – 2026-12-31
 - **Merged cells** anywhere in a table: click a cell, then **Merge →** or **Merge ↓**; **Split** makes them single again. Merged cells pasted from Word or the web stay merged.
 - **Totals**: **Σ** in the bar of a table writes the sum of the numbers above, and **Table ▸ Total of the row** the sum of those on the left. They follow every change, and keep the units and the way the numbers are written (€, 1,200.50 or 1.200,50).

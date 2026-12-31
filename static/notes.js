@@ -26,30 +26,30 @@ const Notes = (() => {
   const COL_MIN = 4, ROW_MIN = 16;
   const tblCols = l => { if (!/^\|(?:(?: {3})?:?-{2,}:? {2}\|)+\s*$/.test(l)) return null; const w = l.trim().slice(1, -1).split('|').map(c => c.trim().length); return w.some(x => x < COL_MIN) || w.reduce((a, b) => a + b, 0) > 100 ? null : w; };
   /* what a table can do besides its text (the same rules are in docexport.py): a cell with only {<} is one with the cell on its left, with only {^} one with the cell above it; {=sum} is the
-     sum of the numbers over it, {=row} of those on its left (not the first column, where the names are). A column whose dashes begin with three spaces and end with a colon has its numbers
+     sum of the numbers over it, {=row} of those on its left (not the first column, where the names are), {=25%} that part of the numbers over it. A column whose dashes begin with three spaces and end with a colon has its numbers
      lined up on the decimal point: older versions put it on the right. */
   const tblDec = c => /^ {3}-+:\s*$/.test(c), MARKS_IN = /\*\*|~~|==(?:\{\w+\})?|<\/?[a-z]+>|&lt;\/?[a-z]+&gt;|\{[^{}\n]*\}|\^\[[^\]\n]*\]|[\ue040-\ue05f\u2060]|(?<!\w)\*|\*(?!\w)/g;
   function tblNum(c) {      // "€ 1,200.50" -> {pre, n (its digits), post}, or null
     const m = /^([^\d+\-\u2212]{0,5}?)\s*([+\-\u2212]?\d(?:[\d.,'\u2019\u00a0\u202f ]*\d)?)(\s*[^\d]{0,8})$/.exec(c.replace(MARKS_IN, '').trim()); return m && {pre: m[1] ? c.replace(MARKS_IN, '').trim().slice(0, c.replace(MARKS_IN, '').trim().indexOf(m[2])) : '', n: m[2], post: m[3]};
   }
-  function tblSum(list) {      // the sum, written as the numbers are
+  function tblSum(list, by = 1) {      // the sum, written as the numbers are
     const L = list.map(tblNum).filter(Boolean); if (!L.length) return '0';
     const dots = L.map(x => x.n).filter(n => n.includes('.') && !n.includes(',')), commas = L.map(x => x.n).filter(n => n.includes(',') && !n.includes('.')), both = L.map(x => x.n).find(n => n.includes(',') && n.includes('.'));
     const thou = (A, c) => A.length > 0 && A.every(n => new RegExp(`^[+\\-\u2212]?[1-9]\\d{0,2}(?:\\${c}\\d{3})+$`).test(n)); let dec, sep = '';
     if (both) dec = both.lastIndexOf('.') > both.lastIndexOf(',') ? '.' : ','; else if (dots.length && commas.length) dec = thou(dots, '.') && !thou(commas, ',') ? ',' : '.'; else dec = commas.length ? (thou(commas, ',') ? '.' : ',') : thou(dots, '.') ? ',' : '.';
     if (both || (dec === '.' && commas.length) || (dec === ',' && dots.length)) sep = dec === '.' ? ',' : '.'; else sep = (/\d(['\u2019\u00a0\u202f ])\d/.exec(L.map(x => x.n).join('|')) || [])[1] || '';
-    let places = 0, t = 0; for (const x of L) { const s = x.n.replace(/['\u2019\u00a0\u202f ]/g, '').split(dec === '.' ? ',' : '.').join('').replace(dec, '.').replace('\u2212', '-'); places = Math.max(places, (s.split('.')[1] || '').length); t += +s || 0; }
+    let places = 0, t = 0; for (const x of L) { const s = x.n.replace(/['\u2019\u00a0\u202f ]/g, '').split(dec === '.' ? ',' : '.').join('').replace(dec, '.').replace('\u2212', '-'); places = Math.max(places, (s.split('.')[1] || '').length); t += +s || 0; } if (by !== 1) t = Math.round(t * by * 10 ** places * (1 + 1e-12)) / 10 ** places;
     const [a, b] = Math.abs(t).toFixed(places).split('.'), g = sep && a.length > 3 ? a.replace(/\B(?=(?:\d{3})+$)/g, sep) : a, one = k => { const v = L.map(x => x[k]).filter(x => x.trim()); return v.length && v.every(x => x === v[0]) ? v[0] : ''; };
     return one('pre') + (t < 0 && +t.toFixed(places) ? '\u2212' : '') + g + (b ? dec + b : '') + one('post');
   }
-  const FORM = /\{=(sum|row)\}/, isUp = c => c.trim() === '{^}', isLeft = c => /^\{(?:<|&lt;)\}$/.test(c.trim());
+  const FORM = /\{=(sum|row|\d{1,2}(?:\.\d{1,2})?%)\}/, isUp = c => c.trim() === '{^}', isLeft = c => /^\{(?:<|&lt;)\}$/.test(c.trim());
   // rows: the cells as they are written, without the line of dashes; head: how many are header rows. -> the same with the sums in their place
   function tblSums(rows, head) {
-    if (!rows.some(r => r.some(c => FORM.test(c)))) return rows; const R = rows.map(r => r.slice()), has = (c, k) => FORM.exec(c)?.[1] === k, put = (i, j, v) => { R[i][j] = R[i][j].replace(FORM, () => v); };
-    const row = i => rows[i].forEach((c, j) => { if (has(c, 'row')) put(i, j, tblSum(R[i].slice(1, j).filter((x, k) => !has(rows[i][k + 1], 'row')))); }), sums = i => rows[i].some(c => has(c, 'sum'));
-    rows.forEach((_, i) => { if (!sums(i)) row(i); });
-    rows.forEach((r, i) => r.forEach((c, j) => { if (has(c, 'sum')) put(i, j, tblSum(R.slice(head, i).map((q, k) => has(rows[head + k][j] || '', 'sum') ? '' : q[j] || ''))); }));
-    rows.forEach((_, i) => { if (sums(i)) row(i); }); return R;
+    if (!rows.some(r => r.some(c => FORM.test(c)))) return rows; const R = rows.map(r => r.slice()), has = (c, k) => { const f = FORM.exec(c)?.[1]; return !!f && (f.endsWith('%') ? '%' : f) === k; }, over = (i, j, no) => R.slice(head, i).map((q, k) => no.some(z => has(rows[head + k][j] || '', z)) ? '' : q[j] || ''), put = (i, j, v) => { R[i][j] = R[i][j].replace(FORM, () => v); };
+    const row = i => rows[i].forEach((c, j) => { if (has(c, 'row')) put(i, j, tblSum(R[i].slice(1, j).filter((x, k) => !has(rows[i][k + 1], 'row')))); }), kind = i => rows[i].some(c => has(c, 'sum')) ? 2 : rows[i].some(c => has(c, '%')) ? 1 : 0;
+    const rowsOf = k => rows.forEach((_, i) => { if (kind(i) === k) row(i); });
+    rowsOf(0); rows.forEach((r, i) => r.forEach((c, j) => { if (has(c, '%')) put(i, j, tblSum(over(i, j, ['sum', '%']), parseFloat(FORM.exec(c)[1]) / 100)); }));
+    rowsOf(1); rows.forEach((r, i) => r.forEach((c, j) => { if (has(c, 'sum')) put(i, j, tblSum(over(i, j, ['sum']))); })); rowsOf(2); return R;
   }
   // what follows the units in the numbers of a column, and what each one lacks to be as long as the longest: the numbers are then on the right, one under the other
   const tblTail = t => { const m = /\d[\d.,]*/.exec(t = t.trim()); if (!m) return ''; const n = m[0].replace(/[.,]+$/, ''), d = n.lastIndexOf('.'), c = n.lastIndexOf(','), k = d >= 0 && d > c ? d : c >= 0 && !/^[1-9]\d{0,2}(?:,\d{3})+$/.test(n) ? c : -1; return t.slice(m.index + (k >= 0 ? k : n.length)); };
