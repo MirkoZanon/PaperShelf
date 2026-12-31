@@ -94,7 +94,10 @@ const Links = (() => {
         const rest = text.slice(m[0].length), key = keyOf(m[1], m[2], m[3]);
         const sure = H || m[5] || !rest.trim(), by = img || isShow(near(e, 'previousElementSibling')) || isShow(near(e, 'nextElementSibling')), up = /^[^\p{Ll}]/u.test(rest);
         if (key && !seen.has(key) && (sure || (by && up))) {
-          seen.add(key); const x = {id: give(e, key), label: text.slice(0, m[0].length).replace(/[\s.:|)\u2013\u2014\-]+$/, '').trim(), text: cut(firstSentence(rest))}; e.classList.add('dx-cap'); if (!H) { const u = isShow(near(e, 'previousElementSibling')), o = isShow(near(e, 'nextElementSibling')); if (u || o) e.classList.add(u && !(o && key.startsWith('tab-')) ? 'cu' : 'co'); }
+          seen.add(key); const x = {id: give(e, key), label: text.slice(0, m[0].length).replace(/[\s.:|)\u2013\u2014\-]+$/, '').trim(), text: cut(firstSentence(rest))}; e.classList.add('dx-cap'); if (!H) { const u = isShow(near(e, 'previousElementSibling')), o = isShow(near(e, 'nextElementSibling')); if (u || o) {      // its look and its place come from its picture or table
+            const up = u && !(o && key.startsWith('tab-')), z = near(e, up ? 'previousElementSibling' : 'nextElementSibling'), al = /\bal-(center|right)\b/.exec(z.className)?.[0], pc = z.matches('p') ? parseFloat(z.querySelector('.dx-img')?.style.width) : 0;
+            e.classList.add(up ? 'cu' : 'co'); z.classList.add(up ? 'dx-capd' : 'dx-capo'); if (al && !/\bal-/.test(e.className)) e.classList.add(al); if (pc && pc < 100) e.style.maxWidth = Math.max(45, pc) + '%';
+          } }
           (I[key.split('-')[0]]?.push ? I[key.split('-')[0]] : I.other).push(x);
           if (!H) continue;
         } else if (!H) continue;
@@ -135,8 +138,14 @@ const Links = (() => {
   const fill = (html, pages) => html.replace(/(<span class="n" data-p="([^"]*)">)[^<]*/g, (all, a, id) => pages && pages[id.replace(/&amp;/g, '&')] ? a + pages[id.replace(/&amp;/g, '&')] : a);
   // web addresses and DOIs in a reference (already escaped)
   const urls = h => h.replace(/https?:\/\/[^\s<]+[^\s<.,;:)\]]|(?<![\w/])doi:\s?(10\.\d{4,9}\/[^\s<]+[^\s<.,;:)\]])/gi, (u, d) => `<a class="dx-xu" href="${d ? 'https://doi.org/' + d : u}" target="_blank" rel="noopener">${u}</a>`);
-  const CSS = `.dx-cap.cu{break-before:avoid} .dx-cap.co{break-after:avoid} .dx-xr,.dx-xu,.dx-ixe{text-decoration:none} .dx-ix{margin:0 0 1.2em} .dx-ix.none{display:none} .dx-ixh{font-weight:bold;font-size:1.25em;margin:0 0 .5em;break-after:avoid}
+  // the look of a caption: as `cap` of the layout says (nothing: smaller and grey; band: on a grey band; text: as the text)
+  const CAP_CSS = `.dx-prev .dx-cap.cu{break-before:avoid;margin:0 0 1.5em} .dx-prev .dx-cap.co{break-after:avoid;margin:0 0 .4em} .dx-prev .dx-cap.cu,.dx-prev .dx-cap.co{text-indent:0;box-sizing:border-box} .dx-prev .dx-cap.al-center{margin-left:auto;margin-right:auto;text-align:center} .dx-prev .dx-cap.al-right{margin-left:auto;text-align:right}
+.dx-prev p.dx-capd{margin-bottom:.4em} .dx-prev p.dx-capd .dx-img{margin-bottom:0} .dx-prev .dx-tbl.dx-capd{margin-bottom:.4em} .dx-prev .dx-tbl.dx-capo,.dx-prev .dx-tbl.dx-capo table{margin-top:0} .dx-prev .dx-tbl.dx-capo{margin-bottom:1.5em}
+.dx-prev:not(.cap-text) .dx-cap.cu,.dx-prev:not(.cap-text) .dx-cap.co{font-size:.87em;line-height:1.45;color:var(--dx-capc,#50555b)} .dx-prev.lay-just .dx-cap.cu:not([class*="al-"]),.dx-prev.lay-just .dx-cap.co:not([class*="al-"]){text-align:left}
+.dx-prev.cap-band .dx-cap.cu,.dx-prev.cap-band .dx-cap.co{background:var(--dx-capb,#eef1f3);padding:.45em .7em;-webkit-print-color-adjust:exact;print-color-adjust:exact}`;
+  const CSS = CAP_CSS + ` .dx-xr,.dx-xu,.dx-ixe{text-decoration:none} .dx-ix{margin:0 0 1.2em} .dx-ix.none{display:none} .dx-ixh{font-weight:bold;font-size:1.25em;margin:0 0 .5em;break-after:avoid}
 .dx-prev a.dx-ixe{color:inherit} .dx-ixe{display:flex;align-items:baseline;margin:.28em 0;text-indent:0;text-align:left;break-inside:avoid} .dx-ixe .t{flex:0 1 auto;min-width:0} .dx-ixe .t b{font-weight:bold} .dx-ixe .d{flex:1 1 1.5em;min-width:1.5em;margin:0 .4em;border-bottom:1.5px dotted #999} .dx-ixe .n{flex:none;min-width:1.7em;text-align:right}
 .dx-ixe.l1{padding-left:1.4em} .dx-ixe.l2{padding-left:2.8em} .dx-ixe.l3{padding-left:4.2em} .dx-ixe.l4{padding-left:5.6em}`;
+  if (typeof document !== 'undefined') { const st = document.createElement('style'); st.textContent = CAP_CSS; document.head.appendChild(st); }      // for Preview without pages
   return {ID, IX_SRC, IX_NAME, offTabs, offText, list, capOf, named, typing, apply, fill, urls, CSS, slug};
 })();

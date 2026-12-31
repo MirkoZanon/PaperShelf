@@ -212,7 +212,7 @@ def clean_layout(raw) -> dict:
         out["indent"] = True
     if raw.get("font") in LAY_FONTS:
         out["font"] = raw["font"]
-    for k, ok in (("paper", ("A4", "letter")), ("pnum", ("br", "tc", "tr", "none")), ("lnum", ("all", "all5", "page", "page5")), ("lnk", ("plain", "off"))):      # paper, where the page numbers go (nothing: bottom centre), line numbers, the links (nothing: blue; plain: as the text; off: only the ones made by hand)
+    for k, ok in (("paper", ("A4", "letter")), ("pnum", ("br", "tc", "tr", "none")), ("lnum", ("all", "all5", "page", "page5")), ("lnk", ("plain", "off")), ("cap", ("band", "text"))):      # paper, where the page numbers go (nothing: bottom centre), line numbers, the links (nothing: blue; plain: as the text; off: only the ones made by hand)
         if raw.get(k) in ok:
             out[k] = raw[k]
     if raw.get("ptot") is True:      # the total next to the page number
@@ -943,7 +943,8 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         inner, body[at:], box = body[at:], [], None
         xml = _box(spec, inner, twips)
         body.append(_break_before(xml) if new_page is True else xml)
-    stay = []          # the captions next to a picture or a table: (place in body, whether it comes after them)
+    stay = []          # the captions next to a picture or a table: (place in body, whether it is of a table)
+    pics = {}          # place in body of a picture: its width, in % of the text
 
     def marked(k, at):          # line k, written as body[at]: a heading or a caption that something can go to
         if k in ix["own"]:
@@ -951,28 +952,35 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         elif k in ix["at"] and body[at].startswith("<w:p>"):
             body[at] = _bookmark(body[at], _W["marks"][ix["at"][k]], 100000 + at)
             if re.match(r"(fig|tab|scheme|box|video|audio|data)-", ix["at"][k]) and "<w:drawing>" not in body[at]:          # a caption stays on the page of its picture or table
-                near = next((l for l in lines[k + 1:] if l.strip()), "")
                 if not box:
-                    stay.append((at, near.lstrip().startswith("|") or bool(IMG_RE.match(near))))
+                    stay.append((at, ix["at"][k].startswith("tab-")))
 
-    def together():          # nothing between a caption and its picture or table goes to another page, the empty lines too
-        keep = lambda x: x if "<w:keepNext/>" in x else "<w:p><w:pPr><w:keepNext/></w:pPr></w:p>" if x == "<w:p/>" else re.sub(r"^<w:p>(?:(<w:pPr>(?:<w:pStyle [^>]*/>)?))?", lambda m: m.group(0) + "<w:keepNext/>" if m.group(1) else "<w:p><w:pPr><w:keepNext/></w:pPr>", x, count=1)
+    def together():          # a caption has its own look and is right next to its picture or table, on the same page
         void = lambda x: x.startswith("<w:p") and "<w:t" not in x and "<w:drawing>" not in x and "<w:br" not in x
-        for at, down in stay:
-            j = at - 1
-            while j >= 0 and void(body[j]):
-                j -= 1
-            if j >= 0 and body[j].startswith("<w:p>") and "<w:drawing>" in body[j]:
-                rng = range(j, at)
-            elif down:
-                j = at + 1
-                while j < len(body) and void(body[j]):
-                    j += 1
-                rng = range(at, j) if j < len(body) else ()
-            else:
+        shown = lambda j: 0 <= j < len(body) and (body[j].startswith("<w:tbl>") or (body[j].startswith("<w:p>") and "<w:drawing>" in body[j]))
+
+        def look(at, d):
+            j = at + d
+            while 0 <= j < len(body) and void(body[j]):
+                j += d
+            return j if shown(j) else None
+        for at, tab in reversed(stay):
+            up, down = look(at, -1), look(at, 1)
+            j = down if down is not None and (tab or up is None) else up
+            if j is None:
                 continue
-            for k in rng:
-                body[k] = keep(body[k])
+            old = re.match(r"^<w:p>(?:<w:pPr>(.*?)</w:pPr>)?", body[at])
+            jc = re.search(r"<w:jc [^>]*/>", old.group(1) or "") or re.search(r"^<w:p><w:pPr>.*?(<w:jc [^>]*/>)", body[j])
+            jc = (jc.group(1) if jc.lastindex else jc.group(0)) if jc else ""
+            ind, pc = "", pics.get(j)
+            if pc and pc < 100:          # as wide as its picture
+                free = (room - (2 * BOX_PAD * 635 if box else 0)) // 635 * (100 - max(45, pc)) // 100
+                ind = f'<w:ind w:left="{free // 2}" w:right="{free // 2}"/>' if '"center"' in jc else f'<w:ind w:left="{free}"/>' if '"right"' in jc else f'<w:ind w:right="{free}"/>'
+            brk_ = "<w:pageBreakBefore/>" if "<w:pageBreakBefore/>" in (old.group(1) or "") else ""
+            body[at] = f'<w:p><w:pPr><w:pStyle w:val="Caption"/>{"<w:keepNext/>" if j > at else ""}{brk_}{ind}{jc}</w:pPr>' + body[at][old.end():]
+            if j < at and body[j].startswith("<w:p>"):
+                body[j] = re.sub(r"^<w:p>(<w:pPr>)?", lambda m: "<w:p><w:pPr><w:keepNext/>" + ("" if m.group(1) else "</w:pPr>"), body[j], count=1)
+            del body[min(at, j) + 1:max(at, j)]
     if title:
         body.append(f'<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{_runs(title)}</w:p>')
     while i < len(lines):
@@ -1060,6 +1068,8 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         if m and m.group(2) in images:
             raw = images[m.group(2)][1]
             media.append((images[m.group(2)][0], raw))
+            if wm:
+                pics[len(body)] = min(100, max(5, int(wm.group(2))))
             body.append(_picture(len(media), f"rIdImg{len(media)}", m.group(1), raw, al, min(100, max(5, int(wm.group(2)))) if wm else 0, room - (2 * BOX_PAD * 635 if box else 0)))
         elif m:
             body.append(f"<w:p>{_runs('[picture: ' + m.group(1) + ']')}</w:p>")
@@ -1115,6 +1125,10 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                  + style("Heading2", "heading 2", sz(28), True, before=220) + style("Heading3", "heading 3", sz(24), True, before=160)
                  + style("Heading4", "heading 4", hs, True, True, before=140))
               + style("Quote", "Quote", hs, italic=True, ind=567)
+              + (style("Caption", "caption", hs, after=160) if G or lay.get("cap") == "text" else          # smaller and grey, next to its picture or table; on a grey band
+                 '<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr>'
+                 + ('<w:shd w:val="clear" w:color="auto" w:fill="EEF1F3"/>' if lay.get("cap") == "band" else "")
+                 + f'<w:spacing w:before="60" w:after="{100 if lay.get("cap") == "band" else 60}"/></w:pPr><w:rPr><w:color w:val="50555B"/><w:sz w:val="{int(round(hs * .87))}"/></w:rPr></w:style>')
               + (style("IndexTitle", "Index Title", big(3) if G else sz(32), True, before=200) + "".join(
                   f'<w:style w:type="paragraph" w:styleId="{sid}"><w:name w:val="{name}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="39"/><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="{twips}"/></w:tabs>'
                   f'<w:spacing w:after="60"/><w:ind w:left="{ind}" w:right="567"/><w:jc w:val="left"/></w:pPr></w:style>'

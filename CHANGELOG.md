@@ -2,6 +2,11 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 4.62 – 2026-12-31
+- **Captions stand out from the text**: they are smaller and grey, right next to their picture or table, as wide as the picture and lined up with it, with more space before the text that follows. The same in Edit, Preview, PDF and Word (where they have Word's own *Caption* style). **Layout ▸ Captions** can put them on a light grey band, or make them like the text as before.
+- **Click a picture or a table and its tools appear over it**, like the ones for highlight and colors: caption, width and position for a picture; caption, rows, columns and alignment of the column for a table; and delete. A click on the caption opens them too. They go away when you write, with **Esc** or with a click elsewhere.
+- **Edit caption**: name, title and explanation of a caption that is already there open in the same small form, where you can also remove it. Deleting a picture or a table takes its caption away with it, and **Ctrl + Z** brings both back.
+
 ## 4.61 – 2026-12-31
 - **Links work while you write**: click a link in Edit and a small bar says where it goes, with *Go to table →*, *Change* and *Remove link*. **Ctrl + click** (⌘ on a Mac) goes there at once. *Table 1*, *Fig. 2* or *Section 3* are now colored in Edit too when they are links, and the lines of the contents can be clicked.
 - **Suggestions while you type** *Table*, *Tab*, *Figure* or *Fig*: the tables and figures of the document appear, choose one with **↓** or **Tab**. If the one you name is not there yet, you can create the table or add the picture at once, under the paragraph. Go on typing to ignore it.

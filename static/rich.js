@@ -220,7 +220,8 @@ const Rich = (() => {
       }
       const things = S.tables.length || S.toks.some(k => k.w === 'img') ? thingsOf(S, text) : [], capt = new Set(); let auto = [];
       for (const x of things) if (x.cap != null && x.cap !== x.a) {      // the caption stays close to its picture or table
-        capt.add(x.cap); all.push(Decoration.line({attributes: {class: 'dx-r-cap'}}).range(S.lines[x.cap].f)); const [a, b] = x.cap > x.b ? [x.b, x.cap] : [x.cap, x.a]; for (let i = a + 1; i < b; i++) all.push(Decoration.line({attributes: {class: 'dx-r-capg'}}).range(S.lines[i].f));
+        capt.add(x.cap); const pl = S.lines[x.a], cl = S.lines[x.cap], im = x.kind === 'fig' && S.toks.find(k => k.w === 'img' && k.f >= x.f && k.t <= x.t), pc = im ? im.pc : 0, al = !cl.al && x.kind === 'fig' && /^(center|right)$/.test(pl.al) ? pl.al : '';
+        all.push(Decoration.line({attributes: {class: `dx-r-cap ${x.kind}${al ? ' al-' + al : ''}`, ...(pc && pc < 100 ? {style: `max-width:${Math.max(45, pc)}%`} : {})}}).range(cl.f)); const [a, b] = x.cap > x.b ? [x.b, x.cap] : [x.cap, x.a]; for (let i = a + 1; i < b; i++) all.push(Decoration.line({attributes: {class: 'dx-r-capg'}}).range(S.lines[i].f));
       }
       if (opts.named) {      // "Fig. 1", "Table 2", "Section 3": links by themselves
         const mask = [...S.toks.filter(k => k.k === 'open' && /^(link|code)$/.test(k.p.s)).map(k => ({f: k.f, t: k.p.close.t})), ...S.toks, ...cut.map(([f, t]) => ({f, t}))].sort((x, y) => x.f - y.f); let q = 0;
@@ -262,10 +263,10 @@ const Rich = (() => {
       provide: f => Prec.low(EditorView.decorations.from(f))
     });
     const info = state => state.field(F);
-    const setHold = StateEffect.define(), H = StateField.define({      // {pos, side, node, keep}: keep: another place of the text that is remembered
+    const setHold = StateEffect.define(), H = StateField.define({      // {pos, side, node, keep}: to: the end of the lines it takes the place of; keep: another place of the text that is remembered
       create: () => null,
-      update(v, tr) { for (const e of tr.effects) if (e.is(setHold)) return e.value; return v && tr.docChanged ? {...v, pos: tr.changes.mapPos(v.pos, -v.side), keep: v.keep == null ? null : tr.changes.mapPos(v.keep, 1)} : v; },
-      provide: f => EditorView.decorations.from(f, v => v ? Decoration.set([Decoration.widget({widget: new Hold(v.node), block: true, side: v.side}).range(v.pos)]) : Decoration.none)
+      update(v, tr) { for (const e of tr.effects) if (e.is(setHold)) return e.value; return v && tr.docChanged ? {...v, pos: tr.changes.mapPos(v.pos, -v.side), to: v.to == null ? null : tr.changes.mapPos(v.to, -1), keep: v.keep == null ? null : tr.changes.mapPos(v.keep, 1)} : v; },
+      provide: f => EditorView.decorations.from(f, v => v ? Decoration.set([v.to != null ? Decoration.replace({widget: new Hold(v.node), block: true}).range(v.pos, v.to) : Decoration.widget({widget: new Hold(v.node), block: true, side: v.side}).range(v.pos)]) : Decoration.none)
     });
 
     /* ---- tables: the cell with a place of the text in it, and the nearest place where one can write */
@@ -744,7 +745,7 @@ const Rich = (() => {
     ta.unseen = (a, b) => { const t = info(view.state); let p = a; if (t.text[p] === '\n') p++; for (const k of t.toks) if (!k.shown && k.k !== 'atom' && k.f <= p && k.t > p) p = k.t; return p >= b; };      // only hidden marks
     /* ---- pictures and tables, their captions, what is a link by itself */
     ta.autoAt = p => info(view.state).auto.find(x => x.f <= p && p <= x.t) || null;
-    ta.things = () => { const I = info(view.state); return I.things.map(x => ({kind: x.kind, f: x.f, t: x.t, cap: x.cap == null ? null : [I.lines[x.cap].f, I.lines[x.cap].t]})); };
+    ta.things = () => { const I = info(view.state); return I.things.map(x => ({kind: x.kind, f: x.f, t: x.t, own: x.cap === x.a, cap: x.cap == null ? null : [I.lines[x.cap].f, I.lines[x.cap].t]})); };
     ta.thingRect = x => {      // where it is on the screen
       const at = p => { const n = view.domAtPos(p).node; return (n.nodeType === 1 ? n : n.parentElement)?.closest('.cm-line'); }, a = at(x.f), b = at(x.t); if (!a || !b) return null;
       const r = x.kind === 'tab' ? [a, b].map(e => e.getBoundingClientRect()) : [...a.querySelectorAll('.dx-r-img')].map(e => e.getBoundingClientRect()); if (!r.length) return null;
