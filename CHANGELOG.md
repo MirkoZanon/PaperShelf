@@ -2,6 +2,13 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.7 – 2027-01-01
+- **Insert is now three menus**, by what you want to do:
+  - **Insert**, what goes in the text: pictures, figures with panels, collages, diagrams, tables, formulas, links, footnotes, in groups with a name.
+  - **Pages**: page break, page numbers from a point on, landscape page, new tab, and a way to the margins, paper and numbers of *Layout*.
+  - **Contents**, what is made from the document: table of contents, lists of figures, tables and abbreviations, bibliography, and the numbers of figures and tables.
+- **The names of these menus stay visible in smaller windows**, also with the library open. Other names and the zoom make room first; the zoom is then in *View*.
+
 ## 5.6 – 2027-01-01
 - **A second cursor at the side of Preview, with your own page numbers**: when they are not simply 1, 2, 3 (Roman numbers, or numbers that begin again), a small ruler next to the cursor shows them as they are written on the pages: *i, ii, iii, 1, 2, 3*. A line marks where the numbers begin again. Click a number to go to that page, or drag. The cursor at the edge still counts all the pages (*9 / 20*).
 
