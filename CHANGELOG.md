@@ -2,8 +2,15 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
-## 5.13 – 2027-01-01
+## 5.14 – 2027-01-01
 - **Size and width of the contents and of the other lists**: the box of each list (contents, figures, tables, abbreviations) has two new choices. **Text** makes its text smaller or larger, **Width** lets it take only a part of the page, and then **Position** puts it at the left, in the centre or at the right. Each list has its own, and Edit, Preview, PDF and Word follow.
+
+## 5.13 – 2027-01-01
+- **Select a whole table at once**: click the dots at its left corner, or click the table and then **Select all**. The styles open right there: size, bold, colors and the rest change all the text of the table together. The font and the size in the toolbar work too.
+- **From the keyboard**: ⌘/Ctrl+A with the cursor in a table selects the table; press it again for the whole document. It is also in the *Table* menu.
+- With the whole table selected, the alignment buttons change all its columns.
+- The tools of a table (caption, width, rows, columns) still open with a click on the table.
+- Fixed: a cell with a total showed the marks of its size or its bold next to the number. Styling or emptying several cells no longer undoes merged cells.
 
 ## 5.12 – 2027-01-01
 - **Fixed: References missing from the contents** when *Show tab names* is off and the title of the bibliography is the name of its tab. It is now listed like the main headings, with its link and page number, in Edit, Preview, PDF and Word. A title of your own over the bibliography is listed once, as before.
