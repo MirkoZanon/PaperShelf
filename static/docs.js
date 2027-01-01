@@ -65,7 +65,7 @@ const Docs = (() => {
      line is the first tab. The editor shows one tab at a time: R.F is the whole text, R.B the tab on screen (the same
      fields as build(), with the offsets of the tab). */
   const AL_MARK = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
-  const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\})?|\{(?:left|center|right|justify)\})|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%[^{}\n]{0,60}\}|()\{panels:[\w %]+\}|^()<!-- (?:page break|page numbers: [1iI](?: from \d{1,5})?|references|(?:contents(?: [1-4])?|list of (?:figures|tables|abbreviations))(?: without: [^\n>]+)?|box: [\w ]+|\/box|\/?landscape) -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
+  const MARKS_G = /^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\})?|\{(?:left|center|right|justify)\})|(?<=\(img:[0-9a-f]{16}\))()\{\d{1,3}%[^{}\n]{0,60}\}|()\{panels:[\w %]+\}|^()<!-- (?:page break|page numbers: [1iI](?: from \d{1,5})?|references|(?:contents(?: [1-4])?|list of (?:figures|tables|abbreviations))(?: (?:without|size|width): [^\n>]+)?|box: [\w ]+|\/box|\/?landscape) -->[ \t]*$/gm, MARK_RE = new RegExp(MARKS_G.source, 'm');
   const noMarks = t => String(t || '').replace(MARKS_G, '$1');
   const ALIGNS = [['left', 'Align left'], ['center', 'Centre'], ['right', 'Align right'], ['justify', 'Justify: both margins straight']];
   const svgI = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -1534,12 +1534,15 @@ const Docs = (() => {
     const L = [...pg.querySelectorAll('.dx-r-ix')]; if (!L.length || !D.R) return; previewHtml(D.R.B, '', {all: true, heads: tabHeads()}); const I = D.linkIx, W = D.can && D.mode === 'write', N = D.ixN?.id === D.id ? D.ixN.N : {};
     const own = [...D.R.B.text.matchAll(IX_G)].map(m => /(?:^|\n)#{1,6}[ \t]+[^\n]*\n\s*$/.test(D.R.B.text.slice(0, m.index)));
     L.forEach((e, i) => {
-      const k = e.dataset.ix, n = +e.dataset.n || 3, off = Links.offTabs(e.dataset.off), X = Links.list(I, k, n, e.dataset.off), what = k === 'list of figures' ? ['figure', 'under it', 'Figure 1. Its title'] : ['table', 'above it', 'Table 1. Its title'], T = W && hasTabs(D.R) ? D.R.tabs : [];
+      const k = e.dataset.ix, n = +e.dataset.n || 3, off = Links.offTabs(e.dataset.off), X = Links.list(I, k, n, e.dataset.off), what = k === 'list of figures' ? ['figure', 'under it', 'Figure 1. Its title'] : ['table', 'above it', 'Table 1. Its title'], T = W && hasTabs(D.R) ? D.R.tabs : [], o = {size: +e.dataset.sz || 100, width: +e.dataset.wd || 100, pos: e.dataset.ps};
+      const pick = (key, label, vals, v, tip) => `<label class="small" title="${tip}">${label} <select class="input" data-dx-ixo="${i}" data-k="${key}">${vals.map(([x, t]) => `<option value="${x}" ${x === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`, pct = (L, v) => [...new Set([...L, v])].sort((a, b) => a - b).map(x => [x, x + '%']);
+      const look = W ? pick('size', 'Text', pct([60, 70, 80, 90, 100, 110, 125, 150], o.size), o.size, 'The size of the text of this list') + pick('width', 'Width', pct([30, 40, 50, 60, 70, 80, 90, 100], o.width), o.width, 'How much of the width of the page this list takes') + (o.width < 100 ? pick('pos', 'Position', [['', 'Left'], ['center', 'Centre'], ['right', 'Right']], o.pos || '', 'Where it is in the page') : '') : '';
+      const wrap = x => `<div class="dx-ixl" style="${Links.ixCss(o)}">${x}</div>`;
       const none = hasTabs(D.R) && D.R.tabs.every(t => off.includes(t.name)) ? 'No tab is selected.' : k === 'contents' ? 'The headings of the document will be here (Heading 1, Heading 2… in the toolbar).' : `Nothing yet: write a caption for each ${what[0]}, in a line ${what[1]}, that begins like “${what[2]}”.`;
-      if (k === 'list of abbreviations') { const h = `<div class="dx-erh">${own[i] ? '' : `<h2>${Links.IX_NAME[k]}</h2>`}<span class="muted small">${ic('lock')}Written from the text</span></div>${I.abbr.map(x => `<div class="dx-abr"><b>${esc(x.abbr)}</b><span>${esc(x.long)}</span></div>`).join('') || '<span class="muted small">Nothing yet: explain an abbreviation the first time, like “event-related potentials (ERPs)”.</span>'}`; e.classList.add('dx-prev'); if (e._h !== h) { e.innerHTML = h; e._h = h; } return; }
-      const h = `<div class="dx-erh">${own[i] ? '' : `<h2>${Links.IX_NAME[k]}</h2>`}<span class="muted small">${ic('lock')}Written from the ${k === 'contents' ? 'headings' : 'captions'}</span>${W && k === 'contents' ? `<label class="small">Levels <select class="input" data-dx-ixn="${i}">${[1, 2, 3, 4].map(x => `<option ${x === n ? 'selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}</div>`
+      if (k === 'list of abbreviations') { const h = `<div class="dx-erh">${own[i] ? '' : `<h2>${Links.IX_NAME[k]}</h2>`}<span class="muted small">${ic('lock')}Written from the text</span>${look}</div>${I.abbr.length ? wrap(I.abbr.map(x => `<div class="dx-abr"><b>${esc(x.abbr)}</b><span>${esc(x.long)}</span></div>`).join('')) : '<span class="muted small">Nothing yet: explain an abbreviation the first time, like “event-related potentials (ERPs)”.</span>'}`; e.classList.add('dx-prev'); if (e._h !== h) { e.innerHTML = h; e._h = h; } return; }
+      const h = `<div class="dx-erh">${own[i] ? '' : `<h2>${Links.IX_NAME[k]}</h2>`}<span class="muted small">${ic('lock')}Written from the ${k === 'contents' ? 'headings' : 'captions'}</span>${W && k === 'contents' ? `<label class="small">Levels <select class="input" data-dx-ixn="${i}">${[1, 2, 3, 4].map(x => `<option ${x === n ? 'selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}${look}</div>`
         + (T.length ? `<div class="dx-ixtabs" role="group" aria-label="Tabs in this list"><span>Tabs</span>${T.map((t, j) => `<label><input type="checkbox" data-dx-ixt="${i}" data-i="${j}" ${off.includes(t.name) ? '' : 'checked'}> ${esc(tabLabel(t))}</label>`).join('')}${k === 'contents' && (off.includes(Links.NO_NAMES) || I.toc.some(x => x.tab)) ? `<label class="nm" title="The names of the tabs as entries of the list. Without them it has only the headings written in the text"><input type="checkbox" data-dx-ixh="${i}" ${off.includes(Links.NO_NAMES) ? '' : 'checked'}> Show tab names</label>` : ''}</div>` : '')
-        + (X.length ? X.map(x => `<div class="dx-ixr l${x.lvl || 0}" data-go="${esc(x.id)}" title="Go there"><span class="t">${x.label ? `<b>${esc(x.label)}.</b> ` : ''}${esc(x.text)}</span><i class="d"></i><span class="n">${N[x.id] || ''}</span></div>`).join('') : `<span class="muted small">${none}</span>`);
+        + (X.length ? wrap(X.map(x => `<div class="dx-ixr l${x.lvl || 0}" data-go="${esc(x.id)}" title="Go there"><span class="t">${x.label ? `<b>${esc(x.label)}.</b> ` : ''}${esc(x.text)}</span><i class="d"></i><span class="n">${N[x.id] || ''}</span></div>`).join('')) : `<span class="muted small">${none}</span>`);
       e.classList.add('dx-prev'); if (e._h !== h) { const f = document.activeElement, at = e.contains(f) && f.dataset.dxIxt ? f.dataset.i : null, hd = e.contains(f) && f.dataset.dxIxh != null; e.innerHTML = h; e._h = h; if (at != null) $(`[data-dx-ixt][data-i="${at}"]`, e)?.focus({preventScroll: true}); else if (hd) $('[data-dx-ixh]', e)?.focus({preventScroll: true}); }
     });
     // the page numbers: counted a moment after the last change
@@ -1548,18 +1551,18 @@ const Docs = (() => {
       try { const m = await measurePages(); if (!m || D.id !== id || !pg.isConnected) return; const N2 = ixNums(m), was = D.ixN; if (was?.id === id && JSON.stringify(was.N) === JSON.stringify(N2)) return; D.ixN = {id, N: N2}; D.pgMs = Math.max(D.pgMs || 0, m.ms); paintIx(pg); } catch (e) { /* without numbers */ }
     }, Math.min(8000, Math.max(300, (D.pgMs || 0) * 12)));
   }
-  const ixLine = (k, n, off) => `<!-- ${k}${n && +n !== 3 ? ' ' + n : ''}${Links.offText(off)} -->`;
-  // the levels and the tabs of a list, from its box in the text
+  const ixLine = (k, n, off, o) => `<!-- ${k}${n && +n !== 3 ? ' ' + n : ''}${Links.offText(off)}${Links.ixText(o)} -->`, ixOpt = m => ({size: m[4], width: m[5], pos: m[6]});      // m: a match of IX_G
+  // the levels, the tabs, the size and the width of a list, from its box in the text
   function ixChange(el) {
-    const ta = $('#dx-text', D.host), tabs = el.dataset.dxIxt, hd = el.dataset.dxIxh, m = ta && D.can && [...ta.value.matchAll(IX_G)][+(tabs ?? hd ?? el.dataset.dxIxn)]; if (!m) return;
+    const ta = $('#dx-text', D.host), tabs = el.dataset.dxIxt, hd = el.dataset.dxIxh, op = el.dataset.dxIxo, m = ta && D.can && [...ta.value.matchAll(IX_G)][+(tabs ?? hd ?? op ?? el.dataset.dxIxn)]; if (!m) return;
     let off = Links.offTabs(m[3]); if (tabs != null) { const T = D.R.tabs, name = T[+el.dataset.i]?.name; if (name == null) return; off = off.filter(x => x !== name && (x === Links.NO_NAMES || T.some(t => t.name === x))); if (!el.checked) off.push(name); }
     if (hd != null) { off = off.filter(x => x !== Links.NO_NAMES); if (!el.checked) off.push(Links.NO_NAMES); }
-    put(ta, [{at: m.index, del: m[0].length, ins: ixLine(m[1], tabs != null || hd != null ? m[2] : el.value, off)}], null); refListSoon(0);
+    put(ta, [{at: m.index, del: m[0].length, ins: ixLine(m[1], el.dataset.dxIxn != null ? el.value : m[2], off, {...ixOpt(m), ...(op != null ? {[el.dataset.k]: el.value} : {})})}], null); refListSoon(0);
   }
   // a tab has a new name, or is gone (name null): the lists that leave it out follow. -> the changes in the whole text
   function ixRenamed(from, name) {
     if (D.R.tabs.filter(t => t.name === from).length > 1) return [];
-    return [...D.R.F.text.matchAll(IX_G)].filter(m => Links.offTabs(m[3]).includes(from)).map(m => ({at: m.index, del: m[0].length, ins: ixLine(m[1], m[2], Links.offTabs(m[3]).filter(x => x !== from).concat(name == null ? [] : [name]))}));
+    return [...D.R.F.text.matchAll(IX_G)].filter(m => Links.offTabs(m[3]).includes(from)).map(m => ({at: m.index, del: m[0].length, ins: ixLine(m[1], m[2], Links.offTabs(m[3]).filter(x => x !== from).concat(name == null ? [] : [name]), ixOpt(m))}));
   }
   // the lines that place the bibliography, with the empty lines after (or before) them: what to delete to take them away
   const refsCuts = v => [...v.matchAll(REFS_G)].map(m => { let a = m.index, b = a + m[0].length; const n = /^\n{0,2}/.exec(v.slice(b))[0].length; if (n) b += n; else a -= /\n{0,2}$/.exec(v.slice(0, a))[0].length; return {at: a, del: b - a, ins: ''}; });
@@ -5447,7 +5450,7 @@ ${Links.CSS}`;
         try { await api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {title: e.target.value}}); D.R.title = e.target.value.trim() || 'Untitled document'; } catch (err) { toast(err.message, 'error'); }
       }
     });
-    host.addEventListener('change', e => { if (['dxIxn', 'dxIxt', 'dxIxh'].some(k => e.target.dataset?.[k] != null)) ixChange(e.target); });
+    host.addEventListener('change', e => { if (['dxIxn', 'dxIxt', 'dxIxh', 'dxIxo'].some(k => e.target.dataset?.[k] != null)) ixChange(e.target); });
     host.addEventListener('keydown', onKey);
     tabDrag(host);
     host.addEventListener('click', async e => {

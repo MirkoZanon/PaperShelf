@@ -1456,20 +1456,49 @@ def _at_top(lines: list, i: int) -> bool:
     return not any(l.strip() and not (k == 0 and l.startswith("# ")) and not re.fullmatch(r"_.+_", l) for k, l in enumerate(lines[:i]))
 
 
-def _index(ix: dict, m, own: bool, pages: dict | None) -> list:
-    """The contents, or the list of the figures or of the tables. pages: {id: page} as PaperShelf counts them, until Word counts its own; None: no page numbers."""
+def _ix_look(m, width: int) -> tuple:
+    """(size of the text in %, space at its left, at its right) of a list; width: that of the text, in twentieths of a point."""
+    size, w = min(200, max(50, int(m.group(4) or 100))), min(100, max(20, int(m.group(5) or 100)))
+    free = width * (100 - w) // 100
+    left = free // 2 if m.group(6) == "center" else free if m.group(6) == "right" else 0
+    return size, left, free - left
+
+
+def _ix_family(m) -> str:
+    return "TOC" if m.group(1) == "contents" else "TableofFigures"
+
+
+def _ix_sized(xml: str, size: int) -> str:
+    """The same paragraph with its text in this size (half points)."""
+    def put(m):
+        rp = m.group(1) or ""
+        k = re.search(r"<w:(?:u|bdr|shd|vertAlign)\b", rp)
+        at = k.start() if k else len(rp)
+        return f'<w:r><w:rPr>{rp[:at]}<w:sz w:val="{size}"/>{rp[at:]}</w:rPr>'
+    return re.sub(r"<w:r>(?:<w:rPr>(.*?)</w:rPr>)?", put, xml)
+
+
+def _index(ix: dict, m, own: bool, pages: dict | None, width: int = 9298, hs: int = 22, looks: dict | None = None) -> list:
+    """The contents, or the list of the figures or of the tables. pages: {id: page} as PaperShelf counts them, until Word counts its own; None: no page numbers.
+    width: that of the text here; hs: the size of the text; looks: {family: (look, width)} already in the styles of Word."""
+    look = size, left, right = _ix_look(m, width)
+    side = f'<w:ind w:left="{left}"/>' if left else ""
     if m.group(1) == "list of abbreviations":
         A = ix.get("abbr") or []
-        name = [] if own or not A else [f'<w:p><w:pPr><w:pStyle w:val="IndexTitle"/><w:keepNext/></w:pPr>{_leaf(doclinks.IX_NAME[m.group(1)], {})}</w:p>']
-        return name + [f'<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="1700"/></w:tabs><w:spacing w:after="40"/><w:ind w:left="1700" w:hanging="1700"/><w:jc w:val="left"/></w:pPr>{_leaf(a, {"b": ""})}<w:r><w:tab/></w:r>{_leaf(b, {})}</w:p>' for a, b in A]
+        name = [] if own or not A else [f'<w:p><w:pPr><w:pStyle w:val="IndexTitle"/><w:keepNext/>{side}</w:pPr>{_leaf(doclinks.IX_NAME[m.group(1)], {})}</w:p>']
+        col = 17 * size
+        sized = (lambda x: _ix_sized(x, round(hs * size / 100))) if size != 100 else (lambda x: x)
+        ind = f'<w:ind w:left="{left + col}"' + (f' w:right="{right}"' if right else "") + f' w:hanging="{col}"/>'
+        return name + [sized(f'<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="{left + col}"/></w:tabs><w:spacing w:after="40"/>{ind}<w:jc w:val="left"/></w:pPr>{_leaf(a, {"b": ""})}<w:r><w:tab/></w:r>{_leaf(b, {})}</w:p>') for a, b in A]
     E, toc = doclinks.entries(ix, m), m.group(1) == "contents"
     if not E:
         return []
     run = lambda t, b=False: _leaf(t, {"b": ""} if b else {})
     mark = lambda t: f'<w:r><w:fldChar w:fldCharType="{t}"/></w:r>'
-    out = [] if own else [f'<w:p><w:pPr><w:pStyle w:val="IndexTitle"/><w:keepNext/></w:pPr>{run(doclinks.IX_NAME[m.group(1)])}</w:p>']
+    out = [] if own else [f'<w:p><w:pPr><w:pStyle w:val="IndexTitle"/><w:keepNext/>{side}</w:pPr>{run(doclinks.IX_NAME[m.group(1)])}</w:p>']
     first, field = ix["top"], toc and (not m.group(3) or (doclinks.unquote(m.group(3)).strip() == doclinks.NO_NAMES and not ix["heads"]))          # with some tabs left out it is a list of links: Word would put all the headings again
     no_num = "" if pages is not None else " \\n"          # not inside the f-string: Python 3.10 and 3.11 don't take a backslash there
+    base, was = (looks or {}).get(_ix_family(m), ((100, 0, 0), width))
     for k, (x, lvl, label, text) in enumerate(E):
         num = "" if pages is None else "<w:r><w:tab/></w:r>" + _fld(f"PAGEREF {_W['marks'][x]} \\h", run(str(pages.get(x) or "")))
         body = f'<w:hyperlink w:anchor="{_W["marks"][x]}" w:history="1">' + (run(label + ".", True) + run(" " + text if text else "") if label else run(text)) + num + "</w:hyperlink>"
@@ -1477,7 +1506,13 @@ def _index(ix: dict, m, own: bool, pages: dict | None) -> list:
             body = mark("begin") + f'<w:r><w:instrText xml:space="preserve"> TOC \\o "{first}-{min(4, first + int(m.group(2) or 3) - 1)}" \\h \\z{no_num} </w:instrText></w:r>' + mark("separate") + body
         if field and k == len(E) - 1:
             body += mark("end")
-        out.append(f'<w:p><w:pPr><w:pStyle w:val="{f"TOC{lvl + 1}" if toc else "TableofFigures"}"/></w:pPr>{body}</w:p>')
+        here = ""
+        if (look, width) != (base, was):          # not as in the style
+            old, new = was - base[2], width - right
+            here = ((f'<w:tabs><w:tab w:val="clear" w:pos="{old}"/><w:tab w:val="right" w:leader="dot" w:pos="{new}"/></w:tabs>' if old != new else "")
+                    + f'<w:ind w:left="{left + 240 * size // 100 * lvl}" w:right="{567 + right}"/>')
+            body = _ix_sized(body, round(hs * size / 100)) if size != base[0] else body
+        out.append(f'<w:p><w:pPr><w:pStyle w:val="{f"TOC{lvl + 1}" if toc else "TableofFigures"}"/>{here}</w:pPr>{body}</w:p>')
     return out
 
 
@@ -1551,6 +1586,11 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
         inner, body[at:], box = body[at:], [], None
         xml = _box(spec, inner, twips)
         body.append(_break_before(xml) if new_page is True else xml)
+    ix_looks = {}          # the first list of each kind gives its size and its place to the style of Word: they stay when Word makes the list again
+    for l in lines:
+        im = doclinks.IX_RE.match(l)
+        if im and im.group(1) != "list of abbreviations":
+            ix_looks.setdefault(_ix_family(im), (_ix_look(im, twips), twips))
     stay = []          # the captions next to a picture or a table: (place in body, whether it is of a table)
     rooms = {}          # and the width of the text there
     pics = {}          # place in body of a picture: its width, in % of the text
@@ -1746,7 +1786,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             continue
         im = doclinks.IX_RE.match(ln)
         if im:
-            new = _index(ix, im, any(k < i and not "".join(lines[k + 1:i]).strip() for k in ix["own"]), opts.get("ixpages") or {})
+            new = _index(ix, im, any(k < i and not "".join(lines[k + 1:i]).strip() for k in ix["own"]), opts.get("ixpages") or {}, twips - (2 * BOX_PAD if box else 0), hs, ix_looks)
             if brk and new:
                 new[0], brk = _break_before(new[0]) if brk is True else new[0], False
             body, run, empty, i = body + new + ["<w:p/>"] * bool(new), False, 0, i + 1
@@ -1938,6 +1978,8 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
 
     tint = f'<w:color w:val="{LINK_COLOR}"/>' if blue else ""
 
+    ix_sz = lambda k: f'<w:rPr><w:sz w:val="{round(hs * k / 100)}"/></w:rPr>' if k != 100 else ""
+
     def style(sid, name, size, bold=False, italic=False, after=120, before=0, ind=0):
         head = sid.startswith("Heading") or sid == "IndexTitle"          # never alone at the foot of a page
         pre = ("<w:keepNext/><w:keepLines/>" if head else "") + ('<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="2" w:color="BBBBBB"/></w:pBdr>' if line_ and sid in ("Heading1", "IndexTitle") else "")
@@ -1971,9 +2013,9 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                  + f'<w:spacing w:before="60" w:after="{100 if lay.get("cap") == "band" else 60}"/></w:pPr><w:rPr><w:color w:val="50555B"/><w:sz w:val="{int(round(hs * .87))}"/></w:rPr></w:style>')
               + f'<w:style w:type="paragraph" w:styleId="TableNote"><w:name w:val="Table Note"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="60" w:after="{round(19 * hs)}"/></w:pPr><w:rPr><w:sz w:val="{int(round(hs * .83))}"/></w:rPr></w:style>'
               + (style("IndexTitle", "Index Title", big(3) if G else sz(24 if small else 31), True, before=200) + "".join(
-                  f'<w:style w:type="paragraph" w:styleId="{sid}"><w:name w:val="{name}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="39"/><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="{twips}"/></w:tabs>'
-                  f'<w:spacing w:after="60"/><w:ind w:left="{ind}" w:right="567"/><w:jc w:val="left"/></w:pPr></w:style>'
-                  for sid, name, ind in [(f"TOC{k}", f"toc {k}", 240 * (k - 1)) for k in range(1, 5)] + [("TableofFigures", "table of figures", 0)]) if has_ix else "")
+                  f'<w:style w:type="paragraph" w:styleId="{sid}"><w:name w:val="{name}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="39"/><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="{at - r}"/></w:tabs>'
+                  f'<w:spacing w:after="60"/><w:ind w:left="{le + ind * s // 100}" w:right="{567 + r}"/><w:jc w:val="left"/></w:pPr>{ix_sz(s)}</w:style>'
+                  for sid, name, ind in [(f"TOC{k}", f"toc {k}", 240 * (k - 1)) for k in range(1, 5)] + [("TableofFigures", "table of figures", 0)] for (s, le, r), at in [ix_looks.get(sid.rstrip("1234"), ((100, 0, 0), twips))]) if has_ix else "")
               + (f'<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="20" w:line="240" w:lineRule="auto"/><w:jc w:val="left"/></w:pPr><w:rPr><w:sz w:val="{int(round(hs * .84))}"/></w:rPr></w:style>'
                  '<w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"/><w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>' if fnotes else "") + "</w:styles>")
     ct = ('<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'

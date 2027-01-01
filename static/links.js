@@ -2,11 +2,11 @@
    figures and tables. Nothing is numbered or kept by hand: everything is read from the formatted text (the HTML of notes.js) each time.
    A caption is a paragraph that begins with "Figure 1.", "Table S2 –", "Supplementary Fig. 3:"… or that is next to its picture or table.
    The marks in the text: [words](#fig-2) is a link to a place of the document; a line with only <!-- contents -->, <!-- list of figures --> or
-   <!-- list of tables --> is that list (a number after "contents", from 1 to 4: how many levels; "without: Methods | Notes": the tabs that are left out; "%2atab names" among them: the names of the tabs, when they are written as headings). The same rules are in doclinks.py, for Word and Markdown. */
+   <!-- list of tables --> is that list (a number after "contents", from 1 to 4: how many levels; "without: Methods | Notes": the tabs that are left out; "%2atab names" among them: the names of the tabs, when they are written as headings; then "size: 80", the size of its text in %, and "width: 60 center", how much of the page it takes, in %, and where: at the left if it says nothing). The same rules are in doclinks.py, for Word and Markdown. */
 'use strict';
 const Links = (() => {
   const ID = 'dxl-';      // in the page an id has this before it, so it is never one of the app
-  const IX_SRC = '<!-- (contents|list of figures|list of tables|list of abbreviations)(?: ([1-4]))?(?: without: ([^\\n>]+?))? -->';
+  const IX_SRC = '<!-- (contents|list of figures|list of tables|list of abbreviations)(?: ([1-4]))?(?: without: ([^\\n>]+?))?(?: size: (\\d{2,3}))?(?: width: (\\d{2,3})(?: (center|right))?)? -->';
   const IX_NAME = {contents: 'Contents', 'list of figures': 'List of figures', 'list of tables': 'List of tables', 'list of abbreviations': 'Abbreviations'};
   const SUPP = '(?:Supplementary|Supplemental|Supplementare|Suppl\\.?|Supp\\.?|Extended[ \\u00a0]Data|Online|Appendix)';
   const KIND = {fig: 'Figures|Figure|Figura|Figs?\\.?|Figg\\.?', tab: 'Tables?|Tabelle|Tabella|Tabs?\\.', box: 'Box(?:es)?', scheme: 'Schemes?', video: 'Videos?|Movies?', audio: 'Audios?', data: 'Datasets?|Data(?:[ \\u00a0]Files?)?', note: 'Notes?', text: 'Texts?', eq: 'Equations?|Eqs?\\.', app: 'Appendix|Appendices'};
@@ -35,6 +35,9 @@ const Links = (() => {
   const offTabs = s => s ? s.split('|').map(x => { try { return decodeURIComponent(x.trim()).trim(); } catch (e) { return x.trim(); } }) : [];
   const offText = names => names.length ? ' without: ' + names.map(n => n ? n.replace(/[^\p{L}\p{N} _.\-]/gu, c => /[!'()*]/.test(c) ? '%' + c.charCodeAt(0).toString(16) : encodeURIComponent(c)) : '%20').join(' | ') : '';
   const REFS = /^(?:(?:list of |cited )?references?(?: list| cited)?|bibliograph(?:y|ies)|works cited|cited (?:works|literature)|literature(?: cited)?|riferimenti(?: bibliografici)?|bibliografia|referenze)$/;      // the titles of a bibliography
+  // the size and the width of a list: {size, width, pos} -> as they are in its mark, and as CSS
+  const ixText = o => `${+o.size && +o.size !== 100 ? ` size: ${+o.size}` : ''}${+o.width && +o.width < 100 ? ` width: ${+o.width}${/^(center|right)$/.test(o.pos) ? ' ' + o.pos : ''}` : ''}`;
+  const ixCss = o => `${+o.size ? `--ixs:${Math.min(200, Math.max(50, +o.size)) / 100};` : ''}${+o.width && +o.width < 100 ? `width:${Math.max(20, +o.width)}%;${o.pos === 'center' ? 'margin-left:auto;margin-right:auto;' : o.pos === 'right' ? 'margin-left:auto;' : ''}` : ''}`;
   const NO_NAMES = '*tab names';      // among the tabs left out: the names of the tabs themselves, only the headings written in the text stay (and the name that is the title of the bibliography: x.refs)
   // the entries of a list: n: how many levels (contents), off: the tabs left out. The first level is that of the headings that are in it
   function list(I, k, n, off) {
@@ -233,7 +236,7 @@ const Links = (() => {
   // web addresses and DOIs in a reference (already escaped)
   const urls = h => h.replace(/https?:\/\/[^\s<]+[^\s<.,;:)\]]|(?<![\w/])doi:\s?(10\.\d{4,9}\/[^\s<]+[^\s<.,;:)\]])/gi, (u, d) => `<a class="dx-xu" href="${d ? 'https://doi.org/' + d : u}" target="_blank" rel="noopener">${u}</a>`);
   // the look of a caption: as `cap` of the layout says (nothing: smaller and grey; band: on a grey band; text: as the text)
-  const CAP_CSS = `.tpad{visibility:hidden;user-select:none} tr.rsk{break-after:avoid} .dx-prev .dx-tbl.dx-noted.dx-noted,.dx-prev .dx-tbl.dx-noted.dx-noted table{margin-bottom:.35em} .dx-prev .dx-tnote{break-before:avoid;margin:0 0 1.5em;font-size:.83em;line-height:1.4;text-indent:0;text-align:left}
+  const CAP_CSS = `.dx-prev .dx-ixe,.dx-prev .dx-abr{font-size:calc(var(--ixs,1)*1em)} .tpad{visibility:hidden;user-select:none} tr.rsk{break-after:avoid} .dx-prev .dx-tbl.dx-noted.dx-noted,.dx-prev .dx-tbl.dx-noted.dx-noted table{margin-bottom:.35em} .dx-prev .dx-tnote{break-before:avoid;margin:0 0 1.5em;font-size:.83em;line-height:1.4;text-indent:0;text-align:left}
 .dx-pans{display:block;max-width:100%} .al-center>.dx-pans{margin-left:auto;margin-right:auto} .al-right>.dx-pans{margin-left:auto} .dx-panr{display:flex;gap:.9em;align-items:flex-start;break-inside:avoid;text-indent:0;text-align:left} .dx-panr+.dx-panr{margin-top:.8em} .dx-pan,.dx-panf{display:block;min-width:0} .dx-pan[data-l]::before{content:attr(data-l);display:block;font:bold 11pt/1.25 Arial,Helvetica,sans-serif;margin-bottom:.15em} .dx-pan img.dx-img{width:100%;margin:0} .dx-pant{break-inside:avoid;text-indent:0;text-align:left} .dx-pth{display:flex;gap:12px;align-items:flex-start} .dx-pth>*{flex:none;min-width:0} .dx-ptv{display:flex;flex-direction:column;gap:12px} .dx-pant .dx-pan[data-l]::before{height:20px;line-height:20px;margin:0;overflow:hidden;color:var(--pl,inherit)} .dx-slot,.dx-fit{display:block} .dx-fit{display:flex;align-items:center;justify-content:center} .dx-fit>span{display:block}
 .dx-prev .dx-cap.cu{break-before:avoid;margin:0 0 1.5em} .dx-prev .dx-cap.co{break-after:avoid;margin:0 0 .4em} .dx-prev .dx-cap.cu,.dx-prev .dx-cap.co{text-indent:0;box-sizing:border-box} .dx-prev .dx-cap.al-center{margin-left:auto;margin-right:auto;text-align:center} .dx-prev .dx-cap.al-right{margin-left:auto;text-align:right}
 .dx-prev p.dx-capd{margin-bottom:.4em} .dx-prev p.dx-capd .dx-img{margin-bottom:0} .dx-prev .dx-tbl.dx-capd{margin-bottom:.4em} .dx-prev .dx-tbl.dx-capo,.dx-prev .dx-tbl.dx-capo table{margin-top:0} .dx-prev .dx-tbl.dx-capo{margin-bottom:1.5em}
@@ -252,5 +255,5 @@ const Links = (() => {
 .dx-prev a.dx-ixe{color:inherit} .dx-ixe{display:flex;align-items:baseline;margin:.28em 0;text-indent:0;text-align:left;break-inside:avoid} .dx-ixe .t{flex:0 1 auto;min-width:0} .dx-ixe .t b{font-weight:bold} .dx-ixe .d{flex:1 1 1.5em;min-width:1.5em;margin:0 .4em;border-bottom:1.5px dotted #999} .dx-ixe .n{flex:none;min-width:1.7em;text-align:right}
 .dx-ixe.l1{padding-left:1.4em} .dx-ixe.l2{padding-left:2.8em} .dx-ixe.l3{padding-left:4.2em} .dx-ixe.l4{padding-left:5.6em}`;
   if (typeof document !== 'undefined') { const st = document.createElement('style'); st.textContent = CAP_CSS; document.head.appendChild(st); }      // for Preview without pages
-  return {ID, IX_SRC, IX_NAME, NO_NAMES, REFS, offTabs, offText, list, capOf, captions, mentions, NOTED, abbrIn, named, typing, apply, fill, urls, CSS, slug};
+  return {ID, IX_SRC, IX_NAME, NO_NAMES, REFS, ixText, ixCss, offTabs, offText, list, capOf, captions, mentions, NOTED, abbrIn, named, typing, apply, fill, urls, CSS, slug};
 })();

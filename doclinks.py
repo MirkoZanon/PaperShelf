@@ -3,7 +3,7 @@
 A caption is a paragraph that begins with "Figure 1.", "Table S2 -", "Supplementary Fig. 3:"... or that is next to its picture or table. "Fig. 1" in the text goes
 to it, "Section 2.1" to the heading with that number; [words](#fig-1) is a link made by hand. A line with only <!-- contents -->, <!-- list of figures --> or
 <!-- list of tables --> is that list, made each time from the headings and the captions; "without: Methods | Notes" at its end: the tabs that are left out
-("%2atab names" among them: the names of the tabs, when they are written as headings).
+("%2atab names" among them: the names of the tabs, when they are written as headings); then "size: 80", the size of its text in %, and "width: 60 center", how much of the page it takes, in %, and where.
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import re
 import unicodedata
 from urllib.parse import unquote
 
-IX_RE = re.compile(r"^<!-- (contents|list of figures|list of tables|list of abbreviations)(?: ([1-4]))?(?: without: ([^\n>]+?))? -->[ \t]*$")
+IX_RE = re.compile(r"^<!-- (contents|list of figures|list of tables|list of abbreviations)(?: ([1-4]))?(?: without: ([^\n>]+?))?(?: size: (\d{2,3}))?(?: width: (\d{2,3})(?: (center|right))?)? -->[ \t]*$")
 IN_TAB = "\ue030"          # before the text of a tab, between two of these: its name (docexport.tabs_text), when a list leaves some tabs out
 TAB_HEAD = "\ue031"          # before that name: the text begins with the name of the tab, written as a heading by tabs_text
 REFS_HEAD = "\ue032"          # the same, and that heading is the title of the bibliography: it stays in a list without the names of the tabs

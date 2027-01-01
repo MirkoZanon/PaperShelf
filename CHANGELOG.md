@@ -2,6 +2,9 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.13 – 2027-01-01
+- **Size and width of the contents and of the other lists**: the box of each list (contents, figures, tables, abbreviations) has two new choices. **Text** makes its text smaller or larger, **Width** lets it take only a part of the page, and then **Position** puts it at the left, in the centre or at the right. Each list has its own, and Edit, Preview, PDF and Word follow.
+
 ## 5.12 – 2027-01-01
 - **Fixed: References missing from the contents** when *Show tab names* is off and the title of the bibliography is the name of its tab. It is now listed like the main headings, with its link and page number, in Edit, Preview, PDF and Word. A title of your own over the bibliography is listed once, as before.
 - In the Preview of a single tab, References is no longer listed twice, once without its page number.
