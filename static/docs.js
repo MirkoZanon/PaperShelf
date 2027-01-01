@@ -3077,7 +3077,7 @@ ${Links.CSS}`;
   }
   /* ---- a click on a picture, on a table or on their caption: what can be done with it, in a small bar like the one of the selected text */
   const objP = {f: -1, kind: '', raf: 0, p: null};      // p: the place of a picture that is not a panel
-  function objOff() { if (!objP.kind) return; objP.kind = ''; objP.f = -1; objP.p = null; document.getElementById('dx-objp')?.remove(); document.getElementById('dx-ph')?.remove(); $$('.dx-r-img.picked', D.host).forEach(e => e.classList.remove('picked')); }
+  function objOff() { if (!objP.kind) return; objP.kind = ''; objP.f = -1; objP.p = null; document.getElementById('dx-objp')?.remove(); document.getElementById('dx-ph')?.remove(); $$('.dx-r-img.picked', D.host).forEach(e => e.classList.remove('picked')); gripSoon(); }
   function objNow(ta) {      // loose: a picture among the words
     if (!ta?.rich || !objP.kind) return null; if (objP.p == null) return ta.things().find(x => x.kind === objP.kind && x.f === objP.f) || null;
     const p = picAt(ta, objP.p); if (!p || p.f !== objP.p) return null; const y = p.bare && ta.things().find(x => x.kind === 'fig' && x.f === p.ls); return y ? {...y, pic: p} : {kind: 'fig', f: p.ls, t: p.le, cap: null, loose: true, pic: p};
@@ -3087,6 +3087,7 @@ ${Links.CSS}`;
     const el = document.getElementById('dx-objp'), ta = D.host && $('#dx-text', D.host), x = el && objNow(ta), r = x && objRect(ta, x); if (!r) return objOff(); const hs = document.getElementById('dx-ph');
     const c = x.cap && !x.own ? ta.spot(x.cap[0]) : null, z = x.cap && !x.own ? ta.spot(x.cap[1]) : null, top = Math.min(r.top, c ? c.top : r.top), low = Math.max(r.bottom, z ? z.bottom : r.bottom), min = Math.max(8, ($('#dx-stick', D.host)?.getBoundingClientRect().bottom || 0) + 6), h = el.offsetHeight;
     el.style.visibility = low < min + h || top > innerHeight - 20 ? 'hidden' : ''; el.style.top = Math.round(Math.max(min, top - h - 7)) + 'px'; el.style.left = Math.round(Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))) + 'px';
+    if (x.kind === 'tab') gripShow(ta, x);
     if (hs) { hs.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.right - r.left}px;height:${r.bottom - r.top}px`; hs.querySelectorAll('[data-h]').forEach(i => { const y = i.dataset.h[0] === 'n' ? r.top : r.bottom; i.hidden = y < min - 4; });
       const G = $('.dx-pg', hs), n = G && $('.dx-r-img.picked', ta), g = (n?.closest('.dx-crp, .dx-fit') || n)?.getBoundingClientRect(); if (G) { G.hidden = !g; if (g) G.style.cssText = `left:${g.left - r.left}px;top:${g.top - r.top}px;width:${g.width}px;height:${g.height}px`; } }
   }
@@ -3235,21 +3236,27 @@ ${Links.CSS}`;
   }
 
   /* ---- its place: by itself in the middle, at a side with the text around it, in a line */
+  // the note under a table: where it ends
+  function noteEnd(ta, x) { const m = x.kind === 'tab' && /^\n[ \t]*\n?([^\n]+)/.exec(ta.value.slice(x.t)), l = m && Notes.md(m[1]).replace(/<[^>]*>/g, ''); return l && Links.NOTED.test(l) ? x.t + m[0].length : 0; }
+  // all that goes with a table: its caption, its note, and the landscape page when there is nothing else in it
+  function tabSpan(ta, x) {
+    const v = ta.value, c = x.cap && !x.own ? x.cap : null; let a = c ? Math.min(x.f, c[0]) : x.f, b = Math.max(x.t, c ? c[1] : 0, noteEnd(ta, x)); const u = /<!-- landscape -->[ \t]*\n\s*$/.exec(v.slice(0, a)), w = /^\s*\n<!-- \/landscape -->/.exec(v.slice(b)); if (u && w) { a = u.index; b += w[0].length; } return [a, b];
+  }
   function picBlocks(ta) {      // the paragraphs, tables, lists… a picture can go between; a figure or a table with its caption is one
     const v = ta.value, B = []; let b = null, code = false; for (const l of ta.lines()) { const s = v.slice(l.f, l.t), fence = /^\s*```/.test(s); if (!code && (!s.trim() || /^<!-- .* -->\s*$/.test(s))) { b = null; continue; } if (b) b.t = l.t; else B.push(b = {f: l.f, t: l.t}); if (fence) code = !code; }
-    for (const x of ta.things()) if (x.cap && !x.own) { const f = Math.min(x.f, x.cap[0]), t = Math.max(x.t, x.cap[1]), I = B.filter(y => y.f <= t && y.t >= f); if (I.length > 1) { I[0].t = I[I.length - 1].t; for (const y of I.slice(1)) B.splice(B.indexOf(y), 1); } }
+    for (const x of ta.things()) if ((x.cap && !x.own) || x.kind === 'tab') { const c = x.cap && !x.own ? x.cap : [x.f, x.t], f = Math.min(x.f, c[0]), t = Math.max(x.t, c[1], noteEnd(ta, x)), I = B.filter(y => y.f <= t && y.t >= f); if (I.length > 1) { I[0].t = I[I.length - 1].t; for (const y of I.slice(1)) B.splice(B.indexOf(y), 1); } }
     return B;
   }
   const isPara = s => !/^\s*(?:#{1,6}\s|>|\||```|(?:[-*+]|\d+[.)])\s)/.test(s) && !/^\|/m.test(s);
   // to: {at, in: among the words; otherwise before (d: -1) or after (d: 1) what is there}. o: what is written after it, al: the mark of its line. A figure takes its caption with it. -> where the picture is then
   function picMove(ta, x, to, o, al) {
-    const v = ta.value, P = x.pic, own = !x.loose; let a, b, n, m = 0;
-    if (own) { const c = x.cap && !x.own ? x.cap : null; a = c ? Math.min(x.f, c[0]) : x.f; b = c ? Math.max(x.t, c[1]) : x.t; n = /^\n{0,2}/.exec(v.slice(b))[0].length; m = n ? 0 : /\n{0,2}$/.exec(v.slice(0, a))[0].length; } else { a = P.f; b = P.t; n = /\s/.test(v[a - 1] || ' ') && v[b] === ' ' ? 1 : 0; }
+    const v = ta.value, P = x.pic, own = !x.loose; let a, b, n, m = 0, glue = '';
+    if (own) { const c = x.cap && !x.own ? x.cap : null; a = c ? Math.min(x.f, c[0]) : x.f; b = c ? Math.max(x.t, c[1]) : x.t; if (x.kind === 'tab') [a, b] = tabSpan(ta, x); n = /^\n{0,2}/.exec(v.slice(b))[0].length; m = n ? 0 : /\n{0,2}$/.exec(v.slice(0, a))[0].length; if (n && a && !/\n[ \t]*\n$/.test(v.slice(0, a))) { if (n === 2) { n = 0; m = 1; } else glue = '\n'; } /* the paragraphs around it stay apart */ } else { a = P.f; b = P.t; n = /\s/.test(v[a - 1] || ' ') && v[b] === ' ' ? 1 : 0; }
     let tok = P ? v.slice(P.f, P.at) + Notes.picMark(o || P.o) : '', piece = tok, off = 0;
     if (own) { const pre = v.slice(a, x.f), line = P ? (al != null ? (al ? `{${al}}` : '') : AL_MARK.exec(v.slice(x.f, x.t))?.[0] || '') + tok : v.slice(x.f, x.t); piece = pre + line + v.slice(x.t, b); off = pre.length + (P ? line.length - tok.length : 0); } else if (!to.in && al) { piece = `{${al}}` + tok; off = piece.length - tok.length; }
     if (to.at >= a - m && to.at <= b + n && (own || to.in)) { if (P && (o || al != null)) return own ? picWrite(ta, P, o || P.o, al) : picWrite(ta, P, o || P.o); return null; }
     if (to.in) { piece = tok; off = 0; if ((o || P.o).fl === 'in') { if (/[^\s(\u201c"'\[]/.test(v[to.at - 1] || ' ')) { piece = ' ' + piece; off = 1; } if (/[\p{L}\p{N}]/u.test(v[to.at] || ' ')) piece += ' '; } } else if (to.d < 0) piece += '\n\n'; else { piece = '\n\n' + piece; off += 2; }
-    const del = {at: a - m, del: b + n - a + m, ins: ''}, ins = {at: to.at, del: 0, ins: piece}, f = to.at - (to.at > a ? del.del : 0) + off; put(ta, to.at <= del.at ? [ins, del] : [del, ins], f + (P ? tok.length : 0));
+    const del = {at: a - m, del: b + n - a + m, ins: glue}, ins = {at: to.at, del: 0, ins: piece}, f = to.at - (to.at > a ? del.del - glue.length : 0) + off; put(ta, to.at <= del.at ? [ins, del] : [del, ins], f + (P ? tok.length : 0));
     paintSideSoon(); autoSoon(0); tblTools(); if (x.cap) numSoon(true, 0); return f;
   }
   function picPlace(ta, x, k) {
@@ -3265,13 +3272,14 @@ ${Links.CSS}`;
   }
   /* dragging a picture: by itself, it goes between two paragraphs; at a side, next to the line under the mouse, on the side where the mouse is; in a line, between two words */
   function picDown(e) {
-    const n = e.target.closest?.('.dx-r-img'), ta = n && inTx(n) ? theTx(n) : null; if (!ta?.rich || e.button || e.shiftKey || !D.can || !edMode() || ta.held()) return; e.preventDefault(); e.stopPropagation(); chipsOff(); closePop();
+    const grip = e.target.closest?.('.dx-tgrip'), n = grip || e.target.closest?.('.dx-r-img'), ta = grip ? $('#dx-text', D.host) : n && inTx(n) ? theTx(n) : null; if (!ta?.rich || e.button || e.shiftKey || !D.can || !edMode() || ta.held()) return; e.preventDefault(); e.stopPropagation(); chipsOff(); closePop();
     if (ta.selectionStart !== ta.selectionEnd) ta.setSelectionRange(ta.selectionEnd, ta.selectionEnd); ta.focus({preventScroll: true});
-    const pans = n.closest('.dx-r-pans'), at = ta.placeOf(pans || n), pic = pans ? null : picAt(ta, at), th = !pic || (pic.bare && pic.o.fl !== 'in') ? ta.things().find(y => y.kind === 'fig' && y.f <= at && at <= y.t) : null, x = th ? {...th, pic} : pic && {kind: 'fig', f: pic.ls, t: pic.le, cap: null, loose: true, pic}; if (!x) return;
+    const pans = n.closest('.dx-r-pans'), at = grip ? gripP.f : ta.placeOf(pans || n), pic = pans || grip ? null : picAt(ta, at), th = grip ? ta.things().find(y => y.kind === 'tab' && y.f === at) : !pic || (pic.bare && pic.o.fl !== 'in') ? ta.things().find(y => y.kind === 'fig' && y.f <= at && at <= y.t) : null, x = th ? {...th, pic} : pic && {kind: 'fig', f: pic.ls, t: pic.le, cap: null, loose: true, pic}; if (!x) return;
     const fl = pic?.o.fl || '', v0 = ta.value, r0 = n.getBoundingClientRect(); let on = false, ghost, line, B, spot = null, last = e, tick = 0;
     const show = (l, t, w, h, box) => { line.hidden = false; line.className = 'dx-mvl' + (box ? ' box' : ''); line.style.cssText = `left:${l}px;top:${t}px;width:${w}px;height:${h}px`; }, skip = p => { const a = ta.atomAt(p, p); return a ? a.f : p; };
     // over an empty panel, or near a side of another picture: it becomes a panel there
     const onPic = ev => {
+      if (grip) return false;
       const o = document.elementsFromPoint(ev.clientX, ev.clientY).map(y => y.closest('.dx-slot, .dx-crp, .dx-fit, .dx-r-img')).find(y => y && ta.contains(y)); if (!o || o === n || o.contains(n)) return false; const P = o.closest('.dx-r-pans'), at2 = ta.placeOf(P || o), y = figAt(ta, at2), q1 = !P && picAt(ta, at2); if (!y || (!P && (!q1.bare || q1.o.fl === 'in')) || (!P && pic && pic.f === q1.f)) return false; const mine = !!P && P === pans, r = o.getBoundingClientRect(); if (P && !mine && pans && y.f === x.f) return false;
       if (o.matches('.dx-slot')) { spot = {pan: {at: y.f, slot: +o.dataset.slot}}; show(r.left, r.top, r.width, r.height, true); return true; }
       const pi = P ? +(o.dataset.pan ?? $('[data-pan]', o)?.dataset.pan) : 0, u = (ev.clientX - r.left) / r.width, w = (ev.clientY - r.top) / r.height, [k, s] = [[u, 'left'], [1 - u, 'right'], [w, 'up'], [1 - w, 'down']].sort((a, b) => a[0] - b[0])[0];
@@ -3291,11 +3299,21 @@ ${Links.CSS}`;
       }
       if (b.f <= x.f && x.f <= b.t) return; const up = ev.clientY < (top + low) / 2; spot = {to: {at: up ? b.f : b.t, d: up ? -1 : 1}}; show(R.left, (up ? top - 8 : low + 5), R.width, 3);
     };
-    const move = ev => { last = ev; if (!on) { if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 6) return; on = true; objOff(); capChipOff(); B = picBlocks(ta); B.pics = ta.things().map(y => y.f); document.body.classList.add('dx-moving'); ghost = document.createElement('div'); ghost.className = 'dx-mvg'; ghost.innerHTML = `<img alt="" src="${esc((n.tagName === 'IMG' ? n : n.firstElementChild).src)}">`; line = document.createElement('div'); line.hidden = true; document.body.append(ghost, line); tick = setInterval(() => { const sc = scroller(), top = Math.max(0, $('#dx-stick', D.host)?.getBoundingClientRect().bottom || 0), y = last.clientY, d = y < top + 40 ? y - top - 40 : y > innerHeight - 45 ? y - innerHeight + 45 : 0; if (d) { sc.scrollTop += Math.max(-24, Math.min(24, d / 2)); find(last); } }, 30); } ev.preventDefault(); ghost.style.left = ev.clientX + 12 + 'px'; ghost.style.top = ev.clientY + 12 + 'px'; find(ev); };
-    const end = ok => { document.removeEventListener('mousemove', move, true); document.removeEventListener('mouseup', up, true); window.removeEventListener('keydown', esc_, true); clearInterval(tick); if (!on) return; document.body.classList.remove('dx-moving'); ghost.remove(); line.remove(); const quiet = ev => { ev.stopPropagation(); ev.preventDefault(); }; window.addEventListener('click', quiet, {capture: true, once: true}); setTimeout(() => window.removeEventListener('click', quiet, true), 50);
-      if (!ok || !spot || ta.value !== v0 || !ta.isConnected) return; if (spot.pan) return panDrop(ta, {x, i: pans ? +n.dataset.pan : null}, spot.pan); const f = picMove(ta, x, spot.to, spot.o); if (f != null && pic) picShow(ta, f); };
+    const move = ev => { last = ev; if (!on) { if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 6) return; on = true; objOff(); capChipOff(); B = picBlocks(ta); B.pics = ta.things().map(y => y.f); document.body.classList.add('dx-moving'); ghost = document.createElement('div'); ghost.className = 'dx-mvg'; if (grip) { ghost.classList.add('tab'); ghost.textContent = (x.cap && Links.capOf(v0.slice(...x.cap), true)?.label) || 'Table'; gripOff(); } else ghost.innerHTML = `<img alt="" src="${esc((n.tagName === 'IMG' ? n : n.firstElementChild).src)}">`; line = document.createElement('div'); line.hidden = true; document.body.append(ghost, line); tick = setInterval(() => { const sc = scroller(), top = Math.max(0, $('#dx-stick', D.host)?.getBoundingClientRect().bottom || 0), y = last.clientY, d = y < top + 40 ? y - top - 40 : y > innerHeight - 45 ? y - innerHeight + 45 : 0; if (d) { sc.scrollTop += Math.max(-24, Math.min(24, d / 2)); find(last); } }, 30); } ev.preventDefault(); ghost.style.left = ev.clientX + 12 + 'px'; ghost.style.top = ev.clientY + 12 + 'px'; find(ev); };
+    const end = ok => { document.removeEventListener('mousemove', move, true); document.removeEventListener('mouseup', up, true); window.removeEventListener('keydown', esc_, true); clearInterval(tick); if (!on) { if (grip && ok) tabShow(ta, x.f); return; } document.body.classList.remove('dx-moving'); ghost.remove(); line.remove(); const quiet = ev => { ev.stopPropagation(); ev.preventDefault(); }; window.addEventListener('click', quiet, {capture: true, once: true}); setTimeout(() => window.removeEventListener('click', quiet, true), 50);
+      if (!ok || !spot || ta.value !== v0 || !ta.isConnected) return; if (spot.pan) return panDrop(ta, {x, i: pans ? +n.dataset.pan : null}, spot.pan); const f = picMove(ta, x, spot.to, spot.o); if (f != null && pic) picShow(ta, f); else if (f != null && grip) tabShow(ta, f); };
     const up = () => end(true), esc_ = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); end(false); } }; document.addEventListener('mousemove', move, true); document.addEventListener('mouseup', up, true); window.addEventListener('keydown', esc_, true);
   }
+  /* the handle at the corner of a table: it is dragged, because the cells are for writing. It shows with the mouse on the table, or while its tools are there */
+  const gripP = {f: -1, off: 0};
+  function gripOff() { clearTimeout(gripP.off); gripP.off = 0; gripP.f = -1; $('.dx-tgrip')?.remove(); }
+  const gripSoon = () => { if (gripP.f >= 0 && !gripP.off) gripP.off = setTimeout(() => { gripP.off = 0; const ta = D.host && $('#dx-text', D.host), x = ta && objP.kind === 'tab' && objNow(ta); if (x) gripShow(ta, x); else gripOff(); }, 400); };
+  function gripShow(ta, x) {
+    clearTimeout(gripP.off); gripP.off = 0; const wr = $('.dx-richwrap', D.host), r = wr && D.can && edMode() && !ta.held() && ta.thingRect(x); if (!r) return gripOff(); let g = $('.dx-tgrip', wr);
+    if (!g) { g = document.createElement('div'); g.className = 'dx-tgrip'; g.title = 'Drag to move the table, with its caption and its note. Click for its tools'; g.addEventListener('mouseenter', () => { clearTimeout(gripP.off); gripP.off = 0; }); g.addEventListener('mouseleave', gripSoon); g.addEventListener('click', e => e.stopPropagation()); wr.appendChild(g); }
+    gripP.f = x.f; const w = wr.getBoundingClientRect(); g.style.left = Math.max(-24, r.left - w.left - 23) + 'px'; g.style.top = r.top - w.top + 2 + 'px';
+  }
+  function tabShow(ta, f) { const x = ta.things().find(y => y.kind === 'tab' && y.f === f); if (!x) return objOff(); const c = ta.value.indexOf('|', f) + 2; ta.setSelectionRange(c, c); D.sel = selection(); objPop(ta, x); gripShow(ta, x); tblTools(); setTimeout(objSoon, 120); }
   function tableNote(ta, x) {      // the line under the table that begins with "Note." (links.js: NOTED)
     const v = ta.value, m = /^\n\s*\n?([^\n]+)/.exec(v.slice(x.t)), l = m && Notes.md(m[1]).replace(/<[^>]*>/g, ''); if (l && Links.NOTED.test(l)) { const p = x.t + m[0].length; ta.focus({preventScroll: true}); ta.setSelectionRange(p, p); return; }
     const s = '\n\n*Note.* ', post = /^\n\s*(\n|$)/.test(v.slice(x.t)) || x.t === v.length ? '' : '\n'; put(ta, [{at: x.t, del: 0, ins: s + post}], x.t + s.length); ta.focus({preventScroll: true}); paintSideSoon();
@@ -3334,8 +3352,8 @@ ${Links.CSS}`;
   }
   let capT = 0; function capSoon() { clearTimeout(capT); capT = setTimeout(() => { const ta = D.host && $('#dx-text', D.host); if (ta?.rich && D.R) capChip(ta, thingNow(ta)); }, 60); }
   function capHover(e) {
-    if (e.buttons) return; const n = e.target.closest?.('.dx-r-tr, .dx-r-img'), ta = n && inTx(n) ? theTx(n) : null; if (!ta?.rich) { if (chipC.x && !e.target.closest?.('.dx-capb')) capSoon(); return; }
-    const p = ta.placeOf(n.closest('.dx-r-pans') || n), x = ta.things().find(y => y.f <= p && p <= y.t); if (x && !x.cap) capChip(ta, x); else if (chipC.x) capSoon();
+    if (e.buttons) return; const n = e.target.closest?.('.dx-r-tr, .dx-r-img'), ta = n && inTx(n) ? theTx(n) : null; if (!ta?.rich) { if (!e.target.closest?.('.dx-tgrip')) gripSoon(); if (chipC.x && !e.target.closest?.('.dx-capb')) capSoon(); return; }
+    const p = ta.placeOf(n.closest('.dx-r-pans') || n), x = ta.things().find(y => y.f <= p && p <= y.t); if (x?.kind === 'tab') gripShow(ta, x); else gripSoon(); if (x && !x.cap) capChip(ta, x); else if (chipC.x) capSoon();
   }
   const TABLE = '| Column 1 | Column 2 | Column 3 |\n|----------|----------|----------|\n|          |          |          |\n|          |          |          |';
   /* a name that is being typed: "Table 2", "Fig"… The ones of the document are suggested, and one that is not there yet can be made at once. Nothing is chosen until ↓ or Tab: Enter stays Enter */

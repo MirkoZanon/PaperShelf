@@ -2,6 +2,9 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.3 – 2027-01-01
+- **Move tables by dragging**: put the mouse on a table and drag the dots that appear at its left corner. A line shows where it goes. Its caption and its note go with it, and so does its landscape page if it has one. If the order of the tables changes, their numbers and the mentions in the text follow. In **Suggest** the move is a suggestion.
+
 ## 5.2 – 2026-12-31
 - **Empty panels where you want them**: click a picture and choose **+ Panel**, then left, right, above or below. Click the empty panel to add a picture, or drag there a file or a picture that is already in the text. In a figure with more panels, the new one can go next to one of them or next to all.
 - **Drag a picture to a side of another one** and the two become a figure with panels. Its caption goes with it. Inside a figure, drag a panel to another place, or onto another panel to swap them.

@@ -3399,3 +3399,6 @@ button.dx-dot, .dx-stick .dx-hlpop > button.dx-dot, .dx-selsub button.dx-dot { b
 .dx-pmenu .sw { display: flex; gap: 6px; } .dx-pmenu .sw button, .dx-pmenu .sw input { width: 28px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 7px; cursor: pointer; } .dx-pmenu .sw .on { outline: 2px solid var(--accent, #2f6fd6); outline-offset: 1px; } .dx-pmenu .sw .no { background: linear-gradient(to top right, transparent 47%, #d33 47% 53%, transparent 53%); }
 @media (max-width: 560px) { .dx-pmenu .arr > div { grid-template-columns: repeat(2, auto); } .dx-pmenu { max-width: calc(100vw - 16px); box-sizing: border-box; flex-wrap: wrap; } }
 .dx-cut { opacity: .35; filter: grayscale(.8); }
+/* a table: the handle that moves it */
+.dx-tgrip { position: absolute; z-index: 6; width: 20px; height: 26px; border-radius: 6px; cursor: grab; background: radial-gradient(circle, currentColor 1.3px, transparent 1.6px) 0 0 / 6px 6px; background-clip: content-box; background-origin: content-box; padding: 4px; box-sizing: border-box; color: var(--muted, #6b7773); } .dx-tgrip:hover { color: var(--accent, #2f6fd6); box-shadow: 0 0 0 1px currentColor; }
+.dx-mvg.tab { width: auto; padding: 6px 12px; border-radius: 8px; background: var(--accent, #2f6fd6); color: #fff; font: 600 13px/1.4 var(--dx-ui, Inter, system-ui, sans-serif); }
