@@ -2,6 +2,9 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.6 – 2027-01-01
+- **A second cursor at the side of Preview, with your own page numbers**: when they are not simply 1, 2, 3 (Roman numbers, or numbers that begin again), a small ruler next to the cursor shows them as they are written on the pages: *i, ii, iii, 1, 2, 3*. A line marks where the numbers begin again. Click a number to go to that page, or drag. The cursor at the edge still counts all the pages (*9 / 20*).
+
 ## 5.5.1 – 2027-01-01
 - Fix: lists with letters (a. b. c., A. B. C.) or Roman numerals (i. ii. iii., I. II. III.) showed 1. 2. 3. in the page view of *Preview* and in PDF.
 
