@@ -1352,6 +1352,42 @@ def _panel_tree(s: str, asp: list, letter: int, gap: int) -> dict:
     return fit(tidy(root))
 
 
+def _panels_high(pics: list, letters: str, n, wide: float) -> float:
+    """How tall a figure with panels is when it is that wide (both in twentieths of a point)."""
+    size = [img_size(p[1]) if p else (3, 2) for _a, p, _c in pics]
+    size = [(w * c[2], h * c[3]) if c else (w, h) for (w, h), (_a, _p, c) in zip(size, pics)]
+    asp = [min(8, max(.15, w / max(h, 1))) for w, h in size]
+    if isinstance(n, str):
+        t = _panel_tree(n, asp, 0 if letters == "none" else 300, 180)
+        return t["A"] * wide + t["B"]
+    return sum((wide - 160 * (len(r) - 1)) / sum(a for _i, a in r) + 120 + (0 if letters == "none" else 260) for r in panel_rows(asp, n))
+
+
+def _keep_rows(tbl: str, after: bool, tall: float, hs: int) -> str:
+    """The rows of a table stay on one page, and with what comes after it (after: its caption or its note). tall: the height of the page, in twentieths of a point. A table that is longer
+    goes on on the next page: then only its first rows and its last ones stay with what is next to them."""
+    keep = lambda x: re.sub(r"<w:p>(?!<w:pPr>(?:<w:pStyle [^>]*/>)?<w:keepNext/>)(?:<w:pPr>(<w:pStyle [^>]*/>)?(.*?)</w:pPr>)?", lambda m: f"<w:p><w:pPr>{m.group(1) or ''}<w:keepNext/>{m.group(2) or ''}</w:pPr>", x.replace("<w:p/>", "<w:p></w:p>"))
+    at = [m.start() for m in re.finditer(r"<w:tr>", tbl)]
+    end = tbl.rfind("</w:tbl>")
+    if not at or end < 0:
+        return tbl
+    rows = [tbl[a:b] for a, b in zip(at, at[1:] + [end])]
+    high = 0
+    for r in rows:
+        h = [0]
+        for c in r.split("<w:tc>")[1:]:
+            w = re.search(r'<w:tcW w:w="(\d+)"', c)
+            t = sum(len(x) for x in re.findall(r"<w:t(?: [^>]*)?>([^<]*)", c))
+            h.append(-(-t * hs * 5 // max(200, int(w.group(1)) - 200 if w else 2000)) * hs * 12 + sum(int(y) for y in re.findall(r'<wp:extent cx="\d+" cy="(\d+)"', c)) / 635)
+        m = re.search(r'<w:trHeight w:val="(\d+)"', r)
+        high += max(max(h), hs * 12, int(m.group(1)) if m else 0) + 90
+    n, whole = len(rows), high < tall * .9
+    for k in range(n):
+        if (k < n - 1 or after) and (whole or k < 3 or (after and k >= n - 3)):
+            rows[k] = keep(rows[k])
+    return tbl[:at[0]] + "".join(rows) + "</w:tbl>" + (keep(tbl[end + 8:]) if after else tbl[end + 8:])
+
+
 def _panels(pics: list, letters: str, n, al: str, width: int, room: int, add, bg: str = "") -> str:
     """A figure with panels: each row is a table without borders. pics: [(name, (type, picture) or None, the part that is shown or None)]; add: keeps a picture in the file and gives its number."""
     size = [img_size(p[1]) if p else (3, 2) for _a, p, _c in pics]
@@ -1416,6 +1452,10 @@ def _panels(pics: list, letters: str, n, al: str, width: int, room: int, add, bg
         out.append(f'<w:tbl><w:tblPr><w:tblW w:w="{sum(W)}" w:type="dxa"/>{jc}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>'
                    f'<w:tblGrid>{"".join(f"""<w:gridCol w:w="{x}"/>""" for x in W)}</w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>{"".join(cells)}</w:tr></w:tbl>'
                    '<w:p><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="0" w:line="120" w:lineRule="exact"/></w:pPr></w:p>')
+    if len(out) > 1:          # all its rows in one cell, that stays on one page
+        return (f'<w:tbl><w:tblPr><w:tblW w:w="{total}" w:type="dxa"/>{jc}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>'
+                f'<w:tblGrid><w:gridCol w:w="{total}"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="{total}" w:type="dxa"/></w:tcPr>{"".join(out)}</w:tc></w:tr></w:tbl>'
+                '<w:p><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="0" w:line="40" w:lineRule="exact"/></w:pPr></w:p>')
     return "".join(out)
 
 
@@ -1661,6 +1701,20 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                 if body[q].startswith("<w:p>"):
                     body[q] = _break_before(body[q])
 
+    def tall(at=None):          # the height of a page, in twentieths of a point; at: what is left there for the picture of that line, without its caption
+        up_, lo_ = (mm.get("margins") or [25.4, 23, 25.4, 23])[0:3:2]
+        h = upright[1] / 635 if flat and at is not None else high - (up_ + lo_) * 56.693
+        if at is not None:
+            for d in (-1, 1):
+                j = at + d
+                while 0 <= j < len(lines) and not lines[j].strip():
+                    j += d
+                if re.match(r"(fig|tab|scheme|box|video|audio|data)-", str(ix["at"].get(j, ""))):
+                    h -= (len(lines[j]) * hs * 5 // (twips // 2) + 1) * hs * 11 + 200
+                    break
+            h -= hs * 14
+        return max(h, 3000)
+
     def together():          # a caption has its own look and is right next to its picture or table, on the same page
         void = lambda x: x.startswith("<w:p") and "<w:t" not in x and "<w:drawing>" not in x and "<w:br" not in x
         shown = lambda j: 0 <= j < len(body) and ((body[j].startswith("<w:tbl>") and "<w:tblpPr" not in body[j][:300] and '<w:bottom w:w="20" w:type="dxa"/>' not in body[j][:1500]) or (body[j].startswith("<w:p>") and "<w:drawing>" in body[j]))
@@ -1859,6 +1913,10 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             if pc:
                 pics[len(body)] = pc
                 rooms[len(body)] = room
+            wide_ = room // 635 * (pc or 100) // 100
+            if (hi := _panels_high(L, pm.group(1), int(pm.group(2) or 0) if (pm.group(2) or "0").isdigit() else pm.group(2), wide_)) > (most := tall(i)):          # with its caption it has to be on one page
+                pc = pics[len(body)] = max(20, int((pc or 100) * most / hi))
+                rooms[len(body)] = room
             xml = _panels(L, pm.group(1), int(pm.group(2) or 0) if (pm.group(2) or "0").isdigit() else pm.group(2), al, pc, room - (2 * BOX_PAD * 635 if box else 0), lambda p: media.append((p[0], p[1])) or len(media), pm.group(4) or "")
             body.append(xml.removesuffix("</w:p>") + "".join(review.leaf(x, review.val(y)) for x, y in review.TOK.findall(ln)) + "</w:p>")
             marked(i, len(body) - 1)
@@ -1882,6 +1940,12 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                 pics[len(body)] = min(100, max(5, int(wm.group(2))))
                 rooms[len(body)] = room
             pc, n = min(100, max(5, int(wm.group(2)))) if wm else 0, len(media)
+            w_, h_ = img_size(raw)
+            w_, h_ = (w_ * crop[2] / 100, h_ * crop[3] / 100) if crop else (w_, h_)
+            wide_ = room * pc / 100 if pc else min(room, w_ * 9525)
+            if (hi := wide_ * h_ / max(w_, 1) / 635) > (most := tall(i)):          # with its caption it has to be on one page
+                pc = pics[len(body)] = max(5, int(wide_ * most / hi * 100 / room))
+                rooms[len(body)] = room
             body.append(_picture(n, f"rIdImg{n}", m.group(1), raw, fl or al, pc, room - (2 * BOX_PAD * 635 if box else 0), crop))
             if fl and not box:          # see at_side
                 drawn[n] = _picture(n, f"rIdImg{n}", m.group(1), raw, "", pc, room, crop, fl, True)
@@ -1902,9 +1966,15 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             body[n0], brk = _break_before(body[n0]) if brk is True else body[n0], False
         i += 1
     together()
+    first_ = lambda k: body[k][:160] if 0 <= k < len(body) else ""
     body = [re.sub(r"^<w:p>(?:<w:pPr>((?:(?!<w:spacing|</w:pPr>).)*)(?:<w:spacing w:before=\"(\d+)\"/>)?((?:(?!<w:spacing|</w:pPr>).)*)</w:pPr>)?</w:p>$",          # an empty line is as tall as a line, no more
                    lambda m: f'<w:p><w:pPr>{m.group(1) or ""}<w:spacing w:before="{m.group(2) or 0}" w:after="0"/>{m.group(3) or ""}</w:pPr></w:p>', "<w:p></w:p>" if x == "<w:p/>" else x)
             if x == "<w:p/>" or x.startswith("<w:p>") else x.replace("</w:tbl><w:p/>", '</w:tbl><w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p>') for x in body]
+    for k, x in enumerate(body):          # a table stays on the page of its caption and of its note
+        if x.startswith("<w:tbl>") and "<w:tblpPr" not in x[:300] and "<w:drawing>" not in x and '<w:bottom w:w="20" w:type="dxa"/>' not in x[:1500]:
+            after = '<w:pStyle w:val="TableNote"/>' in first_(k + 1) or ('<w:pStyle w:val="Caption"' in first_(k + 1) and "<w:keepNext/>" not in first_(k + 1))
+            if after or ('<w:pStyle w:val="Caption"' in first_(k - 1) and "<w:keepNext/>" in first_(k - 1)):
+                body[k] = _keep_rows(x, after, tall(), hs)
     ns = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
           f'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:m="{mathml.NS}"')
     tw = lambda mm: int(round(float(mm) * 56.693))

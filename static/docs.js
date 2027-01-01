@@ -1853,6 +1853,8 @@ ${Links.CSS}`;
     if (!feet) art.querySelectorAll('.dx-lp').forEach(e => { if (e.land) e.replaceWith(e.land); else e.remove(); });
     art.querySelectorAll(feet ? '.dx-gap' : '.dx-gap, .dx-fng').forEach(e => { if (!e.closest('.dx-lp')) e.remove(); }); art.normalize();
     art.querySelectorAll('table, tr').forEach(e => { if (e.closest('.dx-lp')) return; e.style.breakBefore = e.style.breakInside = ''; e.classList.remove('again'); });
+    if (!feet) art.querySelectorAll('.dx-keep').forEach(k => { if (k.closest('.dx-lp')) return; k.classList.remove('long'); k.style.breakBefore = ''; k.querySelectorAll('.dx-pans, .dx-pic, .dx-img').forEach(e => { if (e._w != null) { e.setAttribute('style', e._w); e._w = null; } }); });
+    else art.querySelectorAll('.dx-keep').forEach(k => { k.style.breakBefore = ''; });
     art.classList.remove('dx-paged');
   }
   // sets the text in columns as large as a page and says how many there are (n), what begins each one (at) and where every line of text is (lines). The columns stay: unpage or the caller takes them away
@@ -1888,16 +1890,28 @@ ${Links.CSS}`;
       const h = span('dx-fl0'); h.pic = e; e.before(h); if (b.n.nodeType === 3) b.n.splitText(b.i).before(e); else if (b.n.matches('p, li')) b.n.prepend(e); else b.n.before(e);
     }
   }
+  /* a picture or a table with its caption is on one page (.dx-keep, links.js). A picture that fills the page leaves room for its caption: it gets smaller. A table longer than a page goes
+     on, and then the caption is with the rows next to it */
+  function keepFit(art, W, H) {
+    const K = [...art.querySelectorAll('.dx-keep')].filter(k => !k.closest('.dx-land, .dx-lp')); if (!K.length) return; art.style.cssText = `width:${W}px`;
+    for (const k of K) {
+      let up = 0; for (let x = k.firstElementChild; x; x = x.firstElementChild) up = Math.max(up, parseFloat(getComputedStyle(x).marginTop) || 0);      // the space before it is there too on the first page and after a page break
+      const high = () => k.getBoundingClientRect().height + up + 1; if (high() <= H) continue; const e = k.querySelector('.dx-tbl') ? null : k.querySelector('.dx-pans, .dx-pic.own') || k.querySelector('.dx-img'); let full = true;
+      if (e) { e._w = e.getAttribute('style') || ''; const w0 = e.parentNode.getBoundingClientRect().width || W; for (let i = 0; i < 4 && (full = high() > H); i++) { const r = e.getBoundingClientRect(), to = H - (high() - r.height) - 2; if (to < H * .25) break; const img = e.matches('.dx-img'), q = img && e.naturalHeight ? e.naturalWidth / e.naturalHeight : r.width / r.height; e.style.width = (100 * Math.min(r.width, q * to) / w0).toFixed(2) + '%'; if (img) { e.style.height = 'auto'; e.style.maxHeight = Math.floor(to) + 'px'; } } full = high() > H; if (full) { e.setAttribute('style', e._w); e._w = null; } }
+      k.classList.toggle('long', full);
+    }
+  }
+  const capAbove = t => { const k = t.closest('.dx-keep.long'), c = k?.firstElementChild; return c?.matches('.dx-cap') ? k : t; };      // what goes on the next page with a table
   function paginate(art, W, H) {
-    unpage(art); landPages(art, W, H);
+    unpage(art); landPages(art, W, H); keepFit(art, W, H);
     art.style.cssText = `width:${W}px;height:${H}px;columns:auto;column-width:${W}px;column-gap:${CGAP}px;column-fill:auto`; art.classList.add('dx-paged');
     floatBreaks(art, W); let {n, at} = pageBreaks(art, W); const done = new Set(), foot = footPages(art, W, H);
     for (let k = 0; k < 900; k++) {      // a table that goes on: printed pages repeat its header row, columns do not
-      const b = at.find(x => { const t = x.n.tagName === 'TR' && x.n.closest('table'), up = t && x.n.previousElementSibling; return t && t.tHead && !t.tHead.contains(x.n) && !x.n.classList.contains('again') && !up?.classList.contains('again') && (up || !t.style.breakBefore); });
+      const b = at.find(x => { const t = x.n.tagName === 'TR' && x.n.closest('table'), up = t && x.n.previousElementSibling; return t && t.tHead && !t.tHead.contains(x.n) && !x.n.classList.contains('again') && !up?.classList.contains('again') && (up || !capAbove(t).style.breakBefore); });
       const p = foot?.next(done); if (p != null && (!b || p < b.c)) { done.add(p); foot.set(p, at); ({n, at} = pageBreaks(art, W)); continue; }      // the notes of a page take room from its text, so the pages after it change
       if (!b) break;
       const t = b.n.closest('table'), hh = [...t.tHead.rows].reduce((h, x) => h + x.offsetHeight, 0);
-      if (!b.n.previousElementSibling) t.style.breakBefore = 'column';      // not even one row under the header: the header goes with it
+      if (!b.n.previousElementSibling) capAbove(t).style.breakBefore = 'column';      // not even one row under the header: the header goes with it
       else if (hh > H / 4) { b.n.classList.add('again'); continue; }      // too tall a header is not repeated
       else [...t.tHead.rows].forEach((x, i) => { const c = x.cloneNode(true); c.classList.add('dx-gap', 'again'); if (!i) c.style.breakBefore = 'column'; c.setAttribute('aria-hidden', 'true'); b.n.before(c); });
       if ([...b.n.getClientRects()].reduce((h, r) => h + r.height, 0) > H - hh) b.n.style.breakInside = 'auto';      // a row longer than a page
@@ -1922,13 +1936,13 @@ ${Links.CSS}`;
       next(done) { let p = null; for (const e of refs) { const c = col(e); if (c >= 0 && !done.has(c) && (p == null || c < p)) p = c; } if (p == null) probe.remove(); return p; },
       set(p, at) {
         let L = on(p), h = high(L); let from = at.find(x => x.c === p), sp, tb0 = null; while (from?.n.matches?.('.again.dx-gap')) from = {n: from.n.nextElementSibling, i: 0};      // under the header row that is repeated
-        if (p && from) { sp = pageGap(art, from); const nx = sp.nextElementSibling; if (nx?.matches('.dx-tabpart')) nx.prepend(sp); else if (nx?.matches('table') && nx.style.breakBefore) { tb0 = nx; sp.style.breakBefore = 'column'; nx.style.breakBefore = ''; } } else { sp = document.createElement('span'); sp.className = 'dx-gap bl'; art.prepend(sp); }
+        if (p && from) { sp = pageGap(art, from); const nx = sp.nextElementSibling; if (nx?.matches('.dx-tabpart')) nx.prepend(sp); else if (nx?.matches('table, .dx-keep') && nx.style.breakBefore) { tb0 = nx; sp.style.breakBefore = 'column'; nx.style.breakBefore = ''; } } else { sp = document.createElement('span'); sp.className = 'dx-gap bl'; art.prepend(sp); }
         sp.style.height = h + 'px'; let L2 = on(p);
         if (L2.length < L.length) { const h2 = high(L2); sp.style.height = h2 + 'px'; if (on(p).length !== L2.length) sp.style.height = h + 'px'; L = L2; }      // the line of the last ones went on to the next page
         let b = pageBreaks(art, W).at.find(x => x.c === p + 1), g;
         if (b) {
           const tr = b.n.tagName === 'TR' && b.n, tb = tr && tr.closest('table');
-          if (tb && tb.tHead && !tb.tHead.contains(tr) && (() => { const u = tr.previousElementSibling; return !u && tr.parentNode === tb.tBodies[0]; })()) b = {n: tb, i: 0};      // not a header alone: the table goes on the next page
+          if (tb && tb.tHead && !tb.tHead.contains(tr) && (() => { const u = tr.previousElementSibling; return !u && tr.parentNode === tb.tBodies[0]; })()) b = {n: capAbove(tb), i: 0};      // not a header alone: the table goes on the next page
           let e = b.n; if (!(e.nodeType === 3 && e.data.slice(0, b.i).trim())) { while (e.parentNode !== art && ![...(function* () { for (let q = e.previousSibling; q; q = q.previousSibling) yield q; })()].some(q => q.nodeType === 1 || q.data.trim())) e = e.parentNode; const pb = e.previousElementSibling; if (pb?.matches('.dx-pb')) b = {n: pb, i: 0}; }      // before a page break, not after it
           g = pageGap(art, b);
         } else { g = document.createElement('span'); g.className = 'dx-gap bl'; box.before(g); }
@@ -5041,7 +5055,7 @@ ${Links.CSS}`;
   async function pdfHtml(f, pp = null, rev = null) {
     const F = sheetFormat() || layFormat(), P = pageNum(), multi = hasTabs(D.R), only = multi && f.tabs.length < D.R.tabs.length ? f.tabs : null;
     if (!pp) pp = ((P && (f.restart.length || hasPn(D.R.F.text))) || hasIx(D.R.F.text)) ? (await filePages([f], rev).catch(() => null))?.[0] : null;
-    const side = !!rev?.comments.length, LN = !!lineNums(), M = LN || side || /\^\[|^<!-- landscape -->/m.test(D.R.F.text) ? await measurePages({print: true, only, rev}).catch(() => null) : null, nums = LN && M?.html || '', S = P && pp ? pp.segs : [], own = S.length > 1 || (S.length && (S[0].from || S[0].fmt !== '1' || S[0].tot !== pp.n));
+    const side = !!rev?.comments.length, LN = !!lineNums(), M = LN || side || /\^\[|^<!-- landscape -->|\]\(img:/m.test(D.R.F.text) ? await measurePages({print: true, only, rev}).catch(() => null) : null, nums = LN && M?.html || '', S = P && pp ? pp.segs : [], own = S.length > 1 || (S.length && (S[0].from || S[0].fmt !== '1' || S[0].tot !== pp.n));
     let html = Links.fill(M?.html || previewHtml(D.R.B, D.R.title, {all: true, heads: tabHeads(), sheet: true, only, rev}), pp?.ix), css = rev ? revCss() : '';
     // nothing is printed in the margin of a page: with line numbers the page has a thin left margin and the text begins further in, on the same width and scale (see pageBox), so that its lines and pages stay the same
     const kx = html.includes('class="katex') ? await Maths.css() : '';      // the letters of the formulas go with the page

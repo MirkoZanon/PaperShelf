@@ -2,6 +2,11 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.17 – 2027-01-01
+- **A figure or a table is always on the same page as its caption**, in Preview, PDF and Word, with the caption above or below. Before, a caption could stay alone at the foot of a page, with its table on the next one, or a table could be split just before its caption. The note under a table stays with it too.
+- **A table with a caption is no longer split between two pages** when it fits in one: it goes whole on the next page. A table longer than a page still goes on, and its caption is always next to its first rows, or to the last ones if it is below.
+- **A picture as tall as the page** becomes a little smaller in Preview, PDF and Word, so that its caption fits under it. The same for figures with panels and on landscape pages. Your text and the size that you chose do not change.
+
 ## 5.16 – 2027-01-01
 - **Fixed: clicks on the contents in Edit and Suggest** always go to the section. For a heading that is centred, colored or has a formula, or for the title of the bibliography, the click stayed at the beginning of the tab instead. The same for links to a section in the text.
 - In long documents the page now stops exactly at the section, also after many pictures and tables.
