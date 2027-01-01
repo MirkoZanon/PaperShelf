@@ -2968,6 +2968,8 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .dx-prev .al-left, .md .al-left { text-align: left; } .dx-prev .al-center, .md .al-center { text-align: center; } .dx-prev .al-right, .md .al-right { text-align: right; } .dx-prev .al-justify, .md .al-justify { text-align: justify; }
 .al-center .dx-img { margin-left: auto; margin-right: auto; } .al-right .dx-img { margin-left: auto; }
 .dx-pb { position: relative; border-top: 1px dashed var(--border); margin: 1.4em 0; } .dx-pb::after { content: "Page break"; position: absolute; right: 0; top: 2px; font: 10px system-ui, sans-serif; color: var(--muted); }
+.dx-pn::after { content: attr(data-t); } .dx-pn0 { display: none; }
+.pn-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 4px 0 12px; } .pn-pick label { display: inline-flex; align-items: center; gap: 6px; } .pn-pick input[type=number] { width: 72px; }
 @media print { .dx-pb { break-after: page; border: 0; margin: 0; } .dx-pb::after { content: none; } }
 /* style buttons (4.1.3) */
 .dx-split { display: inline-flex; align-items: stretch; } .dx-split button:first-child { position: relative; height: 30px; padding-bottom: 8px; min-width: 28px; justify-content: center; } .dx-split button > i { position: absolute; left: 6px; right: 6px; bottom: 3px; height: 4px; border-radius: 2px; }
@@ -3029,7 +3031,7 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .dx-rich .dx-r-tr > .dx-r-td:first-of-type { border-left-width: 1px; } .dx-rich .dx-r-tr.first > .dx-r-td { border-top-width: 1px; } .dx-rich .dx-r-tr.head > .dx-r-td { background: color-mix(in srgb, currentColor 6%, transparent); }
 .dx-r-cite { color: var(--accent, #2f6fd6); cursor: default; } .dx-r-cite.bad { color: #c0392b; text-decoration: underline wavy; text-underline-offset: 3px; } .dx-r-raw { color: var(--muted); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .88em; }
 .dx-r-img { max-width: 100%; height: auto; border-radius: 4px; vertical-align: bottom; margin: .3em 0; } .dx-r-img.gone { min-width: 140px; min-height: 40px; border: 1px dashed var(--border); }
-.dx-r-pb, .dx-r-hr { display: inline-block; width: 100%; border-top: 1px dashed var(--border); font: 10px system-ui, sans-serif; color: var(--muted); text-align: right; vertical-align: middle; } .dx-r-hr { border-top-style: solid; }
+.dx-r-pb, .dx-r-hr { display: inline-block; width: 100%; border-top: 1px dashed var(--border); font: 10px system-ui, sans-serif; color: var(--muted); text-align: right; vertical-align: middle; } .dx-r-hr { border-top-style: solid; } .dx-r-pn { color: var(--accent); cursor: pointer; }
 /* the layout of the whole document while writing (setPt in docs.js), as in Preview; the alignment of a paragraph wins */
 .ed-just .dx-rich :is(.dx-r-p, .dx-r-li, .dx-r-lc, .dx-r-quote) { text-align: justify; } .ed-ind .dx-rich .dx-r-p.first:not(.al-center, .al-right) { text-indent: .75cm; } .dx-page .dx-text.dx-rich { line-height: var(--dx-lh, 1.7); }
 .dx-page .dx-rich .al-left { text-align: left; } .dx-page .dx-rich .al-center { text-align: center; } .dx-page .dx-rich .al-right { text-align: right; } .dx-rich .al-justify { text-align: justify; }

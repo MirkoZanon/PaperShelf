@@ -241,7 +241,7 @@ const Notes = (() => {
       }
       if (spaces && !inCode) {
         if (!ln.trim()) empty++;
-        else { if (empty > 1 && !/^&lt;!-- (?:page break|references|(?:contents(?: [1-4])?|list of (?:figures|tables|abbreviations))(?: without: [^\n&]+)?) --&gt;\s*$/.test(ln)) out.push(`<div class="dx-empty">${'<br>'.repeat(empty - 1)}</div>`); empty = 0; }
+        else { if (empty > 1 && !/^&lt;!-- (?:page break|page numbers: [1iI](?: from \d{1,5})?|references|(?:contents(?: [1-4])?|list of (?:figures|tables|abbreviations))(?: without: [^\n&]+)?) --&gt;\s*$/.test(ln)) out.push(`<div class="dx-empty">${'<br>'.repeat(empty - 1)}</div>`); empty = 0; }
       }
       if (!inCode && ln.includes('|') && i + 1 < lines.length && lines[i + 1].includes('|') && SEP.test(lines[i + 1])) {   // a table
         fPara(); fList(); fQuote();
@@ -280,6 +280,7 @@ const Notes = (() => {
       if (/^&lt;!-- references --&gt;\s*$/.test(ln)) { fPara(); fList(); out.push('<div class="dx-refhere"></div>'); continue; }      // where the bibliography goes: docs.js puts it there
       { const x = /^&lt;!-- (contents|list of figures|list of tables|list of abbreviations)(?: ([1-4]))?(?: without: ([^\n&]+?))? --&gt;\s*$/.exec(ln); if (x) { fPara(); fList(); out.push(`<nav class="dx-ix" data-ix="${x[1]}"${x[2] ? ` data-n="${x[2]}"` : ''}${x[3] ? ` data-off="${x[3].replace(/"/g, '')}"` : ''}></nav>`); continue; } }      // the contents, a list of figures or tables: links.js fills it
       if (/^&lt;!-- page break --&gt;\s*$/.test(ln)) { fPara(); fList(); out.push('<div class="dx-pb"></div>'); continue; }
+      { const x = /^&lt;!-- page numbers: ([1iI])(?: from (\d{1,5}))? --&gt;\s*$/.exec(ln); if (x) { fPara(); fList(); out.push(`<div class="dx-pb dx-pn" data-pn="${x[1]}" data-from="${x[2] || ''}" data-t="Page numbers: ${pnWords(x[1], x[2])}"></div>`); continue; } }
       if (/^\s*(-{3,}|\*{3,})\s*$/.test(ln)) { fPara(); fList(); out.push('<hr>'); continue; }
       const l = ln.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
       if (l) {
@@ -601,6 +602,14 @@ const Notes = (() => {
 
   const undock = () => { if (cur?.m?.dock) cur.m.close(); };
   const draft = () => (cur?.m?.dock && $('.nc:not(.nc-edit) .nc-text', cur.m.el)?.value.trim()) || '';
-  return {PIC_SRC, PIC_OPT, PIC_G, picOpt, picMark, picCrop, cropCss, cropAsp, PAN_SRC, panel, perRow, panelRows, panLeaves, panTidy, panTree, panStr, panFit, panBoxes, PAN_GAP, PAN_LET, panelHtml, FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, landLines, boxCls, contLines, NOTE_RE, noteHits, noteMarks, COL_MIN, ROW_MIN, tblDec, tblSums, tblPads, FORM, isUp, isLeft, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
+  /* page numbers from a point on: a line with only <!-- page numbers: i from 1 --> begins a new page, whose number is written as 1, i or I; without "from" the numbers go on. The same in docexport.py */
+  const PN_SRC = '<!-- page numbers: ([1iI])(?: from (\\d{1,5}))? -->', PN_RE = new RegExp(`^${PN_SRC}[ \\t]*$`), PN_CSS = {1: 'decimal', i: 'lower-roman', I: 'upper-roman'};
+  function pageNo(n, fmt) {
+    if (fmt !== 'i' && fmt !== 'I' || n < 1) return String(n); let s = '';
+    for (const [v, t] of [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']]) while (n >= v) { s += t; n -= v; }
+    return fmt === 'I' ? s.toUpperCase() : s;
+  }
+  const pnWords = (fmt, from) => from ? `${pageNo(+from, fmt)}, ${pageNo(+from + 1, fmt)}, ${pageNo(+from + 2, fmt)}…` : `go on as ${{1: '1, 2, 3', i: 'i, ii, iii', I: 'I, II, III'}[fmt]}`;
+  return {PN_SRC, PN_RE, PN_CSS, pageNo, pnWords, PIC_SRC, PIC_OPT, PIC_G, picOpt, picMark, picCrop, cropCss, cropAsp, PAN_SRC, panel, perRow, panelRows, panLeaves, panTidy, panTree, panStr, panFit, panBoxes, PAN_GAP, PAN_LET, panelHtml, FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, landLines, boxCls, contLines, NOTE_RE, noteHits, noteMarks, COL_MIN, ROW_MIN, tblDec, tblSums, tblPads, FORM, isUp, isLeft, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
     isOpen: () => !!cur && !cur.m.dock, docked: () => !!cur?.m?.dock};
 })();

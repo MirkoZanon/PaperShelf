@@ -141,6 +141,7 @@ const Rich = (() => {
       const up = lines[lines.length - 2]; if (up?.raw > i) { x.cls = 'dx-r-table'; x.raw = up.raw; continue; }
       if (!s.trim()) { al = ''; continue; }
       if (/^<!-- page break -->\s*$/.test(s)) { add({f: 0, t: s.length, k: 'atom', w: 'pb'}); al = ''; continue; }
+      { const x = Notes.PN_RE.exec(s); if (x) { add({f: 0, t: s.length, k: 'atom', w: 'pn', fmt: x[1], from: x[2] || ''}); al = ''; continue; } }
       { const x = /^<!-- (\/?)landscape -->\s*$/.exec(s); if (x) { add({f: 0, t: s.length, k: 'atom', w: x[1] ? 'ld1' : 'ld0'}); al = ''; continue; } }
       if (/^<!-- references -->\s*$/.test(s)) { add({f: 0, t: s.length, k: 'atom', w: 'refs'}); al = ''; continue; }
       { const x = IX.exec(s); if (x) { add({f: 0, t: s.length, k: 'atom', w: 'ix', ix: x[1], n: x[2] || '', off: x[3] || ''}); al = ''; continue; } }
@@ -226,6 +227,9 @@ const Rich = (() => {
       if (k.w === 'ix') return new Item('ix' + k.ix + k.n + '|' + k.off, view => { const e = el('div', 'dx-r-refs dx-r-ix', ''); e.dataset.ix = k.ix; e.dataset.n = k.n; e.dataset.off = k.off; opts.refs?.(e); if (window.ResizeObserver) new ResizeObserver(() => view.requestMeasure()).observe(e); return e; }, true);      // the contents, the lists of figures and tables: docs.js too
       if (k.w === 'bx') return new Item('bx', () => el('span', 'dx-r-bxe', ''));
       if (k.w === 'ld0' || k.w === 'ld1') return new Item(k.w, () => el('span', 'dx-r-pb', k.w === 'ld0' ? 'Landscape page' : 'End of the landscape page'));
+      if (k.w === 'pn') return new Item(`pn${k.fmt}|${k.from}`, view => {
+        const e = el('span', 'dx-r-pb dx-r-pn', 'Page numbers from here: ' + Notes.pnWords(k.fmt, k.from)); if (!can || !opts.onPages) return e; e.title = 'Click to change the page numbers from here';
+        e.addEventListener('click', ev => { if (ev.button || ev.shiftKey) return; opts.onPages(view.state.doc.lineAt(view.posAtDOM(e)).from); }); return e; });
       if (k.w === 'pb') return new Item('pb', () => el('span', 'dx-r-pb', 'Page break'));
       return new Item('hr', () => el('span', 'dx-r-hr', ''));
     };

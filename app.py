@@ -6200,7 +6200,7 @@ def doc_pdf(sid, did):
     if not files or not all(str(f.get("html") or "").startswith("<!doctype html>") for f in files):
         return error("There is nothing to print.", 400)
     try:
-        raws = doclinks.pdfs([(f["html"], [_int(r) or 0 for r in f.get("runs") or [0]]) for f in files])
+        raws = doclinks.pdfs([(f["html"], [(_int(r[0]) or 0, r[1] if r[1] in ("i", "I") else "1", _int(r[2]) or 0, str(r[3])) for r in f.get("runs") or [[0, "1", 0, ""]] if isinstance(r, list) and len(r) == 4]) for f in files])
     except cvmod.PdfError as exc:
         return error(str(exc), 409, fallback=True)
     if len(raws) == 1:
@@ -6325,9 +6325,9 @@ def doc_export(sid, did):
             if rev:
                 opts["review"] = {**rev, "comments": [c for c in rev["comments"] if f["tabs"] is None or c["tab"] in f["tabs"]]}
                 names2.append("_clean" if rev["mode"] == "clean" else {"track": "_tracked", "color": "_changes-in-color"}.get(rev["mode"], ""))
-            opts["ixpages"] = {k: _int(v) for k, _c, v in (x.rpartition(":") for x in (ixp[n] if n < len(ixp) else "").split(",")) if k and _int(v)}
+            opts["ixpages"] = {k: v for k, _c, v in (x.rpartition(":") for x in (ixp[n] if n < len(ixp) else "").split(",")) if k and re.fullmatch(r"[1-9]\d{0,5}|[ivxlcdm]{1,20}|[IVXLCDM]{1,20}", v)}
             # numbers that go on from file to file: Word doesn't know the total
-            files.append(docexport.docx_bytes(md, title, images, word, {**opts, "start": f["start"], "lay": {**lay, "ptot": bool(lay.get("ptot")) and request.args.get("nototal") != "1"}}))
+            files.append(docexport.docx_bytes(md, title, images, word, {**opts, "start": f["start"], "pn": f.get("pn") or "1", "lay": {**lay, "ptot": bool(lay.get("ptot")) and request.args.get("nototal") != "1"}}))
         names2 = names2 or [""] * len(files)
         if len(files) == 1:
             return Response(files[0], mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",

@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.4 – 2027-01-01
+- **Page numbers from here**: *Insert ▸ Page numbers from here…* begins a new page with other numbers, wherever you want in a document or in a tab. They can begin from 1 again, from another number, or go on from the page before.
+- **Roman page numbers**: written as i, ii, iii or I, II, III. For an introduction in Roman numbers and then 1, 2, 3: put the cursor where the main text begins and tick *The pages before this point as i, ii, iii*.
+- Click the line in the text to change or remove it. You can use as many as you need.
+- The same in Preview, PDF and Word, and in the contents and the lists of figures and tables. The total next to the number (*iii / vii*) is that of its own part. In Word the total is left out when a part goes on from the one before or doesn't begin from 1, because Word would count it wrong.
+
 ## 5.3 – 2027-01-01
 - **Move tables by dragging**: put the mouse on a table and drag the dots that appear at its left corner. A line shows where it goes. Its caption and its note go with it, and so does its landscape page if it has one. If the order of the tables changes, their numbers and the mentions in the text follow. In **Suggest** the move is a suggestion.
 

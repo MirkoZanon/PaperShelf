@@ -290,7 +290,9 @@ def _data_uri(mime: str, raw: bytes, crop=None) -> str:
     x, y, cw, ch = (round(v, 1) for v in (w * crop[0] / 100, h * crop[1] / 100, w * crop[2] / 100, h * crop[3] / 100))
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{cw}" height="{ch}" viewBox="{x} {y} {cw} {ch}"><image width="{w}" height="{h}" xlink:href="{uri}"/></svg>'
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
-BREAK_RE = re.compile(r"^<!-- page break -->[ \t]*$")
+# a line with only <!-- page numbers: i from 1 --> also starts a new page, and from there the numbers are 1 (1, 2), i (i, ii) or I, beginning from that number; without "from" they go on (notes.js: PN_SRC)
+PN_RE = re.compile(r"^<!-- page numbers: ([1iI])(?: from (\d{1,5}))? -->[ \t]*$")
+BREAK_RE = re.compile(r"^<!-- (?:page break|page numbers: [1iI](?: from \d{1,5})?) -->[ \t]*$")
 REFS_RE = re.compile(r"^<!-- references -->[ \t]*$", re.M)          # where the bibliography goes (the first one counts); without it, at the end
 # ---- boxes: a contour around some text. Around whole lines: <!-- box: round blue fill --> on the line before and <!-- /box --> on the line after;
 # around some words: {box:round blue fill}words{/box}. The same marks are read in notes.js (Preview) and rich.js (the editor).
@@ -458,6 +460,8 @@ def layout_md(text: str) -> str:
             if i in boxes:
                 out.extend([f'<div style="{box_css(boxes[i])}">', ""] if boxes[i] else ["", "</div>"])
             continue
+        if PN_RE.match(line) and _at_top(lines, i):
+            continue
         if BREAK_RE.match(line) or LAND_RE.match(line):          # Markdown has no pages on their side: only the page break
             flush()
             out.append('<div style="page-break-after: always"></div>')
@@ -490,7 +494,9 @@ FONT_RE = re.compile(r"\{font:(" + "|".join(LAY_FONTS) + r")\}(.+?)\{/font\}")  
 # ---- tabs: a document can have several tabs (pages), each starting with a line "<!-- tab: Name -->" (see docs.js)
 TAB_LINE = re.compile(r"^<!-- tab: (.*?) -->$")
 LAND = ("<!-- land -->", "<!-- upright -->")          # in docx_bytes: here the pages are turned, and here they are upright again
-SECTION = "<!-- section -->"      # in docx_bytes: here a tab ends, and the page numbers begin again
+SECTION = "<!-- section %s %s -->"      # in docx_bytes: here other page numbers begin: how they are written (1, i, I) and the first one ("": they go on)
+_SEC = re.compile(r"<!-- section ([1iI]) (\d*) -->")
+_PN_FMT = {"1": "decimal", "i": "lowerRoman", "I": "upperRoman"}
 NEW_NUMBERS = "\x0c\x0c"          # the same, and the page numbers begin again from 1
 PAGE_BREAK = "\x0c"          # a line with only this is a page break in the Word export (typed text never has it: sharing.clean_text)
 
@@ -531,7 +537,8 @@ def _place_refs(bodies: list) -> list:
     if any(REFS_RE.search(b) for _n, b in bodies):
         return bodies
     for i, (name, body) in enumerate(bodies):
-        if _refs_title(name) and (not body.strip() or ("\n" not in body.strip() and _refs_title(body))):
+        t = "\n".join(l for l in body.split("\n") if not PN_RE.match(l)).strip()
+        if _refs_title(name) and (not t or ("\n" not in t and _refs_title(t))):
             return bodies[:i] + [(name, body.rstrip() + "\n\n<!-- references -->")] + bodies[i + 1:]
     return bodies
 
@@ -548,8 +555,9 @@ def tabs_text(text: str, only=None, heads: bool = False, breaks: bool = False, r
     for k, (name, body) in zip(pick, _place_refs([parts[k] for k in pick])):
         again = again or k in restart          # an empty tab is left out: the next one begins again in its place
         body = body.strip("\n")
-        if heads and name and not same_title(name, next((l for l in body.split("\n") if l.strip()), "")):          # not over the same title
-            body = f"# {name}\n\n{body}"
+        if heads and name and not same_title(name, next((l for l in body.split("\n") if l.strip() and not PN_RE.match(l)), "")):          # not over the same title
+            top, rest = body.split("\n", 1) if "\n" in body else (body, "")
+            body = f"{top}\n\n# {name}\n\n{rest.lstrip()}" if PN_RE.match(top) else f"# {name}\n\n{body}"
         if body.strip():
             sep = NEW_NUMBERS if again else PAGE_BREAK if breaks else ""
             if named:
@@ -562,14 +570,14 @@ def tabs_text(text: str, only=None, heads: bool = False, breaks: bool = False, r
 
 
 def export_plan(raw: str) -> list:
-    """Which tabs go in which file: "0,1r;2@7" is a file with the tabs 0 and 1 (r: page numbers from 1 again) and one with the tab 2, whose first page is number 7. [] = not a plan."""
+    """Which tabs go in which file: "0,1r;2@7" is a file with the tabs 0 and 1 (r: page numbers from 1 again) and one with the tab 2, whose first page is number 7 (7i: vii). [] = not a plan."""
     out = []
     for f in (raw or "").split(";")[:200]:
-        m = re.fullmatch(r"(\d{1,3}r?(?:,\d{1,3}r?)*)(?:@(\d{1,5}))?", f)
+        m = re.fullmatch(r"(\d{1,3}r?(?:,\d{1,3}r?)*)(?:@(\d{1,5})([iI]?))?", f)
         if not m:
             return []
         tabs = m.group(1).split(",")
-        out.append({"tabs": [int(t.rstrip("r")) for t in tabs], "restart": [int(t[:-1]) for t in tabs[1:] if t.endswith("r")], "start": max(1, int(m.group(2) or 1))})
+        out.append({"tabs": [int(t.rstrip("r")) for t in tabs], "restart": [int(t[:-1]) for t in tabs[1:] if t.endswith("r")], "start": max(1, int(m.group(2) or 1)), "pn": m.group(3) or "1"})
     return out
 
 
@@ -1423,6 +1431,11 @@ def _bookmark(xml: str, name: str, n: int) -> str:
     return re.sub(r"^<w:p>(<w:pPr>.*?</w:pPr>)?", lambda m: m.group(0) + f'<w:bookmarkStart w:id="{n}" w:name="{name}"/>', xml, count=1).removesuffix("</w:p>") + f'<w:bookmarkEnd w:id="{n}"/></w:p>'
 
 
+def _at_top(lines: list, i: int) -> bool:
+    """Is there only the title, with the authors and the date, before the line i?"""
+    return not any(l.strip() and not (k == 0 and l.startswith("# ")) and not re.fullmatch(r"_.+_", l) for k, l in enumerate(lines[:i]))
+
+
 def _index(ix: dict, m, own: bool, pages: dict | None) -> list:
     """The contents, or the list of the figures or of the tables. pages: {id: page} as PaperShelf counts them, until Word counts its own; None: no page numbers."""
     if m.group(1) == "list of abbreviations":
@@ -1506,6 +1519,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
     if letter and not mm:
         twips = 12240 - 2 * 1304
 
+    first_pn = (opts.get("pn") or "1", int(opts.get("start") or 1))          # the numbers of the first pages: they may go on from another file
     lands, flat = land_lines(lines), False          # flat: we are on a landscape page, where there is more room
     high = 15840 if letter else 16838
     wide = high - (int(round(sum((mm.get("margins") or [25.4, 23, 25.4, 23])[0:3:2]) * 56.693)) if mm else 2880)          # the width of the text there: the height of a page without its margins
@@ -1693,12 +1707,16 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                 new[0], brk = _break_before(new[0]) if brk is True else new[0], False
             body, run, empty, i = body + new + ["<w:p/>"] * bool(new), False, 0, i + 1
             continue
+        pn = PN_RE.match(ln) if not flat else None          # on a landscape page it is only a page break
+        if pn and brk is False and _at_top(lines, i):
+            first_pn, i, run, empty = (pn.group(1), int(pn.group(2) or first_pn[1])), i + 1, False, 1
+            continue
         if ln in (PAGE_BREAK, NEW_NUMBERS) or BREAK_RE.match(ln):             # a new tab on a new page, or a page break in the text: the next paragraph starts the page
             brk, run, empty = brk or True, False, 0
             while body and body[-1] == "<w:p/>":      # an empty line at the foot of a full page would make an empty page
                 body.pop()
-            if ln == NEW_NUMBERS and body and body[-1] != SECTION:      # page numbers from 1 again: what comes before ends its section, and the next one begins on a new page
-                body.append(SECTION)
+            if (pn or ln == NEW_NUMBERS) and body:      # other page numbers: what comes before ends its section, and the next one begins on a new page
+                body.append(SECTION % (pn.group(1), pn.group(2) or "") if pn else SECTION % ("1", 1))
                 brk = "section"
             i += 1
             continue
@@ -1814,33 +1832,46 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
     hf = "head" if pn in ("tc", "tr") else "foot"          # the page number goes in the header or in the footer
     sect = ('<w:sectPr>' + (f'<w:{hf}erReference w:type="default" r:id="rIdFtr"/>' if opts.get("pages") else '') + pg + mar
             + (f'<w:lnNumType w:countBy="{5 if ln.endswith("5") else 1}" w:restart="{"newPage" if ln.startswith("page") else "continuous"}"/>' if opts.get("lines") else '') + '@@</w:sectPr>')
-    begin, start = '<w:pgNumType w:start="%d"/>', int(opts.get("start") or 1)
-    first = begin % start if start > 1 or SECTION in body else ""          # the first section may go on from another file
+    secs = [m.groups() for x in body if (m := _SEC.fullmatch(x))]
+    ends = lambda x: x in LAND or bool(_SEC.fullmatch(x))
+
+    def begin(fmt, start=None):          # the numbers of a section
+        a = (f' w:fmt="{_PN_FMT[fmt]}"' if fmt != "1" else "") + (f' w:start="{start}"' if start is not None else "")
+        return f"<w:pgNumType{a}/>" if a else ""
+    fmt = first_pn[0]
+    first = begin(fmt, first_pn[1] if first_pn[1] != 1 or secs or fmt != "1" else None)
     W_, H_ = ("12240", "15840") if letter else ("11906", "16838")
     turned = (sect.replace(pg, f'<w:pgSz w:w="{H_}" w:h="{W_}" w:orient="landscape"/>')          # a page on its side: its margins turn with it
               .replace(mar, re.sub(r'w:top="(\d+)" w:right="(\d+)" w:bottom="(\d+)" w:left="(\d+)"', r'w:top="\4" w:right="\1" w:bottom="\2" w:left="\3"', mar)))
     tab_end = f'<w:p><w:pPr><w:suppressLineNumbers/><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>{sect}</w:pPr></w:p>'
-    pages = ("" if any(x in body for x in LAND) else "SECTIONPAGES") if SECTION in body else "NUMPAGES"          # no total when a tab has sections of its own: Word would count only their pages
+    # no total when Word would count something else: a tab with sections of its own, numbers that go on or that don't begin from 1
+    pages = ("" if any(x in body for x in LAND) or first_pn[1] != 1 or any(n != "1" for _f, n in secs) else "SECTIONPAGES") if secs else "NUMPAGES" if first_pn[1] == 1 or opts.get("start", 1) > 1 else ""
+    feet = sorted({fmt, *(f for f, _n in secs)}) if pages and lay.get("ptot") else ["1"]          # the total is written as the numbers: a footer for each way
+    foot_of = lambda x, f: x.replace('"rIdFtr"', f'"rIdFtr{feet.index(f) or ""}"') if f in feet else x
     # where a section ends: its last paragraph says how its pages are and whether their numbers begin again. Two ends with nothing between them are one
     parts, num, side, k = [], first, False, 0
     while k < len(body):
-        if body[k] not in (SECTION, *LAND):
+        if not ends(body[k]):
             parts.append(body[k])
             k += 1
             continue
-        was, again, some = side, False, bool(parts) and not parts[-1].startswith("<!-- end -->")
-        while k < len(body) and body[k] in (SECTION, *LAND):
-            again = again or body[k] == SECTION
-            side = side if body[k] == SECTION else body[k] == LAND[0]
+        was, new, old, some = side, None, fmt, bool(parts) and not parts[-1].startswith("<!-- end -->")
+        while k < len(body) and ends(body[k]):
+            if m := _SEC.fullmatch(body[k]):
+                fmt, new = m.group(1), m.group(2) or new or ""
+            else:
+                side = body[k] == LAND[0]
             k += 1
-        if k == len(body) and not again:          # nothing after a landscape page: it is the last one
-            side = was
+        if k == len(body):          # nothing after a landscape page, or after other page numbers: it is the last one
+            side, fmt = was, old
             break
         if some:
-            parts.append("<!-- end -->" + tab_end.replace(sect, turned if was else sect).replace("@@", num))
-            num = begin % 1 if again else ""
+            parts.append("<!-- end -->" + foot_of(tab_end.replace(sect, turned if was else sect), old).replace("@@", num))
+            num = begin(fmt, int(new) if new else None)
+        elif new is not None:
+            num = begin(fmt, int(new) if new else first_pn[1])
     body = [x.removeprefix("<!-- end -->") for x in parts]
-    sect = (turned if side else sect).replace("@@", num)
+    sect = foot_of(turned if side else sect, fmt).replace("@@", num)
     def draw(x):          # the marks of the pictures among the words become the pictures
         cut = lambda m: "".join(drawn.get(int(p[1:-1]), "") if p[0] == "\ue070" else f'<w:r>{m.group(1) or ""}<w:t xml:space="preserve">{p}</w:t></w:r>' for p in re.split("(\ue070\\d+\ue071)", m.group(2)) if p)
         return re.sub("<w:r>(<w:rPr>(?:(?!</w:rPr>).)*</w:rPr>)?<w:t(?: xml:space=\"preserve\")?>([^<]*\ue070[^<]*)</w:t></w:r>", cut, x) if drawn else x
@@ -1908,12 +1939,12 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
           + ('<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>')
           + ("".join(f'<Override PartName="/word/{k}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{k}+xml"/>' for k in notes))
           + ('<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>' if fnotes else '')
-          + (f'<Override PartName="/word/{hf}er1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{hf}er+xml"/>' if opts.get("pages") else '') + '</Types>')
+          + "".join(f'<Override PartName="/word/{hf}er{k}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{hf}er+xml"/>' for k in range(1, len(feet) + 1) if opts.get("pages")) + '</Types>')
     rels = ('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
     drels = ('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
              '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
-             + (f'<Relationship Id="rIdFtr" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{hf}er" Target="{hf}er1.xml"/>' if opts.get("pages") else '')
+             + "".join(f'<Relationship Id="rIdFtr{k or ""}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{hf}er" Target="{hf}er{k + 1}.xml"/>' for k in range(len(feet)) if opts.get("pages"))
              + "".join(f'<Relationship Id="rIdImg{k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/img{k}.{mt.split("/")[1].replace("jpeg", "jpeg")}"/>' for k, (mt, _) in enumerate(media, 1))
              + "".join(f'<Relationship Id="rIdLnk{k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="{escape(u, {chr(34): "&quot;"})}" TargetMode="External"/>' for k, u in enumerate(_W["links"]) if u[0] != "#")
              + ('<Relationship Id="rIdFn" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/>' if fnotes else '')
@@ -1935,8 +1966,9 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             field = lambda f: (f'<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> {f} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>'
                                '<w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>')
             tag = "hdr" if hf == "head" else "ftr"
-            z.writestr(f"word/{hf}er1.xml", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:{tag} {ns}><w:p><w:pPr><w:jc w:val="{"right" if pn in ("br", "tr") else "center"}"/></w:pPr>'
-                       + field("PAGE") + ('<w:r><w:t xml:space="preserve"> / </w:t></w:r>' + field(pages) if lay.get("ptot") and pages else "") + f"</w:p></w:{tag}>")
+            for k, f in enumerate(feet, 1):
+                z.writestr(f"word/{hf}er{k}.xml", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:{tag} {ns}><w:p><w:pPr><w:jc w:val="{"right" if pn in ("br", "tr") else "center"}"/></w:pPr>'
+                           + field("PAGE") + ('<w:r><w:t xml:space="preserve"> / </w:t></w:r>' + field(pages + {"i": " \\* roman", "I": " \\* ROMAN"}.get(f, "")) if lay.get("ptot") and pages else "") + f"</w:p></w:{tag}>")
         z.writestr("word/_rels/document.xml.rels", drels)
         if fnotes:
             z.writestr("word/footnotes.xml", foot)
