@@ -181,8 +181,8 @@ const Notes = (() => {
   }
   // what is shown for "-" or "3." with a type
   const listLabel = (mark, sty) => /\d/.test(mark) ? (NUMS[sty] ? listNum(parseInt(mark, 10), sty) : String(parseInt(mark, 10))) + mark.slice(-1) : BULLETS[sty] || '•';
-  const listAttr = (k, sty, sep, css) => {      // the same for a list in HTML; the numbers with a parenthesis are in LIST_CSS
-    const t = k === 'ul' ? (BULLETS[sty] ? `'${BULLETS[sty]}  '` : '') : sep === ')' ? `ps-${NUMS[sty] || 'decimal'}` : '', s = [t && `list-style-type:${t}`, css].filter(Boolean).join(';');
+  const listAttr = (k, sty, sep, css) => {      // the same for a list in HTML; the numbers with a parenthesis are in LIST_CSS. In the style too: the page view sets the look of its lists again, and type alone loses
+    const t = k === 'ul' ? (BULLETS[sty] ? `'${BULLETS[sty]}  '` : '') : sep === ')' ? `ps-${NUMS[sty] || 'decimal'}` : NUMS[sty] || '', s = [t && `list-style-type:${t}`, css].filter(Boolean).join(';');
     return (NUMS[sty] ? ` type="${sty}"` : '') + (s ? ` style="${s}"` : '') + (/^i$/i.test(sty) ? ' class="rom"' : '');
   };
   const LIST_CSS = ['decimal', ...Object.values(NUMS)].map(x => `@counter-style ps-${x}{system:extends ${x};suffix:') '}`).join('');
