@@ -11,25 +11,22 @@ not online, works offline, and has no size limit.
 **⬇ Download:** [latest version](../../releases/latest) → under *Assets* click
 **`PaperShelf-app-<version>.zip`**. Free and open source ([MIT licence](LICENSE)).
 
-> **Help is built in.** Click **?** at the top of the app (or next to any setting) for step-by-step
-> guides, including GitHub sync, university access and troubleshooting, plus a *System check*.
+> **Help is built in.** Click **?** at the top of the app: the guide opens on the tool you are looking at.
+> Setting up and sharing have their own short pages, and *System check* says what needs attention.
 
 ---
 
 ## Contents
 
-1. [Install](#1-install)
-2. [Start, stop, first steps](#2-start-stop-first-steps)
-3. [Where your data is](#3-where-your-data-is)
-4. [Features](#4-features)
-5. [Optional settings](#5-optional-settings)
-6. [Sync between computers (GitHub)](#6-sync-between-computers-github)
-7. [Updating the app](#7-updating-the-app)
-8. [Privacy & legal](#8-privacy--legal)
-9. [Troubleshooting](#9-troubleshooting)
-10. [For developers](#10-for-developers)
-11. [Publishing new versions (maintainers)](#11-publishing-new-versions-maintainers)
-12. [Licence](#12-licence)
+**Set up:** [1 Install](#1-install) · [2 Start, stop, first steps](#2-start-stop-first-steps) ·
+[3 Several computers, or other people](#3-several-computers-or-other-people-github)
+
+**Use:** [4 What you can do](#4-what-you-can-do) · [5 Where your data is](#5-where-your-data-is) ·
+[6 Optional settings](#6-optional-settings) · [7 Updating the app](#7-updating-the-app) ·
+[8 Privacy & legal](#8-privacy--legal) · [9 Troubleshooting](#9-troubleshooting)
+
+**Project:** [10 For developers](#10-for-developers) ·
+[11 Publishing new versions](#11-publishing-new-versions-maintainers) · [12 Licence](#12-licence)
 
 ---
 
@@ -58,7 +55,7 @@ You need **Python 3.10 or newer**. Everything else is installed automatically th
 3. **Double-click `start.bat`.** If Windows SmartScreen warns you, click *More info* → *Run anyway*.
 4. The first start takes about a minute; then your browser opens on **http://127.0.0.1:5055**.
 
-> ⚠️ Don't put the app folder inside your library folder `~/PaperShelf` (see section 3).
+> ⚠️ Don't put the app folder inside your library folder `~/PaperShelf` (see section 5).
 
 **With git (optional):** `git clone https://github.com/MirkoZanon/PaperShelf.git PaperShelf-app` – note
 the folder name `PaperShelf-app`, so it doesn't collide with the library folder `~/PaperShelf`. A git
@@ -95,7 +92,86 @@ Everything is saved immediately: closing the window, the browser or the computer
 
 ---
 
-## 3. Where your data is
+## 3. Several computers, or other people (GitHub)
+
+Skip this if you use PaperShelf alone on one computer. Otherwise connect a free GitHub account:
+PaperShelf keeps things in **your own** account. Three separate steps; do only what you need. The same guide
+is in the app: **? → Connect GitHub**, **Sync my computers**, **Share with others**.
+
+### Connect GitHub (once on each computer, about 3 minutes)
+
+1. Create a free account on <https://github.com/signup>, if you don't have one.
+2. In PaperShelf click the **person icon** at the top right. If it asks for a **Client ID**, click **Open
+   GitHub** (a form opens, already filled in), tick **Enable Device Flow**, click **Register application**,
+   copy the **Client ID** and paste it in PaperShelf.
+3. Click **Sign in with GitHub**, type the short code on the page that opens, then **Continue** → **Authorize**.
+
+On a second computer use the same Client ID: GitHub → *Settings → Developer settings → OAuth Apps → PaperShelf*.
+Prefer a token that opens one repository only? See **? → Connect GitHub → Use a token instead**.
+
+### Sync your computers
+
+1. Install **Git**, once. Mac: Terminal → `xcode-select --install`. Windows:
+   <https://git-scm.com/download/win> with the default options, then restart PaperShelf.
+2. Connect GitHub with the **same account** on every computer.
+3. Press **⟳** (top right). From then on it happens by itself.
+
+Papers, labels, notes, highlights, profiles and CVs travel through a **private** repository that PaperShelf creates.
+Settings and keys don't. PDFs only if you tick *Also sync PDF files* (best under ~1 GB; no file over 100 MB). If
+two computers changed the same paper, the latest change wins.
+
+| Message | What to do |
+|---|---|
+| Git is not installed | Step 1, then ⟳ again. |
+| GitHub refused access | Person icon → *Sign out*, then sign in again (with a token: make a new one). |
+| Repository not found | Copy its address again in ⚙︎ Settings → *My computers*. |
+| ⟳ is red | Hold the mouse on it to read why, or run ? → *System check*. |
+
+### Share with others
+
+| I want to… | Do this |
+|---|---|
+| write a document with someone | open it → **Share** → **Share with someone** |
+| share papers, documents and plans with a team | Library → **Groups ＋** → **Create a group** → **Invite someone** |
+| let someone only read | the same, with **Only read** (they don't need GitHub: send them the code) |
+
+Type their **GitHub username**: the invitation appears in their PaperShelf, and they click **Accept**. If they don't use
+PaperShelf yet, you get a message with a code to send them. Private notes, highlights and the rest of your library are never shared.
+
+---
+
+## 4. What you can do
+
+How each tool works is explained in the app, page by page: click **?**, and the guide opens on what you are looking at.
+
+**Library**
+
+- **Add papers** from a DOI, a link, a title, a whole reference, PDF files, or a button in your browser. Details and abstract are filled in.
+- **Organise** with labels, keywords, reading status and a reading list you order by hand. Search also inside the PDFs.
+- **Get PDFs** from legal free sources, or through the login of your university.
+- **Read** in the app: highlights in five colors, notes, and the page where you stopped.
+- **Notes and review tables**: private, or public in a group. One row for each paper, with your own columns.
+- **Map and Discover**: how your papers cite each other, which ones you are missing, and search by meaning.
+- **Warnings**: retracted papers, corrections, preprints that are now published, incomplete references.
+- **Export** in the main journal styles, or as RIS (Zotero, EndNote, Mendeley), BibTeX, CSL-JSON, CSV.
+
+**Write**
+
+- **Documents** with formatting, tables, pictures, diagrams, formulas, captions, contents, tabs, page and line numbers, saved as PDF or Word.
+- **Citations** from your library while you write, with a bibliography that writes itself.
+- **Together**: many people at once, comments, suggestions to accept or reject, tasks, versions.
+- **Manuscripts** prepared for a journal: sections, length limits, title page.
+- **Grant proposals** in the funder's template (MSCA, ERC, Horizon Europe, NSF, NIH), with pages against the limits.
+
+**Lab and people**
+
+- **Lab** of a group: ideas and discussion, plans, a task board, a shared calendar with reminders.
+- **Researchers**: publications, roles, citations, h-index and journal quartiles, from ORCID, OpenAlex and SCImago.
+- **Your CV**, built from your profile or imported (PDF, Word, LaTeX, Europass), in several styles, with proposed updates.
+
+---
+
+## 5. Where your data is
 
 | | Location | Contents |
 |---|---|---|
@@ -110,156 +186,9 @@ Everything is saved immediately: closing the window, the browser or the computer
 
 ---
 
-## 4. Features
+## 6. Optional settings
 
-**Adding papers** – DOIs, doi.org links, journal pages, arXiv, bioRxiv, PubMed, PDF links, titles or
-whole copied references; a few words of a title show a list of likely papers to pick from (OpenAlex /
-Crossref search); many at once (one per line); PDF files dragged onto the window (PaperShelf reads each one: the DOI or arXiv ID inside is looked up;
-without it, the title found in the text is searched in Crossref, and as a last resort title, abstract and
-keywords are taken from the text itself and marked to check); a green **＋ Add** button in every view; browser buttons that save the page you are reading. Duplicates are recognised.
-
-**Reading list & Library** – PaperShelf opens on your **Reading list**: only the papers you are reading
-(highlighted, first) and want to read, each with a PDF button and *✓ Read* to tick it off – just the
-list, filtered from the sidebar by labels and keywords (click a selected label again, or the *Reading
-list* button, to see everything). The **Library** tab has all your papers, read ones included, with the
-map, review tables and statistics; **Discover** (inside the Library: All papers | Reading list | Discover) suggests related papers. **Home** is the desk (search/add from one box, continue reading, documents, what needs you, all tools) and **Write** lists the documents of all groups. Choose the start page in Settings.
-
-**Organising** – **labels** that work like tags (a paper can have many; dragging adds, never moves):
-your own topics, nested if you like, used by the map and statistics – kept apart from *Groups* (see below). Automatic
-keywords: the sidebar shows the most frequent ones with a filter and *Show all*, and a keyword manager
-merges variants (“fMRI” / “fmri”), renames or deletes keywords across the library. Reading status,
-stars, notes; a compact library menu (*All papers*, *To read*, *Reading*, the rest under *More*) and
-collapsible label sections; label colours (24, the same symbol grey or coloured); a clean paper list
-(tick *Details* for keywords) with a **PDF** button on every paper – it opens the PDF, or fetches it;
-search in titles, authors, journals, keywords, abstracts, notes **and the text inside your PDFs**
-(indexed locally; matches show page and sentence).
-
-**PDFs** – legal free copies from arXiv, Unpaywall, OpenAlex, Semantic Scholar, CORE (university
-repositories), Europe PMC / PubMed Central and publisher pages. For subscription papers:
-**🔐 Open article & log in with my university** – you log in on your university's page, download the
-PDF, and PaperShelf attaches it automatically from your Downloads folder. Optional library proxy
-(EZproxy / OpenAthens) button.
-
-**Notes** – each paper has a small chat of notes, opened from the 📝 button on its row (the button
-shows at a glance how many notes it has: amber private, blue public). Notes are **🔒 private** by
-default (only your library); on papers of a group you can also write **🌐 public** notes that
-everybody in the group sees, with your name (chosen in Settings). Only the author can edit or delete a note;
-others' notes can be hidden on your own computer. Markdown with bold, italic, highlights, colours,
-lists, to-dos, quotes and links; *📝 Export notes* saves the notes of the selected papers, each under
-its reference, as Markdown, text or web page.
-
-**Reader** – read PDFs inside the app, highlight in five colours, add notes, copy highlights to your
-notes, or save them into the PDF file (visible in Preview, Acrobat, Zotero). It remembers where you
-stopped and opens there next time; the list shows a progress bar (*p. 7/20*).
-
-**🧪 Lab** – the research space of a group, in its own tab: post ideas, experiments, questions, results,
-decisions and protocols (with tags, links to the group's papers, comments, 👍 support and pins); plan the
-work with plans (which can start from the usual steps of an experiment or of a paper) and a task board
-(to do / doing / done). Each task opens in its own window, with its checklist and the group's notes on
-one side and its settings (who, by when, priority, plan) on the other; plans have notes too. Finished
-plans and tasks can be archived (kept, out of the way) and restored. The Overview
-shows your tasks in every group. *Report* exports everything as Markdown for a lab meeting.
-
-**📄 Documents** (in the Lab, per group) – shared documents that everybody can write at the same time, without
-anyone overwriting anyone: the text is a conflict-free replicated sequence, every member appends to their own log
-and the text is rebuilt from all logs in one fixed order (`sharing.py`; the browser has an equivalent replay in
-`static/docs.js`, tested to give identical results). Markdown editor with a toolbar, *Preview*, *Review* (who wrote
-what, comments), comments with replies, suggestions to accept or reject, citations of the group's papers
-(`[@Smith2020]`, with an automatic list of references), named versions and a full editing history with restore,
-export to Word / Markdown / text / PDF. Documents also hold tables and pictures, suggest citations that fit the paragraph (`[@`), can show which text was pasted, and have their own search (Ctrl/⌘ + F). Suggestions work like Google Docs: switch to *Suggest* and type in the text (deletions stay struck out, new text in green), or in *Review*, select text to comment, suggest
-an edit, a deletion or an insertion; they show inline and as cards to accept or reject. Who is writing, and where, is
-shown live; the document can be opened in its own window or side by side with the library (the library alone, in a
-panel with an adjustable width). The creator can delete a document: only a marker is published, the others keep a read-only copy until they
-remove it from their computer. **Live, letter by letter**: when people have the same document open, their windows
-connect directly to each other (WebRTC, encrypted) and every letter goes straight across. The members' gists stay the saved copy, and carry the text
-by themselves where a network blocks direct connections (then it arrives a few seconds later, slower while somebody types for many
-minutes without a break, because GitHub limits how often an account can write).
-
-**Who is online** – a green dot in the Lab, in the group's page and in the lists of documents marks the people who have
-PaperShelf on their screen, and the lists show who is in which document. Readers appear too if they have connected a GitHub
-account. This lives in a second small secret gist per person (“PaperShelf online”); turn it off in ⚙︎ Settings → *Groups*.
-
-**Notifications** – the bell at the top shows what the other members of your groups did since the last
-update: *"Anna added a note on …"*, *"… added an entry in Method on …"*, *"… added a paper to the group"*.
-Click one to open that note, table cell or paper. Kept only on your computer.
-
-**What's new** – also under the bell: recent papers by the researchers you follow (the ones in the
-Researchers tab) and on topics you choose to watch, found in OpenAlex when you press ⟳. One click adds
-a paper to the reading list.
-
-**Library check** – when you press ⟳, papers are checked (about once a week each) for **retractions and
-corrections** (Crossref notices, the Retraction Watch database, OpenAlex) and **preprints** for their
-**published version** (arXiv, bioRxiv/medRxiv links, exact title match). Badges in the list, the
-details and the notice in the paper panel, a *Needs attention* view, and one click to switch a preprint
-to its journal version (labels, notes, highlights and PDF stay).
-
-**Reading tools** – reminders for papers waiting too long in the reading list (*Keep*, *✓ Read* or *To
-Library*); **reading stats** (papers read per month, minutes of reading per week, streak – only on your
-computer); **label suggestions** for a paper, from the papers already in each label (computed
-locally); under a label, how many **key references** cited by several of its papers you don't have
-(→ Discover).
-
-**Review table** – for a label: one row per paper, your own columns (aim, method, data, main result,
-limitations…), filled as you like with the paper's notes and highlights at hand; exported as CSV or
-Markdown. Handy for a literature review or a thesis chapter. In a **group** the table is shared: same columns
-for everybody; clicking a cell opens its window, like a chat, with the members' entries signed with their
-names, and a box to add yours as public (the group sees it) or private (only you). Nobody overwrites anybody
-else, and only the author can edit or delete an entry.
-
-**Search by topic** – in the Discover tab, describe a subject, a question or an abstract: OpenAlex semantic
-search finds papers about the same idea even when they use other words (or classic search by words).
-
-**Map** – the papers of a label as a network linked by **citations** (with the important papers you
-don't have yet), by **keywords** (keywords as nodes, or papers linked by shared keywords) or by your
-**labels** (your personal labels as nodes, sub-labels joined to their parents), by your **notes** (papers whose
-notes, highlights and table entries talk about the same ideas – analysed on your computer) or by a **✦ mix** of
-all four with weights you choose. **Discover** – suggestions: works often cited by your papers, recent papers citing
-yours, related works.
-
-**Researchers** – profile of any scientist in two views. *Overview*: summary (publications, first /
-co-first / last / co-last authorship, current year), metrics and charts (OpenAlex), positions,
-education, funding, awards (ORCID). *Publications*: one table, de-duplicated across sources and
-classified (journal article, preprint, conference paper, abstract/poster, book, thesis, data/software,
-other – datasets, supplementary files, peer reviews and corrections are recognised), with the
-researcher's role (co-first/co-last from PubMed and from the papers themselves – Europe PMC full text,
-open-access PDF or publisher page), journal impact factor
-at publication and today, citations, year headings and filters. Export as a dated publication list /
-CV (web page, Word, text, spreadsheet, RIS, BibTeX) with optional impact factor, chronological
-numbering, highlighted authorship, summary table, sections by type and/or year, or only the current
-year. Optional import of the public Google Scholar profile page you are viewing.
-
-**Journal metrics** – SCImago quartile, SJR and citations-per-document (impact-factor formula, Scopus
-data) at publication time and today, OpenAlex 2-year mean citedness, and your own entries of the
-official impact factor. When a year's table is missing, the closest previous year is used and shown;
-otherwise the cell stays empty. If scimagojr.com refuses the automatic download, *Get the missing
-years* lets your browser download exactly the years needed, and PaperShelf imports them automatically
-from your Downloads folder. The publication table can be sorted by any column.
-
-**Groups** – share papers with other people (a lab, a journal club, a co-author): only titles,
-authors, year, journal and DOI travel – plus the public notes written in the group – never PDFs,
-private notes or highlights. PDFs can be passed on only if each member chooses it, through a **folder
-you all share** (Dropbox, OneDrive, a network drive…) set in the group's window: nothing goes online
-from PaperShelf, you pick which PDFs go in, files are named by a code and never overwritten. Groups are kept apart from your labels. Each person is an **editor**
-(adds papers, writes notes – needs a free GitHub account connected once) or a **reader** (sees
-everything, needs nothing); the person who invites chooses. *＋ Invite someone* asks for their GitHub username: if they use PaperShelf connected to GitHub, the
-invitation appears in their app, to accept or ignore. For everybody else it prepares a short
-invitation with the code, how to join and where to get PaperShelf, and opens it in your own e-mail app
-(PaperShelf sends no e-mails and keeps no addresses). Papers you receive stay in your library even if
-the group later drops them. Everybody's copies stay in sync, along chains of people and in any order;
-each editor's copy lives in a secret gist PaperShelf creates on their GitHub account. Groups can also
-be sent as `.papershelf` files. Guide in the app: **? → Groups**.
-
-**Citation styles** – APA 7, Nature, Science, Cell Press (Cell, Neuron, Current Biology, Cell Reports,
-iScience), Royal Society (Proc B), J Neurosci, eLife, PNAS, PLOS / Vancouver.
-
-**Export** – the whole library, the current view or the papers with chosen labels: reference lists (.txt, Word/Pages .rtf), RIS (Zotero/EndNote/Mendeley, with PDFs linked
-and labels as tags), BibTeX, CSL-JSON, CSV. In Zotero: *File → Import…*.
-
----
-
-## 5. Optional settings
-
-All in ⚙︎ Settings (tabs *General*, *PDFs & access*, *My computers*, *Groups*, *Data sources*, *Updates*),
+All in ⚙︎ Settings (tabs *General*, *PDFs & sources*, *My computers*, *Groups*),
 stored only on this computer. PaperShelf works without them.
 
 | Setting | What for | Where to get it |
@@ -268,61 +197,7 @@ stored only on this computer. PaperShelf works without them.
 | OpenAlex key | 10× more daily lookups for map, suggestions, profiles | free account on openalex.org → settings/api |
 | CORE key | free copies from university repositories | core.ac.uk/services/api |
 | Library access address | 🏛 button opening articles through your library | your library website ("off-campus access", "EZproxy") |
-| GitHub token | *My computers* (sync) and/or *Groups* | section 6 – the Settings tabs have buttons that open GitHub pre-filled (one token for both) |
-
----
-
-## 6. Sync between computers (GitHub)
-
-Keeps the same library on several computers (Mac and/or Windows) through a **private** repository on
-your GitHub account. Synced: papers, details, personal labels, notes, highlights, status – and PDFs if you
-choose. Never synced: settings, keys, researcher profiles. (The same guide, with a live connection
-test, is in the app: **? → Sync between computers**.)
-
-### Once, on GitHub (5 minutes)
-
-1. Create a free account on <https://github.com> if needed.
-2. Go to <https://github.com/new>. Name: `papershelf-library`. Choose **Private**. Leave *Add a README*
-   **unticked**. **Create repository**, then copy its address
-   (e.g. `https://github.com/your-name/papershelf-library`).
-3. Create an access token. In ⚙︎ Settings → *My computers*, **Create it on GitHub** opens the page
-   already filled in (name, 1 year, *Contents* and *Gists*: Read and write); by hand:
-   <https://github.com/settings/personal-access-tokens/new>.
-   - Repository access: **Only select repositories** → `papershelf-library`.
-   - Permissions: **Contents: Read and write** (and **Gists: Read and write** for groups – one token for both).
-   - **Generate token** and copy it (starts with `github_pat_`; shown only once – if lost, make a new one).
-
-### On each computer
-
-4. Install Git (once):
-   - Mac: Terminal → `xcode-select --install` → accept (if "already installed", you're done).
-   - Windows: <https://git-scm.com/download/win>, default options; then restart PaperShelf.
-5. ⚙︎ Settings → **💻 My computers**: paste token and address → **Test** → **Save**.
-   The first sync starts by itself.
-6. On the other computer: install PaperShelf, repeat steps 4–5 with the same address.
-
-### Every day
-
-- Press **⟳** (top right), or tick *Sync automatically* (at start and every 20 minutes).
-- Habit: sync before closing on one computer and after opening on the other.
-- If the same paper changed on both computers between syncs, the latest change wins; deletions are
-  applied everywhere.
-
-### PDFs
-
-- **Off** (default): only the library travels (a few MB). Use **⬇ Find PDFs** on the other computer.
-- **On**: PDFs travel too. GitHub works best under ~1 GB (≈400–500 papers with PDFs) and refuses
-  files over 100 MB. Keep the repository **private** – subscription PDFs are for personal use.
-
-### Problems
-
-| Message | What to do |
-|---|---|
-| Git is not installed | Step 4, then ⟳ again. |
-| GitHub refused access | Token wrong/expired or without *Contents: Read and write* on this repository → new token. |
-| Repository not found | Copy the address again; check the token includes this repository. |
-| No internet connection | Nothing is lost; sync later. |
-| ⟳ is red | Hover it to read the last error; run ? → *System check*. |
+| GitHub account | *My computers* (sync) and *Groups* | section 3 |
 
 ---
 
@@ -331,11 +206,11 @@ test, is in the app: **? → Sync between computers**.)
 **Automatic (default).** Every time PaperShelf starts it checks the
 [project page](https://github.com/MirkoZanon/PaperShelf) for a newer release. If there is one, it is
 installed before the app opens (a few seconds) and a line next to the name of PaperShelf links to what's new. You can turn this off
-in ⚙︎ Settings → *Updates*.
+in ⚙︎ Settings → *General*.
 
 **With the button.** If automatic installation is off, or a version comes out while PaperShelf is
 open, a **⬆ Update** button appears at the top right (or *Check for updates* at the bottom of Home and in
-⚙︎ Settings → *Updates*). One click does it all: PaperShelf downloads the new version from this GitHub
+⚙︎ Settings → *General*). One click does it all: PaperShelf downloads the new version from this GitHub
 repository, keeps a backup of the current app in `~/PaperShelf/backups`, replaces only the app files, installs
 new libraries if needed, restarts and comes back to where you were. A bar next to its name shows the progress.
 Documents are saved first; if a window is open or a comment is not sent yet, the restart waits for you.
@@ -405,7 +280,7 @@ Run **? → System check** in the app first: it shows what works and how to fix 
 | Downloaded PDF not attached | Mac: allow Terminal to access *Downloads* (System Settings → Privacy & Security → Files and Folders). Check the Downloads folder in Settings. PDFs without a DOI inside are attached after you confirm the paper. |
 | Wrong title / authors | Edit the fields, or ↻ *Update metadata* with the DOI. |
 | "OpenAlex's free daily allowance is used up" | Add a free OpenAlex key, or try tomorrow. |
-| Sync errors | Section 6, *Problems*. |
+| Sync errors | Section 3, *Sync your computers*. |
 | Uninstall | Delete the app folder; delete `~/PaperShelf` only if you no longer want your library. |
 
 ---
@@ -435,18 +310,24 @@ coauth.py         co-first / co-last from paper texts (Europe PMC JATS, open-acc
 insights.py       retraction / correction check, published versions of preprints, What's new,
                   label suggestions, reading statistics
 inbox.py          invitations by GitHub username (public mailbox gist, encrypted with PyNaCl)
+mathml.py         formulas of the Word export (MathML → Word equations; the editor's part is static/maths.js)
 vault.py          encryption of groups, documents, CVs and profiles on GitHub; recovery code
 sharing.py        groups: order-independent merge (Lamport-stamped add/remove sets), secret gists
 VERSION           the app version (single source of truth)
 update.json       the GitHub repository the updater checks ("owner/name")
 static/           interface: app.js, graph.js, discover.js, reader.js, people.js, help.js, update.js,
                   suggest.js (title search under the Add box), shares.js (groups),
-                  smart.js (What's new, library check, reminders, stats, review tables), style.css, icons/
+                  smart.js (What's new, library check, reminders, stats, review tables), style.css,
+                  look.css (colours and shapes of version 5), icons/
 static/vendor/pdfjs   PDF.js 4.10 (Apache-2.0), bundled for offline reading
 start.command / start.bat   launchers (create .venv, install requirements, update via git if cloned)
 .github/workflows/release.yml   creates a GitHub release when VERSION changes
 CHANGELOG.md      what changed in each version (used as release notes)
 ```
+
+Shared documents are a conflict-free replicated sequence: every member appends to their own log and the text is rebuilt
+from all logs in one fixed order (`sharing.py`, with an equivalent replay in `static/docs.js`). People with the same document
+open connect directly (WebRTC, encrypted); the members' gists stay the saved copy.
 
 The server listens only on 127.0.0.1 and rejects requests whose Host or Origin isn't local.
 
@@ -466,7 +347,8 @@ the project and publish your own versions, put your own `owner/name` there.
 2. Raise the number in `VERSION` (e.g. `1.7` → `1.8`; `1.8.1` for a small fix).
 3. Add a section at the top of `CHANGELOG.md` starting with `## 1.8` – it becomes the release notes
    shown in the Update window.
-4. Commit and push to `main` (VS Code: *Source Control* → message → *Commit* → *Sync Changes*).
+4. If people can use something new, describe it on its page of the guide (`static/help.js`, rules at the top).
+5. Commit and push to `main` (VS Code: *Source Control* → message → *Commit* → *Sync Changes*).
 
 The workflow then builds `PaperShelf-app-1.8.zip` and publishes the release *v1.8* (see the
 *Actions* tab). Within hours every installed copy shows **⬆ Update**. Pushes that don't change

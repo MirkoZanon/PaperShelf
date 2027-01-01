@@ -162,7 +162,7 @@ const CV = (() => {
   function emptyView() {
     const me = S.person.is_me;
     return `<div class="cv-empty">
-      <h2>Your scientific CV</h2>
+      <h2>Your scientific CV <button class="help-q" data-help="cv" title="How the CV works">?</button></h2>
       <p class="muted">PaperShelf builds a clean CV from your profile and keeps it up to date: when the profile brings a new affiliation, paper or grant, it suggests the change. You can keep several copies, each with its own style, and export them as PDF, Word or text.</p>
       ${me ? '' : `<div class="warn-box">This is not marked as your profile. Click “This is me” above if it is yours, so that its updates are suggested for your CV.</div>`}
       <div class="cv-start">
@@ -178,6 +178,7 @@ const CV = (() => {
       <div class="cv-menu-wrap"><button class="btn small" data-cvmenu="new">＋ New ▾</button></div>
       <button class="btn small" id="cv-rename" title="Rename this CV">Rename</button>
       <button class="btn small danger" id="cv-del" title="Delete this CV">Delete</button>
+      <button class="help-q" data-help="cv" title="How the CV works">?</button>
       <span class="muted small cv-origin">${c.origin?.file ? `from ${esc(c.origin.file)}` : ''}</span>
       <span style="flex:1"></span>
       <button class="btn primary small" id="cv-pdf" title="A PDF ready to send or print">⬇ PDF</button>

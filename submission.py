@@ -411,7 +411,7 @@ def profile(style: str, atype: str = "") -> dict:
 
 
 def _norm(t: str) -> str:
-    t = re.sub(r"</?u>|~~|==(?:\{[a-z]+\})?|\{/?[a-z]*\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}", "", t or "")      # underline, strikethrough, colors, size
+    t = re.sub(r"</?u>|~~|==(?:\{[a-z]+\})?|\{/?[a-z]*\}|\{[\d.]+pt\}|\{(?:font|box|panels):[\w %]+\}", "", t or "")      # underline, strikethrough, colors, size
     return re.sub(r"[^a-z0-9' ]+", " ", (t or "").lower().replace("’", "'").replace("**", "")).strip()
 
 
@@ -456,14 +456,16 @@ _AFTER = {"refs", "ack", "contrib", "compete", "funding", "data", "code", "ethic
 
 def words_of(t: str) -> int:
     """Words as a journal counts them: the text itself, without the markup, the citations, the picture links, the notes in [brackets]."""
+    import docexport
+    t = docexport.math_out(t, lambda _x: " x ")[0]          # a formula is one word
     t = re.sub(r"<!--.*?-->", " ", _ALIGN.sub(r"\1", t or ""), flags=re.S)
-    t = re.sub(r"\{box:[\w ]+\}|\{/box\}", "", t)
-    t = _IMG.sub(" ", t.replace("\u2060", "").replace("<br>", " "))
+    t = re.sub(r"\{(?:box|panels):[\w %]+\}|\{/box\}", "", t).replace("^[", " (").replace("  (", " (")
+    t = re.sub(_IMG.pattern + r"(?:\{\d{1,3}%[^{}\n]{0,60}\})?", " ", t.replace("\u2060", "").replace("<br>", " "))
     t = _BAREC.sub(" x", _CITE.sub(" ", t))        # a narrative @Smith2020 reads as one word (Smith (2020))
     t = re.sub(r"^\[[^\]\n]*\]\s*$", " ", t, flags=re.M)         # a placeholder note on its own line
     t = re.sub(r"\{/?[a-z]*[^}\n]{0,12}\}", " ", t)                  # colour marks
     t = re.sub(r"^[#>\-\*\d\.\s|]+(?=\S)", "", t, flags=re.M)
-    t = re.sub(r"[*_`|]+", " ", t)
+    t = re.sub(r"[*_`|]+", " ", re.sub(r"</?(?:u|su[bp])>", "", t))
     return len(re.findall(r"[^\s]+", t))
 
 
@@ -509,14 +511,14 @@ def counts(text: str, style: str, atype: str = "") -> dict:
             continue
         a, b = _span(lines, heads, i)
         body.append("\n".join(lines[a:b]))
-    main_text = re.sub(r"<!-- (?:page break|references|(?:contents(?: [1-4])?|list of (?:figures|tables))(?: without: [^\n>]+)?|box: [\w ]+|/box) -->", "", _ALIGN.sub(r"\1", re.sub(r"\{box:[\w ]+\}|\{/box\}", "", "\n".join(body))))
+    main_text = re.sub(r"<!-- (?:page break|references|(?:contents(?: [1-4])?|list of (?:figures|tables|abbreviations))(?: without: [^\n>]+)?|box: [\w ]+|/box|/?landscape) -->", "", _ALIGN.sub(r"\1", re.sub(r"\{(?:box|panels):[\w %]+\}|\{/box\}", "", "\n".join(body))))
     if not any(lv == 2 for _i, lv, _t in heads):      # no sections at all: the whole text
         main_text = "\n".join(x for x in lines if not x.startswith("# "))
     tables = len([1 for i, l in enumerate(lines) if l.lstrip().startswith("|") and (i == 0 or not lines[i - 1].lstrip().startswith("|")) and i + 1 < len(lines) and re.match(r"^\s*\|?[\s:\-|]+\|?\s*$", lines[i + 1])])
     import docexport
     refs = {k for g in _CITE.findall(text or "") for _p, _n, k, _l in docexport._segments(g) if k} | {x[1:] for x in _BAREC.findall(text or "")}
-    return {"main_words": words_of(main_text), "main_chars": len(re.sub(r"\s+", " ", re.sub(r"[#*_`|]", "", main_text)).strip()), "total_words": words_of(text),
-            "figures": len(_IMG.findall(text or "")), "tables": tables, "refs": len(refs), "sections": per}
+    return {"main_words": words_of(main_text), "main_chars": len(re.sub(r"\s+", " ", re.sub(r"[#*_`|]|</?(?:u|su[bp])>", "", main_text)).strip()), "total_words": words_of(text),
+            "figures": len(re.findall(_IMG.pattern + r"(?!\{\d{1,3}% in)", text or "")), "tables": tables, "refs": len(refs), "sections": per}
 
 
 def check_sections(text: str, style: str, atype: str = "") -> list:

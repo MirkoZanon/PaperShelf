@@ -1,12 +1,12 @@
 /* PaperShelf – find in a document: the button with the lens, or Ctrl/⌘ + F while a document is open.
    It reads what is on the page, whatever the mode is (Edit, Suggest, Preview, an older version), so it finds the words as they are seen:
-   formatting marks do not get in the way and the text of a citation is found too. Nothing is written in the document.
+   formatting marks do not get in the way and the text of a citation is found too. Only Replace writes in the document, where the text can be written (Edit and Suggest).
    docs.js says where the page is (see ctx in it). */
 'use strict';
 
 const Find = (() => {
   /* ------------------------------------------------------------- reading the page */
-  const SKIP = 'style, script, button, select, textarea, [hidden], .dx-gap, .dx-pgs, .dx-rail, .dx-pvbar, .dx-sugbar, .dx-viewbar, .dx-legend, .dx-mirror, .dx-rem, .dx-findl, .dx-olflash, .dx-erh .muted, .dx-r-refs > .muted, .dx-rwarn, .dx-r-bul, .dx-r-pb, .cm-placeholder, .cm-announced';
+  const SKIP = 'style, script, button, select, textarea, [hidden], .dx-gap, .dx-lh, .dx-pgs, .dx-rail, .dx-pvbar, .dx-sugbar, .dx-viewbar, .dx-legend, .dx-mirror, .dx-rem, .dx-findl, .dx-olflash, .dx-erh .muted, .dx-r-refs > .muted, .dx-rwarn, .dx-r-bul, .dx-r-pb, .cm-placeholder, .cm-announced';
   const BLOCK = /^(?:DIV|P|LI|UL|OL|H[1-6]|TABLE|THEAD|TBODY|TR|TD|TH|BR|HR|PRE|BLOCKQUOTE|SECTION|ARTICLE|FIGURE)$/, END = '\u0001';      // END: a word is never looked for across two blocks
   // {s: the text, nodes: [{n: a text node, at: where it begins in s}]}
   function gather(root) {
@@ -57,9 +57,10 @@ const Find = (() => {
   const native = () => typeof Highlight !== 'undefined' && !!window.CSS?.highlights, MAX = 1000;      // how many are colored before and after the one you are on
 
   /* ctx: page(), stick(), scroller(), top(): where the scrolling area begins, plain(): the box with the formatting marks, a <textarea>, or null,
-     measure(ta, items), caret(): {node, off} or a number (plain), others(): the other tabs [{key, name, html}], go(key), done(range or [from, to] or null) */
+     measure(ta, items), caret(): {node, off} or a number (plain), others(): the other tabs [{key, name, html}], go(key), done(range or [from, to] or null),
+     canReplace(), spot(range) -> [from, to] in the text or null, replace([[from, to, words]]) -> how many */
   function create(ctx) {
-    let bar = null, T = null, hits = [], i = -1, q = '', opt = {exact: false, words: false}, want = 0, cur = null, obs = null, size = null, timer = 0, fresh = false, tabs = new Map();      // fresh: another tab has just been opened, go to the first one in it
+    let bar = null, T = null, hits = [], i = -1, q = '', opt = {exact: false, words: false}, want = 0, cur = null, obs = null, size = null, timer = 0, fresh = false, rep = false, tabs = new Map();      // fresh: another tab has just been opened, go to the first one in it
     const $b = s => bar.querySelector(s), on = () => !!bar;
     const layer = () => ctx.page()?.querySelector('.dx-findl');
 
@@ -67,26 +68,54 @@ const Find = (() => {
       bar = document.createElement('div'); bar.className = 'dx-find'; bar.setAttribute('role', 'search'); bar.setAttribute('aria-label', 'Find in this document');
       bar.innerHTML = `<div class="fr">${LENS}<input type="text" placeholder="Find in this document" aria-label="Find in this document" spellcheck="false" autocomplete="off" enterkeyhint="search"><span class="fn" role="status"></span>
         <button data-f="exact" aria-pressed="false" title="Capital letters and accents must be the same" aria-label="Match capital letters and accents">Aa</button><button data-f="words" aria-pressed="false" title="Whole words only" aria-label="Whole words only"><u>ab</u></button><i class="fs"></i>
-        <button data-f="prev" title="Previous (Shift + Enter)" aria-label="Previous">${arrow('M6 14.5l6-6 6 6')}</button><button data-f="next" title="Next (Enter)" aria-label="Next">${arrow('M6 9.5l6 6 6-6')}</button><button data-f="close" title="Close (Esc)" aria-label="Close">${arrow('M6.5 6.5l11 11M17.5 6.5l-11 11')}</button></div><div class="ft" hidden></div>`;
+        <button data-f="prev" title="Previous (Shift + Enter)" aria-label="Previous">${arrow('M6 14.5l6-6 6 6')}</button><button data-f="next" title="Next (Enter)" aria-label="Next">${arrow('M6 9.5l6 6 6-6')}</button><button data-f="rep" class="fw" aria-expanded="false" title="Replace (${/Mac|iP/.test(navigator.platform) ? '⌘+Shift+H' : 'Ctrl+H'})">Replace</button><button data-f="close" title="Close (Esc)" aria-label="Close">${arrow('M6.5 6.5l11 11M17.5 6.5l-11 11')}</button></div>
+        <div class="fr fp" hidden><input type="text" data-rep placeholder="Replace with" aria-label="Replace with" spellcheck="false" autocomplete="off"><button data-f="one" class="fw" title="Replace this one and go to the next (Enter)">Replace</button><button data-f="all" class="fw" title="Replace all of them in this tab">Replace all</button></div><div class="ft" hidden></div>`;
       const inp = $b('input');
       inp.addEventListener('input', () => { q = inp.value; search(true); });
       for (const t of ['input', 'keyup', 'paste', 'beforeinput', 'change', 'select']) bar.addEventListener(t, e => e.stopPropagation());      // not for the document
       bar.addEventListener('keydown', e => {
-        if (e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); close(); } else if (e.key === 'Enter' && e.target === inp) { e.preventDefault(); step(e.shiftKey ? -1 : 1); } e.stopPropagation();
+        if (e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); close(); } else if (e.key === 'Enter' && e.target === inp) { e.preventDefault(); step(e.shiftKey ? -1 : 1); } else if (e.key === 'Enter' && e.target.dataset.rep != null) { e.preventDefault(); one(); }
+        const mod = e.metaKey || e.ctrlKey; if (mod && !e.altKey && /^[zy]$/i.test(e.key) && !e.target.value) return;      // nothing to undo in the box: it is for the document
+        e.stopPropagation();
       });
-      bar.addEventListener('mousedown', e => { if (e.target !== inp) e.preventDefault(); });      // the keyboard stays where it is
+      bar.addEventListener('mousedown', e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });      // the keyboard stays where it is
       bar.addEventListener('click', e => {
         e.stopPropagation(); const k = e.target.closest('[data-f]')?.dataset.f, tab = e.target.closest('[data-ftab]')?.dataset.ftab;
-        if (k === 'close') close(); else if (k === 'prev' || k === 'next') step(k === 'next' ? 1 : -1);
+        if (k === 'close') close(); else if (k === 'rep') repRow(!rep, true); else if (k === 'one') one(); else if (k === 'all') all(); else if (k === 'prev' || k === 'next') step(k === 'next' ? 1 : -1);
         else if (k) { opt[k] = !opt[k]; $b(`[data-f=${k}]`).setAttribute('aria-pressed', opt[k]); search(true); }
         else if (tab != null) otherTab(tab);
       });
     }
     async function otherTab(key) { fresh = true; await ctx.go(key); if (!on()) return; soon(90); $b('input').focus({preventScroll: true}); }
 
-    function open(text) {
+    /* ---- replacing */
+    function repRow(o, focus) { rep = o; able(); if (focus) (rep ? $b('[data-rep]') : $b('input')).focus({preventScroll: true}); place(); }
+    function able() {
+      const c = ctx.canReplace(), r = $b('[data-f=rep]'), n = c && rep && hits.length; r.hidden = !c; r.setAttribute('aria-expanded', c && rep); $b('.fp').hidden = !(c && rep);
+      $b('[data-f=one]').disabled = $b('[data-f=all]').disabled = !n;
+    }
+    // the words to write: "Cat" gives "Dog" and "CAT" gives "DOG" when one looks for "cat" and writes "dog"
+    function words(was) {
+      const w = $b('[data-rep]').value; if (opt.exact || q !== q.toLowerCase() || w !== w.toLowerCase() || was === was.toLowerCase()) return w;
+      if (was.length > 1 && was === was.toUpperCase()) return w.toUpperCase(); return /^\p{Lu}/u.test(was) ? w.replace(/^\p{L}/u, c => c.toUpperCase()) : w;
+    }
+    const target = k => { const p = T.ta ? hits[k].slice() : ctx.spot(rangeOf(T, hits[k])); return p && [...p, words(T.s.slice(hits[k][0], hits[k][1]))]; };
+    const ready = () => { if (!on() || !ctx.canReplace()) return false; clearTimeout(timer); search(false); return hits.length > 0; };
+    function one() {
+      if (!ready()) return; let x = target(i); const n0 = hits.length; for (let k = 1; !x && k < n0; k++) { i = (i + 1) % n0; x = target(i); }
+      if (!x) return ctx.say('These are in citations or in lists that PaperShelf writes: they can’t be replaced here.');
+      const n = T.s.length, e = hits[i][1]; ctx.replace([x]); read(); want = Math.max(0, e + T.s.length - n); cur = null; search(true); $b('[data-rep]').focus({preventScroll: true});
+    }
+    function all() {
+      if (!ready()) return; const L = hits.map((_, k) => target(k)), W = L.filter(Boolean), left = L.length - W.length; if (!W.length) return one();
+      const n = ctx.replace(W); want = 0; cur = null; search(true); $b('[data-rep]').focus({preventScroll: true});
+      ctx.say(`${n.toLocaleString()} replaced.${left ? ` ${left.toLocaleString()} left: citations, lists that PaperShelf writes and words already struck out can’t be replaced.` : ''}`, n > 0);
+    }
+
+    function open(text, replace) {
       const was = on(); if (!was) build(); if (text) { q = text; $b('input').value = q; }
       if (!was) { mount(); start(); } search(true); const inp = $b('input'); inp.focus({preventScroll: true}); inp.select();
+      if (replace && ctx.canReplace()) repRow(true, !!q);
     }
     // where to begin: the cursor when it is on screen, otherwise the first line one sees
     function start() {
@@ -123,7 +152,7 @@ const Find = (() => {
       if (!hits.length) return; i = (i + d + hits.length) % hits.length; want = hits[i][0]; paint(); show();
     }
     function paint() {
-      const n = $b('.fn'); n.textContent = !q.trim() ? '' : hits.length ? `${(i + 1).toLocaleString()} of ${hits.length.toLocaleString()}` : 'Not found'; n.classList.toggle('no', !!q.trim() && !hits.length);
+      const n = $b('.fn'); n.textContent = !q.trim() ? '' : hits.length ? `${(i + 1).toLocaleString()} of ${hits.length.toLocaleString()}` : 'Not found'; n.classList.toggle('no', !!q.trim() && !hits.length); able();
       for (const k of ['prev', 'next']) $b(`[data-f=${k}]`).disabled = !hits.length;
       wipe(); cur = null; if (i < 0) return;
       if (T.ta) return boxes(near(300).map(k => ({k, r: null})));
@@ -153,10 +182,10 @@ const Find = (() => {
     }
     function close(back = true) {
       if (!on()) return; clearTimeout(timer); obs?.disconnect(); size?.disconnect(); obs = size = null; wipe(); const at = i >= 0 && q ? (T.ta ? hits[i] : cur) : null; bar.parentElement?.parentElement?.classList.remove('finding'); bar.remove(); bar = null;
-      opt = {exact: false, words: false}; T = null; hits = []; i = -1; cur = null; tabs = new Map(); q = ''; fresh = false; ctx.whole(false); if (back) ctx.done(at);
+      opt = {exact: false, words: false}; rep = false; T = null; hits = []; i = -1; cur = null; tabs = new Map(); q = ''; fresh = false; ctx.whole(false); if (back) ctx.done(at);
     }
     // the page is about to be drawn from the beginning -> what to call afterwards
-    function again() { if (!on()) return () => {}; const f = bar.contains(document.activeElement); return () => { mount(); soon(80); if (f) $b('input').focus({preventScroll: true}); }; }
+    function again() { if (!on()) return () => {}; const f = bar.contains(document.activeElement) && document.activeElement; return () => { mount(); soon(80); if (f) (f.tagName === 'INPUT' ? f : $b('input')).focus({preventScroll: true}); }; }
     return {on, open, close, step, again, has: e => !!bar?.contains(e)};
   }
   return {create, LENS, gather, hitsIn};

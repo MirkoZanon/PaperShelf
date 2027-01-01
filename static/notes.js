@@ -20,13 +20,55 @@ const Notes = (() => {
     });
     return out;
   }
+  // the pieces of text on pages turned on their side: from a line with only <!-- landscape --> to one with <!-- /landscape -->, in the same tab and not in a box: [[line, line]]. Also in docexport.py
+  function landLines(L) {
+    if (!L.some(l => l.startsWith('<!-- landscape'))) return [];
+    const out = [], B = boxLines(L); let st = -1, code = false;
+    L.forEach((l, i) => {
+      if (/^\s*```/.test(l)) code = !code; else if (code || !l.startsWith('<!-- ')) return;
+      else if (/^<!-- tab: .*? -->$/.test(l)) st = -1;
+      else if (B.some(b => b.a < i && b.b > i)) return;
+      else if (/^<!-- landscape -->[ \t]*$/.test(l)) st = i;
+      else if (st >= 0 && /^<!-- \/landscape -->[ \t]*$/.test(l)) { out.push([st, i]); st = -1; }
+    });
+    return out;
+  }
   /* the sizes of a table, set by dragging its borders. They are written where every version already hides them: the line of dashes has, for each column, as many
      signs as the hundredths of the width of the text it takes, then two spaces ("|------------------------------  |--------------------:  |"); a row has, after its
      last bar, a space for every 2 points of its least height. Anything else is a table with automatic sizes. The same rules are in docexport.py. */
   const COL_MIN = 4, ROW_MIN = 16;
-  const tblCols = l => { if (!/^\|(?::?-{2,}:? {2}\|)+\s*$/.test(l)) return null; const w = l.trim().slice(1, -1).split('|').map(c => c.trim().length); return w.some(x => x < COL_MIN) || w.reduce((a, b) => a + b, 0) > 100 ? null : w; };
+  const tblCols = l => { if (!/^\|(?:(?: {3})?:?-{2,}:? {2}\|)+\s*$/.test(l)) return null; const w = l.trim().slice(1, -1).split('|').map(c => c.trim().length); return w.some(x => x < COL_MIN) || w.reduce((a, b) => a + b, 0) > 100 ? null : w; };
+  /* what a table can do besides its text (the same rules are in docexport.py): a cell with only {<} is one with the cell on its left, with only {^} one with the cell above it; {=sum} is the
+     sum of the numbers over it, {=row} of those on its left (not the first column, where the names are), {=25%} that part of the numbers over it. A column whose dashes begin with three spaces and end with a colon has its numbers
+     lined up on the decimal point: older versions put it on the right. */
+  const tblDec = c => /^ {3}-+:\s*$/.test(c), MARKS_IN = /\*\*|~~|==(?:\{\w+\})?|<\/?[a-z]+>|&lt;\/?[a-z]+&gt;|\{[^{}\n]*\}|\^\[[^\]\n]*\]|[\ue040-\ue05f\u2060]|(?<!\w)\*|\*(?!\w)/g;
+  function tblNum(c) {      // "€ 1,200.50" -> {pre, n (its digits), post}, or null
+    const m = /^([^\d+\-\u2212]{0,5}?)\s*([+\-\u2212]?\d(?:[\d.,'\u2019\u00a0\u202f ]*\d)?)(\s*[^\d]{0,8})$/.exec(c.replace(MARKS_IN, '').trim()); return m && {pre: m[1] ? c.replace(MARKS_IN, '').trim().slice(0, c.replace(MARKS_IN, '').trim().indexOf(m[2])) : '', n: m[2], post: m[3]};
+  }
+  function tblSum(list, by = 1) {      // the sum, written as the numbers are
+    const L = list.map(tblNum).filter(Boolean); if (!L.length) return '0';
+    const dots = L.map(x => x.n).filter(n => n.includes('.') && !n.includes(',')), commas = L.map(x => x.n).filter(n => n.includes(',') && !n.includes('.')), both = L.map(x => x.n).find(n => n.includes(',') && n.includes('.'));
+    const thou = (A, c) => A.length > 0 && A.every(n => new RegExp(`^[+\\-\u2212]?[1-9]\\d{0,2}(?:\\${c}\\d{3})+$`).test(n)); let dec, sep = '';
+    if (both) dec = both.lastIndexOf('.') > both.lastIndexOf(',') ? '.' : ','; else if (dots.length && commas.length) dec = thou(dots, '.') && !thou(commas, ',') ? ',' : '.'; else dec = commas.length ? (thou(commas, ',') ? '.' : ',') : thou(dots, '.') ? ',' : '.';
+    if (both || (dec === '.' && commas.length) || (dec === ',' && dots.length)) sep = dec === '.' ? ',' : '.'; else sep = (/\d(['\u2019\u00a0\u202f ])\d/.exec(L.map(x => x.n).join('|')) || [])[1] || '';
+    let places = 0, t = 0; for (const x of L) { const s = x.n.replace(/['\u2019\u00a0\u202f ]/g, '').split(dec === '.' ? ',' : '.').join('').replace(dec, '.').replace('\u2212', '-'); places = Math.max(places, (s.split('.')[1] || '').length); t += +s || 0; } if (by !== 1) t = Math.round(t * by * 10 ** places * (1 + 1e-12)) / 10 ** places;
+    const [a, b] = Math.abs(t).toFixed(places).split('.'), g = sep && a.length > 3 ? a.replace(/\B(?=(?:\d{3})+$)/g, sep) : a, one = k => { const v = L.map(x => x[k]).filter(x => x.trim()); return v.length && v.every(x => x === v[0]) ? v[0] : ''; };
+    return one('pre') + (t < 0 && +t.toFixed(places) ? '\u2212' : '') + g + (b ? dec + b : '') + one('post');
+  }
+  const FORM = /\{=(sum|row|\d{1,2}(?:\.\d{1,2})?%)\}/, isUp = c => c.trim() === '{^}', isLeft = c => /^\{(?:<|&lt;)\}$/.test(c.trim());
+  // rows: the cells as they are written, without the line of dashes; head: how many are header rows. -> the same with the sums in their place
+  function tblSums(rows, head) {
+    if (!rows.some(r => r.some(c => FORM.test(c)))) return rows; const R = rows.map(r => r.slice()), has = (c, k) => { const f = FORM.exec(c)?.[1]; return !!f && (f.endsWith('%') ? '%' : f) === k; }, over = (i, j, no) => R.slice(head, i).map((q, k) => no.some(z => has(rows[head + k][j] || '', z)) ? '' : q[j] || ''), put = (i, j, v) => { R[i][j] = R[i][j].replace(FORM, () => v); };
+    const row = i => rows[i].forEach((c, j) => { if (has(c, 'row')) put(i, j, tblSum(R[i].slice(1, j).filter((x, k) => !has(rows[i][k + 1], 'row')))); }), kind = i => rows[i].some(c => has(c, 'sum')) ? 2 : rows[i].some(c => has(c, '%')) ? 1 : 0;
+    const rowsOf = k => rows.forEach((_, i) => { if (kind(i) === k) row(i); });
+    rowsOf(0); rows.forEach((r, i) => r.forEach((c, j) => { if (has(c, '%')) put(i, j, tblSum(over(i, j, ['sum', '%']), parseFloat(FORM.exec(c)[1]) / 100)); }));
+    rowsOf(1); rows.forEach((r, i) => r.forEach((c, j) => { if (has(c, 'sum')) put(i, j, tblSum(over(i, j, ['sum']))); })); rowsOf(2); return R;
+  }
+  // what follows the units in the numbers of a column, and what each one lacks to be as long as the longest: the numbers are then on the right, one under the other
+  const tblTail = t => { const m = /\d[\d.,]*/.exec(t = t.trim()); if (!m) return ''; const n = m[0].replace(/[.,]+$/, ''), d = n.lastIndexOf('.'), c = n.lastIndexOf(','), k = d >= 0 && d > c ? d : c >= 0 && !/^[1-9]\d{0,2}(?:,\d{3})+$/.test(n) ? c : -1; return t.slice(m.index + (k >= 0 ? k : n.length)); };
+  const tblPads = col => { const T = col.map(tblTail), max = T.reduce((a, b) => b.length > a.length ? b : a, ''); return T.map(x => max.slice(x.length)); };
   const tblRow = l => { const n = 2 * (/\|( +)$/.exec(l)?.[1].length || 0); return n >= ROW_MIN ? Math.min(n, 1000) : 0; };
-  const tblDash = (n, al) => (al === 'center' ? ':' + '-'.repeat(n - 2) + ':' : al === 'right' ? '-'.repeat(n - 1) + ':' : '-'.repeat(n)) + '  ';
+  const tblDash = (n, al) => (al === 'dec' ? '   ' + '-'.repeat(n - 1) + ':' : al === 'center' ? ':' + '-'.repeat(n - 2) + ':' : al === 'right' ? '-'.repeat(n - 1) + ':' : '-'.repeat(n)) + '  ';
   // whole numbers, none too small, that fit in the width of the text (null: too many columns)
   function tblFit(w) {
     if (w.length * COL_MIN > 100) return null; const sum = w.reduce((a, b) => a + b, 0), k = sum > 100 ? 100 / sum : 1; w = w.map(x => Math.max(COL_MIN, Math.round(x * k)));
@@ -37,10 +79,75 @@ const Notes = (() => {
   let cur = null; // {id, m, data, filter, showHidden, editing}
 
   /* ---------------------------------------------------------------- markdown (escaped first: no HTML runs) */
+  let mathOut = Maths.html;      // or as MathML, for what is copied
+  const MATH_G = new RegExp(Maths.SRC, 'gu'), unesc = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  /* a figure with panels: some pictures in one line, then {panels:A 2 80%}: their letters (A, a or none), how many in a row (without it: as fits) and how wide it all is. The pictures of a row are equally tall.
+     The same rules are in docexport.py (_panels). aspect: how wide a picture is for its height, given by docs.js */
+  const PIC_SRC = '!\\[[^\\]\\n]*\\]\\(img:[0-9a-f]{16}\\)(?:\\{\\d{1,3}%[^{}\\n]{0,60}\\})?', PAN_MARK = '\\{panels:(A|a|none)(?: ([1-6]|[hv][hvpoew\\d]{1,150}))?(?: (\\d{2,3})%)?(?: c([0-9a-f]{6}))?\\}', PAN_SRC = `((?:${PIC_SRC}[ \\t\ue040-\ue05f]*)+)${PAN_MARK}`;
+  /* what is written after a picture: {40%}, its width; {40% left} or right, the text goes around it; {15% in}, in a line of the text, like a word; {40% crop:x,y,w,h},
+     the part of it that is shown, in % of the whole picture (which stays in the document as it was). The same is in docexport.py (pic_opt). -> {w, fl, crop} */
+  const PIC_OPT = '(?:\\{(\\d{1,3})%([^{}\\n]{0,60})\\})?';
+  function picOpt(w, more) {
+    const m = /^(?: (left|right|in))?(?: crop:([\d.]+),([\d.]+),([\d.]+),([\d.]+))?$/.exec(more || ''), c = m?.[2] != null ? m.slice(2).map(Number) : null, ok = c && c.every(x => x >= 0 && x <= 100) && c[2] >= 1 && c[3] >= 1 && c[0] + c[2] <= 100.2 && c[1] + c[3] <= 100.2 && (c[2] < 99.9 || c[3] < 99.9);
+    return {w: w ? Math.min(100, Math.max(1, +w)) : 0, fl: m?.[1] || '', crop: ok ? c : null};
+  }
+  const picMark = o => { const w = o.w || (o.fl || o.crop ? 40 : 0), n = x => String(+x.toFixed(1)); return w ? `{${Math.round(w)}%${o.fl ? ' ' + o.fl : ''}${o.crop ? ' crop:' + o.crop.map(n).join(',') : ''}}` : ''; };
+  const cropAsp = (id, c) => (panel.aspect(id) || 1.4) * (c ? c[2] / c[3] : 1);
+  const cropCss = c => `width:${(10000 / c[2]).toFixed(3)}%;height:${(10000 / c[3]).toFixed(3)}%;left:${(-100 * c[0] / c[2]).toFixed(3)}%;top:${(-100 * c[1] / c[3]).toFixed(3)}%`;
+  // img: what follows <img of the picture. Only a width: the picture alone, as always
+  function picHtml(id, alt, o) {
+    const at = `class="dx-img" data-img="${id}"`, a = `alt="${alt.replace(/"/g, '&quot;')}"`; if (!o.fl && !o.crop) return `<img ${at}${o.w ? ` style="width:${Math.max(5, o.w)}%"` : ''} ${a}>`;
+    const r = cropAsp(id, o.crop).toFixed(4); return `<span class="dx-pic ${o.fl || 'own'}${o.crop ? ' cr' : ''}" style="width:${o.w || 40}%${o.crop ? `;aspect-ratio:${r};--ar:${r}` : ''}"><img ${at}${o.crop ? ` style="${cropCss(o.crop)}"` : ''} ${a}></span>`;
+  }
+  const picCrop = s => { const m = /\{(\d{1,3})%([^{}\n]{0,60})\}\s*$/.exec(s); return m ? picOpt(m[1], m[2]).crop : null; };
+  const panel = {aspect: () => 1.4}, perRow = n => n < 4 ? n : n === 4 ? 2 : n < 7 ? 3 : n < 9 ? 4 : n === 9 ? 3 : 4;
+  // [[{i, a (its share of the row)}…], …]: the rows; the last one, when it is not full, has a piece without picture (i: -1)
+  function panelRows(as, n) {
+    n = n || perRow(as.length); const out = []; for (let i = 0; i < as.length; i += n) out.push(as.slice(i, i + n).map((a, k) => ({i: i + k, a})));
+    const last = out[out.length - 1], up = out[out.length - 2]; if (up && last.length < n) { const s = l => l.reduce((t, x) => t + x.a, 0), d = s(up) - s(last); if (d > .05) last.push({i: -1, a: d}); } return out;
+  }
+  /* where the panels are, when they were put by hand: {panels:A hpvpoe 80% cf4f4f4}. h…e: side by side, v…e: one above the other, one inside the other as needed; p: the next picture of the line; o: an empty panel.
+     A number after p or o is the shape that was given to it (width / height, in thousandths): the picture then fills it and what is outside is not seen, or with w after it is all there. Without, a picture has its own shape.
+     c…: the color behind the panels, where nothing is seen (without it: the page). Everything is made to fit: those side by side are equally tall, those in a column equally wide. The same rules are in docexport.py (_panel_tree). */
+  const panLeaves = t => t.c ? t.c.flatMap(panLeaves) : [t];
+  function panTidy(t) { if (!t.c) return t; t.c = t.c.map(panTidy).filter(x => !x.c || x.c.length); t.c = t.c.flatMap(x => x.k === t.k ? x.c : [x]); return t.c.length === 1 ? t.c[0] : t; }
+  function panTree(s, n) {      // n: how many pictures there are
+    const root = {k: 'v', c: []}, st = [root]; for (const x of String(s || '').match(/[hve]|[po]\d*w?/g) || []) { const top = st[st.length - 1]; if (x === 'e') { if (st.length > 1) st.pop(); } else if (x === 'h' || x === 'v') { const y = {k: x, c: []}; top.c.push(y); st.push(y); } else top.c.push({k: x[0], a: (parseInt(x.slice(1)) || 0) / 1000, w: x.endsWith('w')}); }
+    const P = panLeaves(root).filter(x => x.k === 'p'); for (const x of P.slice(n)) x.k = 'o'; for (let i = P.length; i < n; i++) root.c.push({k: 'p', a: 0, w: false});
+    let i = 0, j = 0; const t = panTidy(root); for (const x of panLeaves(t)) x.i = x.k === 'p' ? i++ : j++; return t;
+  }
+  const panStr = t => t.c ? t.k + t.c.map(panStr).join('') + 'e' : t.k + (t.a ? Math.round(Math.min(20, Math.max(.05, t.a)) * 1000) : '') + (t.w && t.a ? 'w' : '');
+  const PAN_GAP = 12, PAN_LET = 20;      // between the panels; for a letter. In px
+  // each piece is A times as tall as it is wide, and B px more
+  function panFit(t, asp, L) {
+    if (!t.c) { t.as = t.a || (t.k === 'p' ? asp[t.i] : t.as || 1.4); t.A = 1 / t.as; t.B = L; return t; }
+    for (const x of t.c) if (x.c || x.k === 'p' || x.a) panFit(x, asp, L); const near = t.c.find(x => x.c || x.k === 'p' || x.a); for (const x of t.c) if (!x.c && x.k === 'o' && !x.a) { x.as = near ? Math.min(2.5, Math.max(.5, 1 / near.A)) : 1.4; panFit(x, asp, L); }
+    const g = PAN_GAP * (t.c.length - 1); if (t.k === 'v') { t.A = t.c.reduce((s, x) => s + x.A, 0); t.B = t.c.reduce((s, x) => s + x.B, g); } else { t.A = 1 / t.c.reduce((s, x) => s + 1 / x.A, 0); t.B = t.A * (t.c.reduce((s, x) => s + x.B / x.A, 0) - g); } return t;
+  }
+  // the place of each piece, for a figure W px wide
+  function panBoxes(t, W, x = 0, y = 0) { t.x = x; t.y = y; t.W = W; t.H = t.A * W + t.B; if (t.c) for (const z of t.c) { const w = t.k === 'v' ? W : (t.H - z.B) / z.A; panBoxes(z, w, x, y); if (t.k === 'v') y += z.H + PAN_GAP; else x += w + PAN_GAP; } return t; }
+  const panInk = c => { const [r, g, b] = [0, 2, 4].map(i => parseInt(c.slice(i, i + 2), 16)); return r * .299 + g * .587 + b * .114 < 128 ? '#fff' : '#111'; };      // the letters, on a background
+  // the part of a picture that fills a panel of another shape
+  function panCover(c, as, b) { const [x, y, w, h] = c || [0, 0, 100, 100]; if (as > b) { const n = w * b / as; return [x + (w - n) / 2, y, n, h]; } const n = h * as / b; return [x, y + (h - n) / 2, w, n]; }
+  // img: (its id, its name, its place in the line) -> the picture; slot: (which one) -> what is in an empty panel
+  function panelHtml(pics, letters, n, w, img, slot, bg) {
+    const L = [...pics.matchAll(/!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)(\{\d{1,3}%[^{}\n]{0,60}\})?/g)], C = L.map(m => picCrop(m[3] || '')), as = L.map((m, i) => Math.min(8, Math.max(.15, cropAsp(m[2], C[i])))), css = (w ? `width:${Math.min(100, Math.max(20, +w))}%;` : '') + (bg ? `background:#${bg};--pl:${panInk(bg)};-webkit-print-color-adjust:exact;print-color-adjust:exact` : ''), size = css ? ` style="${css}"` : '';
+    const cut = (h, c, r) => `<span class="dx-crp" style="aspect-ratio:${r.toFixed(4)}">${h.replace('<img ', `<img style="${cropCss(c)}" `).replace(/(<img )(style="[^"]*" )(class="dx-img" data-img="\w+")/, '$1$3 $2')}</span>`, one = (i, h) => C[i] ? cut(h, C[i], cropAsp(L[i][2], C[i])) : h;
+    if (/^[hv]/.test(n || '')) {
+      const t = panFit(panTree(n, L.length), as, letters === 'none' ? 0 : PAN_LET), f = x => +x.toFixed(3), pic = z => { const h = img(L[z.i][2], L[z.i][1], z.i); if (!z.a || Math.abs(z.a / as[z.i] - 1) < .004) return one(z.i, h); return z.w ? `<span class="dx-fit" style="aspect-ratio:${z.a}"><span style="width:${f(100 * Math.min(1, as[z.i] / z.a))}%">${one(z.i, h)}</span></span>` : cut(h, panCover(C[z.i], as[z.i], z.a), z.a); };
+      const box = (z, st) => z.c ? `<span class="dx-pt${z.k}"${st}>${z.c.map(y => box(y, z.k === 'v' ? '' : ` style="width:calc(${f(100 * z.A / y.A)}% ${(z.B - y.B) / y.A < 0 ? '-' : '+'} ${f(Math.abs((z.B - y.B) / y.A))}px)"`)).join('')}</span>` : `<span class="dx-pan"${letters === 'none' ? '' : ` data-l="${z.k === 'p' ? String.fromCharCode((letters === 'a' ? 97 : 65) + z.i % 26) : ''}"`}${st}>${z.k === 'p' ? pic(z) : `<span class="dx-slot" data-slot="${z.i}" style="aspect-ratio:${f(z.as)}">${slot ? slot(z.i) : ''}</span>`}</span>`;
+      return `<span class="dx-pans dx-pant"${size}>${box(t, '')}</span>`;
+    }
+    const rows = panelRows(as, +n);
+    return `<span class="dx-pans"${size}>${rows.map(r => `<span class="dx-panr">${r.map(x => x.i < 0 ? `<span class="dx-panf" style="flex:${x.a.toFixed(3)} 1 0"></span>` : `<span class="dx-pan"${letters === 'none' ? '' : ` data-l="${String.fromCharCode((letters === 'a' ? 97 : 65) + x.i % 26)}"`} style="flex:${x.a.toFixed(3)} 1 0">${one(x.i, img(L[x.i][2], L[x.i][1], x.i))}</span>`).join('')}</span>`).join('')}</span>`;
+  }
+  const PAN_G = new RegExp(PAN_SRC, 'g'), PIC_G = new RegExp('!\\[([^\\]\\n]*)\\]\\(img:([0-9a-f]{16})\\)' + PIC_OPT, 'g');
   function inline(t) {
-    const codes = [], imgs = [];
-    t = t.replace(/!\[([^\]\n]*)\]\(img:([0-9a-f]{16})\)(?:\{(\d{1,3})%\})?/g, (_, alt, id, w) => { imgs.push(`<img class="dx-img" data-img="${id}"${w ? ` style="width:${Math.min(100, Math.max(5, +w))}%"` : ''} alt="${alt.replace(/"/g, '&quot;')}">`); return `\u0001${imgs.length - 1}\u0001`; });
+    const codes = [], imgs = [], maths = [];
+    if (t.includes('{panels:')) t = t.replace(PAN_G, (_, p, l, n, w, bg) => { imgs.push(panelHtml(p, l, n, w, (id, alt) => `<img class="dx-img" data-img="${id}" alt="${alt.replace(/"/g, '&quot;')}">`, null, bg)); return `\u0001${imgs.length - 1}\u0001\u0006${p.replace(/[^\ue040-\ue05f]/g, '')}`; });
+    t = t.replace(PIC_G, (_, alt, id, w, more) => { imgs.push(picHtml(id, alt, picOpt(w, more))); return `\u0001${imgs.length - 1}\u0001`; });
     t = t.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
+    if (t.includes('$')) t = t.replace(MATH_G, (...a) => { const k = Maths.make(Object.assign([a[0], a[1], a[2]], {index: 0})); maths.push(mathOut(unesc(k.tex), k.dsp) + (k.dsp ? '\u0005' : '')); return `\u0003${maths.length - 1}\u0003`; });      // \u0005: a line that ends by itself (md)
     t = t.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (all, label, url) => {
       let u = url.replace(/&amp;/g, '&');
       if (/^#[^"<>]+$/.test(u)) return `<a data-xr="${esc(u.slice(1))}">${label}</a>`;      // a place of the document (links.js)
@@ -48,8 +155,8 @@ const Notes = (() => {
       if (/^doi:/i.test(u)) u = 'https://doi.org/' + u.slice(4);
       return `<a href="${esc(u)}" target="_blank" rel="noopener">${label}</a>`;
     });
-    t = t.replace(/(^|[^"'>=\w])(https?:\/\/[^\s<]+[^\s<.,;:)\]])/g, (_, pre, u) => `${pre}<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
-    t = t.replace(/&lt;u&gt;(.+?)&lt;\/u&gt;/g, '<u>$1</u>');
+    t = t.replace(/(^|[^"'>=\w])(https?:\/\/[^\s<\ue014\ue040-\ue05f]+[^\s<.,;:)\]\ue014\ue040-\ue05f])/g, (_, pre, u) => `${pre}<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+    t = t.replace(/&lt;(u|sup|sub)&gt;(.+?)&lt;\/\1&gt;/g, '<$1>$2</$1>').replace(/&lt;(sup|sub)&gt;(.+?)&lt;\/\1&gt;/g, '<$1>$2</$1>');
     t = t.replace(/\*\*\*(?!\s)([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>').replace(/\*\*(.+?)\*\*(?!\*)/g, '<strong>$1</strong>').replace(/__(.+?)__/g, '<strong>$1</strong>');
     t = t.replace(/(^|[^\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)/g, '$1<em>$2</em>');
     t = t.replace(/(^|[^\w_/])_(?!\s)(.+?)(?<!\s)_(?![\w_])/g, '$1<em>$2</em>');
@@ -58,7 +165,8 @@ const Notes = (() => {
     t = t.replace(/\{((?:[5-9]|[1-9]\d)(?:\.5)?)pt\}(.+?)\{\/pt\}/g, (_, n, x) => `<span class="dx-sz" style="font-size:calc(${n} * var(--dx-pt, 1pt))">${x}</span>`);      // --dx-pt: a point on this screen (docs.js)
     t = t.replace(BOX_RE, (_, b, x) => `<span class="dx-ibox ${boxCls(b)}">${x}</span>`);
     t = t.replace(FONT_RE, (_, f, x) => `<span class="dx-fn" style="font-family:${FONTS[f]}">${x}</span>`);
-    return t.replace(/\u2060/g, '').replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`).replace(/\u0001(\d+)\u0001/g, (_, i) => imgs[+i]);
+    t = t.replace(/\ue013([^\ue013\ue014]*)\ue014/g, '<span class="dx-fnn">$1</span>');
+    return t.replace(/\u2060/g, '').replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`).replace(/\u0001(\d+)\u0001/g, (_, i) => imgs[+i]).replace(/\u0003(\d+)\u0003/g, (_, i) => maths[+i]);
   }
   /* the types of lists of the documents: a mark after the bullet or the number, "1. {list:i} text" is shown as "i. text" and "- {list:arrow} text" with
      an arrow. The number stays a number, so adding items, levels and older versions work as before. The same names are in docexport.py. */
@@ -95,17 +203,28 @@ const Notes = (() => {
     }
     stop(); return out;
   }
+  /* footnotes: ^[the words of the note], right after a word. The words can have citations, links and formatting. Before anything else reads the brackets
+     they become \ue013words\ue014 (the same in docexport.py); inline() gives <span class="dx-fnn">, and docs.js makes the numbers and the notes out of it */
+  const NOTE_RE = /\^\[((?:[^\[\]\n]|\[[^\[\]\n]*\])+)\]/g;
+  const NOTE_ANY = new RegExp(NOTE_RE.source + '|`[^`\\n]+`|' + Maths.SRC, 'gu');      // not in code, nor in a formula
+  const noteHits = l => [...l.matchAll(NOTE_ANY)].filter(m => m[1] != null).map(m => [m.index, m.index + m[0].length]);
+  function noteMarks(t) {
+    if (!t.includes('^[')) return t; let code = false;
+    return t.split('\n').map(l => { if (/^\s*```/.test(l)) { code = !code; return l; } return code || !l.includes('^[') ? l : l.replace(NOTE_ANY, (m, x) => x == null ? m : `\ue013${x}\ue014`); }).join('\n');
+  }
   // layout marks of the documents: {center} (left, right, justify) at the start of a paragraph, heading, list item or quote; <!-- page break -->
   const ALIGN = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
   const alOf = t => { const m = ALIGN.exec(t); return m ? [` class="al-${m[1]}"`, t.slice(m[0].length)] : ['', t]; };
   // spaces: the documents show the spaces as they were typed: the empty lines after the first one, the indentation, the levels of a list
-  function md(src, {spaces = false} = {}) {
+  function md(src, {spaces = false, mathml = false} = {}) {
+    if (mathml) { const was = mathOut; mathOut = Maths.mathml; try { return md(src, {spaces}); } finally { mathOut = was; } }
     const src0 = String(src || '').replace(/\r\n/g, '\n'), boxes = new Map(src0.includes('<!-- box: ') ? boxLines(src0.split('\n')).flatMap(b => [[b.a, `<div class="dx-box ${boxCls(b.spec)}">`], [b.b, '</div>']]) : []);
+    for (const [a, b] of landLines(src0.split('\n'))) { boxes.set(a, '<div class="dx-land">'); boxes.set(b, '</div>'); }
     const lines = src0.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split('\n');
     const cont = spaces ? contLines(src0.split('\n')) : [];
     const out = []; let para = [], pAl = '', list = null, quote = [], inCode = false, code = [], empty = 0;
     const line = t => { const n = spaces ? /^\s*/.exec(t)[0].length : 0; return (n ? `<span class="dx-ind">${t.slice(0, n)}</span>` : '') + inline(t.slice(n)); };
-    const fPara = () => { if (para.length) { out.push(`<p${pAl}>` + para.map(line).join('<br>').replace(/(<img class="dx-img"[^>]*>)<br>/g, '$1') + '</p>'); para = []; } pAl = ''; };
+    const fPara = () => { if (para.length) { out.push(`<p${pAl}>` + para.map(line).join('<br>').replace(/(<span class="dx-pic (?:own|left|right)[^>]*><img class="dx-img"[^>]*><\/span>|(?<!<span class="dx-pic [^>]*>)<img class="dx-img"[^>]*>)<br>/g, '$1') + '</p>'); para = []; } pAl = ''; };
     const listHtml = l => { const by = l.lvl - (l.up ? l.up.lvl + 1 : 0), ml = by ? `margin-left:${by * 1.6}em` : ''; return `<${l.k}${l.start !== 1 ? ` start="${l.start}"` : ''}${listAttr(l.k, l.sty, l.sep, ml)}>${l.items.join('')}</${l.k}>`; };
     const endList = () => { const l = list; list = l.up; if (list) list.items.push(list.items.pop().replace(/<\/li>$/, () => listHtml(l) + '</li>')); else out.push(listHtml(l)); };      // a list inside another one goes in its last item
     const fList = () => { while (list) endList(); };
@@ -115,29 +234,33 @@ const Notes = (() => {
     const SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
     for (let i = 0; i < lines.length; i++) {
       const ln = lines[i];
-      if (!inCode && /^&lt;!-- (?:box: [\w ]+|\/box) --&gt;\s*$/.test(ln)) { fPara(); fList(); fQuote(); if (boxes.has(i)) out.push(boxes.get(i)); empty = 0; continue; }
+      if (!inCode && /^&lt;!-- (?:box: [\w ]+|\/box|\/?landscape) --&gt;\s*$/.test(ln)) { fPara(); fList(); fQuote(); if (boxes.has(i)) out.push(boxes.get(i)); empty = 0; continue; }
       if (cont[i] && !cont[i].end && list) {      // one more line in an item
         while (list.up && list.lvl > Math.min(6, cont[i].lvl)) endList();
         const t = line(ln.slice(cont[i].n)); list.items.push(list.items.pop().replace(/<\/li>$/, '') .replace(/(<\/[uo]l>)?$/, (_, sub) => (sub || '<br>') + t + '</li>')); empty = 0; continue;
       }
       if (spaces && !inCode) {
         if (!ln.trim()) empty++;
-        else { if (empty > 1 && !/^&lt;!-- (?:page break|references|(?:contents(?: [1-4])?|list of (?:figures|tables))(?: without: [^\n&]+)?) --&gt;\s*$/.test(ln)) out.push(`<div class="dx-empty">${'<br>'.repeat(empty - 1)}</div>`); empty = 0; }
+        else { if (empty > 1 && !/^&lt;!-- (?:page break|references|(?:contents(?: [1-4])?|list of (?:figures|tables|abbreviations))(?: without: [^\n&]+)?) --&gt;\s*$/.test(ln)) out.push(`<div class="dx-empty">${'<br>'.repeat(empty - 1)}</div>`); empty = 0; }
       }
       if (!inCode && ln.includes('|') && i + 1 < lines.length && lines[i + 1].includes('|') && SEP.test(lines[i + 1])) {   // a table
         fPara(); fList(); fQuote();
-        const szs = tblCols(lines[i + 1]), al = cells(lines[i + 1]).map(c => /^:-*:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : /^:-/.test(c) ? 'left' : '');
+        const szs = tblCols(lines[i + 1]), dec = raw(lines[i + 1]).map(tblDec), al = cells(lines[i + 1]).map(c => /^:-*:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : /^:-/.test(c) ? 'left' : '');
         // header cells followed by an empty cell ("Monday||") are merged (colspan); in the body an empty cell is just an empty cell
         const MID = /^\s*\|(\s*:?-{3,}:?\s*\|?)+\s*$/, tl = []; let j = i + 2;
         while (j < lines.length && lines[j].trim() && lines[j].includes('|')) tl.push(lines[j++]);
         const lastMid = tl.reduce((m, l, k) => MID.test(l) ? k : m, -1);   // a second dashed line makes the rows above it header rows too
         let bounds = null;     // column edges of the first header row: the main separation lines, kept visible all the way down
-        let most = 0; const row = (r, tag, merge) => { const cs = raw(r), out = [], h = tblRow(r); let col = 0; most = Math.max(most, cs.length);
-          cs.forEach((c, k) => { if (merge && k > 0 && c === '') { out[out.length - 1].span++; col++; return; } out.push({c: c.trim().replace(/\\\|/g, '|'), span: 1, col}); col++; });
+        const LS = [ln, ...tl.filter(l => !MID.test(l))], hn = 1 + tl.filter((l, k) => k < lastMid && !MID.test(l)).length, CS = tblSums(LS.map(raw), hn), ups = [];
+        let most = 0; const cut = (r, cs, merge) => { const out = [], h = tblRow(r); let col = 0; most = Math.max(most, cs.length);
+          cs.forEach((c, k) => { if (k > 0 && (isLeft(c) || (merge && c === ''))) { out[out.length - 1].span++; col++; return; } out.push({c: c.trim().replace(/\\\|/g, '|'), span: 1, col}); col++; });
           if (!bounds) { const e = new Set(); out.forEach(o => e.add(o.col + o.span)); bounds = out.some(o => o.span > 1) ? e : new Set(); }
-          return `<tr${h ? ` style="height:calc(${h} * var(--dx-pt, 1pt))"` : ''}>` + out.map(o => `<${tag}${o.span > 1 ? ` colspan="${o.span}"` : ''}${bounds.has(o.col + o.span) ? ' class="tg"' : ''}${al[o.col] ? ` style="text-align:${al[o.col]}"` : ''}>${inline(o.c).replace(/&lt;br&gt;/g, '<br>')}</${tag}>`).join('') + '</tr>'; };
-        let head = row(ln, 'th', true), body = '';
-        tl.forEach((l, k) => { if (MID.test(l)) return; if (k < lastMid) head += row(l, 'th', true); else body += row(l, 'td', false); });
+          out.forEach((o, k) => { if (!isUp(o.c)) return; const m = ups.length && ups[ups.length - 1].find(x => x.col === o.col && x.span === o.span); o.c = ''; if (m) { const t = m.top || m; t.rows = (t.rows || 1) + 1; o.top = t; } }); ups.push(out); return {out, h}; };
+        const G = CS.map((c, k) => cut(LS[k], c, k < hn));
+        dec.forEach((d, c) => { if (!d) return; const L = G.slice(hn).map(g => g.out.find(o => o.col === c && o.span === 1 && !o.top)).filter(Boolean); tblPads(L.map(o => unesc(o.c.replace(MARKS_IN, '')))).forEach((p, k) => { L[k].pad = p; }); });
+        const row = (k, tag) => { const {out, h} = G[k]; out.forEach(o => { const t = o.top || o; if (t.rows) t.left = (t.left ?? t.rows) - 1; }); const keep = out.some(o => (o.top || o).left > 0);
+          return `<tr${keep ? ' class="rsk"' : ''}${h ? ` style="height:calc(${h} * var(--dx-pt, 1pt))"` : ''}>` + out.filter(o => !o.top).map(o => `<${tag}${o.rows ? ` rowspan="${o.rows}"` : ''}${o.span > 1 ? ` colspan="${o.span}"` : ''}${(c => c ? ` class="${c}"` : '')([bounds.has(o.col + o.span) ? 'tg' : '', o.rows && k + o.rows >= G.length ? 'tl' : ''].filter(Boolean).join(' '))}${al[o.col] ? ` style="text-align:${al[o.col]}"` : ''}>${inline(o.c).replace(/&lt;br&gt;/g, '<br>')}${o.pad ? `<span class="tpad" aria-hidden="true">${esc(o.pad)}</span>` : ''}</${tag}>`).join('') + '</tr>'; };
+        let head = '', body = ''; LS.forEach((_, k) => { if (k < hn) head += row(k, 'th'); else body += row(k, 'td'); });
         i = j;
         const W = szs && szs.length >= most ? szs.slice(0, most) : null, all = W?.reduce((a, b) => a + b, 0);
         out.push(`<div class="dx-tbl"><table${W ? ` style="table-layout:fixed;width:${all}%;min-width:0;overflow-wrap:anywhere"` : ''}>${W ? `<colgroup>${W.map(x => `<col style="width:${(100 * x / all).toFixed(2)}%">`).join('')}</colgroup>` : ''}<thead>${head}</thead><tbody>${body}</tbody></table></div>`); i--; continue;
@@ -155,7 +278,7 @@ const Notes = (() => {
       const h = ln.match(/^(#{1,6})\s+(.*)$/);
       if (h) { fPara(); fList(); const k = Math.min(6, h[1].length + 2), [al, t] = alOf(h[2]); out.push(`<h${k}${al}>${inline(t)}</h${k}>`); continue; }
       if (/^&lt;!-- references --&gt;\s*$/.test(ln)) { fPara(); fList(); out.push('<div class="dx-refhere"></div>'); continue; }      // where the bibliography goes: docs.js puts it there
-      { const x = /^&lt;!-- (contents|list of figures|list of tables)(?: ([1-4]))?(?: without: ([^\n&]+?))? --&gt;\s*$/.exec(ln); if (x) { fPara(); fList(); out.push(`<nav class="dx-ix" data-ix="${x[1]}"${x[2] ? ` data-n="${x[2]}"` : ''}${x[3] ? ` data-off="${x[3].replace(/"/g, '')}"` : ''}></nav>`); continue; } }      // the contents, a list of figures or tables: links.js fills it
+      { const x = /^&lt;!-- (contents|list of figures|list of tables|list of abbreviations)(?: ([1-4]))?(?: without: ([^\n&]+?))? --&gt;\s*$/.exec(ln); if (x) { fPara(); fList(); out.push(`<nav class="dx-ix" data-ix="${x[1]}"${x[2] ? ` data-n="${x[2]}"` : ''}${x[3] ? ` data-off="${x[3].replace(/"/g, '')}"` : ''}></nav>`); continue; } }      // the contents, a list of figures or tables: links.js fills it
       if (/^&lt;!-- page break --&gt;\s*$/.test(ln)) { fPara(); fList(); out.push('<div class="dx-pb"></div>'); continue; }
       if (/^\s*(-{3,}|\*{3,})\s*$/.test(ln)) { fPara(); fList(); out.push('<hr>'); continue; }
       const l = ln.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
@@ -178,10 +301,10 @@ const Notes = (() => {
     }
     if (inCode) out.push('<pre><code>' + code.join('\n') + '</code></pre>');
     fPara(); fList(); fQuote();
-    return out.join('\n');
+    return out.join('\n').replace(/\u0006([\ue040-\ue05f]*)(?:<br>)?/g, '$1').replace(/<br>(?=[\ue040-\ue05f]*<span class="dx-math dsp")/g, '').replace(/\u0005([\ue040-\ue05f]*)(?:<br>)?/g, '$1');
   }
   const plain = s => String(s || '').replace(/\{(left|center|right|justify)\}[ \t]*/g, '').replace(/\{(red|orange|green|blue|purple|grey|gray)\}([\s\S]+?)\{\/\}/g, '$2')
-    .replace(/\{(?:box:[\w ]+|\/box)\}|^<!-- (?:box: [\w ]+|\/box) -->\n?/gm, '').replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, '$1').replace(/\*\*|__|~~|==|`|<\/?u>/g, '').replace(/^#{1,6}\s+/gm, '').replace(/^\s*>\s?/gm, '');
+    .replace(/\{(?:box:[\w ]+|\/box)\}|^<!-- (?:box: [\w ]+|\/box|\/?landscape) -->\n?/gm, '').replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, '$1').replace(/\*\*|__|~~|==|`|<\/?u>/g, '').replace(/^#{1,6}\s+/gm, '').replace(/^\s*>\s?/gm, '');
 
   /* ---------------------------------------------------------------- list row, detail panel */
   function counts(p) { return p.note_counts || {private: (p.note_list || []).length, public: 0}; }
@@ -478,6 +601,6 @@ const Notes = (() => {
 
   const undock = () => { if (cur?.m?.dock) cur.m.close(); };
   const draft = () => (cur?.m?.dock && $('.nc:not(.nc-edit) .nc-text', cur.m.el)?.value.trim()) || '';
-  return {FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, boxCls, contLines, COL_MIN, ROW_MIN, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
+  return {PIC_SRC, PIC_OPT, PIC_G, picOpt, picMark, picCrop, cropCss, cropAsp, PAN_SRC, panel, perRow, panelRows, panLeaves, panTidy, panTree, panStr, panFit, panBoxes, PAN_GAP, PAN_LET, panelHtml, FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, landLines, boxCls, contLines, NOTE_RE, noteHits, noteMarks, COL_MIN, ROW_MIN, tblDec, tblSums, tblPads, FORM, isUp, isLeft, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
     isOpen: () => !!cur && !cur.m.dock, docked: () => !!cur?.m?.dock};
 })();

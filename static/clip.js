@@ -21,6 +21,7 @@ const Clip = (() => {
       else if (t === 'b' || t === 'strong' || /font-weight:\s*(bold|[6-9]00)/i.test(n.getAttribute('style') || '')) out += wrapMd(inner, '**');
       else if (t === 'i' || t === 'em' || /font-style:\s*italic/i.test(n.getAttribute('style') || '')) out += wrapMd(inner, '*');
       else if (t === 's' || t === 'strike' || t === 'del') out += wrapMd(inner, '~~');
+      else if ((t === 'sup' || t === 'sub' || /vertical-align:\s*(super|sub)\b/i.test(n.getAttribute('style') || '')) && inner.trim() && !/<\/?su[bp]>/.test(inner)) { const k = t === 'sup' || t === 'sub' ? t : /vertical-align:\s*super/i.test(n.getAttribute('style')) ? 'sup' : 'sub', i2 = inner.trim(); out += inner.match(/^\s*/)[0] + `<${k}>${i2}</${k}>` + inner.match(/\s*$/)[0]; }
       else if (t === 'code' || t === 'kbd' || t === 'tt') out += inner.trim() ? '`' + inner.trim() + '`' : '';
       else if (t === 'a' && /^https?:/i.test(n.getAttribute('href') || '') && inner.trim()) out += `[${inner.trim()}](${n.getAttribute('href')})`;
       else out += inner;
@@ -30,8 +31,11 @@ const Clip = (() => {
   function wrapMd(s, m) { const t = s.trim(); if (!t) return s; const l = s.match(/^\s*/)[0], r = s.match(/\s*$/)[0]; return l + m + t + m + r; }
 
   function table(el) {
-    const rows = [...el.querySelectorAll('tr')].filter(tr => tr.closest('table') === el).map(tr => [...tr.children].filter(c => /^t[dh]$/i.test(c.tagName)).flatMap(c => {
-      const txt = esc(inline(c).replace(/\s+/g, ' ').trim()), span = Math.min(+c.getAttribute('colspan') || 1, 20); return [txt, ...Array(span - 1).fill('')]; }));
+    const over = [];      // the columns that a cell of a row above still takes: [how many rows more, is it the first of its columns]
+    const rows = [...el.querySelectorAll('tr')].filter(tr => tr.closest('table') === el).map((tr, i) => {
+      const r = [], up = () => { while (over[r.length]?.[0] > 0) { const o = over[r.length]; o[0]--; r.push(o[1] ? '{^}' : '{<}'); } }; up();
+      for (const c of tr.children) { if (!/^t[dh]$/i.test(c.tagName)) continue; const txt = esc(inline(c).replace(/\s+/g, ' ').trim()), span = Math.min(+c.getAttribute('colspan') || 1, 20), down = Math.min(+c.getAttribute('rowspan') || 1, 60) - 1; for (let k = 0; k < span; k++) { if (down > 0) over[r.length] = [down, !k]; r.push(k ? '{<}' : txt); } up(); }
+      return r; });
     if (!rows.length) return '';
     const n = Math.max(...rows.map(r => r.length)); rows.forEach(r => { while (r.length < n) r.push(''); });
     return render(rows);
@@ -105,7 +109,13 @@ const Clip = (() => {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     doc.querySelectorAll('style,script').forEach(x => x.remove());
     const frag = doc.body.querySelector('[id^="docs-internal-guid"]') ? doc.body : doc.body;
-    return blocks(frag);
+    const F = [];      // formulas of web pages (KaTeX, MathJax, Wikipedia) carry how they are written in LaTeX
+    for (const x of doc.querySelectorAll('annotation[encoding="application/x-tex"], math[alttext]')) {
+      if (!x.isConnected) continue; const box = x.closest('.katex-display, .mwe-math-element') || x.closest('.katex, mjx-container') || x.closest('math') || x, dsp = box.matches('.katex-display, [display="true"], [display="block"]') || x.closest('math')?.getAttribute('display') === 'block';
+      const tex = (x.tagName.toLowerCase() === 'math' ? x.querySelector('annotation[encoding="application/x-tex"]')?.textContent || x.getAttribute('alttext') : x.textContent).trim().replace(/^\{\\(?:displaystyle|textstyle)\s*([\s\S]*)\}$/, '$1'); if (!tex) continue;
+      F.push(Maths.write(tex, dsp && !box.closest('td,th'))); box.replaceWith(doc.createTextNode(`\ue000${F.length - 1}\ue001`));
+    }
+    const md = blocks(frag); return F.length ? md.replace(/\ue000(\d+)\ue001/g, (all, n) => F[n]).replace(/([^\s])[ \t]*(\$\$[^\n$]+\$\$)/g, '$1\n$2').replace(/(\$\$[^\n$]+\$\$)[ \t]*(?=\S)/g, '$1\n') : md;
   }
 
   /* ---------- plain text (Excel, bullets drawn by hand) ---------- */

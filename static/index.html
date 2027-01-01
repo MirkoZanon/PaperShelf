@@ -9,18 +9,20 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/static/icons/icon-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#f2f3f5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#17181b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f0f8f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1f1d" media="(prefers-color-scheme: dark)">
 <meta name="application-name" content="PaperShelf">
 <meta name="apple-mobile-web-app-title" content="PaperShelf">
+<link rel="stylesheet" href="/static/vendor/katex/katex.css">
 <link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/look.css">
 </head>
 <body class="look-glass">
 <script>/* the look before anything is drawn (no flash of the wrong colour) */ try { const l = JSON.parse(localStorage.getItem('papershelf-look') || '{}'); if (l.look === 'flat') document.body.classList.remove('look-glass'); if (l.accent && l.accent !== 'green') document.body.dataset.accent = l.accent; } catch (e) { /* ignore */ }</script>
 <div class="app">
   <header>
     <div class="menu-wrap brand-wrap">
-      <button class="brand" aria-label="PaperShelf – Home" id="brand-btn" type="button" title="Home"><svg class="logo" viewBox="0 0 28 28" width="26" height="26" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="color-mix(in srgb, var(--accent) 80%, #fff)"/><stop offset="1" stop-color="var(--accent)"/></linearGradient></defs><rect width="28" height="28" rx="7.5" fill="url(#lg)"/><rect x="5.2" y="7" width="3.6" height="13" rx=".9" fill="var(--accent-ink)"/><rect x="9.6" y="9" width="3.3" height="11" rx=".9" fill="color-mix(in srgb, var(--accent-ink) 82%, var(--accent))"/><rect x="13.7" y="7.8" width="3.4" height="12.2" rx=".9" fill="#f4bf54"/><rect x="18.4" y="8.2" width="3.4" height="12" rx=".9" fill="var(--accent-ink)" transform="rotate(-14 21.8 20.2)"/><rect x="4.4" y="20.6" width="19.2" height="1.6" rx=".8" fill="var(--accent-ink)"/></svg>PaperShelf<span class="brand-v" id="brand-v"></span></button>
+      <button class="brand" aria-label="PaperShelf – Home" id="brand-btn" type="button" title="Home"><svg class="logo" viewBox="0 0 512 512" width="28" height="28" aria-hidden="true"><rect width="512" height="512" rx="116" fill="var(--fill)"/><g transform="translate(256 256) scale(1.18) translate(-256 -266)"><g><rect x="114" y="150" width="66" height="226" rx="13" fill="var(--logo-d)"/><rect x="114" y="188" width="66" height="11" fill="#8fcbab"/><rect x="114" y="326" width="66" height="11" fill="#8fcbab"/><rect x="141" y="226" width="12" height="58" rx="6" fill="#8fcbab" opacity=".55"/></g><g><rect x="188" y="184" width="60" height="192" rx="13" fill="#fffdf6"/><rect x="188" y="222" width="60" height="11" fill="#a9d8be"/><rect x="188" y="326" width="60" height="11" fill="#a9d8be"/><rect x="212" y="260" width="12" height="24" rx="6" fill="#a9d8be" opacity=".55"/></g><g><rect x="256" y="136" width="64" height="240" rx="13" fill="#f8d584"/><rect x="256" y="174" width="64" height="11" fill="#c9922f"/><rect x="256" y="326" width="64" height="11" fill="#c9922f"/><rect x="282" y="212" width="12" height="72" rx="6" fill="#c9922f" opacity=".55"/></g><g transform="translate(20 0) rotate(-9 394 376)"><rect x="334" y="170" width="60" height="206" rx="13" fill="#f4a893"/><rect x="334" y="208" width="60" height="11" fill="#c4644c"/><rect x="334" y="326" width="60" height="11" fill="#c4644c"/><rect x="358" y="246" width="12" height="38" rx="6" fill="#c4644c" opacity=".55"/></g><rect x="92" y="376" width="328" height="24" rx="12" fill="var(--logo-d)"/></g></svg>PaperShelf<span class="brand-v" id="brand-v"></span></button>
       <div class="menu brand-menu" id="brand-menu"></div>
     </div>
     <div id="notice" role="status"></div><span id="toast-slot" aria-hidden="true"></span>
@@ -50,7 +52,7 @@
     <button class="btn icon round feed-btn" id="feed-btn" type="button" title="What's new"><svg class="hb-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 1.8H4.4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="feed-n" id="feed-n"></span></button>
     <button class="btn icon round" id="sync-btn" title="Update now"><svg class="sync-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 6.3A5.4 5.4 0 0 0 3.4 4.9M2.8 9.7a5.4 5.4 0 0 0 9.8 1.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M13.6 2.6v3.9H9.7M2.4 13.4V9.5h3.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button class="btn icon round acc-btn" id="account-btn" type="button" title="Sign in with GitHub" aria-label="Account"></button>
-    <button class="btn icon round" data-help="start" title="Guide and help"><span class="hb-q">?</span></button>
+    <button class="btn icon round" data-help="here" title="Guide: how to use what you are looking at"><span class="hb-q">?</span></button>
     <button class="btn icon round" id="settings-btn" title="Settings"><svg class="hb-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.4 7.4 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 2.6-1.5l2.4 1 2-3.4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
   </header>
 
@@ -156,6 +158,8 @@
 <script src="/static/shares.js"></script>
 <script src="/static/account.js"></script>
 <script src="/static/home.js"></script>
+<script src="/static/vendor/katex/katex.js"></script>
+<script src="/static/maths.js"></script>
 <script src="/static/notes.js"></script>
 <script src="/static/appinstall.js"></script>
 <script src="/static/smart.js"></script>
@@ -164,6 +168,10 @@
   <script src="/static/vendor/codemirror/codemirror.js"></script>
   <script src="/static/rich.js"></script>
 <script src="/static/find.js"></script>
+<script src="/static/check.js"></script>
+<script src="/static/blocks.js"></script>
+<script src="/static/diagram.js"></script>
+<script src="/static/collage.js"></script>
 <script src="/static/docs.js"></script>
   <script src="/static/calendar.js"></script>
   <script src="/static/refcheck.js"></script>

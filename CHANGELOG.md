@@ -2,6 +2,123 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.3 – 2027-01-01
+- **Move tables by dragging**: put the mouse on a table and drag the dots that appear at its left corner. A line shows where it goes. Its caption and its note go with it, and so does its landscape page if it has one. If the order of the tables changes, their numbers and the mentions in the text follow. In **Suggest** the move is a suggestion.
+
+## 5.2 – 2026-12-31
+- **Empty panels where you want them**: click a picture and choose **+ Panel**, then left, right, above or below. Click the empty panel to add a picture, or drag there a file or a picture that is already in the text. In a figure with more panels, the new one can go next to one of them or next to all.
+- **Drag a picture to a side of another one** and the two become a figure with panels. Its caption goes with it. Inside a figure, drag a panel to another place, or onto another panel to swap them.
+- **Resize each panel**: click it and drag its sides. The others make room, so there are no holes. The picture fills its panel, and **Show all** shows all of it if its edges are cut. **Own shapes** goes back.
+- **Arrange**: shows the arrangements that fit your pictures best, from their shapes and sizes. Choose one, then change it as you like.
+- **Background**: the figure is always a rectangle. The space that stays empty can be left blank or have a color.
+- The same in Preview, PDF and Word.
+- Changing the size of a picture in **Suggest** showed the marks of the text around it: fixed.
+
+## 5.1 – 2026-12-31
+- **Crop pictures**: click a picture and choose **Crop**, or double-click it. Drag the frame, or choose a shape. The rest is kept: open Crop again to bring it back. It works on each panel of a figure too.
+- **Resize by dragging**: drag a corner of the picture. The buttons 25%, 50%, 75% and 100% are still there.
+- **Move pictures**: drag a picture to another place in the text, and its caption goes with it. The small buttons over it choose how it stays: by itself in the middle, on the left or on the right **with the text around it**, or in a line of the text like a word.
+- **Captions follow the picture**: under a picture in the middle, the caption is as wide as the page. Under a picture at a side, it is as wide as the picture, and the text fills the space next to them.
+- **Collage**: **Insert ▸ Collage…** puts several pictures together in one. It looks at their shapes and finds how they fit best, or keeps the order you chose them in. Drag one onto another to swap them, make one bigger or smaller, ask for another arrangement, add letters. In the document it counts as one picture.
+- All this is the same in Preview, PDF and Word, and it can be suggested like any other change.
+
+## 5.0 – 2026-12-31
+PaperShelf 5 has a new look, and brings together what was added since 4.0.
+- **Softer colors**: a pastel green, with dark text on it so that it is easy to read. The other colors (**Settings ▸ General ▸ Look & colour**) are pastel too, and dark mode goes with them. **Soft** is what *Glass* was called before; **Flat** is a white page with thin lines.
+- **New icon**: books of different colors on a light green ground. Icons already in the Dock, on the Desktop or in the Start menu change after the update.
+- **A shelf on Home**: up to ten papers of your reading list as books. Each has the color of its label, the ones you are reading have a bookmark; click one to open it. In a narrow window the shelf is not shown.
+- **A lighter Library**: the papers are in one list with thin lines instead of separate boxes, and the empty space above the reading list is gone. Titles have a rounder typeface, and the bars are quieter. Every button is where it was.
+- **Since 4.0, in documents**: text that shows its formatting while you write, an outline, formulas, diagrams, figures with panels, footnotes, merged cells and totals in tables, landscape pages, numbers of figures and tables that follow by themselves, find and replace, a check before sending, and Word and PDF files with comments and tracked changes.
+
+## 4.78 – 2026-12-31
+- **Landscape pages**: click in a wide table or in a figure (or select a piece of text) and choose **Insert ▸ Landscape page**. It goes on a page on its side with its caption and its note, while the rest of the document stays upright, in Preview, PDF and Word. If a table is too wide even for that page, its letters become a little smaller. The same command turns it back.
+- In Preview, the line numbers of a document with tabs and a list of contents began from 2: now from 1.
+
+## 4.77 – 2026-12-31
+- **Tables for a proposal**: **Insert ▸ Tables for a proposal…** Tick what you need: time plan (Gantt), list and description of the work packages, deliverables, milestones, risks, person-months, budget. Say how many work packages, months, years and partners, and they arrive ready to fill in, with their captions already numbered. Totals and indirect costs are calculated by themselves.
+- In any table, a cell with `{=25%}` is 25% of the numbers above it.
+
+## 4.76 – 2026-12-31
+- **Merged cells** anywhere in a table: click a cell, then **Merge →** or **Merge ↓**; **Split** makes them single again. Merged cells pasted from Word or the web stay merged.
+- **Totals**: **Σ** in the bar of a table writes the sum of the numbers above, and **Table ▸ Total of the row** the sum of those on the left. They follow every change, and keep the units and the way the numbers are written (€, 1,200.50 or 1.200,50).
+- **Decimal points in line**: **1.0** puts the numbers of a column one under the other, also with asterisks after them.
+- **Notes under a table**: **+ Note**, or a line that begins with "Note." right under it. It is small and stays with its table.
+
+## 4.75 – 2026-12-31
+- **Figures with panels**: **Insert ▸ Figure with panels…** takes several pictures at once and puts them side by side as A, B, C, equally tall, with one caption. **+ Panel** in the bar of a picture adds another one next to it. Click a panel to move it or take it out, to choose the letters (A B, a b, none), how many go in a row and how wide the figure is. The same in Preview, PDF and Word.
+
+## 4.74 – 2026-12-31
+- **Check before sending**, in the **Export** menu: one list of what is easy to miss. Figures and tables never mentioned, without a caption or out of order; mentions of a figure that is not there; citations without their paper; abbreviations never explained, or used before they are; words left to write (TODO, XXX, "Table ?"), empty sections, the same word twice; open comments and suggestions. Click a line to go to the place; ✓ ignores it.
+- **List of abbreviations**, in the **Insert** menu: made by itself from what the text explains, like "event-related potentials (ERPs)", in alphabetical order and always up to date. Also in PDF, Word and Markdown.
+
+## 4.73 – 2026-12-31
+- **Footnotes**: **Insert ▸ Footnote** (**Ctrl/⌘ + Alt + F**) opens a small window for the words of the note. They are numbered by themselves, over all the tabs, and can have citations, links, formulas and formatting. Click a number in the text to change its note or remove it.
+- **At the foot of the page** in Preview and PDF, and real Word footnotes in Word. In a Markdown file they are Markdown's own footnotes; in plain text they are listed at the end.
+- Who has an older version sees a note as it is written, `^[like this]`, and nothing is lost.
+- A document saved with its changes marked shows new and removed footnotes too.
+
+## 4.72 – 2026-12-31
+- **Fixed: version 4.71 could not start.** This one has everything that was in 4.70 and works again.
+
+## 4.70 – 2026-12-31
+- **Save a document with its comments**: Word, PDF, Print, Markdown and text now ask *What to save*. Tick **With the open comments**: in Word they are real Word comments, with their replies; in a PDF they are at the side of the page, next to their words, and the pages stay the same as without them; in text and Markdown they are in a list at the end.
+- **Tracked changes and clean version**, as journals ask for with a revision. *Tracked changes* in Word are real ones, with who made them, that can be accepted or rejected; in a PDF new text is underlined and removed text is struck out. Tick **Also the clean version** to have both files at once.
+- **New text in color**: easier to read, a clean document where only what is new has a color and what was removed is not shown.
+- **Changes since** what you choose: only the open suggestions, a version saved in *History* (for example *Submitted draft*), or an earlier moment of the editing history.
+- **Clean copy in a new tab**: in *Comments*, or in the menu of a tab. The copy has every suggestion accepted, the first tab keeps them.
+- What is not marked as a change: formatting alone, such as a word that becomes bold, and the list of references. Without comments, suggestions and saved versions, a PDF is still one click.
+
+## 4.69 – 2026-12-31
+- **A clearer guide** (**?** at the top): one short page for each tool, instead of a few very long ones. New pages explain what was missing: **your CV**, **manuscripts and grant proposals**, notes and review tables, working together on a document.
+- **Setting up is separate from the tools**, in a few numbered steps: *Install & update*, *Connect GitHub*, *Sync my computers*, *Share with others*. What only some people need is there too, closed until you click it.
+- **The ? opens the page about what you are looking at**: documents in Write, the Lab in Lab, your CV in the CV. There is a **?** also in the CV and in the *Submit* and *Grant* panels.
+- **Settings**: *My computers* and *Groups* start with **Sign in with GitHub**, the short way. The steps with a token are under *Use a token instead*.
+- The guide can now be browsed in a narrow window too, and the project page on GitHub is shorter and in the same order.
+
+## 4.68 – 2026-12-31
+- **Formulas in documents**: **Insert ▸ Formula** (**Ctrl/⌘ + Alt + E**) opens a small window with buttons for fractions, powers, sums, integrals, Greek letters, matrices and some ready examples; you see the formula while you make it. If you know LaTeX you can write it there, or directly in the text: `$x^2$`.
+- **In the text or on its own line**, with a number if you like: *Eq. 1* or *Equation (1)* in the text becomes a link to it. Click a formula to change or delete it. They also work in tables, lists, titles and in Suggest.
+- **The same in Preview and PDF**, and in **Word** they are Word's own equations, that you can go on changing there.
+- **Formulas pasted from a web page** or written with `\( \)` and `\[ \]` are recognised. Amounts like $5 and $10 stay normal text.
+- Who has an older version sees a formula as it is written in LaTeX, and nothing is lost.
+
+## 4.67 – 2026-12-31
+- **Figures and tables renumber themselves**: put a new figure between 1 and 2 and the old 2 becomes 3, in its caption and everywhere the text says “Fig. 2”, “Figs. 2 and 3” or “Figs. 1–4”, in all the tabs. The same when you move one or delete one (what the text said about it becomes “Fig. ?”). It works in Edit, one **Ctrl/⌘ + Z** takes it all back, and “Fig. 2 of Smith (2020)” is not touched.
+- **Insert ▸ Renumber figures and tables** puts in order a document whose numbers were already mixed up. **Layout** has a check mark to turn the automatic numbers off.
+- **Fixed**: Undo now also takes back what a change did in the other tabs of the document.
+
+## 4.66 – 2026-12-31
+- **Diagrams in documents**: **Insert ▸ Diagram** draws a flowchart or a scheme with shapes and arrows. Start from a template (steps, flowchart, participants as in CONSORT, literature search as in PRISMA, hierarchy, cycle) or from one shape: click the round arrows around it to add the next one, or drag them to connect it to another. Type to write in it.
+- **Arrows follow the shapes** when you move them. They can have corners, be straight or curved, dashed, have a word on them, or end with a bar (*inhibits*).
+- **Change it at any time**: double-click the diagram, or click it and choose *Edit diagram*. It is saved as a picture, so caption, links, width, Preview, PDF and Word work as for the other pictures, and the group sees it too. In an older version it is a normal picture.
+- When you type *Fig* in the text, *Draw a diagram* is among the suggestions.
+
+## 4.65 – 2026-12-31
+- **Superscript and subscript**: cm², H₂O, 10⁻³. They are in the menu after **U** and in **⋯** over the selected text, or press **Ctrl/⌘ + .** and **Ctrl/⌘ + ,**. They are the same in Edit, Suggest, Preview, PDF and Word, and text pasted from Word or a web page keeps them.
+- **Find and replace**: the lens in the toolbar now has **Replace** (or **Ctrl + H**, on a Mac **⌘ + Shift + H**): one at a time, or all those in the tab together. Bold, links and colors stay as they are, *cat ▸ dog* also turns *Cat* into *Dog*, citations are not touched, and one **Ctrl/⌘ + Z** takes everything back. In Suggest each replacement becomes a suggestion.
+
+## 4.64 – 2026-12-31
+- **Finished documents look better**, in Preview, PDF and Word, also the ones you already have. Headings have clear sizes that follow the size of the text (the small ones were smaller than the text) and stand next to the text they introduce. Tables have a few thin lines instead of a grid, code is on a light grey ground, and a long title is split in even lines. While you write, tables keep their grid.
+- **More choices in Layout**, for the whole document: **Title** (left or centred), **Headings** (default, a line under the main ones, blue, small), **Paragraph gap** (none, small, one line, large) and **Tables** (few thin lines, every other row in grey, or the grid as before).
+- **Word files are closer to the PDF**: no double space between paragraphs, no heading alone at the foot of a page, columns as wide as what is in them, no row split between two pages, tighter lists. Blocks of code, quotes and lines across the page now come out as in Preview.
+- Documents in a funder's format keep their headings, spacing and table grid.
+- **Fixed: PaperShelf 4.57 to 4.63 could not start with Python 3.10 or 3.11.**
+
+## 4.63 – 2026-12-31
+- **More space around tables and pictures**: a table or a picture, together with its caption, now stands a bit further from the text before and after it, in Edit, Preview, PDF and Word. **Layout ▸ Figure/table gap** changes it for the whole document: *None added*, *Large* or *Very large*. Documents in a funder's format keep their own spacing, so that the page count doesn't change.
+
+## 4.62 – 2026-12-31
+- **Captions stand out from the text**: they are smaller and grey, right next to their picture or table, as wide as the picture and lined up with it, with more space before the text that follows. The same in Edit, Preview, PDF and Word (where they have Word's own *Caption* style). **Layout ▸ Captions** can put them on a light grey band, or make them like the text as before.
+- **Click a picture or a table and its tools appear over it**, like the ones for highlight and colors: caption, width and position for a picture; caption, rows, columns and alignment of the column for a table; and delete. A click on the caption opens them too. They go away when you write, with **Esc** or with a click elsewhere.
+- **Edit caption**: name, title and explanation of a caption that is already there open in the same small form, where you can also remove it. Deleting a picture or a table takes its caption away with it, and **Ctrl + Z** brings both back.
+
+## 4.61 – 2026-12-31
+- **Links work while you write**: click a link in Edit and a small bar says where it goes, with *Go to table →*, *Change* and *Remove link*. **Ctrl + click** (⌘ on a Mac) goes there at once. *Table 1*, *Fig. 2* or *Section 3* are now colored in Edit too when they are links, and the lines of the contents can be clicked.
+- **Suggestions while you type** *Table*, *Tab*, *Figure* or *Fig*: the tables and figures of the document appear, choose one with **↓** or **Tab**. If the one you name is not there yet, you can create the table or add the picture at once, under the paragraph. Go on typing to ignore it.
+- **Captions made for you**: a new table or picture comes with a space for its name (*Table 2*, already numbered), its title and an explanation. **Enter** adds it, **Esc** leaves the table or the picture alone.
+- **Add caption** on the ones you already have: a button appears over a table, or under a picture, when the mouse or the cursor is on it. It is also in the *Table* and *Size* menus.
+- In Preview, PDF and Word a caption stays on the same page as its picture, and a table begins on the page of its caption.
+
 ## 4.60 – 2026-12-30
 - **Fixed: titles written twice when saving a document with tabs**, for example *References*. With *Tab names as headings* on, a tab that already begins with its own name doesn't get it again, and the bibliography no longer adds its own *References* under yours. The same for *Contents* and any other tab, in PDF, Word, Markdown and Preview, with the option on or off.
 - **A tab called References** (or Bibliography) that is empty, or has only its title, is now where the bibliography goes, also when other tabs come after it. To put it somewhere else, use *Put it at the cursor*.

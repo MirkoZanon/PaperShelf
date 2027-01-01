@@ -363,17 +363,17 @@ function viewTitle() {
     || (v.type === 'status' ? (v.value === 'reading' ? 'Reading now' : STATUS_LABEL[v.value]) : v.type === 'group' ? groupPath(v.id)
       : v.type === 'share' ? (state.shares.find(x => x.id === v.id)?.name || 'Group') : 'Papers');
 }
-// ⚙︎ Settings → General: Look (glass or flat) and Colour (the accent of buttons, tabs, selection)
-const ACCENTS = [['green', '#2e7d55', 'Green'], ['teal', '#0e7c80', 'Teal'], ['blue', '#2f62d0', 'Blue'], ['violet', '#6a4fd1', 'Violet'],
-  ['rose', '#c0396b', 'Rose'], ['amber', '#b2620c', 'Amber'], ['graphite', '#3f4652', 'Graphite']];
+// ⚙︎ Settings → General: Look (soft or flat) and Colour (the accent of buttons, tabs, selection)
+const ACCENTS = [['green', '#b4dfc7', 'Green', '#2f7557'], ['teal', '#a6dcdc', 'Teal', '#12696d'], ['blue', '#b5d0f7', 'Blue', '#2f5cb8'], ['violet', '#cfc4f5', 'Violet', '#6249bd'],
+  ['rose', '#f5bfd2', 'Rose', '#ad3562'], ['amber', '#f8d79c', 'Amber', '#945208'], ['graphite', '#c9cfd8', 'Graphite', '#464d59']];   // name, --fill and --accent of look.css
 function applyLook(look, accent) {
   document.body.classList.toggle('look-glass', (look || 'glass') !== 'flat');
   const a = accent ?? state.settings?.accent;
   if (a && a !== 'green') document.body.dataset.accent = a; else delete document.body.dataset.accent;
   try {   // the tab icon follows the accent colour too
-    const col = (ACCENTS.find(x => x[0] === (a || 'green')) || ACCENTS[0])[1], fav = document.getElementById('fav-svg');
-    if (fav) {   // PNG (not SVG): Windows app windows and the taskbar show SVG icons as a blank page
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28"><rect width="28" height="28" rx="7.5" fill="${col}"/><g transform="translate(2 2)" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 4.5h3.2v15H4.5zM9.6 4.5h3.2v15H9.6zM14.6 5.6l3.1-.8 3.8 14.5-3.1.8z"/><path d="M4.5 8h3.2M9.6 8h3.2M4.5 16h3.2M9.6 16h3.2"/></g></svg>`;
+    const [, col, , deep] = ACCENTS.find(x => x[0] === (a || 'green')) || ACCENTS[0], fav = document.getElementById('fav-svg'), logo = document.querySelector('.brand .logo');
+    if (fav && logo) {   // PNG (not SVG): Windows app windows and the taskbar show SVG icons as a blank page
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 512 512">${logo.innerHTML.replaceAll('var(--fill)', col).replaceAll('var(--logo-d)', deep)}</svg>`;
       const img = new Image();
       img.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = 64; c.getContext('2d').drawImage(img, 0, 0, 64, 64); fav.type = 'image/png'; fav.href = c.toDataURL('image/png'); } catch { /* keep the PNG file */ } };
       img.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
@@ -1238,7 +1238,7 @@ function openSettings(startTab) {
     <div class="section-label">Start on</div>
     <select class="input wide" id="set-start">${[['home', 'Home'], ['reading', 'Library – reading list'], ['library', 'Library – all papers'], ['write', 'Write'], ['lab', 'Lab'], ['people', 'Researchers']].map(([v, l]) => `<option value="${v}" ${(s.start_page || 'home') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <div class="section-label">Look & colour</div>
-    <div class="seg look-seg"><button type="button" data-look="glass" class="${s.look !== 'flat' ? 'on' : ''}">Glass</button><button type="button" data-look="flat" class="${s.look === 'flat' ? 'on' : ''}">Flat</button></div>
+    <div class="seg look-seg"><button type="button" data-look="glass" class="${s.look !== 'flat' ? 'on' : ''}">Soft</button><button type="button" data-look="flat" class="${s.look === 'flat' ? 'on' : ''}">Flat</button></div>
         <div class="acc-row">${ACCENTS.map(([k, c, l]) => `<button type="button" class="acc-sw ${(s.accent || 'green') === k ? 'on' : ''}" data-accent="${k}" style="--c:${c}" title="${l}" aria-label="${l}"></button>`).join('')}</div>
     <details class="more"><summary>App, window & shortcuts</summary>
     <div id="ia-section"><p class="muted small">…</p></div>
@@ -1297,10 +1297,12 @@ function openSettings(startTab) {
     </div>
 
     <div class="stab-panel" data-panel="sync">
-    <div class="set-intro sync"><b>One library on all your computers</b> – papers, labels, highlights, researcher profiles and your CVs. Goes through a private GitHub repository only you can see. With one computer you don't need it. <b>Easiest:</b> in the Groups tab click <i>Sign in with GitHub</i> – this is then set up for you. <button class="help-q" data-help="sync" title="Explain this">?</button></div>
+    <div class="set-intro sync"><b>One library on all your computers</b> – papers, labels, highlights, researcher profiles and your CVs. Goes through a private GitHub repository only you can see. With one computer you don't need it. <button class="help-q" data-help="sync" title="Explain this">?</button></div>
     <div class="set-status ${s.sync_repo && s.has_sync_token ? (s.last_sync_error ? 'bad' : 'ok') : ''}">${s.sync_repo && s.has_sync_token
       ? `${s.last_sync_error ? `⚠ Last sync failed: ${esc(s.last_sync_error)}` : `✓ On – ${s.last_sync ? `last sync ${esc(new Date(s.last_sync).toLocaleString())}` : 'not synced yet'}`} · <span class="muted">${esc(s.sync_repo.replace(/^https?:\/\/github\.com\//, ''))}</span>`
-      : 'Not set up yet: 4 steps, about 5 minutes, the first time only.'}</div>
+      : 'Not set up yet: about 3 minutes, once on each computer.'}</div>
+    ${s.sync_repo && s.has_sync_token ? '' : '<div class="gh-login"><button class="btn primary" id="sync-signin">Sign in with GitHub</button> <span class="muted small">The short way: PaperShelf creates the private repository and turns sync on.</span></div>'}
+    <details class="more" ${s.last_sync_error || (s.sync_repo && !s.has_sync_token) ? 'open' : ''}><summary>${s.sync_repo && s.has_sync_token ? 'Repository and token' : 'Use a token instead'}</summary>
     <ol class="gh-steps">
       <li><b>A GitHub account</b> – free; skip if you have one. <a class="btn small" href="https://github.com/signup" target="_blank" rel="noopener">Create an account</a></li>
       <li><b>A private repository</b> named <code>papershelf-library</code>: your library is kept there. <a class="btn small" href="https://github.com/new?name=papershelf-library&visibility=private&description=My%20PaperShelf%20library%20(private)" target="_blank" rel="noopener">Create it on GitHub</a> <button class="linklike small" data-help="gh-repo">Show me how</button></li>
@@ -1310,11 +1312,11 @@ function openSettings(startTab) {
         <input class="input wide" id="set-token" type="password" autocomplete="off" placeholder="${s.has_sync_token ? '•••••••• token saved – paste a new one to replace it' : 'Token (github_pat_…)'}">
         <input class="input wide" id="set-repo" value="${esc(s.sync_repo)}" placeholder="Repository address, e.g. https://github.com/your-name/papershelf-library">
         <div class="sync-actions"><button class="btn small" id="sync-test">Test</button><span id="sync-test-res" class="muted small"></span></div></li>
-    </ol>
+    </ol></details>
     ${s.has_git === false ? `<p class="warn-box small"><b>Git is needed</b> and isn't installed on this computer. ${state.platform === 'darwin' ? 'Open the Terminal app, type <code>xcode-select --install</code>, press Enter and accept.' : 'Install it from <a href="https://git-scm.com/download/win" target="_blank" rel="noopener">git-scm.com</a> (default options), then restart PaperShelf.'}</p>` : ''}
     <label class="opt"><input type="checkbox" id="set-sync-auto" ${s.sync_auto === '1' ? 'checked' : ''}><span>Sync automatically<small>At start-up, every 5 minutes and when you come back to the app.</small></span></label>
     <label class="opt"><input type="checkbox" id="set-sync-pdfs" ${s.sync_pdfs === '1' ? 'checked' : ''}><span>Also sync PDF files<small>Best under ~1 GB (≈ 400 papers).</small></span></label>
-    <p class="muted small"><b>Second computer:</b> install PaperShelf and do step 4 with the same repository.</p>
+    <p class="muted small"><b>Second computer:</b> install PaperShelf there and sign in with the same GitHub account (or use the same token and repository).</p>
     </div>
 
     <div class="stab-panel" data-panel="sharing">
@@ -1376,6 +1378,7 @@ function openSettings(startTab) {
   $('#set-updmore', m.el).onclick = () => { m.close(); Updates.open(); };
   $('#open-storage', m.el).onclick = () => openStorage();
   $('#open-dir', m.el).onclick = () => api('/api/open-folder', {method: 'POST'}).catch(e => toast(e.message, 'error'));
+  $('#sync-signin', m.el)?.addEventListener('click', () => { m.close(); Account.open(); });
   $('#sync-test', m.el).onclick = async () => {
     const res = $('#sync-test-res', m.el); res.textContent = 'Testing…';
     try {
@@ -2194,7 +2197,7 @@ function bind() {
   window.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
   window.addEventListener('drop', e => {
     if (!hasFiles(e)) return;
-    e.preventDefault(); dragDepth = 0; $('#drop-overlay').classList.remove('show');
+    e.preventDefault(); dragDepth = 0; $('#drop-overlay').classList.remove('show'); if (e.dxDone) return;      // a picture for a document (docs.js)
     const row = e.target.closest?.('#detail') && state.openId;
     if (row && e.dataTransfer.files.length === 1) uploadAttach(state.openId, e.dataTransfer.files[0]);
     else importPdfs(e.dataTransfer.files);

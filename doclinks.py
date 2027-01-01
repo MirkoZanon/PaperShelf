@@ -10,9 +10,9 @@ import re
 import unicodedata
 from urllib.parse import unquote
 
-IX_RE = re.compile(r"^<!-- (contents|list of figures|list of tables)(?: ([1-4]))?(?: without: ([^\n>]+?))? -->[ \t]*$")
+IX_RE = re.compile(r"^<!-- (contents|list of figures|list of tables|list of abbreviations)(?: ([1-4]))?(?: without: ([^\n>]+?))? -->[ \t]*$")
 IN_TAB = "\ue030"          # before the text of a tab, between two of these: its name (docexport.tabs_text), when a list leaves some tabs out
-IX_NAME = {"contents": "Contents", "list of figures": "List of figures", "list of tables": "List of tables"}
+IX_NAME = {"contents": "Contents", "list of figures": "List of figures", "list of tables": "List of tables", "list of abbreviations": "Abbreviations"}
 S = "[ \u00a0]"
 SUPP = rf"(?:Supplementary|Supplemental|Supplementare|Suppl\.?|Supp\.?|Extended{S}Data|Online|Appendix)"
 KIND = {"fig": r"Figures|Figure|Figura|Figs?\.?|Figg\.?", "tab": r"Tables?|Tabelle|Tabella|Tabs?\.", "box": r"Box(?:es)?", "scheme": r"Schemes?", "video": r"Videos?|Movies?",
@@ -22,17 +22,22 @@ NUM = r"(?:[A-Z]{1,2}[.\-]?)?\d{1,3}(?:\.\d{1,3})?"
 PAN = r"(?:[a-zA-Z](?:[\-\u2013][a-zA-Z])?(?!\w))?"
 CAP = re.compile(rf"^\s*(?:({SUPP}){S}+)?({NAMES}){S}*({NUM})([a-zA-Z]?)(?!\w){S}*((?:[.:|)\u2013\u2014\-]+(?=[\s\u00a0]|$))?){S}*", re.I)
 REF = re.compile(rf"(?<![\w\u2010-])(?:({SUPP}){S}+)?({NAMES}){S}*({NUM}){PAN}((?:{S}*(?:,{S}*(?:and|e){S}|,|and{S}|&|e{S}|to{S}|a{S}|\u2013|-){S}*(?:{NUM}){PAN})*)(?!\w)", re.I)
+TAG = re.compile(r"\\tag\*?\s*\{([^{}]*)\}")          # the number of a formula
+_EQLINE = re.compile("^\\s*(?:\u2067\\d+\u2068([^\u2067\u2068]+)\u2067|\\$\\$.*" + TAG.pattern + ".*\\$\\$)\\s*$")          # a numbered formula on its line: put aside by docexport.py, or as it is written
+_MATH = re.compile("\u2067\\d+\u2068[^\u2067\u2068]*\u2067")
+EQN = r"\([A-Za-z]{0,2}[.\-]?\d{1,3}(?:[.\-]\d{1,3})?[a-z]?\)"
+EQ = re.compile(rf"(?<![\w\u2010-])(?:Equations?|Equazion[ei]|Eqn?s?\.?){S}*{EQN}(?:{S}*(?:,{S}*(?:and|e){S}|,|and{S}|&|e{S}|to{S}|a{S}|\u2013|-){S}*{EQN})*", re.I)
 MORE = re.compile(rf"({NUM}){PAN}", re.I)
 SEC = re.compile(rf"(?<![\w\u2010-])(?:Sections?|Sect?s?\.|Sezione|Sezioni|Chapters?|\u00a7{{1,2}}){S}*(\d{{1,2}}(?:\.\d{{1,2}}){{0,4}})(?!\w)", re.I)
 SUPSEC = re.compile(rf"(?<!\w)(?:Supplementary|Supplemental|Supporting){S}(?:Materials?|Methods|Information|Results|Discussion|References)(?:{S}and{S}Methods)?(?!\w)", re.I)
 OTHERS = re.compile("^\\s*(?:of|in|from|by|di|da)\\s+(?:[(\\[]?\u2063|[^\\W\\d_a-z]\\w+(?:\\s+(?:et|and|&)\\s|,?\\s*\\())")          # "Fig. 2 of Smith (2020)": another paper's
 LINK = re.compile(r"(?<!!)\[([^\]\n]+)\]\(((?:https?://|mailto:|doi:|#)[^)\s]+)\)", re.I)
-URL = re.compile(r"(?<![\w\"'=/])https?://[^\s<>\u2063-\u2069]+[^\s<>.,;:)\]\u2063-\u2069]")
-DOI = re.compile(r"(?<![\w/])doi:\s?(10\.\d{4,9}/[^\s<>\u2063-\u2069]+[^\s<>.,;:)\]\u2063-\u2069])", re.I)
-_TOKENS = re.compile("\u2063\\d+\u2063|\u2064\\d+\u2064|\u2065[BE]\u2065|\u2066\\d+\u2066|\u2069")
+URL = re.compile(r"(?<![\w\"'=/])https?://[^\s<>\u2063-\u2069\ue014\ue040-\ue05f]+[^\s<>.,;:)\]\u2063-\u2069\ue014\ue040-\ue05f]")
+DOI = re.compile(r"(?<![\w/])doi:\s?(10\.\d{4,9}/[^\s<>\u2063-\u2069\ue014\ue040-\ue05f]+[^\s<>.,;:)\]\u2063-\u2069\ue014\ue040-\ue05f])", re.I)
+_TOKENS = re.compile("\u2063\\d+\u2063|\u2064\\d+\u2064|\u2065[BE]\u2065|\u2066\\d+\u2066|\u2069|\ue044[^\ue045]*\ue045|[\ue040-\ue05f]")          # the last ones: a document saved for review (review.py), without what was removed
 _AL = re.compile(r"^\s*\{(?:left|center|right|justify)\}\s?")
-_IMG = re.compile(r"(?:!\[[^\]\n]*\]\((?:img:[0-9a-f]{16}|data:[^)\n]*)\)(?:\{\d{1,3}%\})?|<img [^>\n]*>|\[picture: [^\]\n]*\])")
-_MARK = re.compile(r"</?u>|==(?:\{(?:green|blue|pink|orange|yellow)\})?|\{(?:red|orange|green|blue|purple|grey|gray)\}|\{/\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|\{/(?:pt|font|box)\}|\*\*|~~|`|\u2060")
+_IMG = re.compile(r"(?:!\[[^\]\n]*\]\((?:img:[0-9a-f]{16}|data:[^)\n]*)\)(?:\{\d{1,3}%[^{}\n]{0,60}\})?|<img [^>\n]*>|\[picture: [^\]\n]*\])")
+_MARK = re.compile(r"\{panels:[^{}\n]*\}|</?(?:u|su[bp])>|==(?:\{(?:green|blue|pink|orange|yellow)\})?|\{(?:red|orange|green|blue|purple|grey|gray)\}|\{/\}|\{[\d.]+pt\}|\{(?:font|box):[\w ]+\}|\{/(?:pt|font|box)\}|\*\*|~~|`|\u2060")
 _SEP = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 _ABBR = re.compile(r"^\(?(?:vs|e\.g|i\.e|cf|etc|figs?|tabs?|no|nr|dr|prof|ca|approx|spp?|al|eq|ref|vol)$", re.I)
 
@@ -51,9 +56,14 @@ def key_of(supp, word: str, num: str) -> str:
     return f"{k}-{n.replace('.', '-')}" if k else ""
 
 
+def eq_id(tag: str) -> str:
+    n = re.sub(r"[^a-z0-9]+", "-", tag.lower()).strip("-")
+    return "eq-" + n if n else ""
+
+
 def plain(t: str, groups: list | None = None) -> str:
     """The words of a piece of text, without its marks; groups: the citations of the Word export (docexport.py)."""
-    t = re.sub("\u2063(\\d+)\u2063", lambda m: groups[int(m.group(1))]["text"] if groups else "", _IMG.sub("", t))
+    t = re.sub("\u2063(\\d+)\u2063", lambda m: groups[int(m.group(1))]["text"] if groups else "", _IMG.sub("", re.sub("\ue013[^\ue014]*\ue014", "", t)))
     t = LINK.sub(r"\1", _TOKENS.sub("", _AL.sub("", t)))
     t = _MARK.sub("", t).replace("<br>", " ")
     return re.sub(r"(^|[^\w*])[*_](\S(?:.*?\S)?)[*_](?![\w*])", r"\1\2", t)
@@ -93,6 +103,7 @@ def index(lines: list, groups: list | None = None, title: bool = True, tabs: lis
     title: the first "# " line is the title of the document. tabs: the tab of each line (untab) -> tabs: {id: name}."""
     out = {"toc": [], "fig": [], "tab": [], "other": [], "at": {}, "ids": set(), "own": set(), "num": {}, "name": {}, "code": set()}
     n, code = len(lines), False
+    lines = [re.sub("\ue044[^\ue045]*\ue045", "", l) if "\ue044" in l else l for l in lines]          # what was removed is not a heading or a caption (review.py)
     table = set()
     for i, l in enumerate(lines):
         if re.match(r"^\s*```", l):
@@ -130,6 +141,14 @@ def index(lines: list, groups: list | None = None, title: bool = True, tabs: lis
     for i, l in enumerate(lines):
         if i in out["code"] or i in table or not l.strip() or (title and i == 0 and l.startswith("# ")) or l in ("\x0c", "\x0c\x0c"):
             continue
+        eq = _EQLINE.match(re.sub("[\ue040-\ue05f]", "", l))
+        if eq:
+            tag = (eq.group(1) or eq.group(2) or "").strip()
+            k = eq_id(tag)
+            if k and k not in seen:
+                seen.add(k)
+                out["other"].append((give(i, k), f"Equation {tag}", ""))
+            continue
         h = re.match(r"^(#{1,6})\s+(.*)$", l)
         starts = h or i == 0 or blank(i - 1) or (i - 1) in table or picture(i - 1) or re.match(r"^#{1,6}\s", lines[i - 1]) or _AL.match(l) or lines[i - 1] in ("\x0c", "\x0c\x0c")
         if not starts or (not h and re.match(r"^\s*(?:[-*+]|\d+[.)])\s|^<!--", l)):
@@ -151,7 +170,7 @@ def index(lines: list, groups: list | None = None, title: bool = True, tabs: lis
         t = _cut(re.sub(r"\s+", " ", re.sub(r"\s+#+\s*$", "", text)).strip())
         if not t:
             continue
-        x = out["at"].get(i) or give(i, "sec-" + slug(t))
+        x = out["at"].get(i) or give(i, "sec-" + slug(_cut(re.sub(r"\s+", " ", _MATH.sub("", t)).strip())))
         out["toc"].append((x, len(h.group(1)), t))
         m = re.match(r"^(\d{1,2}(?:\.\d{1,2})*)[.)]?\s", t)
         if m:
@@ -164,10 +183,59 @@ def index(lines: list, groups: list | None = None, title: bool = True, tabs: lis
     return out
 
 
+_is_abbr = lambda w: 1 < len(w) < 12 and bool(re.fullmatch(r"[^\W_][\w\-/&]*", w)) and "_" not in w and sum(c.isupper() for c in w) > 1
+_one_of = lambda w: w[:-1] if len(w) > 2 and w[-1] == "s" and all(c.isupper() or c.isdigit() or c == "-" for c in w[:-1]) else w
+
+
+def _long_of(t: str, w: str) -> int:
+    """Where the shortest words, up to the end of t, that have the letters of w in their order begin; -1: there are none (the same in links.js: longOf)."""
+    low, p = t.lower(), len(t) - 1
+    if len(low) != len(t):
+        return -1
+    L = [c for c in w.lower() if c.isalnum()]
+    for i in range(len(L) - 1, -1, -1):
+        while p >= 0 and (low[p] != L[i] or (not i and p > 0 and low[p - 1].isalnum())):
+            p -= 1
+        if p < 0:
+            return -1
+        p -= 1
+    return max(t.rfind(" ", 0, p + 2), t.rfind("\u00a0", 0, p + 2)) + 1
+
+
+def abbreviations(lines: list, groups: list | None = None, code=()) -> list:
+    """[(abbreviation, its words)] that the text explains, "event-related potentials (ERPs)" or "ERP (event-related potential)", in alphabetical order. The same rules are in links.js (abbrIn)."""
+    out = {}
+    for i, l in enumerate(lines):
+        if i in code or "(" not in l or "\u2064" in l or l.startswith("<!--"):
+            continue
+        s = plain(re.sub(r"^#{1,6}\s+", "", re.sub("\ue044[^\ue045]*\ue045", "", _MATH.sub("", l))), groups)
+        for m in re.finditer(r"\(([^()\n]{2,160})\)", s):
+            head = re.split(r"[;,]", m.group(1))[0].strip()
+            if _is_abbr(head):
+                ab = _one_of(head)
+                b = re.split(r"[|\n()]|[.;:!?](?=\s)", s[:m.start()])[-1].rstrip()
+                t = " ".join(re.split(r"[ \u00a0]+", b)[-min(len(ab) + 5, len(ab) * 2):]).strip()
+                k = _long_of(t, ab)
+                if k < 0:
+                    continue
+                long = t[k:]
+            else:
+                p = re.search(r"([^\W_][\w\-/&]*)[ \u00a0]$", s[max(0, m.start() - 14):m.start()])
+                if not p or not _is_abbr(p.group(1)) or _long_of(head, _one_of(p.group(1))) != 0 or " " not in head or len(head.split(" ")) > len(p.group(1)) * 2:
+                    continue
+                ab, long = _one_of(p.group(1)), head
+            if len(long) > len(ab) + 1 and ab not in re.split(r"[ \u00a0]", long):
+                long = re.sub(r"[ \u00a0]+", " ", long)
+                out.setdefault(ab, long if long[0].islower() and long[1:2].isupper() else long[0].upper() + long[1:])
+    return sorted(out.items(), key=lambda x: x[0].lower())
+
+
 def entries(ix: dict, m) -> list:
     """[(id, level, label, text)] of the list that an IX_RE match asks for."""
     off = {unquote(x.strip()).strip() for x in (m.group(3) or "").split("|")} if m.group(3) else set()
     keep = lambda x: x[0] not in ix["tabs"] or ix["tabs"][x[0]] not in off
+    if m.group(1) == "list of abbreviations":
+        return []
     if m.group(1) == "contents":
         toc = [x for x in ix["toc"] if keep(x)]
         lo = min([x[1] for x in toc] or [0])          # the first level is that of the headings that are in it
@@ -189,6 +257,9 @@ def mentions(s: str, ix: dict, frm: int = 0) -> list:
         put(m.start(), end, key_of(m.group(1), m.group(2), m.group(3)))
         for k in MORE.finditer(m.group(4)):
             put(end + k.start(), end + k.end(), key_of(m.group(1), m.group(2), k.group(1)))
+    for m in EQ.finditer(s):          # Eq. (1), Eqs. (2) and (3)
+        for j, k in enumerate(re.finditer(EQN, m.group(0), re.I)):
+            put(m.start() + (k.start() if j else 0), m.start() + k.end(), eq_id(k.group(0)[1:-1]))
     for m in SEC.finditer(s):
         put(m.start(), m.end(), ix["num"].get(m.group(1)))
     for m in SUPSEC.finditer(s):
@@ -222,7 +293,7 @@ def link_lines(lines: list, ix: dict, wrap, auto: bool = True) -> list:
         if auto and not l.startswith("#") and "\u2064" not in l:
             frm = 0
             if i in ix["at"]:          # not the name of a figure in its own caption
-                m = re.match(rf"^(?:{_AL.pattern[1:]}|\ue020\d+\ue021|>|[*_\s]|<u>|\{{[^}}\n]*\}}|==)*", s)
+                m = re.match(rf"^(?:{_AL.pattern[1:]}|\ue020\d+\ue021|>|[*_\s\ue040-\ue05f]|<(?:u|su[bp])>|\{{[^}}\n]*\}}|==)*", s)
                 c = CAP.match(s[m.end():])
                 frm = m.end() + (c.end() if c else 0)
             for a, b, x in reversed(mentions(s, ix, frm)):
@@ -245,6 +316,11 @@ def markdown(text: str, title: bool = True, links: bool = True) -> str:
     lists = [(i, IX_RE.match(l)) for i, l in enumerate(lines) if IX_RE.match(l)]
     for i, m in lists:
         E = entries(ix, m)
+        if m.group(1) == "list of abbreviations":
+            A = abbreviations(lines, code=ix["code"])
+            head = [] if any(k < i and not "".join(lines[k + 1:i]).strip() for k in ix["own"]) else [f"**{IX_NAME[m.group(1)]}**", ""]
+            lines[i] = "\n".join(head + [f"- **{a}**: {b}" for a, b in A]) if A else ""
+            continue
         name = [] if any(k < i and not "".join(lines[k + 1:i]).strip() for k in ix["own"]) else [f"**{IX_NAME[m.group(1)]}**", ""]
         used |= {x[0] for x in E}
         row = lambda x: (x[2] + ". " if x[2] else "") + x[3]
@@ -256,7 +332,7 @@ def markdown(text: str, title: bool = True, links: bool = True) -> str:
     return "\n".join(out)
 
 
-_CSP = "default-src 'none'; img-src data: http://127.0.0.1:* http://localhost:*; style-src 'unsafe-inline'"
+_CSP = "default-src 'none'; img-src data: http://127.0.0.1:* http://localhost:*; style-src 'unsafe-inline'; font-src data:"
 
 
 def pdfs(files: list) -> list:
@@ -271,13 +347,13 @@ def pdfs(files: list) -> list:
     spots = re.compile(r'(<span class="n" data-p="([^"]*)">)(\d+)(?=</span>)')
     mark = re.compile(r"/\*([ft])(\d+)\*/(.*?)/\*-\*/")          # how many pages come before a part in its numbering, and the total
     if not any(spots.search(h) or mark.search(h) for h in docs):
-        return raws
+        return [_turned(x, h) for x, h in zip(raws, docs)]
     done, total = [], {}
     for raw, (_h, runs) in zip(raws, files):
         at, n = _dest_pages(raw), cv.pdf_pages(raw)
         starts = [1] + [at.get(f"dxg{k}") for k in range(1, len(runs))]
         if not n or None in starts:          # they can't be read: every number stays as it was measured
-            return raws
+            return [_turned(x, h) for x, h in zip(raws, docs)]
         part = []
         for k, r in enumerate(runs):
             part.append((starts[k], total.get(r, 0), r))
@@ -297,7 +373,28 @@ def pdfs(files: list) -> list:
         fixed = mark.sub(count, spots.sub(label, h))
         if fixed != h:
             raws[i] = make(fixed)
-    return raws
+    return [_turned(x, h) for x, h in zip(raws, docs)]
+
+
+def _turned(raw: bytes, html: str) -> bytes:
+    """The landscape pages of docs.js (.dx-lp) have their text on its side, on a page like the others: here the PDF is told to show them turned."""
+    if 'id="dxld0"' not in html:
+        return raw
+    pages = {p for k, p in _dest_pages(raw).items() if re.fullmatch(r"dxld\d+", k)}
+    if not pages:
+        return raw
+    try:
+        import io
+
+        from pypdf import PdfWriter
+        w = PdfWriter(clone_from=io.BytesIO(raw))
+        for p in pages:
+            w.pages[p - 1].rotate(90)
+        out = io.BytesIO()
+        w.write(out)
+        return out.getvalue()
+    except Exception:  # noqa: BLE001 - they stay on their side
+        return raw
 
 
 def _dest_pages(raw: bytes) -> dict:

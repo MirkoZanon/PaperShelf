@@ -3824,8 +3824,8 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 const OFFLINE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PaperShelf</title><style>
-:root{--bg:#f5f4f0;--text:#1d2026;--muted:#6a6e76;--accent:#2e7d55}
-@media (prefers-color-scheme:dark){:root{--bg:#16171a;--text:#e6e7e9;--muted:#9c9fa6;--accent:#5cc48b}}
+:root{--bg:#f3f9f5;--text:#1f2a25;--muted:#5d6963;--accent:#2f7557}
+@media (prefers-color-scheme:dark){:root{--bg:#1a1f1d;--text:#e6ebe8;--muted:#a0aaa5;--accent:#a3d9bb}}
 body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--text);
 font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-align:center}
 .box{max-width:420px;padding:24px}h1{font-size:20px;margin:0 0 8px}p{color:var(--muted);margin:6px 0 18px}
@@ -3887,7 +3887,7 @@ def quit_app():
 def web_manifest():
     data = {"name": "PaperShelf", "short_name": "PaperShelf", "id": "/", "start_url": "/", "scope": "/", "display": "standalone",
             "launch_handler": {"client_mode": ["focus-existing", "auto"]},
-            "background_color": "#f2f3f5", "theme_color": "#f2f3f5",
+            "background_color": "#f0f8f3", "theme_color": "#f0f8f3",
             "description": "Your private library of scientific papers",
             "icons": [{"src": f"/static/icons/icon-{n}.png?v={_icon_version()}", "sizes": f"{n}x{n}", "type": "image/png",
                        "purpose": "any"} for n in (192, 512)]}
@@ -5341,6 +5341,7 @@ def lab_overview():
 
 # --------------------------------------------------------------------------- shared documents
 import docexport
+import review
 import doclinks
 import refsuggest  # noqa: E402
 
@@ -5358,6 +5359,18 @@ def _doc_names(db, st, ident):
     if author and author not in names:
         names[author] = _display_name(db, ident) or author
     return names, author
+
+
+_ASPECT: dict = {}
+
+
+def _aspect(k: str, i: dict) -> float:
+    """How wide a picture is for its height (docs.js: the figures with panels). A picture never changes, so it is read only once, and only its beginning."""
+    if k not in _ASPECT:
+        raw = base64.b64decode(i["b64"][:120000])
+        w, h = docexport.img_size(raw)
+        _ASPECT[k] = round(w / max(h, 1), 3)
+    return _ASPECT[k]
 
 
 def _doc_items(st) -> dict:
@@ -5465,7 +5478,7 @@ def _doc_payload(db, sid, did, have=None, st=None, **extra):
                                          if c.get("assign") else None),
                               "name": who(c["by"], c.get("name")), "mine": c["by"] in ({ident["user"], ident["local"]} - {""})} for c in cmv["comments"]],
                    snaps=[{"id": s["id"], "label": s.get("label"), "upto": s.get("upto"), "created": s.get("created"), "name": who(s["by"], s.get("name"))} for s in cmv["snaps"]],
-                   images=[{"id": k, "name": i.get("name") or "", "n": i["n"], "mine": i["by"] in ({ident["user"], ident["local"]} - {""})}
+                   images=[{"id": k, "name": i.get("name") or "", "n": i["n"], "r": _aspect(k, i), "dg": sharing.is_diagram(i), "mine": i["by"] in ({ident["user"], ident["local"]} - {""})}
                            for k, i in sorted(sharing.live_images(d).items(), key=lambda kv: kv[1].get("at") or "")],
                    sub=(d.get("sub") or {}).get("v") or {"authors": [], "affils": []}, credit=submission.CREDIT, lay=(d.get("lay") or {}).get("v") or {},
                    papers=papers, refstyle={"id": rs, "numbered": bool(rs and citations.STYLES[rs]["numbered"]), "br": list(citations.INLINE_BRACKETS.get(rs, ("[", "]")))},
@@ -6231,7 +6244,32 @@ def _doc_package(d, st, title, fname, items, upto):
     return Response(buf.getvalue(), mimetype="application/zip", headers={"Content-Disposition": f'attachment; filename="{fname}-references.zip"'})
 
 
-@app.get("/api/shares/<sid>/docs/<did>/export")
+def _doc_review(d, names, items, style, mode=None):
+    """What the window asked for (docs.js: revQuery): None = the text as it is, without comments."""
+    a = request.args
+    mode = mode or (a.get("rev") if a.get("rev") in ("clean", "track", "color") else "as")
+    if a.get("format") in ("txt", "md") and mode == "color":          # there are no colors there
+        mode = "track"
+    if mode == "as" and a.get("cm") != "1":
+        return None
+    r = review.prepare(d, names, items, style, mode, _int(a.get("since")), a.get("cm") == "1" and not (mode == "clean" and a.get("both") == "1"))
+    return {**r, "mode": mode, "date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+
+@app.get("/api/shares/<sid>/docs/<did>/review")
+def doc_review(sid, did):
+    """The text to print for a review (docs.js: pdfHtml), and the text of the clean copy of a tab."""
+    db = get_db()
+    _row, st = _load_share(db, sid)
+    d = ((st or {}).get("docs") or {}).get(did)
+    if not d:
+        return error("That document doesn't exist any more.", 404)
+    rs = (d.get("rs") or {}).get("v") or ""
+    r = _doc_review(d, _doc_names(db, st, share_identity(db))[0], _doc_items(st), rs if rs in citations.STYLES else "") or {"text": sharing.doc_text(d), "comments": [], "mode": "as"}
+    return jsonify(text=r["text"], mode=r["mode"], comments=[{**c, "words": review.words(c)} for c in r["comments"]])
+
+
+@app.route("/api/shares/<sid>/docs/<did>/export", methods=["GET", "POST"])          # POST: with the formulas as MathML, for Word
 def doc_export(sid, did):
     """The document as Markdown, plain text or Word, with the citations written out and a list of references."""
     db = get_db()
@@ -6250,17 +6288,23 @@ def doc_export(sid, did):
     full = sharing.doc_text(d, upto if upto else None)
     names_ = [n for n, _b in docexport.split_tabs(full)]
     images = {k: (i["mime"], base64.b64decode(i["b64"])) for k, i in sharing.live_images(d).items()}
+    rs = (lambda v: v if v in citations.STYLES else "")((d.get("rs") or {}).get("v") or "")
+    revs = [None] if upto else [_doc_review(d, names, items_, rs)]          # saved for review: with the comments, with the changes marked; `both`: also the clean text
+    if revs[0]:
+        full = revs[0]["text"]
+        if revs[0]["mode"] in ("track", "color") and request.args.get("both") == "1" and fmt == "docx":
+            revs.append(_doc_review(d, names, items_, rs, "clean"))
     # which tabs go in which file (Word): the choice of the window, or everything in one
     plan = [f for f in docexport.export_plan(request.args.get("files")) if any(k < len(names_) for k in f["tabs"])] if fmt == "docx" else []
     plan = plan or [{"tabs": _int(tab) if tab not in (None, "") else None, "restart": range(1, len(names_)) if fmt == "docx" and lay.get("ptab") else (), "start": 1}]
 
-    def made(f):
+    def made(f, full=full):
         word = {} if fmt == "docx" else None
         text = docexport.tabs_text(full, only=f["tabs"], heads=request.args.get("tabhead") == "1", breaks=fmt == "docx" and request.args.get("tabbreak") != "0", restart=f["restart"])
         return word, docexport.markdown(title, text, items_,
                                         "" if plain_head else ", ".join(names.get(a, a) for a in sharing.doc_stats(d)["authors"]), "" if plain_head else date.today().isoformat(),
                                         images=images, inline_images=fmt == "md",
-                                        style=(lambda v: v if v in citations.STYLES else "")((d.get("rs") or {}).get("v") or ""), word=word)
+                                        style=rs, word=word)
     md = made(plan[0])[1] if fmt not in ("docx", "package") else ""
     fname = re.sub(r"[^\w.-]+", "_", title).strip("_")[:60] or "document"
     if fmt == "package":
@@ -6268,30 +6312,38 @@ def doc_export(sid, did):
     if fmt == "docx":
         opts = {"cites": request.args.get("cites") if request.args.get("cites") in ("link", "zotero", "text") else "link", "pages": request.args.get("pages") == "1",
                 "lines": request.args.get("lines") == "1", "double": request.args.get("double") == "1",
-                "lay": lay}
+                "lay": lay, "math": ((request.get_json(silent=True) or {}).get("math") or {}) if request.method == "POST" else {}}
         ixp = (request.args.get("ixp") or "").split(";")          # the page numbers of the lists, file by file
         g = (((d.get("sub") or {}).get("v") or {}).get("grant") or {})
         if request.args.get("grantfmt") == "1" and g.get("scheme"):
             import grants
             opts["fmt"] = grants.get(g["scheme"])["format"]
         files = []
-        for n, f in enumerate(plan):
-            word, md = made(f)
+        names2 = []
+        for rev, (n, f) in ((r, x) for r in revs for x in enumerate(plan)):
+            word, md = made(f, rev["text"] if rev else full)
+            if rev:
+                opts["review"] = {**rev, "comments": [c for c in rev["comments"] if f["tabs"] is None or c["tab"] in f["tabs"]]}
+                names2.append("_clean" if rev["mode"] == "clean" else {"track": "_tracked", "color": "_changes-in-color"}.get(rev["mode"], ""))
             opts["ixpages"] = {k: _int(v) for k, _c, v in (x.rpartition(":") for x in (ixp[n] if n < len(ixp) else "").split(",")) if k and _int(v)}
             # numbers that go on from file to file: Word doesn't know the total
             files.append(docexport.docx_bytes(md, title, images, word, {**opts, "start": f["start"], "lay": {**lay, "ptot": bool(lay.get("ptot")) and request.args.get("nototal") != "1"}}))
+        names2 = names2 or [""] * len(files)
         if len(files) == 1:
             return Response(files[0], mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                            headers={"Content-Disposition": f'attachment; filename="{fname}.docx"'})
+                            headers={"Content-Disposition": f'attachment; filename="{fname}{names2[0]}.docx"'})
         import zipfile
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-            for n, (f, raw) in enumerate(zip(plan, files), 1):
-                part = re.sub(r"[^\w.-]+", "_", "_".join(names_[k] or "Main" for k in f["tabs"] if k < len(names_))).strip("_")[:60]
-                z.writestr(f"{fname}_{n}_{part}.docx", raw)
+            for k2, (f, raw) in enumerate(zip(plan * len(revs), files)):
+                part = re.sub(r"[^\w.-]+", "_", "_".join(names_[k] or "Main" for k in f["tabs"] or [] if k < len(names_))).strip("_")[:60]
+                z.writestr(f"{fname}{f'_{k2 % len(plan) + 1}_{part}' if len(plan) > 1 else ''}{names2[k2]}.docx", raw)
         return Response(buf.getvalue(), mimetype="application/zip", headers={"Content-Disposition": f'attachment; filename="{fname}.zip"'})
+    if revs[0] and fmt in ("txt", "md"):
+        md = review.written(docexport.plain(md) if fmt == "txt" else md, revs[0]["comments"], fmt)
+        fname += {"clean": "_clean", "track": "_tracked", "color": "_tracked"}.get(revs[0]["mode"], "")
     if fmt == "txt":
-        return Response(docexport.plain(md), mimetype="text/plain; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{fname}.txt"'})
+        return Response(md if revs[0] else docexport.plain(md), mimetype="text/plain; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{fname}.txt"'})
     if fmt == "json":
         return jsonify(markdown=md, title=title)
     return Response(md, mimetype="text/markdown; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{fname}.md"'})
