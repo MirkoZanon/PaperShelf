@@ -976,7 +976,7 @@ const Docs = (() => {
   function richBox(parent, C) {
     const W = D.can;
     return Rich.create(parent, {text: C ? C.text : D.R.B.text, struck: C?.struck, readOnly: !W, placeholder: W ? 'Start writing…  Use the toolbar for titles, bold and lists, and [@ to cite a paper.' : '', img: id => `${base()}/${q(D.id)}/images/${id}`,
-      cites: citeLabels, refs: () => refListSoon(0), html: md => boxStyled(Notes.md(md, {spaces: true, mathml: true})).replace(/calc\(([\d.]+) \* var\(--dx-pt, 1pt\)\)/g, '$1pt'), onKey, onPaste, onDrop, onCite: openCite, onMath: formula, named: namedIn, onSelect: () => { if (D.R) { D.sel = selection(); citeNowSoon(); refsSoon(300); capSoon(); } }, resize: () => D.mode === 'write', onSize: () => { paintSideSoon(); tblTools(); }, top: () => $('#dx-stick', D.host)?.getBoundingClientRect().height || 0,
+      cites: citeLabels, refs: () => refListSoon(0), html: md => boxStyled(Notes.md(md, {spaces: true, mathml: true})).replace(/calc\(([\d.]+) \* var\(--dx-pt, 1pt\)\)/g, '$1pt'), onKey, onPaste, onDrop, onCite: openCite, onMath: formula, named: namedIn, onSelect: () => { if (D.R) { D.sel = selection(); citeNowSoon(); refsSoon(300); capSoon(); railSoon(); } }, resize: () => D.mode === 'write', onSize: () => { paintSideSoon(); tblTools(); }, top: () => $('#dx-stick', D.host)?.getBoundingClientRect().height || 0,
       notesUp: () => { const t = hasTabs(D.R) ? curTab() : null; return t?.s > 0 ? (Notes.noteMarks(D.R.F.text.slice(0, t.s)).match(/\ue013/g) || []).length : 0; }, onNote: noteBox, onPages: pageNumsBox, slot: () => SLOT_IN});
   }
   // what a citation looks like in the text: numbered over the whole document, as in Preview. Map: where it is -> {t, title, bad}
@@ -1700,14 +1700,14 @@ const Docs = (() => {
         <div class="dx-src dx-readonly">${esc(B.text).replace(/^&lt;!-- tab: (.*?) --&gt;$/gm, '<span class="dx-tabsep">$1</span>') || '<span class="muted">Empty at that point.</span>'}</div>`;
       return;
     }
-    if (D.mode === 'write' && !plainBox()) { pg.innerHTML = '<div class="dx-tawrap dx-richwrap"></div>'; richBox(pg.firstChild); remoteSoon(); }
+    if (D.mode === 'write' && !plainBox()) { pg.innerHTML = '<div class="dx-tawrap dx-richwrap"></div>'; richBox(pg.firstChild); pg.insertAdjacentHTML('beforeend', RAILW); railSoon(); remoteSoon(); }
     else if (D.mode === 'write') {
       pg.innerHTML = `<div class="dx-tawrap"><div class="dx-mirror" id="dx-mirror" aria-hidden="true"></div><textarea id="dx-text" class="dx-text" spellcheck="true" ${W ? '' : 'readonly'} placeholder="${W ? 'Start writing…  Use # for headings, **bold**, - for lists, [@Smith2020] to cite a paper.' : ''}" aria-label="Document text"></textarea></div>`;
       const ta = $('#dx-text', pg); ta.value = R.B.text; autosize(ta); paintMirror();
     } else if (D.mode === 'suggest' && W) {
       const bar = `<div class="dx-sugbar">${ic('pen')}<span><b>Suggesting.</b> Write and delete as usual: your changes show in the text as suggestions (deleted text struck out, new text in green) and the others can accept or reject them.</span></div>`;
       if (!plainBox()) {
-        pg.innerHTML = bar + '<div class="dx-tawrap dx-richwrap dx-sugrich"></div>'; D.C = composite(); D.items = D.C.items; const ta = richBox(pg.lastChild, D.C); ta.comp = D.C; richMarks(ta); remoteSoon();
+        pg.innerHTML = bar + '<div class="dx-tawrap dx-richwrap dx-sugrich"></div>'; D.C = composite(); D.items = D.C.items; const ta = richBox(pg.lastChild, D.C); ta.comp = D.C; richMarks(ta); pg.insertAdjacentHTML('beforeend', RAILW); railSoon(); remoteSoon();
         if (D.focusSrc) { D.focusSrc = false; const S = D.sel, n = R.B.vis.length; ta.focus({preventScroll: true}); const x = D.C.at(Math.min(S?.a ?? n, n)); ta.setSelectionRange(x, S?.b > S?.a ? D.C.at(Math.min(S.b, n), true) : x); D.sel = selection(); }
         paintLegend(); return;
       }
@@ -1952,12 +1952,36 @@ ${Links.CSS}`;
     try {
       const wait = [...box.querySelectorAll('img')].map(i => i.decode().catch(() => {})); if (wait.length) await Promise.race([Promise.all(wait), new Promise(r => setTimeout(r, 6000))]);
       if (html.includes('class="dx-math')) { void box.offsetWidth; await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 3000))]); }      // the letters of the formulas
-      const t0 = performance.now(), art = $('.dx-prev', box), {n, lines, parts, marks} = paginate(art, W, H), x0 = art.getBoundingClientRect().left;
+      const t0 = performance.now(), art = $('.dx-prev', box), {n, at, lines, parts, marks} = paginate(art, W, H), x0 = art.getBoundingClientRect().left;
       const ixp = {}; art.querySelectorAll('.dx-ixe .n').forEach(e => { const id = e.dataset.p, to = art.querySelector('#' + CSS.escape(Links.ID + id)), r = to && [...to.getClientRects()].find(q0 => q0.height); if (r) ixp[id] = Math.max(0, Math.floor((r.left - x0 + CGAP / 2) / (W + CGAP))) + 1; });
-      const out = {key, n, parts, marks, ixp, ms: performance.now() - t0};      // ixp: the place (from 1) of the page of each entry of the lists; the number to write is that of pageLabel or of fileLabels
+      const out = {key, n, parts, marks, where: print || only || rev ? null : pageWords(art, at), ixp, ms: performance.now() - t0};      // ixp: the place (from 1) of the page of each entry of the lists; the number to write is that of pageLabel or of fileLabels
       if (print) { const put = rev?.comments.length ? sideNotes(box, art, rev, only, W, H) : null; markLines(lines); put?.(); unpage(art, true); art.removeAttribute('style'); if (!art.classList.contains('fn-end')) $(':scope > .dx-fns', art)?.remove(); out.html = art.outerHTML; } else M[mk] = out;
       return out;
     } finally { box.remove(); }
+  }
+  /* Where the pages begin in the text that is being written. What is formatted and its source differ by their marks, so they are compared by their letters only: text is all the letters of the
+     pages, off[k] how many come before the page k. What PaperShelf writes itself (the lists, the references, the title, the header rows that are repeated) is left out */
+  const LET = /[^\p{L}\p{N}]+/gu, OWN_TEXT = '.dx-ix, .dx-refs, .dx-fns, .dx-fnr, .dx-gap, .dx-tabh, .dx-prev > h1, .dx-lp + .dx-lp';
+  function pageWords(art, at) {
+    const first = new Map(); for (const b of at) if (!first.has(b.c)) first.set(b.c, b); const by = new Map([...first].map(([c, b]) => [b.n, [...([...first].filter(x => x[1].n === b.n))]])), off = [0], w = document.createTreeWalker(art, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {acceptNode: n => { const h = by.get(n); if (h && n.nodeType === 1) for (const [c] of h) off[c] = len; return n.nodeType === 1 && n.matches(OWN_TEXT) ? (mark(n), NodeFilter.FILTER_REJECT) : NodeFilter.FILTER_ACCEPT; }}), out = []; let len = 0;
+    const mark = e => { for (const [n, h] of by) if (n !== e && e.contains(n)) for (const [c] of h) off[c] = len; };      // a page that begins in what is left out
+    for (let n; (n = w.nextNode());) if (n.nodeType === 3) { for (const [c, b] of by.get(n) || []) off[c] = len + n.data.slice(0, b.i).replace(LET, '').length; const t = n.data.replace(LET, ''); out.push(t); len += t.length; }
+    return {text: out.join(''), off};
+  }
+  // -> the place in src (a text with its marks) where each of the n pages begins
+  function pagePlaces({text, off}, n, src) {
+    const pos = []; let s = ''; { const clean = src.replace(Notes.NOTE_RE.global ? Notes.NOTE_RE : new RegExp(Notes.NOTE_RE.source, 'g'), m => ' '.repeat(m.length)).replace(/<!--.*?-->|\]\([^)\n]*\)|\{[^{}\n]*\}/g, m => ' '.repeat(m.length)); for (const m of clean.matchAll(/[\p{L}\p{N}]+/gu)) { for (let i = 0; i < m[0].length; i++) pos.push(m.index + i); s += m[0]; } }
+    const at = [0]; let a = 0, b = 0;      // the last page found: in text, and in s
+    for (let k = 1; k < n; k++) {
+      const o = off[k] ?? off.slice(k).find(x => x != null) ?? text.length, guess = b + o - a; let hit = null;
+      for (const skip of [0, 25, 60, 120, 240]) {
+        const q0 = text.substr(o + skip, 24); if (q0.length < 12) break; const g = guess + skip, far = 1500 + (o - a) / 4; let best = -1;
+        for (let p = s.indexOf(q0, Math.max(b, g - far)); p >= 0 && p <= g + far; p = s.indexOf(q0, p + 1)) { if (best < 0 || Math.abs(p - g) < Math.abs(best - g)) best = p; else if (p > g) break; }
+        if (best >= 0) { hit = Math.max(b, best - skip); break; }
+      }
+      if (hit != null) { a = o; b = hit; } const p = pos[Math.min(pos.length - 1, hit ?? guess)] ?? 0, l = src.lastIndexOf('\n', p - 1) + 1; at.push(/[\p{L}\p{N}]/u.test(src.slice(l, p)) ? p : l);      // with the marks at the beginning of its line
+    }
+    return at;
   }
   // the numbers written in the text itself, for the PDF: each one hangs in the margin of its line. It goes before the first space of the line, where it can't change how the line breaks
   function markLines(lines) {
@@ -2114,9 +2138,25 @@ ${Links.CSS}`;
     pagesT = setTimeout(async () => {
       if (!D.R || !D.host || !document.contains(D.host) || D.view || onPages() || pagesRun) return; if (D.composing) return pagesSoon();
       const k = pagesKey(); pagesRun = 1;
-      try { const m = await measurePages({all: seeAll()}); if (m && D.R && pagesKey() === k && !onPages()) { D.pgN = {k, n: m.n}; D.pgMs = m.ms; paintPages(); } } catch (e) { /* no number is better than a wrong one */ } finally { pagesRun = 0; }
+      try { const m = await measurePages({all: seeAll()}); if (m && D.R && pagesKey() === k && !onPages()) { D.pgN = {k, n: m.n}; D.pgMs = m.ms; paintPages(); await writePages(k, m); } } catch (e) { /* no number is better than a wrong one */ } finally { pagesRun = 0; }
       if (D.R && pagesKey() !== k) pagesSoon();
     }, Math.min(8000, Math.max(700, (D.pgMs || 0) * 12)));      // a long document is counted less often
+  }
+  // where the pages are in the text that is being written, with the numbers that they will carry: for the cursor at its side
+  async function writePages(k, m) {
+    const ta = $('#dx-text', D.host); if (!ta?.rich || !m.where || !edMode()) return; const src = ta.value, i = hasTabs(D.R) ? D.R.tabs.findIndex(t => t.key === curTab().key) : 0; let go = {};
+    if (i > 0 && !tabRestart() && pageNum()) {      // a later tab: its numbers go on from the tab before. The whole document is counted again only when what comes before has changed
+      const key = [D.id, i, sheetCss(), D.R.F.text.slice(0, D.R.tabs[i].s)].join('\n');
+      if (D.tabAt?.key !== key) { const w = await measurePages(), p = w?.parts[i]?.page; D.tabAt = {key, l: p ? pageLabel(p - 1, w) : null}; if (w) D.pgMs = Math.max(D.pgMs, w.ms); if (!D.R || pagesKey() !== k || !ta.isConnected) return; }
+      const l = D.tabAt.l; if (l) go = {fmt: l.fmt, run: {base: l.num, n: 0, i: 0}};
+    }
+    const S = pageNum() ? numSegs(m, [], go) : null; D.edP = {k, n: m.n, at: pagePlaces(m.where, m.n, src), L: Array.from({length: m.n}, (_, p) => S ? segLabel(S, p).no : String(p + 1))}; railSoon();
+  }
+  // the page (from 0) where the cursor is; when it is not on screen, the page that is
+  function writingPage(ta) {
+    const E = D.edP; if (!E || E.k !== pagesKey()) return -1; const sc = scroller(), top = $('#dx-stick', D.host)?.getBoundingClientRect().bottom || scTop(sc), low = scTop(sc) + sc.clientHeight; let p = ta.selectionStart;
+    const y = ta.spot(p).top; if (y < top - 4 || y > low) { const b = ta.getBoundingClientRect(); p = ta.posAt(b.left + 20, Math.min(b.bottom - 4, Math.max(b.top + 4, top + (low - top) * .45))) ?? p; }
+    return Math.max(0, E.at.findLastIndex(x => x <= p));
   }
   // the page in the middle of the window
   function pageNow() {
@@ -2134,6 +2174,7 @@ ${Links.CSS}`;
     const pg = $('#dx-page', D.host), max = sc.scrollHeight - sc.clientHeight, end = sc.scrollTop + pg.getBoundingClientRect().bottom - scTop(sc) - sc.clientHeight; return {st: sc.scrollTop, hi: Math.max(0, Math.min(max, end))};
   }
   let railRaf = 0, railT = 0;
+  const RAILW = '<div class="dx-rail dx-railw none" id="dx-rail" aria-hidden="true" hidden><div class="dx-railt"><i><b></b><em></em></i></div></div>';      // the quiet one, while writing
   function railSoon(moved) {
     if (moved) { const r = $('#dx-rail', D.host); if (r) { r.classList.add('on'); clearTimeout(railT); railT = setTimeout(() => $('#dx-rail', D.host)?.classList.remove('on'), 1100); } }
     if (!railRaf) railRaf = requestAnimationFrame(() => { railRaf = 0; if (D.R && D.host && document.contains(D.host)) paintRail(); });
@@ -2143,6 +2184,8 @@ ${Links.CSS}`;
     rail.hidden = hi < 8 || H < 90; if (rail.hidden) return paintPages();
     const h = Math.max(38, H * sc.clientHeight / (hi + sc.clientHeight)), f = Math.min(1, Math.max(0, st / hi));
     tr.style.height = H + 'px'; th.style.height = h + 'px'; th.style.top = (H - h) * f + 'px';
+    const ta = rail.matches('.dx-railw') && $('#dx-text', D.host);
+    if (ta) { const p = writingPage(ta), E = D.edP; rail.classList.toggle('none', p < 0); if (p >= 0) { const no = E.L[p]; th.lastChild.textContent = no; th.firstChild.textContent = `${no === String(p + 1) ? '' : no + '  ·  '}page ${p + 1} of ${E.n}`; } return; }
     th.firstChild.textContent = onPages() && D.pgN ? `${pageNow()} / ${D.pgN.n}` : Math.round(f * 100) + '%'; paintPages(); paintRail2(H);
   }
   /* the second cursor: a small ruler with the numbers that are written on the pages (i, ii, iii, 1, 2, 3…). Each page has its part of the height; a click on it goes there */
@@ -2283,7 +2326,7 @@ ${Links.CSS}`;
   }
   function docText() { const ta = $('#dx-text', D.host); return ta && !ta.comp ? ta.value : (D.R?.B?.text || ''); }
   let countT = 0;
-  function countSoon() { clearTimeout(countT); countT = setTimeout(updateCount, 150); pagesSoon(); }
+  function countSoon() { railSoon(); clearTimeout(countT); countT = setTimeout(updateCount, 150); pagesSoon(); }
   function updateCount() {
     if (!D.host || !D.R) return; const el = $('#dx-count-t', D.host); if (!el) return;
     const every = seeAll(), all = countOf(every ? stripTabs(D.R.F.text) : docText()), sel = countOf(selectedText());
@@ -5286,8 +5329,8 @@ ${Links.CSS}`;
       if (Math.abs(wh) >= 40) { const d = wh < 0 ? 1 : -1; wh = 0; setZoom(d); }
     }, {passive: false});
     window.addEventListener('scroll', outlineScroll, {passive: true, capture: true});
-    window.addEventListener('scroll', e => { if (D.mode === 'preview' && $('#dx-rail', D.host) && (e.target === document || e.target === scroller())) railSoon(true); }, {passive: true, capture: true});
-    window.addEventListener('resize', () => { if (D.mode === 'preview') railSoon(); });
+    window.addEventListener('scroll', e => { if ($('#dx-rail', D.host) && (e.target === document || e.target === scroller())) railSoon(true); }, {passive: true, capture: true});
+    window.addEventListener('resize', () => { if (D.host) railSoon(); });
     host.addEventListener('pointerdown', railDown);
     host.addEventListener('mousedown', e => { if (e.target.closest('.dx-ol-f, .dx-ol-all')) e.preventDefault(); });      // folding a section leaves the cursor in the text
     host.addEventListener('keydown', e => {      // ← and → on an entry of the outline fold and open it
