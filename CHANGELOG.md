@@ -2,6 +2,12 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.4 – 2027-01-01
+- **Resize a whole table**: click it and drag one of its corners, or choose 25%, 50%, 75% or 100%. The columns keep their proportions. You can still drag the border of one column or row.
+- **Text around a table**: the small buttons over it put it on the left or on the right, with the text around it, or by itself in the middle. Its caption and its note become as wide as the table. Drag the dots at its corner to move it, also to the other side.
+- The same in Preview, PDF and Word.
+- A click on the caption of a picture at the side of the text could put the cursor in the text next to it: fixed.
+
 ## 5.3 – 2027-01-01
 - **Move tables by dragging**: put the mouse on a table and drag the dots that appear at its left corner. A line shows where it goes. Its caption and its note go with it, and so does its landscape page if it has one. If the order of the tables changes, their numbers and the mentions in the text follow. In **Suggest** the move is a suggestion.
 

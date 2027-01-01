@@ -40,12 +40,12 @@ const Clip = (() => {
     const n = Math.max(...rows.map(r => r.length)); rows.forEach(r => { while (r.length < n) r.push(''); });
     return render(rows);
   }
-  function render(rows, al = [], cw = null, h = []) {      // al: the alignment of each column ('' | 'center' | 'right'); cw, h: the sizes of columns and rows (notes.js)
+  function render(rows, al = [], cw = null, h = [], side = '') {      // al: the alignment of each column ('' | 'center' | 'right'); cw, h: the sizes of columns and rows (notes.js)
     const n = Math.max(...rows.map(r => r.length)); rows = rows.map(r => { r = r.slice(); while (r.length < n) r.push(''); return r; });
     const isDash = r => r.some(c => c !== MERGE) && r.every(c => c === MERGE || c === '' || /^:?-{3,}:?$/.test(c)) && r.some(c => /-/.test(c));
     const w = Array.from({length: n}, (_, i) => Math.max(3, ...rows.filter(r => !isDash(r)).map(r => r[i] === MERGE ? 0 : r[i].length)));
     if (cw && cw.length !== n) cw = null;
-    const dash = cw ? '|' + cw.map((x, i) => Notes.tblDash(x, al[i])).join('|') + '|' : '|' + w.map((x, i) => al[i] === 'center' ? ':' + '-'.repeat(x) + ':' : al[i] === 'right' ? '-'.repeat(x + 1) + ':' : '-'.repeat(x + 2)).join('|') + '|';
+    const dash = cw ? '|' + cw.map((x, i) => Notes.tblDash(x, al[i])).join('|') + '|' + Notes.tblAside(side) : '|' + w.map((x, i) => al[i] === 'center' ? ':' + '-'.repeat(x) + ':' : al[i] === 'right' ? '-'.repeat(x + 1) + ':' : '-'.repeat(x + 2)).join('|') + '|';
     const line = (r, k) => isDash(r) ? (cw ? '|' + '---|'.repeat(n) : dash) : '|' + r.map((c, i) => c === MERGE ? '' : ' ' + c.padEnd(w[i]) + ' ').join('|') + '|' + ' '.repeat((h[k] || 0) / 2);
     return [line(rows[0], 0), dash, ...rows.slice(1).map((r, k) => line(r, k + 1))].join('\n');
   }
@@ -155,7 +155,7 @@ const Clip = (() => {
     const col = Math.max(0, (text.slice(starts[li], pos).match(/(?<!\\)\|/g) || []).length - 1);
     const al = cells(lines[a + 1]).map(c => /^:-+:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : '');
     const w = Notes.tblCols(lines[a + 1]);
-    return {al, w, h, sized: !!w || h.some(x => x), a, b, row: li <= a ? 0 : li - a - 1, col, rows, start: starts[a], end: starts[b] + lines[b].length};
+    return {al, w, side: Notes.tblSide(lines[a + 1]), h, sized: !!w || h.some(x => x), a, b, row: li <= a ? 0 : li - a - 1, col, rows, start: starts[a], end: starts[b] + lines[b].length};
   }
   function caretIn(md, start, row, col) {      // the start of a cell in the table just written
     const ls = md.split('\n'), li = row ? row + 1 : 0; let o = start; for (let i = 0; i < li; i++) o += ls[i].length + 1;
@@ -172,7 +172,7 @@ const Clip = (() => {
     else if (/^al-/.test(op)) al[col] = op === 'al-left' ? '' : op.slice(3);
     else if (op === 'auto') { w = null; h = []; }
     else if (op !== 'fmt') return null;
-    const md = render(rows, al, w, h); return {text: text.slice(0, T.start) + md + text.slice(T.end), caret: /^al-/.test(op) ? caretIn(md, T.start, row, col) : T.start + md.split('\n')[0].indexOf('|') + 2};
+    const md = render(rows, al, w, h, T.side); return {text: text.slice(0, T.start) + md + text.slice(T.end), caret: /^al-/.test(op) ? caretIn(md, T.start, row, col) : T.start + md.split('\n')[0].indexOf('|') + 2};
   }
 
   return {fromClipboard, htmlToMd, plainToMd, tableAt, edit, isRow, cells};

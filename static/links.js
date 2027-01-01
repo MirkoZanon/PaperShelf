@@ -188,6 +188,12 @@ const Links = (() => {
       b.className = 'dx-figf ' + (s.matches('.left') ? 'left' : 'right'); b.style.width = s.style.width; s.classList.remove('left', 'right'); s.classList.add('own'); s.style.width = '100%'; p.classList.remove('al-center', 'al-right'); p.before(b);
       if (c) { for (let e = p.matches('.dx-capd') ? p : c, z = e === p ? c : p; e && e !== z;) { const n = e.nextElementSibling; if (e !== p && e !== c) e.remove(); e = n; } c.style.maxWidth = ''; c.classList.remove('al-center', 'al-right'); b.append(...(p.matches('.dx-capd') ? [p, c] : [c, p])); } else b.append(p);
     }
+    // the same for a table, with its caption and its note; in the middle, the note is as wide as the table
+    for (const t of art.querySelectorAll('.dx-tbl[data-side]')) {
+      const n = t.matches('.dx-noted') ? near(t, 'nextElementSibling') : null, side = t.dataset.side; if (side === 'center') { if (n) { n.style.width = t.dataset.w + '%'; n.style.marginLeft = n.style.marginRight = 'auto'; } continue; } if (t.closest('td, th, li, .dx-box')) continue;
+      const c = t.matches('.dx-capd') ? near(t, 'nextElementSibling') : t.matches('.dx-capo') ? near(t, 'previousElementSibling') : null, K = [c && t.matches('.dx-capo') ? c : null, t, c && t.matches('.dx-capd') ? c : null, n].filter(Boolean), b = document.createElement('div'); b.className = 'dx-figf ' + side; b.style.width = t.dataset.w + '%'; K[0].before(b);
+      for (let e = K[0]; e;) { const z = e.nextElementSibling, end = e === K[K.length - 1]; if (K.includes(e)) b.append(e); else e.remove(); if (end) break; e = z; } const q = t.querySelector('table'); if (q) q.style.width = '100%'; if (c) c.style.maxWidth = '';
+    }
     // where a picture or a table (with its caption) begins and ends: there is more space there
     for (const s of art.querySelectorAll('.dx-tbl, .dx-img')) {
       if (s.closest('td, th, li, .dx-figf, .dx-pic:not(.own)')) continue; const e = s.matches('.dx-img') ? s.closest('p') || s : s, a = e.matches('.dx-capo') ? near(e, 'previousElementSibling') : e, b = e.matches('.dx-capd, .dx-noted') ? near(e, 'nextElementSibling') : e, p = a.previousElementSibling, n = b.nextElementSibling;
@@ -235,7 +241,7 @@ const Links = (() => {
 .al-center>.dx-pic.own{margin-left:auto;margin-right:auto} .al-right>.dx-pic.own{margin-left:auto} .dx-pic.in{display:inline-block;vertical-align:baseline} .dx-pic.left{float:left;margin:.35em 1.1em .4em 0} .dx-pic.right{float:right;margin:.35em 0 .4em 1.1em}
 .dx-prev p.dx-cap.al-center{width:fit-content;max-width:100%;margin-left:auto;margin-right:auto;text-align:left}
 .dx-crp{display:block;position:relative;overflow:hidden} .dx-crp>img.dx-img{position:absolute;max-width:none;max-height:none;object-fit:fill}
-.dx-prev{display:flow-root} .dx-figf{max-width:75%;break-inside:avoid;text-align:left} .dx-figf.left{float:left;clear:left;margin:.35em 1.3em .7em 0} .dx-figf.right{float:right;clear:right;margin:.35em 0 .7em 1.3em} .dx-figf>p,.dx-prev .dx-figf>p.dx-capd{margin:0 0 .4em;text-indent:0} .dx-figf>p:last-child{margin-bottom:0}
+.dx-prev{display:flow-root} .dx-figf{max-width:75%;break-inside:avoid;text-align:left} .dx-figf.left{float:left;clear:left;margin:.35em 1.3em .7em 0} .dx-figf.right{float:right;clear:right;margin:.35em 0 .7em 1.3em} .dx-figf>p,.dx-prev .dx-figf>p.dx-capd{margin:0 0 .4em;text-indent:0} .dx-figf>p:last-child{margin-bottom:0} .dx-prev .dx-figf>.dx-tbl.dx-tbl{clear:none;margin:0;overflow:visible} .dx-prev .dx-figf>.dx-tbl.dx-tbl table{margin:0} .dx-prev .dx-figf>p.dx-tnote,.dx-prev .dx-figf>.dx-tbl.dx-capd+p{margin:.4em 0 0} .dx-prev .dx-tbl.al-center{text-align:left} .dx-tbl.al-center>table{margin-left:auto;margin-right:auto}
 .dx-tbl,.dx-box,.dx-pb,.dx-ix,.dx-refs,.dx-land,.dx-tabpart{clear:both} .dx-tabpart{display:flow-root}
 .dx-prb{display:inline-block;width:0;height:1px} .dx-fl0{display:none} .dx-brk{display:block;break-before:page}`;
   const CSS = CAP_CSS + Maths.CSS + ` .dx-xr,.dx-xu,.dx-ixe{text-decoration:none} .dx-ix{margin:0 0 1.2em} .dx-ix.none{display:none} .dx-abr{display:flex;margin:.2em 0;text-indent:0;text-align:left;break-inside:avoid} .dx-abr b{flex:0 0 7em} .dx-abr span{flex:1 1 auto;min-width:0} .dx-ixh{font-weight:bold;font-size:1.25em;margin:0 0 .5em;break-after:avoid}

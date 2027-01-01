@@ -1084,6 +1084,12 @@ def _table_cols(line: str):
     return None if min(w) < 4 or sum(w) > 100 else w
 
 
+def _table_side(line: str) -> str:
+    """Where a table with its own sizes stays: one space after the last bar of the line of dashes is the left, two the right, three the middle. See tblSide in static/notes.js."""
+    n = len(re.search(r"\| *$", line).group(0)) - 1 if _table_cols(line) and re.search(r"\| *$", line) else 0
+    return ("", "left", "right", "center")[n] if n < 4 else ""
+
+
 def _table_row(line: str) -> int:
     """The least height of a row in points, or 0: a space after its last bar is 2 points."""
     m = re.search(r"\|( +)$", line)
@@ -1112,8 +1118,8 @@ def _fit(rows: list, made: list, n: int, width: int, hs: int) -> list:
     return [w + left * m // (sum(more) or 1) for w, m in zip(word, more)]
 
 
-def _table(rows: list, align: list, nhead: int = 1, cols=None, heights=(), width: int = 9298, look: str = "grid", hs: int = 22) -> str:
-    """cols, heights: the sizes set by hand (_table_cols, _table_row); width: of the text, in twentieths of a point;
+def _table(rows: list, align: list, nhead: int = 1, cols=None, heights=(), width: int = 9298, look: str = "grid", hs: int = 22, side: str = "") -> str:
+    """side: "left" or "right", with the text around it, or "center" (at_side in docx_bytes); cols, heights: the sizes set by hand (_table_cols, _table_row); width: of the text, in twentieths of a point;
     look: '' (a line above, under the header and below, thin ones between the rows), 'zebra' (every other row on light grey) or 'grid' (every cell in a box); hs: the size of the text, in half points."""
     n = max(sum(sp for _t, sp in r) for r in rows)
     pads = {}          # numbers on the decimal point: spaces as wide as what a number lacks to be as long as the longest
@@ -1163,7 +1169,7 @@ def _table(rows: list, align: list, nhead: int = 1, cols=None, heights=(), width
     made = [[_runs(txt, {"b": ""} if ri < nhead else None) + (f'<w:r><w:t xml:space="preserve">{pads[(ri, p)]}</w:t></w:r>' if pads.get((ri, p)) else "") for (txt, _sp, _g), p in zip(r, pos[ri])] for ri, r in enumerate(rows)]
     ws = [width * c // 100 for c in cols[:n]] if sized else _fit(rows, made, n, width, hs)
     jc = {"c": "center", "r": "right"}
-    out = [f'<w:tbl><w:tblPr><w:tblW ' + (f'w:w="{sum(cols[:n]) * 50}" w:type="pct"' if sized else f'w:w="{sum(ws)}" w:type="dxa"') + '/><w:tblBorders>'
+    out = ['<w:tbl>' + (f'<!--side:{side}:{width * min(75 if side != "center" else 100, sum(cols[:n])) // 100}:{width * (100 - sum(cols[:n])) // 200}-->' if sized and side else '') + '<w:tblPr><w:tblW ' + (f'w:w="{sum(cols[:n]) * 50}" w:type="pct"' if sized else f'w:w="{sum(ws)}" w:type="dxa"') + '/>' + ('<w:jc w:val="center"/>' if sized and side == "center" else "") + '<w:tblBorders>'
            + "".join(f'<w:{e} w:val="single" w:sz="4" w:space="0" w:color="999999"/>' if look == "grid" else f'<w:{e} w:val="single" w:sz="12" w:space="0" w:color="222222"/>' if e in ("top", "bottom")
                      else f'<w:{e} w:val="single" w:sz="4" w:space="0" w:color="DDDDDD"/>' if e == "insideH" and look != "zebra" else f'<w:{e} w:val="nil"/>' for e in ("top", "left", "bottom", "right", "insideH", "insideV"))
            + '</w:tblBorders>' + ('<w:tblLayout w:type="fixed"/>' if sized else "") + '<w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>'
@@ -1215,6 +1221,13 @@ def _box(spec: str, inner: list, width: int) -> str:
 
 
 BOX_PAD = 200
+
+
+def _aside(fl: str, width: int, inner: str) -> str:
+    """A table with one cell at the left or at the right of the text, that goes around it. width: in twentieths of a point."""
+    return (f'<w:tbl><w:tblPr><w:tblpPr w:leftFromText="{0 if fl == "left" else 227}" w:rightFromText="{227 if fl == "left" else 0}" w:topFromText="60" w:bottomFromText="60" w:vertAnchor="text" w:horzAnchor="margin" w:tblpXSpec="{fl}" w:tblpY="60"/>'
+            f'<w:tblOverlap w:val="never"/><w:tblW w:w="{width}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>'
+            f'<w:tblGrid><w:gridCol w:w="{width}"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/></w:tcPr>{inner}</w:tc></w:tr></w:tbl>')
 
 
 def _break_before(xml: str) -> str:
@@ -1530,9 +1543,36 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                 if not box:
                     stay.append((at, ix["at"][k].startswith("tab-")))
 
+    def tab_side(k, t):          # the same for a table, with its caption and its note -> the next place to look at
+        fl, wide_, x = t.group(1), int(t.group(2)), body[k].replace(t.group(0), "<w:tbl>", 1)
+        cap = lambda j: 0 <= j < len(body) and '<w:pStyle w:val="Caption"' in body[j][:60]
+        note = k + 1 < len(body) and '<w:pStyle w:val="TableNote"/>' in body[k + 1][:60]
+        if fl == "center":
+            body[k] = re.sub(r"<!--side:center:[\d:]+-->", "", body[k])
+            return k + 1
+        up, down = cap(k - 1) and "<w:keepNext/>" in body[k - 1][:90], not note and cap(k + 1) and "<w:keepNext/>" not in body[k + 1][:90]
+        a, b = k - 1 if up else k, k + 2 if note or down else k + 1
+        head, tbl = x[:x.index("<w:tbl>")], x[x.index("<w:tbl>"):].removesuffix("<w:p/>")          # head: a page break before it
+        tbl = re.sub(r'<w:tblW w:w="\d+" w:type="pct"/>', f'<w:tblW w:w="{wide_}" w:type="dxa"/>', tbl, count=1)
+        clean = lambda y: re.sub(r"<w:pageBreakBefore/>|<w:keepNext/>|<w:ind [^>]*/>|<w:jc [^>]*/>", "", y)
+        inner = (clean(body[k - 1]) if up else "") + tbl + (clean(body[k + 1]) if note or down else '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>')
+        new_page = bool(head) or (up and "<w:pageBreakBefore/>" in body[k - 1])
+        body[a:b] = [_aside(fl, wide_, inner)]
+        k = a + 1
+        while k < len(body) and body[k] in ("<w:p/>", "<w:p></w:p>"):          # the empty line after a table is not needed: what follows goes next to it
+            del body[k]
+        if k >= len(body) or body[k].startswith("<w:tbl>"):
+            body.insert(k, "<w:p></w:p>")
+        if new_page and body[k].startswith("<w:p>"):
+            body[k] = _break_before(body[k])
+        return k
+
     def at_side():          # a picture with the text around it: with its caption, a table at that side; without, it is held by the paragraph after it
         k = 0
         while k < len(body):
+            if (t := re.search(r"<w:tbl><!--side:(left|right|center):(\d+):(\d+)-->", body[k])) and body[k].endswith(("</w:tbl>", "</w:tbl><w:p/>")):
+                k = tab_side(k, t)
+                continue
             m = re.search(r"<!--side:(left|right):(\d+):(\d+)-->", body[k]) if body[k].startswith("<w:p>") else None
             if not m:
                 k += 1
@@ -1546,10 +1586,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                 clean = lambda x: re.sub(r"<w:pageBreakBefore/>|<w:keepNext/>|<w:ind [^>]*/>|<w:jc [^>]*/>", "", x)
                 x = "".join(clean(y) for y in body[a:b])
                 x = x.replace("<w:p><w:pPr></w:pPr><w:r><w:drawing>", '<w:p><w:pPr><w:spacing w:before="0" w:after="60"/></w:pPr><w:r><w:drawing>').replace("<w:p><w:r><w:drawing>", '<w:p><w:pPr><w:spacing w:before="0" w:after="60"/></w:pPr><w:r><w:drawing>')
-                new = (f'<w:tbl><w:tblPr><w:tblpPr w:leftFromText="{0 if fl == "left" else 227}" w:rightFromText="{227 if fl == "left" else 0}" w:topFromText="60" w:bottomFromText="60" w:vertAnchor="text" w:horzAnchor="margin" w:tblpXSpec="{fl}" w:tblpY="60"/>'
-                       f'<w:tblOverlap w:val="never"/><w:tblW w:w="{wide_}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>'
-                       f'<w:tblGrid><w:gridCol w:w="{wide_}"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="{wide_}" w:type="dxa"/></w:tcPr>{x}</w:tc></w:tr></w:tbl>')
-                body[a:b] = [new]
+                body[a:b] = [_aside(fl, wide_, x)]
                 k = a + 1
             else:
                 j = next((q for q in range(k + 1, len(body)) if body[q] not in ("<w:p/>", "<w:p></w:p>")), None)
@@ -1578,7 +1615,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             if j is None:
                 continue
             old = re.match(r"^<w:p>(?:<w:pPr>(.*?)</w:pPr>)?", body[at])
-            jc = re.search(r"<w:jc [^>]*/>", old.group(1) or "") or re.search(r"^<w:p><w:pPr>.*?(<w:jc [^>]*/>)", body[j]) or re.search(r"^<w:tbl><w:tblPr><w:tblW [^>]*/>(<w:jc [^>]*/>)<w:tblLayout w:type=\"fixed\"/><w:tblCellMar><w:left w:w=\"0\"", body[j])
+            jc = re.search(r"<w:jc [^>]*/>", old.group(1) or "") or re.search(r"^<w:p><w:pPr>.*?(<w:jc [^>]*/>)", body[j]) or re.search(r"<w:tbl><!--side:center:[\d:]+--><w:tblPr><w:tblW [^>]*/>(<w:jc [^>]*/>)", body[j][:900]) or re.search(r"^<w:tbl><w:tblPr><w:tblW [^>]*/>(<w:jc [^>]*/>)<w:tblLayout w:type=\"fixed\"/><w:tblCellMar><w:left w:w=\"0\"", body[j])
             jc = (jc.group(1) if jc.lastindex else jc.group(0)) if jc else ""
             ind, pc = "", pics.get(j)
             if '"center"' in jc:          # under a picture in the middle: as wide as the text, and in the middle too when it is one line
@@ -1647,7 +1684,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                 continue
         if "|" in ln and i + 1 < len(lines) and SEP_RE.match(lines[i + 1]) and "|" in lines[i + 1]:
             cal = ["d" if re.match(r"^ {3}-+:\s*$", raw) else "c" if c.startswith(":") and c.endswith(":") else "r" if c.endswith(":") else "" for c, raw in zip(_cells(lines[i + 1]), lines[i + 1].strip().strip("|").split("|"))]
-            cols, tl, j = _table_cols(lines[i + 1]), [], i + 2
+            cols, side, tl, j = _table_cols(lines[i + 1]), _table_side(lines[i + 1]), [], i + 2
             while j < len(lines) and lines[j].strip() and "|" in lines[j]:
                 tl.append(lines[j])
                 j += 1
@@ -1656,7 +1693,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             nhead = 1 + sum(1 for k, l in enumerate(tl) if k < last_mid and not _MID_RE.match(l))
             heights = [_table_row(ln)] + [_table_row(l) for l in tl if not _MID_RE.match(l)]
             i, run, empty = j, False, 0
-            tbl = _table(rows, cal, nhead, cols, heights, twips - (2 * BOX_PAD if box else 0), look, hs)
+            tbl = _table(rows, cal, nhead, cols, heights, twips - (2 * BOX_PAD if box else 0), look, hs, side if side == "center" or not box else "")
             body.append(_break_before(tbl) if brk is True else tbl)
             brk = False
             continue
@@ -1745,7 +1782,8 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
             if k and body[k - 1].endswith("</w:tbl><w:p/>"):
                 del body[k:]
                 body[-1] = body[-1].removesuffix("<w:p/>")
-                body.append(f'<w:p><w:pPr><w:pStyle w:val="TableNote"/></w:pPr>{_runs(ln.strip())}</w:p>')
+                mid = re.search(r"<w:tbl><!--side:center:\d+:(\d+)-->", body[-1])
+                body.append('<w:p><w:pPr><w:pStyle w:val="TableNote"/>' + (f'<w:ind w:left="{mid.group(1)}" w:right="{mid.group(1)}"/>' if mid else "") + f'</w:pPr>{_runs(ln.strip())}</w:p>')
                 marked(i, len(body) - 1)
                 i, empty = i + 1, 0
                 continue

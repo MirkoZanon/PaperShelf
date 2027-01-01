@@ -38,6 +38,9 @@ const Notes = (() => {
      last bar, a space for every 2 points of its least height. Anything else is a table with automatic sizes. The same rules are in docexport.py. */
   const COL_MIN = 4, ROW_MIN = 16;
   const tblCols = l => { if (!/^\|(?:(?: {3})?:?-{2,}:? {2}\|)+\s*$/.test(l)) return null; const w = l.trim().slice(1, -1).split('|').map(c => c.trim().length); return w.some(x => x < COL_MIN) || w.reduce((a, b) => a + b, 0) > 100 ? null : w; };
+  /* where a table with its own sizes stays: after the last bar of the line of dashes, one space for the left and two for the right, with the text around it, three for the middle of the page.
+     Older versions don't read them: there the table is by itself. */
+  const SIDES = ['', 'left', 'right', 'center'], tblSide = l => tblCols(l) ? SIDES[/\| *$/.exec(l)?.[0].length - 1] || '' : '', tblAside = s => ' '.repeat(Math.max(0, SIDES.indexOf(s))), SIDE_MAX = 75;
   /* what a table can do besides its text (the same rules are in docexport.py): a cell with only {<} is one with the cell on its left, with only {^} one with the cell above it; {=sum} is the
      sum of the numbers over it, {=row} of those on its left (not the first column, where the names are), {=25%} that part of the numbers over it. A column whose dashes begin with three spaces and end with a colon has its numbers
      lined up on the decimal point: older versions put it on the right. */
@@ -73,6 +76,10 @@ const Notes = (() => {
   function tblFit(w) {
     if (w.length * COL_MIN > 100) return null; const sum = w.reduce((a, b) => a + b, 0), k = sum > 100 ? 100 / sum : 1; w = w.map(x => Math.max(COL_MIN, Math.round(x * k)));
     for (let d = w.reduce((a, b) => a + b, 0) - 100; d > 0; d--) w[w.indexOf(Math.max(...w))]--; return w;
+  }
+  function tblScale(w, to) {      // the same columns in a table of another width
+    to = Math.max(w.length * COL_MIN, Math.min(100, Math.round(to))); const sum = w.reduce((a, b) => a + b, 0), o = w.map(x => Math.max(COL_MIN, Math.round(x * to / sum)));
+    for (let d = o.reduce((a, b) => a + b, 0) - to; d; d -= Math.sign(d)) o[o.indexOf(Math.max(...o))] -= Math.sign(d); return o;
   }
   const tblAdd = (w, col) => { w = w.slice(); w.splice(col + 1, 0, w.reduce((a, b) => a + b, 0) / w.length); return tblFit(w); };      // a new column after one: as wide as the others on average
   const SAFE_URL = /^(https?:\/\/|mailto:|doi:)/i;
@@ -245,7 +252,7 @@ const Notes = (() => {
       }
       if (!inCode && ln.includes('|') && i + 1 < lines.length && lines[i + 1].includes('|') && SEP.test(lines[i + 1])) {   // a table
         fPara(); fList(); fQuote();
-        const szs = tblCols(lines[i + 1]), dec = raw(lines[i + 1]).map(tblDec), al = cells(lines[i + 1]).map(c => /^:-*:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : /^:-/.test(c) ? 'left' : '');
+        const sepAt = i + 1, szs = tblCols(lines[i + 1]), dec = raw(lines[i + 1]).map(tblDec), al = cells(lines[i + 1]).map(c => /^:-*:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : /^:-/.test(c) ? 'left' : '');
         // header cells followed by an empty cell ("Monday||") are merged (colspan); in the body an empty cell is just an empty cell
         const MID = /^\s*\|(\s*:?-{3,}:?\s*\|?)+\s*$/, tl = []; let j = i + 2;
         while (j < lines.length && lines[j].trim() && lines[j].includes('|')) tl.push(lines[j++]);
@@ -263,7 +270,8 @@ const Notes = (() => {
         let head = '', body = ''; LS.forEach((_, k) => { if (k < hn) head += row(k, 'th'); else body += row(k, 'td'); });
         i = j;
         const W = szs && szs.length >= most ? szs.slice(0, most) : null, all = W?.reduce((a, b) => a + b, 0);
-        out.push(`<div class="dx-tbl"><table${W ? ` style="table-layout:fixed;width:${all}%;min-width:0;overflow-wrap:anywhere"` : ''}>${W ? `<colgroup>${W.map(x => `<col style="width:${(100 * x / all).toFixed(2)}%">`).join('')}</colgroup>` : ''}<thead>${head}</thead><tbody>${body}</tbody></table></div>`); i--; continue;
+        const sd = W ? tblSide(lines[sepAt]) : '';      // links.js puts it at its side, with its caption
+        out.push(`<div class="dx-tbl${sd === 'center' ? ' al-center' : ''}"${sd ? ` data-side="${sd}" data-w="${all}"` : ''}><table${W ? ` style="table-layout:fixed;width:${all}%;min-width:0;overflow-wrap:anywhere"` : ''}>${W ? `<colgroup>${W.map(x => `<col style="width:${(100 * x / all).toFixed(2)}%">`).join('')}</colgroup>` : ''}<thead>${head}</thead><tbody>${body}</tbody></table></div>`); i--; continue;
       }
       if (/^\s*```/.test(ln)) {
         if (inCode) { out.push('<pre><code>' + code.join('\n') + '</code></pre>'); code = []; inCode = false; }
@@ -601,6 +609,6 @@ const Notes = (() => {
 
   const undock = () => { if (cur?.m?.dock) cur.m.close(); };
   const draft = () => (cur?.m?.dock && $('.nc:not(.nc-edit) .nc-text', cur.m.el)?.value.trim()) || '';
-  return {PIC_SRC, PIC_OPT, PIC_G, picOpt, picMark, picCrop, cropCss, cropAsp, PAN_SRC, panel, perRow, panelRows, panLeaves, panTidy, panTree, panStr, panFit, panBoxes, PAN_GAP, PAN_LET, panelHtml, FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, landLines, boxCls, contLines, NOTE_RE, noteHits, noteMarks, COL_MIN, ROW_MIN, tblDec, tblSums, tblPads, FORM, isUp, isLeft, tblCols, tblRow, tblDash, tblFit, tblAdd, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
+  return {PIC_SRC, PIC_OPT, PIC_G, picOpt, picMark, picCrop, cropCss, cropAsp, PAN_SRC, panel, perRow, panelRows, panLeaves, panTidy, panTree, panStr, panFit, panBoxes, PAN_GAP, PAN_LET, panelHtml, FONTS, FONT_RE, BOX_RE, BOX_O, BOX_C, boxLines, landLines, boxCls, contLines, NOTE_RE, noteHits, noteMarks, COL_MIN, ROW_MIN, tblDec, tblSums, tblPads, FORM, isUp, isLeft, tblCols, tblRow, tblDash, tblFit, tblAdd, tblScale, tblSide, tblAside, SIDE_MAX, BULLETS, NUMS, listLabel, LIST_CSS, md, badge, detailField, open, add, targets: targetsFor, addPrivate, ensureName, exportDialog, undock, draft,
     isOpen: () => !!cur && !cur.m.dock, docked: () => !!cur?.m?.dock};
 })();
