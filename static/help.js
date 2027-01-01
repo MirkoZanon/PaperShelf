@@ -278,7 +278,7 @@ ${more('Header cells over two columns', '<b>Merge →</b> works in the header to
         <li>open <b>Library</b> next to the text and press <b>❝ Cite</b> on a paper, or drag it into the text.</li></ul>
       <p>Papers cited one after the other share one parenthesis: (Rossi, 2019; Smith, 2020) or [1–3].</p>
       <h4>Change a citation</h4>
-      <ul><li><b>Click it</b>: Cite lists its papers, each with a pencil (correct its details) and a bin (take it out).</li>
+      <ul><li><b>Click it</b>: Cite lists its papers, each with three buttons: the books open it in your library, next to the text; the pencil corrects its details; the bin takes it out.</li>
         <li><b>Double-click</b> to write in it, for example a page.</li></ul>
       <h4>The bibliography</h4>
       <ul><li>It <b>writes itself</b> at the end, and always matches the citations. <b>Contents ▸ Bibliography here</b> puts it where the cursor is.</li>

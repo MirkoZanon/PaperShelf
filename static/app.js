@@ -2439,7 +2439,16 @@ async function openStorage() {
     }
   });
 }
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+let ready; if (document.readyState === 'loading') ready = new Promise(ok => document.addEventListener('DOMContentLoaded', () => ok(init()))); else ready = init();
+/* the document next to this panel asks for one paper (docs.js, showPaper) */
+if (PANEL) window.showInPanel = async id => {
+  await ready; await loadLibrary();      // it may have been added or corrected a moment ago
+  if (!paperById(id)) throw new Error('That paper is not in your library any more.');
+  if (Reader.isOpen() && Reader.paperId() !== id) await Reader.close();
+  if (Reader.isOpen()) return;
+  if (state.tab !== 'library') setTab('library');
+  openDetail(id); $('#detail-body').scrollTop = 0;
+};
 
 /* ------------------------------------------------------------------ names cut short: full text at once on hover */
 (() => {

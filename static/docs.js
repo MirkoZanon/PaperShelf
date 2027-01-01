@@ -1583,15 +1583,30 @@ const Docs = (() => {
     paintSide(); refListSoon(0);
     toast(end ? 'The bibliography is at the end of the document again.' : was ? 'Bibliography moved here.' : 'The bibliography is here now, and follows your citations.');
   }
+  // the paper of the library behind a reference; one that only someone else has is added, if you want. null: you said no
+  async function refPaper(key, why, ok) {
+    const ask = add => api(`${base()}/${q(D.id)}/refs/paper`, {method: 'POST', body: {key, add}}), r = await ask(false);
+    if (r.id != null) return r.id;
+    return await confirmBox('Add this paper to your library?', `Someone else cited it, and it is not in your library yet. ${why}`, {ok}) ? (await ask(true)).id : null;
+  }
   async function editRef(key) {
-    const ask = add => api(`${base()}/${q(D.id)}/refs/paper`, {method: 'POST', body: {key, add}});
+    try { const id = await refPaper(key, 'Add it there to correct its details: the reference in this document follows.', 'Add and edit'); if (id != null) await editPaper(id); }
+    catch (err) { toast(err.message, 'error'); }
+  }
+  async function showRef(key) {
+    try { const id = await refPaper(key, 'Add it there to see all its details and read it.', 'Add and open'); if (id != null) await showPaper(id); }
+    catch (err) { toast(err.message, 'error'); }
+  }
+  // all about a paper in the library panel, next to the text. The window of one document has no panel: there it opens over the right side
+  async function showPaper(id) {
     try {
-      let r = await ask(false);
-      if (r.id == null) {
-        if (!await confirmBox('Add this paper to your library?', 'Someone else cited it, and it is not in your library yet. Add it there to correct its details: the reference in this document follows.', {ok: 'Add and edit'})) return;
-        r = await ask(true);
-      }
-      await editPaper(r.id);
+      if (D.standalone) { await loadLibrary(); state.editOpen = false; document.body.classList.add('ref-open'); openDetail(id); return; }
+      if (edMode() && $('#dx-text', D.host)) D.sel = selection();
+      setSplit(true);
+      const f = $('#dx-lib iframe', D.host); if (!f) return;
+      if (!f.contentWindow.showInPanel) await new Promise((ok, no) => { f.addEventListener('load', ok, {once: true}); setTimeout(() => no(new Error('The library is slow to open. Try again in a moment.')), 15000); });
+      await f.contentWindow.showInPanel(id);
+      const b = $('#dx-lib', D.host).getBoundingClientRect(); if (b.top > innerHeight - 120) $('#dx-lib', D.host).scrollIntoView({block: 'start', behavior: 'smooth'});      // narrow window: the panel is under the text
     } catch (err) { toast(err.message, 'error'); }
   }
   async function editPaper(id) {
@@ -2471,11 +2486,13 @@ ${Links.CSS}`;
   }
   // a paper of the document in the lists of Cite, with the way to its details
   const pencil = (at, cite) => `<button class="dx-pedit" ${at} title="Edit the details of this paper: authors, year, title…" aria-label="Edit the details of ${esc(cite)}">${ic('pen')}</button>`;
+  const inLib = (at, cite) => `<button class="dx-pedit" ${at} title="Open this paper in your library${D.standalone ? '' : ', next to the text'}: abstract, notes, PDF…" aria-label="Open ${esc(cite)} in your library">${ic('books')}</button>`;
+  const corner = h => `<div class="dx-cact">${h}</div>`;
   function paperHtml(x, n, more = '') {      // a click anywhere on it cites it; the pencil in the corner is for its details
     const key = x.key || (D.R.papers || []).find(p => p.label === x.label)?.key;
-    return `<div class="dx-pw"><button class="dx-paper" draggable="true" data-dx-cite="${esc(x.label)}"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, n))}</span>${more}<code>[@${esc(x.label)}]</code></button>${D.can && key ? pencil(`data-dx-reflib="${esc(key)}"`, x.cite) : ''}</div>`;
+    return `<div class="dx-pw"><button class="dx-paper" draggable="true" data-dx-cite="${esc(x.label)}"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, n))}</span>${more}<code>[@${esc(x.label)}]</code></button>${D.can && key ? corner(inLib(`data-dx-refshow="${esc(key)}"`, x.cite) + pencil(`data-dx-reflib="${esc(key)}"`, x.cite)) : ''}</div>`;
   }
-  const libHtml = (x, n, more = '') => `<div class="dx-pw"><button class="dx-paper lib" draggable="true" data-dx-addlib="${x.id}" title="${addTip()}"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, n))}</span>${more}</button>${pencil(`data-dx-libedit="${x.id}"`, x.cite)}</div>`;
+  const libHtml = (x, n, more = '') => `<div class="dx-pw"><button class="dx-paper lib" draggable="true" data-dx-addlib="${x.id}" title="${addTip()}"><b>${esc(x.cite)}</b><span>${esc(truncate(x.title, n))}</span>${more}</button>${corner(inLib(`data-dx-libshow="${x.id}"`, x.cite) + pencil(`data-dx-libedit="${x.id}"`, x.cite))}</div>`;
   /* ---- the citation with the cursor: its papers one by one at the top of Cite, each to be corrected or taken away by itself. Citations side by side
      are shown as one, so they are one here too. -> {f, t, toks: [{f, t, raw}], segs: [{k: its token, i: which one in it, key, pre, loc, p}]} */
   const CITE_G = /\[([^\]\n]{0,60}?-?@[^\]\n]{1,2000})\](?!\()|(?<![\w@.\-\/])@[A-Za-z][A-Za-z0-9]*(?![\w@])/g;
@@ -2498,7 +2515,7 @@ ${Links.CSS}`;
     return `<section class="dx-cnow" aria-label="The citation you are on"><div class="dx-row"><b>This citation</b><span class="grow"></span><small class="muted">${many ? `${X.segs.length} papers` : ''}</small></div>
       ${X.segs.map((s, n) => `<div class="dx-cseg ${n === on ? 'on' : ''}" data-dx-cseg="${n}"><b>${esc(s.p ? s.p.cite : s.key ? '@' + s.key : s.pre)}</b>${s.p && (s.pre || s.loc) ? ` <small class="muted">${esc([s.pre, s.loc].filter(Boolean).join(' … '))}</small>` : ''}
         <span>${s.p ? esc(truncate(s.p.title, 110)) : s.key ? 'This paper is not in the document any more: remove it, then cite the right one.' : 'Text written in the citation'}</span>
-        <div class="dx-cact">${s.p ? pencil(`data-dx-reflib="${esc(s.p.key)}"`, s.p.cite) : ''}<button class="dx-pedit" data-dx-cdrop="${n}" title="Take ${many ? 'only this paper' : 'it'} out of the text" aria-label="Take ${esc(s.p ? s.p.cite : s.key || s.pre)} out of the text">${ic('trash')}</button></div></div>`).join('')}
+        <div class="dx-cact">${s.p ? inLib(`data-dx-refshow="${esc(s.p.key)}"`, s.p.cite) + pencil(`data-dx-reflib="${esc(s.p.key)}"`, s.p.cite) : ''}<button class="dx-pedit" data-dx-cdrop="${n}" title="Take ${many ? 'only this paper' : 'it'} out of the text" aria-label="Take ${esc(s.p ? s.p.cite : s.key || s.pre)} out of the text">${ic('trash')}</button></div></div>`).join('')}
       ${D.mode === 'write' ? '<p class="muted small">To add another paper to this citation, choose it below.</p>' : ''}</section>`;
   }
   // with the marks in view (a plain box) the selection stays visible too while one works in the panel; the other box does it by itself (rich.js)
@@ -5518,6 +5535,8 @@ ${Links.CSS}`;
       const rfl = t.closest('[data-dx-rfill]')?.dataset.dxRfill; if (rfl) return fillRef(rfl);
       const dge = t.closest('[data-dx-dg]')?.dataset.dxDg; if (dge) return editDiagram(dge); if (t.closest('[data-dx="dg-edit"]')) { tmOff(); const x = imgAt($('#dx-text', host)); return x && editDiagram(x.id, x.from); } if (t.closest('[data-dx="dg-old"]')) return dropOldDiagrams();
       const imd = t.closest('[data-dx-imgdel]')?.dataset.dxImgdel; if (imd) { await deletePicture(imd); return; }
+      const rs = t.closest('[data-dx-refshow]'); if (rs) return showRef(rs.dataset.dxRefshow);
+      const ls = t.closest('[data-dx-libshow]'); if (ls) return showPaper(+ls.dataset.dxLibshow);
       const rl = t.closest('[data-dx-reflib]'); if (rl) return editRef(rl.dataset.dxReflib);
       const cd = t.closest('[data-dx-cdrop]'); if (cd) { const tx = $('#dx-text', host); if (tx) dropCite(tx, citeAt(tx), +cd.dataset.dxCdrop); return; }
       const cs = t.closest('[data-dx-cseg]'); if (cs) { const tx = $('#dx-text', host), X = tx && citeAt(tx); if (X?.segs.length > 1) { D.citePick = {at: citeKey(X), n: +cs.dataset.dxCseg}; paintCiteNow(); tx.focus({preventScroll: true}); } return; }

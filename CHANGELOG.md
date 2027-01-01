@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.10 – 2027-01-01
+- **From a citation to the paper in your library**: every paper in *Cite* has a new button with the books, next to the pencil. It opens the paper in the library panel on the right, with its abstract, notes and PDF, while the document stays on the left. It is there for the papers of the document, for those found in your library and for the ones of the citation you clicked.
+- In a document open in its own window, where there is no library panel, the paper opens over the right side.
+
 ## 5.9 – 2027-01-01
 - **See which page you are writing on**: in *Edit* and *Suggest* a thin line at the right of the text shows how far down the document you are, with the small number of the page where the cursor is (or of the page on screen, when you scroll away from the cursor). It is the number written on the page, also Roman. Put the mouse on it to read *page 6 of 14*; drag it or click it to move.
 
