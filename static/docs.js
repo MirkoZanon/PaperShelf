@@ -1713,7 +1713,7 @@ const Docs = (() => {
         ${pv && !SF && !LF.sp ? `<label class="dx-chk">Line spacing <select id="dx-spc" class="input">${spcs}</select></label>` : ''}
         ${pv && W ? `<label class="dx-chk" title="Page numbers, also in Word and PDF. Where they go is in Layout"><input type="checkbox" id="dx-pnum" ${R.lay?.pnum === 'none' ? '' : 'checked'}> Page numbers</label><label class="dx-chk" title="A number next to each line, also in Word and PDF. More choices in Layout"><input type="checkbox" id="dx-lnum" ${R.lay?.lnum ? 'checked' : ''}> Line numbers</label>` : ''}
         ${pv ? `<span class="muted small">${SF ? esc(SF.text) : `${paper}, ${LF.t / 10} cm margins, ${LF.pt} pt`}. Pages as in the PDF; ${SF ? 'Word or LaTeX' : 'Word'} may break a line earlier or later.</span>` : ''}</div>
-        ${pv ? `<style>${sheetCss()}</style><div class="dx-sheetwrap"><div class="dx-sheetbox" id="dx-sheetbox"><div class="dx-sheet" id="dx-sheet">${previewHtml(R.B, R.title, {all: D.allTabs, heads: tabHeads(), sheet: true})}</div></div></div>` : previewHtml(R.B, R.title, {all: D.allTabs})}<div class="dx-rail" id="dx-rail" aria-hidden="true"><div class="dx-railt"><i><b></b></i></div></div>`;
+        ${pv ? `<style>${sheetCss()}</style><div class="dx-sheetwrap"><div class="dx-sheetbox" id="dx-sheetbox"><div class="dx-sheet" id="dx-sheet">${previewHtml(R.B, R.title, {all: D.allTabs, heads: tabHeads(), sheet: true})}</div></div></div>` : previewHtml(R.B, R.title, {all: D.allTabs})}<div class="dx-rail" id="dx-rail" aria-hidden="true"><div class="dx-railt"><i><b></b></i></div></div>${pv ? '<div class="dx-rail dx-rail2" id="dx-rail2" aria-hidden="true" hidden><div class="dx-railp"><s></s><i></i></div></div>' : ''}`;
       if (pv) markPages(); else indexPages(); railSoon();
     }
     paintLegend();
@@ -2041,7 +2041,7 @@ ${Links.CSS}`;
   // the number written on a page of the whole document (p: 0, 1, 2…; parts and n: from measurePages) and the total that goes with it. With "from 1 in each tab" both are those of its tab
   const tabRestart = () => !!D.R.lay?.ptab && hasTabs(D.R);
   const pageLabel = (p, m) => { if (!m.segs) m.segs = numSegs(m, tabRestart() ? m.parts.map((_, i) => i).slice(1) : []); return segLabel(m.segs, p); };
-  const segLabel = (S, p) => { const s = S.findLast(x => x.page <= p) || S[0]; return {no: Notes.pageNo(p - s.page + s.from + 1, s.fmt), tot: Notes.pageNo(s.run.base + s.run.n, s.fmt)}; };
+  const segLabel = (S, p) => { const s = S.findLast(x => x.page <= p) || S[0]; return {num: p - s.page + s.from + 1, seg: s.page, fmt: s.fmt, no: Notes.pageNo(p - s.page + s.from + 1, s.fmt), tot: Notes.pageNo(s.run.base + s.run.n, s.fmt)}; };
   /* where the page numbers begin again or are written in another way: at the tabs of `restart` (places in m.parts) and at the marks in the text.
      -> [{page, tab or mk (the tab or the mark that begins there), fmt: 1, i or I, from: the number before its first one, run: {i, base: the number before the first one of all, n: how many pages have these numbers}}]
      go: {run, fmt, runs}, when the numbers of another file may go on here */
@@ -2070,6 +2070,7 @@ ${Links.CSS}`;
       const {T, LD, sc} = last, side = up => up ? F.w - F.t * sc / 2 : F.b * sc / 2;
       if (whole.ixp) art.querySelectorAll('.dx-ixe .n').forEach(e => { const p = whole.ixp[e.dataset.p], t = p ? pageLabel(p - 1, whole).no : ''; if (e.textContent !== t) e.textContent = t; });
       const lb = k => later > 0 ? pageLabel((whole.parts[later]?.page || 0) + k, whole) : pageLabel(k, last), up = P?.at[0] === 'top';
+      const all = P ? Array.from({length: n}, (_, k) => lb(k)) : []; D.pgL = all.some((x, k) => x.no !== String(k + 1)) ? all : null; railSoon();      // for the second cursor at the side: only when these numbers are not simply 1, 2, 3…
       g.innerHTML = (P ? Array.from({length: n}, (_, k) => [k, lb(k)]).map(([k, x]) => LD.has(k) ? `<b style="top:${T[k]}px;height:${F.w * mm * sc}px;margin:0;right:auto;left:${side(up)}mm;transform:translateX(-50%);writing-mode:vertical-rl;font-size:${10 * sc}pt;text-align:${P.at[1]};padding:${F.l * sc}mm 0 ${F.r * sc}mm">${x.no}${P.tot ? ' / ' + x.tot : ''}</b>` : `<b style="top:${T[k] + (up ? F.t * mm / 2 : PH - F.b * mm / 2)}px;text-align:${P.at[1]};padding:0 ${F.r}mm 0 ${F.l}mm">${x.no}${P.tot ? ' / ' + x.tot : ''}</b>`).join('') : '')
         + numberLines(lines, later > 0 ? whole.parts[later]?.line || 0 : 0).map(([l, k]) => `<u style="top:${(T[l.c] + top + l.y + .8 * (l.h - 10.67)).toFixed(1)}px;width:${F.l - 4}mm">${k}</u>`).join('');
     };
@@ -2077,7 +2078,7 @@ ${Links.CSS}`;
       sh.style.transform = ''; $('.dx-pgs', sh)?.remove();
       const {n, at, lines, parts, marks} = paginate(art, W, H), sc = F.w / F.h, LD = new Set(), x0 = art.getBoundingClientRect().left, T = [0];
       const lps = [...art.querySelectorAll('.dx-lp')]; for (const e of lps) LD.add(Math.max(0, Math.floor((e.getBoundingClientRect().left - x0 + CGAP / 2) / (W + CGAP))));
-      const tall = k => LD.has(k) ? F.w * mm * sc : PH; for (let k = 0; k < n; k++) T.push(T[k] + tall(k) + PGUT); last = {n, lines, parts, marks, T, LD, sc};
+      const tall = k => LD.has(k) ? F.w * mm * sc : PH; for (let k = 0; k < n; k++) T.push(T[k] + tall(k) + PGUT); last = {n, lines, parts, marks, T, LD, sc}; D.pgL = null;
       art.classList.remove('dx-paged'); art.style.cssText = `width:${W}px`;
       for (const e of lps) { e.style.height = '10px'; e.firstChild.style.transform = `translate(${(F.b * sc - F.l) * mm}px,${(F.l * sc - F.t) * mm}px) scale(${sc})`; }
       const gaps = at.slice().reverse().map(b => { const e = b.n, g = pageGap(art, b); return {...b, g, u: e.nodeType === 3 ? (g.classList.contains('fl') && g.nextSibling?.nodeType === 3 ? g.nextSibling : e) : e}; }).reverse();
@@ -2132,9 +2133,33 @@ ${Links.CSS}`;
     rail.hidden = hi < 8 || H < 90; if (rail.hidden) return paintPages();
     const h = Math.max(38, H * sc.clientHeight / (hi + sc.clientHeight)), f = Math.min(1, Math.max(0, st / hi));
     tr.style.height = H + 'px'; th.style.height = h + 'px'; th.style.top = (H - h) * f + 'px';
-    th.firstChild.textContent = onPages() && D.pgN ? `${pageNow()} / ${D.pgN.n}` : Math.round(f * 100) + '%'; paintPages();
+    th.firstChild.textContent = onPages() && D.pgN ? `${pageNow()} / ${D.pgN.n}` : Math.round(f * 100) + '%'; paintPages(); paintRail2(H);
+  }
+  /* the second cursor: a small ruler with the numbers that are written on the pages (i, ii, iii, 1, 2, 3…). Each page has its part of the height; a click on it goes there */
+  function paintRail2(H) {
+    const rail = $('#dx-rail2', D.host), L = D.pgL, n = D.pgN?.n, ok = !!rail && onPages() && !!L && L.length === n && n > 1 && !$('#dx-rail', D.host).hidden; if (!rail) return;
+    if (rail.hidden === ok) { rail.hidden = !ok; $('#dx-page', D.host).classList.toggle('rails2', ok); } if (!ok) return;
+    const tr = rail.firstChild, [s, th] = tr.children, bh = H / n, key = [Math.round(H), n, ...L.map(x => x.no)].join(); tr.style.height = H + 'px';
+    if (s._k !== key) {
+      const step = [1, 2, 5, 10, 20, 50, 100, 200, 500].find(x => x * bh >= 15) || 1000, put = [], mid = k => (k + .5) * bh, free = k => put.every(x => Math.abs(mid(x) - mid(k)) >= 12);
+      for (const k of [...L.keys()].filter(k => L[k].seg === k || !k)) if (free(k)) put.push(k);      // where each numbering begins comes first
+      L.forEach((x, k) => { if (x.num % step === 0 && free(k)) put.push(k); });
+      s.innerHTML = L.map((x, k) => k && x.seg === k ? `<hr style="top:${(k * bh).toFixed(1)}px">` : '').join('') + put.map(k => `<u style="top:${mid(k).toFixed(1)}px">${L[k].no}</u>`).join(''); s._k = key;
+    }
+    const p = pageNow() - 1; th.textContent = L[p].no; const y = Math.min(H - 9, Math.max(9, (p + .5) * bh)); th.style.top = y + 'px'; for (const u of s.querySelectorAll('u')) u.style.visibility = Math.abs(parseFloat(u.style.top) - y) < 14 ? 'hidden' : '';
+  }
+  function toPage(k) {      // the page k (from 0) at the top of the window, or a small one in the middle
+    const box = $('#dx-sheetbox', D.host), sh = $('#dx-sheet', D.host), P = D.pgN; if (!box || !P?.T) return; const sc = scroller(), z = box.offsetHeight / sh.offsetHeight || 1, a = $('#dx-stick', D.host)?.getBoundingClientRect().bottom || 0, {st, hi} = railRange(sc);
+    const line = (scTop(sc) + sc.clientHeight - a) * .45, h = (P.T[k + 1] - P.T[k]) * z, y = st + box.getBoundingClientRect().top + P.T[k] * z - a - Math.max(8, line - h / 2);
+    sc.scrollTop = k ? k === P.n - 1 ? Math.min(hi, y) : Math.min(hi - 3, y) : 0; railSoon(true);
   }
   function railDown(e) {
+    const t2 = e.target.closest?.('.dx-railp');
+    if (t2 && !e.button && D.pgN) {
+      e.preventDefault(); let was = -1; const go = y => { const b = t2.getBoundingClientRect(), k = Math.min(D.pgN.n - 1, Math.max(0, Math.floor((y - b.top) / b.height * D.pgN.n))); if (k !== was) toPage(was = k); };
+      const mv = x => go(x.clientY), up = () => { t2.classList.remove('drag'); for (const [n, f] of [['pointermove', mv], ['pointerup', up], ['pointercancel', up]]) t2.removeEventListener(n, f); };
+      t2.setPointerCapture(e.pointerId); t2.classList.add('drag'); t2.addEventListener('pointermove', mv); t2.addEventListener('pointerup', up); t2.addEventListener('pointercancel', up); if (!e.target.matches('i')) go(e.clientY); return;
+    }
     const tr = e.target.closest?.('.dx-railt'); if (!tr || e.button) return; e.preventDefault();
     const sc = scroller(), th = tr.firstChild, h = th.offsetHeight, on = th.contains(e.target), off = on ? e.clientY - th.getBoundingClientRect().top : h / 2;
     const to = y => { const {hi} = railRange(sc), b = tr.getBoundingClientRect(); sc.scrollTop = Math.min(1, Math.max(0, (y - off - b.top) / Math.max(1, b.height - h))) * hi; railSoon(true); };
