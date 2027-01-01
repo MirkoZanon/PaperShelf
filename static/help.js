@@ -240,6 +240,7 @@ const Help = (() => {
         <li><b>Layout</b> is for the whole document, and for everybody in it: justified text, first-line indent, headings, tables, font, size, line spacing, spaces, margins, paper.</li>
         <li><b>Page numbers and line numbers</b>: on and off at the top of <b>Preview</b>, with more choices in <b>Layout</b>.</li>
         <li><b>Other page numbers from a point on</b>: put the cursor there and choose <b>Pages ▸ Page numbers from here…</b>. A new page begins, with numbers as 1, 2, 3 or i, ii, iii, from 1 or from the number you want. For an introduction in Roman numbers, do it where the main text begins and tick <b>The pages before this point as i, ii, iii</b>. Click the line in the text to change or remove it.</li>
+        <li><b>The thin line at the side while you write</b> shows the page where the cursor is, with its number. Put the mouse on it to read <b>page 6 of 14</b>, drag it or click it to move.</li>
         <li><b>Two cursors at the side of Preview</b>: the one at the edge counts all the pages (<b>9 / 20</b>), the other has the numbers written on them (<b>i, ii, 1, 2</b>). Click a number to go to that page. The second one is there only when the two are different.</li>
         <li><b>Length</b>: words and pages are next to the title. Click them for the details.</li></ul>
       ${more('Good to know', `<ul><li>${kbd('Tab')} indents the text. To reach the buttons with the keyboard: ${kbd('Esc')}, then ${kbd('Tab')}.</li>
