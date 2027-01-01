@@ -177,7 +177,7 @@ const Links = (() => {
         } else if (!H) continue;
       }
       if (!H && !T) continue; const t = cut(clean(wordsOf(e)).replace(/\s+/g, ' ').trim()); if (!t || ixHead.has(e)) continue;
-      const id = e.id ? e.id.slice(ID.length) : give(e, 'sec-' + slug(cut(clean(wordsOf(e, true)).replace(/\s+/g, ' ').trim()))), lvl = T ? 0 : e.tagName === 'H2' ? 9 : Math.max(1, +e.tagName[1] - 2); I.toc.push({id, lvl, text: t, ...(T ? {tab: true, refs: isRefs(e, t)} : {})}); heads.push(e);
+      const id = e.id ? e.id.slice(ID.length) : give(e, 'sec-' + slug(cut(clean(wordsOf(e, true)).replace(/\s+/g, ' ').trim()))), lvl = T ? 0 : e.tagName === 'H2' ? 9 : Math.max(1, +e.tagName[1] - 2); I.toc.push({id, lvl, text: t, ...(T ? {tab: true, refs: isRefs(e, t)} : e.tagName === 'H2' ? {auto: true} : {})});      // auto: the title that is written over the bibliography heads.push(e);
       const n = /^(\d{1,2}(?:\.\d{1,2})*)[.)]?\s/.exec(t); if (n && !secNum.has(n[1])) secNum.set(n[1], id);
       const nm = t.replace(/^[\d.]+\s+/, '').toLowerCase(); if (!secName.has(nm)) secName.set(nm, id);
     }

@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.16 – 2027-01-01
+- **Fixed: clicks on the contents in Edit and Suggest** always go to the section. For a heading that is centred, colored or has a formula, or for the title of the bibliography, the click stayed at the beginning of the tab instead. The same for links to a section in the text.
+- In long documents the page now stops exactly at the section, also after many pictures and tables.
+
 ## 5.15 – 2027-01-01
 - **Fixed: tables and captions attached to the text** in Preview, PDF and Word. When a caption was written right under a line of text, without an empty line between them, it was shown as part of that paragraph. Now it is always a caption of its own, with the space around it, as in Edit. The same for pictures and for captions below.
 - **Documents in a funder's format** now have a little space around tables and pictures too (about one line), and **Layout ▸ Figure/table gap** works there as well. With *None added* there is only the space between two paragraphs, if you are close to the limit of pages.

@@ -3050,19 +3050,25 @@ ${Links.CSS}`;
   }
   const entryOf = id => { const I = ixNow(); return [...I.fig, ...I.tab, ...I.other, ...I.toc].find(x => x.id === id) || null; }, entryName = x => x.label ? `<b>${esc(x.label)}</b>${x.text ? ' ' + esc(x.text) : ''}` : `<b>${esc(x.text)}</b>`;
   // where the caption or the heading of an id is, in the text of its tab
-  function srcOf(v, id) {
+  // mine: the ids of the headings of that tab, in their order, when they are known
+  function srcOf(v, id, mine = []) {
     let o = 0, code = false; const base = id.replace(/-\d+$/, ''), heads = []; let hit = -1;
     v.split('\n').forEach(l => { const at = o; o += l.length + 1; if (/^\s*```/.test(l)) { code = !code; return; } if (code || hit >= 0) return; const h = /^#{1,6}\s+(.*)$/.exec(l), pic = l.replace(/^.*\]\(img:[0-9a-f]{16}\)(?:\{\d{1,3}%[^{}\n]{0,60}\})?/, ''); if (Links.capOf(h ? h[1] : pic, !h)?.key === id) hit = at; else if (h) heads.push([at, 'sec-' + Links.slug(stripMd('x ' + Maths.plain(h[1], () => '')).slice(2))]); else if (id.startsWith('eq-') && Maths.find(l).some(k => k.dsp && Maths.idOf(Maths.tagOf(k.tex)) === id)) hit = at; });
-    if (hit >= 0) return hit; const E = heads.find(x => x[1] === id); if (E) return E[0];
+    if (hit >= 0) return hit; const H = headingsOf(v).filter(x => x.text && !new RegExp(`^\\s*\\n${Links.IX_SRC}[ \\t]*(?:\\n|$)`).test(v.slice(x.e))), nth = mine.indexOf(id); if (nth >= 0 && H.length === mine.length) return H[nth].s;      // the same place in the order: whatever marks the heading has
+    const E = heads.find(x => x[1] === id); if (E) return E[0];
     const same = heads.filter(x => x[1] === base), n = +/-(\d+)$/.exec(id)?.[1]; return same.length ? same[Math.min(same.length, n || 1) - 1][0] : -1;
   }
   async function goTo(id) {      // to a figure, a table or a section, in the text that is being written; also in another tab
     const I = ixNow(), k = I.at.get(id); linkTipOff(); if (k == null) return toast('That place is not in the document any more.', 'info');
     const T = D.R.tabs || [], t = hasTabs(D.R) ? T[k >= 0 ? k : T.length - 1] : null; if (t && t.key !== curTab().key) { selectTab(t.key, {focus: false}); await new Promise(r => setTimeout(r, 120)); }
-    const ta = $('#dx-text', D.host); if (!ta?.rich) return; const p = Math.max(0, srcOf(ta.value, id)), x = ta.things().find(y => y.cap && y.cap[0] <= p && p <= y.cap[1]);
-    const box = () => { const c = ta.spot(p), e = ta.value.indexOf('\n', p), z = ta.spot(e < 0 ? ta.value.length : e), W = ta.getBoundingClientRect(), r = x && ta.thingRect(x); return {left: W.left, right: W.right, top: Math.min(c.top, r ? r.top : c.top), bottom: Math.max(z.bottom, r ? r.bottom : c.bottom)}; };
-    ta.setSelectionRange(p, p); ta.focus({preventScroll: true}); const sc = scroller(), go = () => { sc.scrollTop += box().top - scTop(sc) - ($('#dx-stick', D.host)?.offsetHeight || 0) - 40; }; go();
-    requestAnimationFrame(() => { go(); const b = box(), wr = $('.dx-richwrap', D.host); if (!wr) return; const w = wr.getBoundingClientRect(), f = document.createElement('div'); f.className = 'dx-goto'; f.style.cssText = `left:${b.left - w.left - 8}px;top:${b.top - w.top - 4}px;width:${b.right - b.left + 16}px;height:${b.bottom - b.top + 8}px`; wr.appendChild(f); setTimeout(() => f.remove(), 1700); });
+    const en = I.toc.find(y => y.id === id), ta = $('#dx-text', D.host); if (!ta?.rich) return; let p = srcOf(ta.value, id, I.toc.filter(y => !y.tab && !y.auto && I.at.get(y.id) === k).map(y => y.id)), under = false;
+    if (p < 0 && en && (en.auto || en.tab)) { p = en.auto ? ta.value.search(REFS_G) : 0; if (p < 0) { p = ta.value.length; under = true; } }      // the bibliography: in its place, or under the text
+    if (p < 0) return toast('That heading is not in the text any more.', 'info'); const x = ta.things().find(y => y.cap && y.cap[0] <= p && p <= y.cap[1]);
+    const box = () => { if (under) { const r = $('#dx-edrefs', D.host)?.getBoundingClientRect(); if (r) return r; } const c = ta.spot(p), e = ta.value.indexOf('\n', p), z = ta.spot(e < 0 ? ta.value.length : e), W = ta.getBoundingClientRect(), r = x && ta.thingRect(x); return {left: W.left, right: W.right, top: Math.min(c.top, r ? r.top : c.top), bottom: Math.max(z.bottom, r ? r.bottom : c.bottom)}; };
+    ta.setSelectionRange(p, p); ta.focus({preventScroll: true}); let n = 0; const sc = scroller(), go = () => { sc.scrollTop += box().top - scTop(sc) - ($('#dx-stick', D.host)?.offsetHeight || 0) - 40; }; go();
+    // the height of what was not on screen yet is known only when it is drawn: again until it stays where it is
+    const show = () => { const y = sc.scrollTop, t = box().top; go(); if (n++ < 12 && (Math.abs(sc.scrollTop - y) > 1 || Math.abs(box().top - t) > 1)) return requestAnimationFrame(show); const b = box(), wr = $('.dx-richwrap', D.host); if (!wr) return; const w = wr.getBoundingClientRect(), f = document.createElement('div'); f.className = 'dx-goto'; f.style.cssText = `left:${b.left - w.left - 8}px;top:${b.top - w.top - 4}px;width:${b.right - b.left + 16}px;height:${b.bottom - b.top + 8}px`; wr.appendChild(f); setTimeout(() => f.remove(), 1700); };
+    requestAnimationFrame(show);
   }
   // a click on a link while writing says where it goes; with Ctrl or ⌘, or in a document that can only be read, it goes there
   function linkTipOff() { $('.dx-lktip')?.remove(); }
