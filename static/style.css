@@ -3415,3 +3415,14 @@ button.dx-dot, .dx-stick .dx-hlpop > button.dx-dot, .dx-selsub button.dx-dot { b
 .dx-mvg.tab { width: auto; padding: 6px 12px; border-radius: 8px; background: var(--accent, #2f6fd6); color: #fff; font: 600 13px/1.4 var(--dx-ui, Inter, system-ui, sans-serif); }
 /* the names of the groups in a menu */
 .dx-tools .dx-tmpop:not(.tm-list) > .tm-h { padding: 8px 10px 3px; font-size: 11.5px; line-height: 1.3; color: var(--muted); } .dx-tools .dx-tmpop:not(.tm-list) > .tm-h:first-child { padding-top: 5px; } .dx-tools .dx-tmpop:not(.tm-list) > * + .tm-h { margin-top: 4px; border-top: 1px solid var(--border-soft); }
+
+/* ===== 5.8 Preview: no side panel, its space is for the pages. It is only hidden: the library keeps its place behind it, and everything is back with Edit ===== */
+.dx.m-preview .dx-main > .dx-side, .dx.m-preview #dx-libbtn { display: none; }
+.docs-host .dx.m-preview .dx-main { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1001px) {
+  .docs-host:not(.split) .dx.m-preview .dx-main { grid-template-columns: minmax(0, 1fr); }
+  .docs-host .dx.m-preview.ol-side .dx-main, .docs-host:not(.split) .dx.m-preview.ol-side .dx-main { grid-template-columns: var(--dx-ol-w) minmax(0, 1fr); }
+  .dx.m-preview .dx-page:has(> .dx-sheetwrap) { padding-left: 28px; padding-right: 28px; }
+}
+.docs-host.split:has(.dx.m-preview) { display: block; position: relative; } .docs-host.split:has(.dx.m-preview) > #dx-grip { display: none; }
+.docs-host.split:has(.dx.m-preview) > #dx-lib { position: absolute; left: -9999px; width: 620px; visibility: hidden; }

@@ -207,7 +207,7 @@ const Help = (() => {
       <h4>Three ways to look at it</h4>
       <p>The switch at the bottom right of the text:</p>
       <ul><li><b>Edit</b>: write.</li><li><b>Suggest</b>: your changes wait for a yes, as in Google Docs (see ${to('together', 'Write together')}).</li>
-        <li><b>Preview</b> (${keys(cmd, isMac() ? '⌥' : 'Alt', 'P')}): the finished pages, as in the PDF. ${kbd('Esc')} goes back.</li></ul>
+        <li><b>Preview</b> (${keys(cmd, isMac() ? '⌥' : 'Alt', 'P')}): the finished pages, as in the PDF, over the whole width: the panel on the right comes back with Edit. ${kbd('Esc')} goes back.</li></ul>
       <h4>Find your way</h4>
       <ul><li><b>Outline</b>, first button of the toolbar: the headings on the left. Click one to go there.</li>
         <li><b>Find and replace</b>, the lens or ${keys(cmd, 'F')}: ${kbd('Enter')} next, ${keys('Shift', 'Enter')} previous, <b>Aa</b> for capital letters. Replace (${isMac() ? keys('⌘', 'Shift', 'H') : keys('Ctrl', 'H')}) changes one at a time or all those in the tab.</li>

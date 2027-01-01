@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.8 – 2027-01-01
+- **More space in Preview**: the panel on the right (*Comments*, *Cite*, *Library*…) is hidden there, and the pages have the whole width, with the outline beside them if it is open. The panel comes back as it was with *Back to editing*, also the wide one with the library.
+- The pages keep their size at 100%. With more room, a larger zoom fits without cutting them at the sides.
+
 ## 5.7 – 2027-01-01
 - **Insert is now three menus**, by what you want to do:
   - **Insert**, what goes in the text: pictures, figures with panels, collages, diagrams, tables, formulas, links, footnotes, in groups with a name.

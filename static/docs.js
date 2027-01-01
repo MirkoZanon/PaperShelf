@@ -1191,7 +1191,7 @@ const Docs = (() => {
   let olT = 0; const outlineSoon = () => { clearTimeout(olT); olT = setTimeout(() => { if (D.host && D.R && document.contains(D.host)) paintOutline(); }, 120); };
   function placeOutline() {      // beside the text when it leaves enough room for writing, otherwise over it
     const main = $('.dx-main', D.host), dx = $('.dx', D.host); if (!main || !dx || !D.R) return;
-    D.olSide = !D.split && window.innerWidth > 1000 && main.clientWidth >= 1020;
+    D.olSide = (!D.split || D.mode === 'preview') && window.innerWidth > 1000 && main.clientWidth >= 1020;
     const on = olShown(), was = dx.className, btn = $('#dx-olbtn', D.host), nav = $('#dx-ol', D.host);
     dx.classList.toggle('ol-side', on && D.olSide); dx.classList.toggle('ol-over', on && !D.olSide); nav.hidden = !on;
     btn.classList.toggle('on', on); btn.setAttribute('aria-expanded', on); btn.hidden = !!D.view;
@@ -4944,7 +4944,7 @@ ${Links.CSS}`;
       const b = ev.target.closest('button'); if (!b) return; if (b.matches('.ck-close')) return off(); if (b.dataset.all != null) { all = !all; return paint2(); }
       if (b.dataset.x) { const h = ckHid(), k = L[+b.dataset.x].key; h.has(k) ? h.delete(k) : h.add(k); try { localStorage.setItem(ckKey(), JSON.stringify([...h])); } catch (err) { /* ignore */ } return paint2(); }
       if (b.dataset.renum != null) { renumberAll(); return look(); }
-      const x = L[+b.dataset.i]; if (!x) return; $$('.ck-r.on', e).forEach(r => r.classList.remove('on')); b.parentNode.classList.add('on'); if (x.side === 'refs') return openCiteTab(); if (x.side) { D.side = x.side; return paintSide(); } goPlace(x.f, x.t);
+      const x = L[+b.dataset.i]; if (!x) return; $$('.ck-r.on', e).forEach(r => r.classList.remove('on')); b.parentNode.classList.add('on'); if (x.side) { const go = () => { if (x.side === 'refs') return openCiteTab(); D.side = x.side; paintSide(); }; return D.mode === 'preview' ? togglePreview().then(go) : go(); } goPlace(x.f, x.t);
     };
     e.onkeydown = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); off(); } };
     look(); T = setInterval(look, 1200); $('.ck-close', e)?.focus({preventScroll: true});
