@@ -471,7 +471,7 @@ def _num(t: str) -> str:
 
 _ALIGN = re.compile(r"^((?:#{1,6}[ \t]+|[ \t]*(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)?)[ \t]*(?:\{list:\w+\}[ \t]*(?:\{(?:left|center|right|justify)\}[ \t]*)?|\{(?:left|center|right|justify)\}[ \t]*)", re.M)      # the layout marks (docexport.py)
 _WIDTH = re.compile(r"(?<=\))\{\d{1,3}%[^{}\n]{0,60}\}")
-_BREAK = re.compile(r"^<!-- (?:page break|/?landscape) -->[ \t]*$", re.M)
+_BREAK = re.compile(r"^<!-- (?:page break|page numbers: [1iI](?: from \d{1,5})?|/?landscape) -->[ \t]*$", re.M)
 
 
 _BOXLN = re.compile(r"^<!-- (?:box: [\w ]+|/box) -->[ \t]*(?:\n|$)", re.M)          # the lines around a box (docexport.py)

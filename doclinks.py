@@ -335,41 +335,52 @@ def markdown(text: str, title: bool = True, links: bool = True) -> str:
 _CSP = "default-src 'none'; img-src data: http://127.0.0.1:* http://localhost:*; style-src 'unsafe-inline'; font-src data:"
 
 
+def page_no(n: int, fmt: str = "1") -> str:
+    """A page number, as it is written: 4, iv or IV."""
+    if fmt not in ("i", "I") or n < 1:
+        return str(n)
+    out = ""
+    for v, t in ((1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")):
+        out += t * (n // v)
+        n %= v
+    return out.upper() if fmt == "I" else out
+
+
 def pdfs(files: list) -> list:
-    """The PDFs of some pages of docs.js, with their headings as bookmarks. files: [(html, runs)]; runs: for each part of the file where the page numbers begin again, which numbering
-    it belongs to (the same one in two files: the numbers go on from one to the other). The numbers that a page carries are the ones it had measured: if this browser breaks the
+    """The PDFs of some pages of docs.js, with their headings as bookmarks. files: [(html, runs)]; runs: for each part of the file with its own page numbers, (which numbering
+    it belongs to (the same one in two files: the numbers go on from one to the other), how they are written (1, i, I), the number before the first one of that numbering, the id of its first page when it isn't dxg1, dxg2…). The numbers that a page carries are the ones it had measured: if this browser breaks the
     pages elsewhere, they are corrected and the PDF is made again."""
     import cv
     csp = lambda h: h.replace('<meta charset="utf-8">', f'<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="{_CSP}">', 1)
     make = lambda h: cv.pdf_bytes(h, ("--generate-pdf-document-outline",))
     docs = [csp(h) for h, _r in files]
     raws = [make(h) for h in docs]
-    spots = re.compile(r'(<span class="n" data-p="([^"]*)">)(\d+)(?=</span>)')
+    spots = re.compile(r'(<span class="n" data-p="([^"]*)">)([\divxlcdmIVXLCDM]+)(?=</span>)')
     mark = re.compile(r"/\*([ft])(\d+)\*/(.*?)/\*-\*/")          # how many pages come before a part in its numbering, and the total
     if not any(spots.search(h) or mark.search(h) for h in docs):
         return [_turned(x, h) for x, h in zip(raws, docs)]
     done, total = [], {}
     for raw, (_h, runs) in zip(raws, files):
         at, n = _dest_pages(raw), cv.pdf_pages(raw)
-        starts = [1] + [at.get(f"dxg{k}") for k in range(1, len(runs))]
+        starts = [1] + [at.get(runs[k][3] or f"dxg{k}") for k in range(1, len(runs))]
         if not n or None in starts:          # they can't be read: every number stays as it was measured
             return [_turned(x, h) for x, h in zip(raws, docs)]
         part = []
-        for k, r in enumerate(runs):
-            part.append((starts[k], total.get(r, 0), r))
-            total[r] = total.get(r, 0) + (starts[k + 1] if k + 1 < len(runs) else n + 1) - starts[k]
+        for k, (r, fmt, base, _at) in enumerate(runs):
+            part.append((starts[k], total.get(r, base), r, fmt))
+            total[r] = total.get(r, base) + (starts[k + 1] if k + 1 < len(runs) else n + 1) - starts[k]
         done.append((at, part))
     for i, (h, (at, part)) in enumerate(zip(docs, done)):
         def label(m):
             p = at.get("dxl-" + m.group(2).replace("&amp;", "&"))
             if not p:
                 return m.group(0)
-            start, before, _r = [x for x in part if x[0] <= p][-1]
-            return m.group(1) + str(p - start + 1 + before)
+            start, before, _r, fmt = [x for x in part if x[0] <= p][-1]
+            return m.group(1) + page_no(p - start + 1 + before, fmt)
 
         def count(m):
-            _s, before, r = part[int(m.group(2))]
-            return f"/*{m.group(1)}{m.group(2)}*/" + (str(before) if m.group(1) == "f" else f'" / {total[r]}"') + "/*-*/"
+            _s, before, r, fmt = part[int(m.group(2))]
+            return f"/*{m.group(1)}{m.group(2)}*/" + (str(before) if m.group(1) == "f" else f'" / {page_no(total[r], fmt)}"') + "/*-*/"
         fixed = mark.sub(count, spots.sub(label, h))
         if fixed != h:
             raws[i] = make(fixed)
