@@ -2,6 +2,9 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.5.1 – 2027-01-01
+- Fix: lists with letters (a. b. c., A. B. C.) or Roman numerals (i. ii. iii., I. II. III.) showed 1. 2. 3. in the page view of *Preview* and in PDF.
+
 ## 5.5 – 2027-01-01
 - **Page numbers from here**: *Insert ▸ Page numbers from here…* begins a new page with other numbers, wherever you want in a document or in a tab. They can begin from 1 again, from another number, or go on from the page before.
 - **Roman page numbers**: written as i, ii, iii or I, II, III. For an introduction in Roman numbers and then 1, 2, 3: put the cursor where the main text begins and tick *The pages before this point as i, ii, iii*.
