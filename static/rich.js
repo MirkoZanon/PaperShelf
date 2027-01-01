@@ -88,7 +88,7 @@ const Rich = (() => {
       for (let c = r.cells.length - 1; c > 0; c--) if ((r.head && r.cells[c].raw === '') || Notes.isLeft(r.cells[c].raw)) { if (r.cells[c].raw) add({f: r.cells[c].f, t: r.cells[c].e, k: 'bar'}); const y = r.cells[c]; r.cells[c - 1].span += y.span; r.cells[c - 1].to = y.to; r.cells.splice(c, 1); }      // "Monday||": one cell over two columns
     }
     rows.forEach((r, k) => { for (const c of r.cells) if (Notes.isUp(c.raw)) { add({f: c.f, t: c.e, k: 'bar'}); const u = rows[k - 1]?.cells.find(y => y.col === c.col && y.span === c.span); if (u) { c.up = true; u.down = true; } } });
-    { const G = rows.map(r => r.B.slice(0, -1).map((b, k) => L[r.n].slice(b - r.f + 1, r.B[k + 1] - r.f))), S = Notes.tblSums(G, rows.filter(r => r.head).length); if (S !== G) rows.forEach((r, k) => { for (const c of r.cells) if (Notes.FORM.test(c.raw)) { const m = Notes.FORM.exec(c.raw), f = c.from + (c.col ? 1 : r.B[0] - c.from + 1) + m.index; add({f, t: f + m[0].length, k: 'atom', w: 'sum', v: S[k][c.col].trim(), form: m[1]}); c.val = S[k][c.col]; } }); }
+    { const G = rows.map(r => r.B.slice(0, -1).map((b, k) => L[r.n].slice(b - r.f + 1, r.B[k + 1] - r.f))), S = Notes.tblSums(G, rows.filter(r => r.head).length); if (S !== G) rows.forEach((r, k) => { for (const c of r.cells) if (Notes.FORM.test(c.raw)) { const m = Notes.FORM.exec(c.raw), f = c.from + (c.col ? 1 : r.B[0] - c.from + 1) + m.index; add({f, t: f + m[0].length, k: 'atom', w: 'sum', v: S[k][c.col].slice(G[k][c.col].indexOf(m[0]), S[k][c.col].length - G[k][c.col].length + G[k][c.col].indexOf(m[0]) + m[0].length), form: m[1]}); c.val = S[k][c.col]; } }); }
     al.forEach((a, k) => { if (a !== 'dec') return; const C = rows.filter(r => !r.head).map(r => r.cells.find(c => c.col === k && c.span === 1 && !c.up)).filter(Boolean); Notes.tblPads(C.map(c => (c.val ?? c.raw).replace(/\*\*|\{[^{}]*\}|<[^>]*>/g, ''))).forEach((p, j) => { C[j].pad = p; }); });
     T.t = end; T.n = n - i; const cols = Math.max(...rows.map(r => r.cells.reduce((a, x) => a + x.span, 0)), 1), w = new Array(cols).fill(5);
     for (const r of rows) for (const x of r.cells) if (x.span === 1) w[x.col] = Math.max(w[x.col], Math.min(46, ...[Math.max(...(x.val ?? x.raw).trim().split('<br>').map(y => y.length))]) + 3);
@@ -223,7 +223,7 @@ const Rich = (() => {
       });
       if (k.w === 'br') return new Item('br', () => document.createElement('br'));
       if (k.w === 'refs') return new Item('refs', view => { const e = el('div', 'dx-r-refs', ''); opts.refs?.(e); if (window.ResizeObserver) new ResizeObserver(() => view.requestMeasure()).observe(e); return e; }, true);      // the bibliography: docs.js fills it
-      if (k.w === 'sum') return new Item('sum' + k.v, () => { const e = el('span', 'dx-r-sum', k.v); e.title = k.form === 'sum' ? 'The sum of the numbers above' : k.form.endsWith('%') ? `${k.form} of the numbers above` : 'The sum of the numbers on the left'; return e; });
+      if (k.w === 'sum') return new Item('sum' + k.v + (k.sty || []).map(p => p.s + (p.c || '')).join('|'), () => { let e = el('span', 'dx-r-sum', k.v);  e.title = k.form === 'sum' ? 'The sum of the numbers above' : k.form.endsWith('%') ? `${k.form} of the numbers above` : 'The sum of the numbers on the left'; for (const p of (k.sty || []).slice().reverse()) { const y = styleMark(p).spec, o = el('span', y.class || y.attributes?.class || ''); if (y.attributes?.style) o.style.cssText = y.attributes.style; o.appendChild(e); e = o; } return e; });
       if (k.w === 'ix') return new Item('ix' + k.ix + k.n + '|' + k.off, view => { const e = el('div', 'dx-r-refs dx-r-ix', ''); e.dataset.ix = k.ix; e.dataset.n = k.n; e.dataset.off = k.off; opts.refs?.(e); if (window.ResizeObserver) new ResizeObserver(() => view.requestMeasure()).observe(e); return e; }, true);      // the contents, the lists of figures and tables: docs.js too
       if (k.w === 'bx') return new Item('bx', () => el('span', 'dx-r-bxe', ''));
       if (k.w === 'ld0' || k.w === 'ld1') return new Item(k.w, () => el('span', 'dx-r-pb', k.w === 'ld0' ? 'Landscape page' : 'End of the landscape page'));
@@ -244,6 +244,7 @@ const Rich = (() => {
       for (const k of S.toks) {
         if (k.k === 'open' && k.p.close.f > k.t) all.push(styleMark(k.p).range(k.t, k.p.close.f));
         k.shown = (k.w === 'cite' || k.w === 'math' || k.url) && openAt(k, sel); if (k.shown) { all.push(Decoration.mark({class: 'dx-r-raw'}).range(k.f, k.t)); continue; }
+        if (k.w === 'sum') k.sty = S.toks.filter(x => x.k === 'open' && x.t <= k.f && x.p.close.f >= k.t).map(x => x.p);      // a widget is not inside the styles around it: it takes them
         const r = (k.w ? Decoration.replace({widget: widget(k, cites)}) : HIDE).range(k.f, k.t); all.push(r); hid.push(r); const sk = k.w === 'cite' && cites.get(k.f)?.skip; if (sk) { const h = HIDE.range(k.t, sk); all.push(h); hid.push(h); }
       }
       const things = S.tables.length || S.toks.some(k => k.w === 'img') ? thingsOf(S, text) : [], capt = new Set(); let auto = [];
@@ -394,7 +395,7 @@ const Rich = (() => {
       if (t === f) { const p = snap(state, f, 0); return p === f && !a ? adjustText(state, f, t, ins, ev) : adjustText(state, p, p, cellText(ins), ev); }
       // the frame of a table stays: only what is written in the cells goes
       const parts = []; let q = f;
-      for (const T of cut) { if (q < T.f) parts.push([q, T.f - 1 >= q && !(T.f - 1 === q && !state.doc.lineAt(q).length) ? T.f - 1 : T.f]); for (const c of T.rows.flatMap(r => r.cells)) { const x = Math.max(c.f, f), y = Math.min(c.t, t); if (y > x) parts.push([x, y]); } q = T.t + 1; }
+      for (const T of cut) { if (q < T.f) parts.push([q, T.f - 1 >= q && !(T.f - 1 === q && !state.doc.lineAt(q).length) ? T.f - 1 : T.f]); for (const c of T.rows.flatMap(r => r.cells)) { const x = Math.max(c.f, f), y = Math.min(c.t, t); if (y > x && !c.up) parts.push([x, y]); } q = T.t + 1; }
       if (q <= t) { const nx = state.doc.lineAt(Math.min(q, state.doc.length)); if (t > q) parts.push([q, t]); else if (!nx.length && cut[cut.length - 1].t === f) parts.push([f, t]); }
       const ch = []; let caret = null; for (const [i, [x, y]] of parts.filter(z => z[1] > z[0]).entries()) { const c = cellAt(state, x), r = adjustText(state, x, y, i ? '' : c?.ok ? cellText(ins) : ins, 'cut'); ch.push(...r.ch); if (!i) caret = r.caret; }
       return ch.length ? {ch, caret} : {ch, caret: null, go: f === t - 1 || !ins ? snap(state, /forward/.test(ev) ? t : f, /forward/.test(ev) ? 1 : -1) : null};
@@ -529,7 +530,7 @@ const Rich = (() => {
       const p = X.c.f + (dir < 0 ? (s.lastIndexOf('<br>', h - 4) < 0 || h < 4 ? 0 : s.lastIndexOf('<br>', h - 4) + 4) : (s.indexOf('<br>', h) < 0 ? s.length : s.indexOf('<br>', h)));
       v.dispatch({selection: {anchor: ext ? S.anchor : p, head: p}, scrollIntoView: true, userEvent: 'select'}); return true;
     };
-    const keys = [...[['Home', -1], ['End', 1], ['Cmd-ArrowLeft', -1], ['Cmd-ArrowRight', 1]].map(([key, d]) => ({[key[0] === 'C' ? 'mac' : 'key']: key, run: edge(d), shift: edge(d, true)})), {key: 'ArrowDown', run: vert(1)}, {key: 'ArrowUp', run: vert(-1)}, {key: 'Tab', run: tab(1), shift: tab(-1)}, {key: 'ArrowRight', run: side(1), shift: side(1, true)}, {key: 'ArrowLeft', run: side(-1), shift: side(-1, true)},
+    const keys = [...[['Home', -1], ['End', 1], ['Cmd-ArrowLeft', -1], ['Cmd-ArrowRight', 1]].map(([key, d]) => ({[key[0] === 'C' ? 'mac' : 'key']: key, run: edge(d), shift: edge(d, true)})), {key: 'Mod-a', run: v => !ta.wholeTable() && cellAt(v.state, v.state.selection.main.from)?.T === cellAt(v.state, v.state.selection.main.to)?.T && ta.selectTable()}, {key: 'ArrowDown', run: vert(1)}, {key: 'ArrowUp', run: vert(-1)}, {key: 'Tab', run: tab(1), shift: tab(-1)}, {key: 'ArrowRight', run: side(1), shift: side(1, true)}, {key: 'ArrowLeft', run: side(-1), shift: side(-1, true)},
       ...['Mod-', 'Alt-', 'Ctrl-'].flatMap(m => [{key: m + 'Backspace', run: past(-1)}, {key: m + 'Delete', run: past(1)}])];
 
     const wholeBoxes = s => { const L = s.split('\n'), ok = new Set(Notes.boxLines(L).flatMap(x => [x.a, x.b])); return L.filter((l, i) => ok.has(i) || !(Notes.BOX_O.test(l) || Notes.BOX_C.test(l))).join('\n'); };      // an edge copied without the other one stays behind
@@ -646,8 +647,19 @@ const Rich = (() => {
       const k = T.find(x => x.k === 'open' && x.p.s === st && x.t <= p && (fwd ? p < x.p.close.f : p <= x.p.close.f)); return k ? k.p.c : '';
     };
     /* ---- rows and columns: only the lines and the bars that change, so what the others are writing in the other cells stays */
+    const alDash = (T, col, k, raw) => { const w = Math.max(3, raw.trim().replace(/:/g, '').length); return T.cw ? Notes.tblDash(T.cw[col], k) : k === 'dec' ? '   ' + '-'.repeat(w) + ':' : k === 'center' ? ':' + '-'.repeat(w) + ':' : k === 'right' ? '-'.repeat(w) + ':' : '-'.repeat(w); };
     ta.cell = p => { const X = cellAt(view.state, p); return X && {al: X.T.al[X.c.col] || 'left', merged: X.c.span > 1 || !!X.c.up || !!X.c.down, sized: !!X.T.cw || X.T.rows.some(r => r.h), from: X.c.f, to: X.c.t}; };
+    // all the cells of a table: f, where it begins (or the one with the cursor)
+    ta.selectTable = f => {
+      const T = f == null ? tableOf(view.state, view.state.selection.main.head) : info(view.state).tables.find(t => t.f === f); if (!T) return false; const R = T.rows[T.rows.length - 1].cells;
+      ta.setSelectionRange(T.rows[0].cells[0].f, R[R.length - 1].t); return true;
+    };
+    ta.wholeTable = () => {      // the table, when all its text is selected (the hidden marks at the two ends may stay out)
+      const {from, to, empty} = view.state.selection.main, {tables, toks, text} = info(view.state), T = !empty && tables.find(t => from >= t.f && to <= t.t); if (!T) return null; const R = T.rows[T.rows.length - 1].cells, a = T.rows[0].cells[0].f, b = R[R.length - 1].t;
+      const none = (x, y) => { for (let p = x; p < y; p++) { const k = toks.find(q => q.p && !q.shown && q.f <= p && p < q.t); if (k) p = k.t - 1; else if (text[p].trim()) return false; } return true; }; return none(a, from) && none(to, b) ? T : null;
+    };
     ta.tableOp = op => {
+      { const W = /^al-/.test(op) && ta.wholeTable(); if (W) { const s = ta.value.slice(W.sep.f, W.sep.t), B = bars(s), k = op.slice(3); ta.user(B.slice(0, -1).map((b, i) => { const c = s.slice(b + 1, B[i + 1]); return {at: W.sep.f + b + 1, del: c.length, ins: alDash(W, i, k, c)}; }).filter((x, i) => x.ins !== s.slice(B[i] + 1, B[i + 1]))); return ''; } }
       const X = cellAt(view.state, view.state.selection.main.head); if (!X) return 'Put the cursor inside a table first.';
       const {T, r, c, ri} = X, text = ta.value, n = T.cols, col = c.col + (op === 'addcol' ? c.span - 1 : 0), L = [...T.rows, T.sep, ...T.mids].map(l => ({f: l.f, s: text.slice(l.f, l.t), head: l.head, sep: !l.cells})).map(l => ({...l, B: bars(l.s)})), raw = (l, k) => l.B[k + 1] == null ? null : l.s.slice(l.B[k] + 1, l.B[k + 1]);
       const below = T.rows[ri + 1], upAt = k => { const y = below?.cells.find(q => q.col === k); return !!y?.up; };
@@ -673,7 +685,7 @@ const Rich = (() => {
       if (op === 'auto') { ta.user([...sepEdits(T, null), ...T.rows.flatMap(y => rowEdits(y, 0))].sort((a, b) => a.at - b.at)); return ''; }
       if (op === 'addcol') { const cw = T.cw && Notes.tblAdd(T.cw, col), al = T.al.slice(); al.splice(col + 1, 0, 'left'); ta.user(L.flatMap(l => T.cw && l.f === T.sep.f ? [{at: l.f, del: l.s.length, ins: '|' + Array.from({length: n + 1}, (_, k) => dashes(cw, k, al[k]) + '|').join('') + Notes.tblAside(T.side)}] : ({at: l.f + (l.B[col + 1] ?? l.B[l.B.length - 1]) + 1, del: 0, ins: l.sep ? '---|' : l.head && raw(l, col + 1) === '' ? '|' : Notes.isLeft(raw(l, col + 1) || '') ? ' {<} |' : '   |'})).sort((a, b) => a.at - b.at)); const y = cellAt(view.state, view.state.selection.main.head), z = y && y.T.rows[y.ri].cells.find(q => q.col > y.c.col); if (z) ta.setSelectionRange(z.f, z.f); return ''; }
       if (op === 'delcol') { if (n <= 1) return 'A table needs at least one column.'; ta.user(L.filter(l => l.B[col + 1] != null).map(l => { const k = (l.head && raw(l, col + 1) === '') || (Notes.isLeft(raw(l, col + 1) || '') && !Notes.isLeft(raw(l, col))) ? col + 1 : col; return {at: l.f + l.B[k], del: l.B[k + 1] - l.B[k], ins: ''}; }).sort((a, b) => a.at - b.at)); const Y = cellAt(view.state, view.state.selection.main.head); if (Y) ta.setSelectionRange(Math.min(Y.c.e, Math.max(Y.c.f, view.state.selection.main.head))); return ''; }
-      if (/^al-/.test(op)) { const l = L.find(y => y.sep && y.f === T.sep.f); if (l.B[col + 1] == null) return ''; const w = Math.max(3, raw(l, col).trim().replace(/:/g, '').length), k = op.slice(3); ta.user([{at: l.f + l.B[col] + 1, del: l.B[col + 1] - l.B[col] - 1, ins: T.cw ? Notes.tblDash(T.cw[col], k) : k === 'dec' ? '   ' + '-'.repeat(w) + ':' : k === 'center' ? ':' + '-'.repeat(w) + ':' : k === 'right' ? '-'.repeat(w) + ':' : '-'.repeat(w)}]); return ''; }
+      if (/^al-/.test(op)) { const l = L.find(y => y.sep && y.f === T.sep.f); if (l.B[col + 1] == null) return ''; ta.user([{at: l.f + l.B[col] + 1, del: l.B[col + 1] - l.B[col] - 1, ins: alDash(T, col, op.slice(3), raw(l, col))}]); return ''; }
       return '';
     };
     /* ---- sizes: the border between two columns, the one on the right of the table and the ones under the rows can be dragged. A double click on
