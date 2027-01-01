@@ -207,12 +207,12 @@ const Help = (() => {
       <h4>Three ways to look at it</h4>
       <p>The switch at the bottom right of the text:</p>
       <ul><li><b>Edit</b>: write.</li><li><b>Suggest</b>: your changes wait for a yes, as in Google Docs (see ${to('together', 'Write together')}).</li>
-        <li><b>Preview</b> (${keys(cmd, isMac() ? '⌥' : 'Alt', 'P')}): the finished pages, as in the PDF. ${kbd('Esc')} goes back.</li></ul>
+        <li><b>Preview</b> (${keys(cmd, isMac() ? '⌥' : 'Alt', 'P')}): the finished pages, as in the PDF, over the whole width: the panel on the right comes back with Edit. ${kbd('Esc')} goes back.</li></ul>
       <h4>Find your way</h4>
       <ul><li><b>Outline</b>, first button of the toolbar: the headings on the left. Click one to go there.</li>
         <li><b>Find and replace</b>, the lens or ${keys(cmd, 'F')}: ${kbd('Enter')} next, ${keys('Shift', 'Enter')} previous, <b>Aa</b> for capital letters. Replace (${isMac() ? keys('⌘', 'Shift', 'H') : keys('Ctrl', 'H')}) changes one at a time or all those in the tab.</li>
         <li><b>Export ▸ Check before sending</b> lists what is easy to miss: figures never mentioned, missing captions, abbreviations never explained, words left to write, open comments. Click a line to go there.</li>
-        <li><b>Tabs</b>: <b>Insert ▸ New tab</b> adds a page to the same document, for a section or a person. Drag a tab to move it, double-click to rename it.</li>
+        <li><b>Tabs</b>: <b>Pages ▸ New tab</b> adds a page to the same document, for a section or a person. Drag a tab to move it, double-click to rename it.</li>
         <li><b>Zoom</b> (<b>− 100% +</b>) changes only your screen, not the document.</li>
         <li><b>Undo</b> (${keys(cmd, 'Z')}) takes back your own changes, never those of the others.</li>
         <li><b>History</b>, in the panel on the right: save a version with a name, or go back to an earlier one.</li>
@@ -235,11 +235,11 @@ const Help = (() => {
         <li><b>Lists</b>: bullets, numbers, letters or a checklist. ${kbd('Tab')} and ${keys('Shift', 'Tab')} change the level, ${keys('Shift', 'Enter')} is a new line in the same item.</li>
         <li><b>Paste</b> from Word, the web or Excel keeps headings, bold, links, lists and tables.</li></ul>
       <h4>Page</h4>
-      <ul><li><b>Align</b> a paragraph or a table column with the alignment menu. <b>Insert ▸ Page break</b> starts a new page.</li>
-        <li><b>Something wide</b>: click in a table or a figure and choose <b>Insert ▸ Landscape page</b>. It goes on a page on its side, the rest stays upright. The same command turns it back.</li>
+      <ul><li><b>Align</b> a paragraph or a table column with the alignment menu. <b>Pages ▸ Page break</b> starts a new page.</li>
+        <li><b>Something wide</b>: click in a table or a figure and choose <b>Pages ▸ Landscape page</b>. It goes on a page on its side, the rest stays upright. The same command turns it back.</li>
         <li><b>Layout</b> is for the whole document, and for everybody in it: justified text, first-line indent, headings, tables, font, size, line spacing, spaces, margins, paper.</li>
         <li><b>Page numbers and line numbers</b>: on and off at the top of <b>Preview</b>, with more choices in <b>Layout</b>.</li>
-        <li><b>Other page numbers from a point on</b>: put the cursor there and choose <b>Insert ▸ Page numbers from here…</b>. A new page begins, with numbers as 1, 2, 3 or i, ii, iii, from 1 or from the number you want. For an introduction in Roman numbers, do it where the main text begins and tick <b>The pages before this point as i, ii, iii</b>. Click the line in the text to change or remove it.</li>
+        <li><b>Other page numbers from a point on</b>: put the cursor there and choose <b>Pages ▸ Page numbers from here…</b>. A new page begins, with numbers as 1, 2, 3 or i, ii, iii, from 1 or from the number you want. For an introduction in Roman numbers, do it where the main text begins and tick <b>The pages before this point as i, ii, iii</b>. Click the line in the text to change or remove it.</li>
         <li><b>Two cursors at the side of Preview</b>: the one at the edge counts all the pages (<b>9 / 20</b>), the other has the numbers written on them (<b>i, ii, 1, 2</b>). Click a number to go to that page. The second one is there only when the two are different.</li>
         <li><b>Length</b>: words and pages are next to the title. Click them for the details.</li></ul>
       ${more('Good to know', `<ul><li>${kbd('Tab')} indents the text. To reach the buttons with the keyboard: ${kbd('Esc')}, then ${kbd('Tab')}.</li>
@@ -261,11 +261,11 @@ const Help = (() => {
         <li><b>In a table</b>: <b>Merge →</b> and <b>Merge ↓</b> make one cell of two; <b>1.0</b> lines up a column on the decimal point; <b>Σ</b> writes the total of the numbers above, always up to date (for a row: <b>Table ▸ Total of the row</b>); <b>+ Note</b> adds a small note under it.</li>
         <li><b>Tables for a proposal</b>: <b>Insert ▸ Tables for a proposal…</b> gives work packages, deliverables, milestones, risks, person-months, a budget with its totals and a time plan, ready to fill in. In a cell, <code>{=25%}</code> is 25% of the numbers above.</li>
         <li><b>Captions</b>: PaperShelf proposes one, already numbered, when you add a table or a picture. You can also type it: a line that begins like <code>Figure 1. Its title</code>.</li>
-        <li><b>Numbers</b> of figures and tables follow the order of the text by themselves, also where you cite them. If they were already out of order: <b>Insert ▸ Renumber figures and tables</b>. <b>Layout</b> turns this off.</li>
+        <li><b>Numbers</b> of figures and tables follow the order of the text by themselves, also where you cite them. If they were already out of order: <b>Contents ▸ Renumber figures and tables</b>. <b>Layout</b> turns this off.</li>
         <li><b>Links that make themselves</b>: write <b>Fig. 1</b>, <b>Table 2</b> or <b>Section 2.1</b> and a click goes there, also in PDF and Word. ${keys(cmd, 'click')} follows a link while you write.</li>
         <li><b>Any other link</b>: select some words → <b>Insert ▸ Link…</b> → a figure, a table, a section, a web address or a DOI.</li>
-        <li><b>Contents</b>, <b>list of figures</b>, <b>list of tables</b>: in <b>Insert</b>. They stay up to date, with page numbers. With tabs, tick in their box which tabs to include.</li>
-        <li><b>List of abbreviations</b>: in <b>Insert</b>. It collects what you explain in the text, like <i>event-related potentials (ERPs)</i>.</li>
+        <li><b>Contents</b>, <b>list of figures</b>, <b>list of tables</b>: in the <b>Contents</b> menu. They stay up to date, with page numbers. With tabs, tick in their box which tabs to include.</li>
+        <li><b>List of abbreviations</b>: in <b>Contents</b>. It collects what you explain in the text, like <i>event-related potentials (ERPs)</i>.</li>
         <li><b>How they look</b>: <b>Layout</b> has the style of captions, tables and links, and the space around figures.</li></ul>
 ${more('Header cells over two columns', '<b>Merge →</b> works in the header too. With <b>View ▸ Formatting marks</b> on, a second line <code>|---|---|</code> under a row makes that a header row too.')}`},
 
@@ -280,7 +280,7 @@ ${more('Header cells over two columns', '<b>Merge →</b> works in the header to
       <ul><li><b>Click it</b>: Cite lists its papers, each with a pencil (correct its details) and a bin (take it out).</li>
         <li><b>Double-click</b> to write in it, for example a page.</li></ul>
       <h4>The bibliography</h4>
-      <ul><li>It <b>writes itself</b> at the end, and always matches the citations. <b>Insert ▸ Bibliography here</b> puts it where the cursor is.</li>
+      <ul><li>It <b>writes itself</b> at the end, and always matches the citations. <b>Contents ▸ Bibliography here</b> puts it where the cursor is.</li>
         <li><b>References</b>, in the toolbar: the style, or the journal you write for, and what is missing in the references (the number says how many need a look).</li>
         <li>To correct a reference click <b>Edit in library</b> next to it: the text of the list can't be changed by hand.</li></ul>
       ${more('In a shared document', 'With single people, you cite any paper of your library: they see its reference, never the PDF. In a document of a group the paper also joins the papers of the group, and PaperShelf asks you first.')}
