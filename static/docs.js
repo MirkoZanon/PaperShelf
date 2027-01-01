@@ -1538,9 +1538,9 @@ const Docs = (() => {
       const none = hasTabs(D.R) && D.R.tabs.every(t => off.includes(t.name)) ? 'No tab is selected.' : k === 'contents' ? 'The headings of the document will be here (Heading 1, Heading 2… in the toolbar).' : `Nothing yet: write a caption for each ${what[0]}, in a line ${what[1]}, that begins like “${what[2]}”.`;
       if (k === 'list of abbreviations') { const h = `<div class="dx-erh">${own[i] ? '' : `<h2>${Links.IX_NAME[k]}</h2>`}<span class="muted small">${ic('lock')}Written from the text</span></div>${I.abbr.map(x => `<div class="dx-abr"><b>${esc(x.abbr)}</b><span>${esc(x.long)}</span></div>`).join('') || '<span class="muted small">Nothing yet: explain an abbreviation the first time, like “event-related potentials (ERPs)”.</span>'}`; e.classList.add('dx-prev'); if (e._h !== h) { e.innerHTML = h; e._h = h; } return; }
       const h = `<div class="dx-erh">${own[i] ? '' : `<h2>${Links.IX_NAME[k]}</h2>`}<span class="muted small">${ic('lock')}Written from the ${k === 'contents' ? 'headings' : 'captions'}</span>${W && k === 'contents' ? `<label class="small">Levels <select class="input" data-dx-ixn="${i}">${[1, 2, 3, 4].map(x => `<option ${x === n ? 'selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}</div>`
-        + (T.length ? `<div class="dx-ixtabs" role="group" aria-label="Tabs in this list"><span>Tabs</span>${T.map((t, j) => `<label><input type="checkbox" data-dx-ixt="${i}" data-i="${j}" ${off.includes(t.name) ? '' : 'checked'}> ${esc(tabLabel(t))}</label>`).join('')}</div>` : '')
+        + (T.length ? `<div class="dx-ixtabs" role="group" aria-label="Tabs in this list"><span>Tabs</span>${T.map((t, j) => `<label><input type="checkbox" data-dx-ixt="${i}" data-i="${j}" ${off.includes(t.name) ? '' : 'checked'}> ${esc(tabLabel(t))}</label>`).join('')}${k === 'contents' && (off.includes(Links.NO_NAMES) || I.toc.some(x => x.tab)) ? `<label class="nm" title="The names of the tabs as entries of the list. Without them it has only the headings written in the text"><input type="checkbox" data-dx-ixh="${i}" ${off.includes(Links.NO_NAMES) ? '' : 'checked'}> Show tab names</label>` : ''}</div>` : '')
         + (X.length ? X.map(x => `<div class="dx-ixr l${x.lvl || 0}" data-go="${esc(x.id)}" title="Go there"><span class="t">${x.label ? `<b>${esc(x.label)}.</b> ` : ''}${esc(x.text)}</span><i class="d"></i><span class="n">${N[x.id] || ''}</span></div>`).join('') : `<span class="muted small">${none}</span>`);
-      e.classList.add('dx-prev'); if (e._h !== h) { const f = document.activeElement, at = e.contains(f) && f.dataset.dxIxt ? f.dataset.i : null; e.innerHTML = h; e._h = h; if (at != null) $(`[data-dx-ixt][data-i="${at}"]`, e)?.focus({preventScroll: true}); }
+      e.classList.add('dx-prev'); if (e._h !== h) { const f = document.activeElement, at = e.contains(f) && f.dataset.dxIxt ? f.dataset.i : null, hd = e.contains(f) && f.dataset.dxIxh != null; e.innerHTML = h; e._h = h; if (at != null) $(`[data-dx-ixt][data-i="${at}"]`, e)?.focus({preventScroll: true}); else if (hd) $('[data-dx-ixh]', e)?.focus({preventScroll: true}); }
     });
     // the page numbers: counted a moment after the last change
     clearTimeout(ixT); const id = D.id; ixT = setTimeout(async () => {
@@ -1551,9 +1551,10 @@ const Docs = (() => {
   const ixLine = (k, n, off) => `<!-- ${k}${n && +n !== 3 ? ' ' + n : ''}${Links.offText(off)} -->`;
   // the levels and the tabs of a list, from its box in the text
   function ixChange(el) {
-    const ta = $('#dx-text', D.host), tabs = el.dataset.dxIxt, m = ta && D.can && [...ta.value.matchAll(IX_G)][+(tabs ?? el.dataset.dxIxn)]; if (!m) return;
-    let off = Links.offTabs(m[3]); if (tabs != null) { const T = D.R.tabs, name = T[+el.dataset.i]?.name; if (name == null) return; off = off.filter(x => x !== name && T.some(t => t.name === x)); if (!el.checked) off.push(name); }
-    put(ta, [{at: m.index, del: m[0].length, ins: ixLine(m[1], tabs != null ? m[2] : el.value, off)}], null); refListSoon(0);
+    const ta = $('#dx-text', D.host), tabs = el.dataset.dxIxt, hd = el.dataset.dxIxh, m = ta && D.can && [...ta.value.matchAll(IX_G)][+(tabs ?? hd ?? el.dataset.dxIxn)]; if (!m) return;
+    let off = Links.offTabs(m[3]); if (tabs != null) { const T = D.R.tabs, name = T[+el.dataset.i]?.name; if (name == null) return; off = off.filter(x => x !== name && (x === Links.NO_NAMES || T.some(t => t.name === x))); if (!el.checked) off.push(name); }
+    if (hd != null) { off = off.filter(x => x !== Links.NO_NAMES); if (!el.checked) off.push(Links.NO_NAMES); }
+    put(ta, [{at: m.index, del: m[0].length, ins: ixLine(m[1], tabs != null || hd != null ? m[2] : el.value, off)}], null); refListSoon(0);
   }
   // a tab has a new name, or is gone (name null): the lists that leave it out follow. -> the changes in the whole text
   function ixRenamed(from, name) {
@@ -5446,7 +5447,7 @@ ${Links.CSS}`;
         try { await api(`${base()}/${q(D.id)}`, {method: 'PUT', body: {title: e.target.value}}); D.R.title = e.target.value.trim() || 'Untitled document'; } catch (err) { toast(err.message, 'error'); }
       }
     });
-    host.addEventListener('change', e => { if (e.target.dataset?.dxIxn || e.target.dataset?.dxIxt) ixChange(e.target); });
+    host.addEventListener('change', e => { if (['dxIxn', 'dxIxt', 'dxIxh'].some(k => e.target.dataset?.[k] != null)) ixChange(e.target); });
     host.addEventListener('keydown', onKey);
     tabDrag(host);
     host.addEventListener('click', async e => {

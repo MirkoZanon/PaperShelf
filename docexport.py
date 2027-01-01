@@ -554,14 +554,15 @@ def tabs_text(text: str, only=None, heads: bool = False, breaks: bool = False, r
     out, again = "", False
     for k, (name, body) in zip(pick, _place_refs([parts[k] for k in pick])):
         again = again or k in restart          # an empty tab is left out: the next one begins again in its place
-        body = body.strip("\n")
+        body, head = body.strip("\n"), ""
         if heads and name and not same_title(name, next((l for l in body.split("\n") if l.strip() and not PN_RE.match(l)), "")):          # not over the same title
             top, rest = body.split("\n", 1) if "\n" in body else (body, "")
+            head = doclinks.TAB_HEAD
             body = f"{top}\n\n# {name}\n\n{rest.lstrip()}" if PN_RE.match(top) else f"# {name}\n\n{body}"
         if body.strip():
             sep = NEW_NUMBERS if again else PAGE_BREAK if breaks else ""
             if named:
-                body = f"{doclinks.IN_TAB}{name}{doclinks.IN_TAB}\n\n{body}"
+                body = f"{doclinks.IN_TAB}{head}{name}{doclinks.IN_TAB}\n\n{body}"
             out += (f"\n\n{sep}\n\n" if sep else "\n\n") + body if out else body
             again = False
     if named and out:
@@ -1461,7 +1462,7 @@ def _index(ix: dict, m, own: bool, pages: dict | None) -> list:
     run = lambda t, b=False: _leaf(t, {"b": ""} if b else {})
     mark = lambda t: f'<w:r><w:fldChar w:fldCharType="{t}"/></w:r>'
     out = [] if own else [f'<w:p><w:pPr><w:pStyle w:val="IndexTitle"/><w:keepNext/></w:pPr>{run(doclinks.IX_NAME[m.group(1)])}</w:p>']
-    first, field = ix["top"], toc and not m.group(3)          # with some tabs left out it is a list of links: Word would put all the headings again
+    first, field = ix["top"], toc and (not m.group(3) or (doclinks.unquote(m.group(3)).strip() == doclinks.NO_NAMES and not ix["heads"]))          # with some tabs left out it is a list of links: Word would put all the headings again
     no_num = "" if pages is not None else " \\n"          # not inside the f-string: Python 3.10 and 3.11 don't take a backslash there
     for k, (x, lvl, label, text) in enumerate(E):
         num = "" if pages is None else "<w:r><w:tab/></w:r>" + _fld(f"PAGEREF {_W['marks'][x]} \\h", run(str(pages.get(x) or "")))

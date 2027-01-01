@@ -2,7 +2,7 @@
    figures and tables. Nothing is numbered or kept by hand: everything is read from the formatted text (the HTML of notes.js) each time.
    A caption is a paragraph that begins with "Figure 1.", "Table S2 –", "Supplementary Fig. 3:"… or that is next to its picture or table.
    The marks in the text: [words](#fig-2) is a link to a place of the document; a line with only <!-- contents -->, <!-- list of figures --> or
-   <!-- list of tables --> is that list (a number after "contents", from 1 to 4: how many levels; "without: Methods | Notes": the tabs that are left out). The same rules are in doclinks.py, for Word and Markdown. */
+   <!-- list of tables --> is that list (a number after "contents", from 1 to 4: how many levels; "without: Methods | Notes": the tabs that are left out; "%2atab names" among them: the names of the tabs, when they are written as headings). The same rules are in doclinks.py, for Word and Markdown. */
 'use strict';
 const Links = (() => {
   const ID = 'dxl-';      // in the page an id has this before it, so it is never one of the app
@@ -34,9 +34,10 @@ const Links = (() => {
   // the names of the tabs left out of a list, as they are in its mark ('': the first tab, when it has no name)
   const offTabs = s => s ? s.split('|').map(x => { try { return decodeURIComponent(x.trim()).trim(); } catch (e) { return x.trim(); } }) : [];
   const offText = names => names.length ? ' without: ' + names.map(n => n ? n.replace(/[^\p{L}\p{N} _.\-]/gu, c => /[!'()*]/.test(c) ? '%' + c.charCodeAt(0).toString(16) : encodeURIComponent(c)) : '%20').join(' | ') : '';
+  const NO_NAMES = '*tab names';      // among the tabs left out: the names of the tabs themselves, only the headings written in the text stay
   // the entries of a list: n: how many levels (contents), off: the tabs left out. The first level is that of the headings that are in it
   function list(I, k, n, off) {
-    const out = new Set(offTabs(off)), L = (k === 'contents' ? I.toc : k === 'list of figures' ? I.fig : I.tab).filter(x => !out.size || !out.has(I.tabs[I.at.get(x.id)])); if (k !== 'contents') return L;
+    const out = new Set(offTabs(off)), L = (k === 'contents' ? I.toc : k === 'list of figures' ? I.fig : I.tab).filter(x => !out.size || (!out.has(I.tabs[I.at.get(x.id)]) && !(x.tab && out.has(NO_NAMES)))); if (k !== 'contents') return L;
     const lo = Math.min(...L.map(x => x.lvl)); return L.map(x => ({...x, lvl: x.lvl - lo})).filter(x => x.lvl < (+n || 3));
   }
   const cut = (t, n = 180) => t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + '…' : t;
@@ -170,7 +171,7 @@ const Links = (() => {
         } else if (!H) continue;
       }
       if (!H && !T) continue; const t = cut(clean(wordsOf(e)).replace(/\s+/g, ' ').trim()); if (!t || ixHead.has(e)) continue;
-      const id = e.id ? e.id.slice(ID.length) : give(e, 'sec-' + slug(cut(clean(wordsOf(e, true)).replace(/\s+/g, ' ').trim()))), lvl = T ? 0 : e.tagName === 'H2' ? 9 : Math.max(1, +e.tagName[1] - 2); I.toc.push({id, lvl, text: t}); heads.push(e);
+      const id = e.id ? e.id.slice(ID.length) : give(e, 'sec-' + slug(cut(clean(wordsOf(e, true)).replace(/\s+/g, ' ').trim()))), lvl = T ? 0 : e.tagName === 'H2' ? 9 : Math.max(1, +e.tagName[1] - 2); I.toc.push({id, lvl, text: t, ...(T ? {tab: true} : {})}); heads.push(e);
       const n = /^(\d{1,2}(?:\.\d{1,2})*)[.)]?\s/.exec(t); if (n && !secNum.has(n[1])) secNum.set(n[1], id);
       const nm = t.replace(/^[\d.]+\s+/, '').toLowerCase(); if (!secName.has(nm)) secName.set(nm, id);
     }
@@ -248,5 +249,5 @@ const Links = (() => {
 .dx-prev a.dx-ixe{color:inherit} .dx-ixe{display:flex;align-items:baseline;margin:.28em 0;text-indent:0;text-align:left;break-inside:avoid} .dx-ixe .t{flex:0 1 auto;min-width:0} .dx-ixe .t b{font-weight:bold} .dx-ixe .d{flex:1 1 1.5em;min-width:1.5em;margin:0 .4em;border-bottom:1.5px dotted #999} .dx-ixe .n{flex:none;min-width:1.7em;text-align:right}
 .dx-ixe.l1{padding-left:1.4em} .dx-ixe.l2{padding-left:2.8em} .dx-ixe.l3{padding-left:4.2em} .dx-ixe.l4{padding-left:5.6em}`;
   if (typeof document !== 'undefined') { const st = document.createElement('style'); st.textContent = CAP_CSS; document.head.appendChild(st); }      // for Preview without pages
-  return {ID, IX_SRC, IX_NAME, offTabs, offText, list, capOf, captions, mentions, NOTED, abbrIn, named, typing, apply, fill, urls, CSS, slug};
+  return {ID, IX_SRC, IX_NAME, NO_NAMES, offTabs, offText, list, capOf, captions, mentions, NOTED, abbrIn, named, typing, apply, fill, urls, CSS, slug};
 })();
