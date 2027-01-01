@@ -1690,7 +1690,7 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                 body[j] = re.sub(r"^<w:p>(<w:pPr>)?", lambda m: "<w:p><w:pPr><w:keepNext/>" + ("" if m.group(1) else "</w:pPr>"), body[j], count=1)
             del body[min(at, j) + 1:max(at, j)]
         at_side()
-        gap = round({"no": 10, "l": 30, "xl": 45}.get(lay.get("gap"), 19) * hs)          # the space before and after them, as in Preview (links.js: --dx-fg), given to the paragraph next to them (a table has none of its own)
+        gap = round({"no": 4 if G else 10, "l": 30, "xl": 45}.get(lay.get("gap"), 9.5 if G else 19) * hs)          # the space before and after them, as in Preview (links.js: --dx-fg), given to the paragraph next to them (a table has none of its own)
 
         def widen(k, side, has=0):          # has: the space that is already there
             if 0 <= k < len(body) and body[k] == "<w:p/>":
@@ -1712,11 +1712,10 @@ def docx_bytes(md: str, title: str = "", images: dict | None = None, word: dict 
                 m = re.search(r"<w:(?:ind|contextualSpacing|jc|rPr)\b", ppr)
                 ppr = ppr[:m.start()] + tag + ppr[m.start():] if m else ppr + tag
             body[k] = f"<w:p><w:pPr>{ppr}</w:pPr>{rest}"
-        if not G:
-            capt = lambda k: 0 <= k < len(body) and '<w:pStyle w:val="Caption"' in body[k][:60]
-            for j in [k for k in range(len(body)) if shown(k)]:
-                widen(j - 2 if capt(j - 1) and "<w:keepNext/>" in body[j - 1][:80] else j - 1, "after")
-                widen(j + 2 if capt(j + 1) and "<w:keepNext/>" not in body[j + 1][:80] else j + 1, "before", 60 if capt(j + 1) and "<w:keepNext/>" not in body[j + 1][:80] else hs * 13 if body[j].startswith("<w:tbl>") else par)          # after a table comes an empty line
+        capt = lambda k: 0 <= k < len(body) and '<w:pStyle w:val="Caption"' in body[k][:60]
+        for j in [k for k in range(len(body)) if shown(k)]:
+            widen(j - 2 if capt(j - 1) and "<w:keepNext/>" in body[j - 1][:80] else j - 1, "after")
+            widen(j + 2 if capt(j + 1) and "<w:keepNext/>" not in body[j + 1][:80] else j + 1, "before", 60 if capt(j + 1) and "<w:keepNext/>" not in body[j + 1][:80] else hs * 13 if body[j].startswith("<w:tbl>") else par)          # after a table comes an empty line
     if title:
         body.append(f'<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{_runs(title)}</w:p>')
     drawn = {}          # the pictures among the words: their number -> the run that shows them. In the text there is a mark until the end

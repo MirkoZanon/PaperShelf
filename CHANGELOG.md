@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.15 – 2027-01-01
+- **Fixed: tables and captions attached to the text** in Preview, PDF and Word. When a caption was written right under a line of text, without an empty line between them, it was shown as part of that paragraph. Now it is always a caption of its own, with the space around it, as in Edit. The same for pictures and for captions below.
+- **Documents in a funder's format** now have a little space around tables and pictures too (about one line), and **Layout ▸ Figure/table gap** works there as well. With *None added* there is only the space between two paragraphs, if you are close to the limit of pages.
+
 ## 5.14 – 2027-01-01
 - **Size and width of the contents and of the other lists**: the box of each list (contents, figures, tables, abbreviations) has two new choices. **Text** makes its text smaller or larger, **Width** lets it take only a part of the page, and then **Position** puts it at the left, in the centre or at the right. Each list has its own, and Edit, Preview, PDF and Word follow.
 

@@ -222,12 +222,24 @@ const Notes = (() => {
   // layout marks of the documents: {center} (left, right, justify) at the start of a paragraph, heading, list item or quote; <!-- page break -->
   const ALIGN = /^\s*\{(left|center|right|justify)\}(?: (?![ \t]))?/;
   const alOf = t => { const m = ALIGN.exec(t); return m ? [` class="al-${m[1]}"`, t.slice(m[0].length)] : ['', t]; };
+  /* A caption next to its picture or table, and a picture alone on its line, are paragraphs of their own also when there is no empty line between them and the text: as in Edit.
+     -> [the lines that begin one, the lines that end one] */
+  function ownLines(L) {
+    const a = new Set(), b = new Set(), T = L.map(l => l.replace(/[\ue040-\ue05f]/g, '').replace(/^\s*\{(?:left|center|right|justify)\}[ \t]*/, '')), sep = l => l != null && l.includes('|') && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(l), tab = new Set();
+    for (let i = 0; i + 1 < T.length; i++) if (T[i].includes('|') && sep(T[i + 1])) while (i < T.length && T[i].trim() && T[i].includes('|')) tab.add(i++);
+    const pic = T.map((l, i) => !tab.has(i) && /^\s*(?:!\[[^\]\n]*\]\(img:[0-9a-f]{16}\)(?:\{[^{}\n]*\})?\s*)+$/.test(l)), flt = l => /\{[^{}\n]*\b(?:left|right)\b[^{}\n]*\}\s*$/.test(l); if (!tab.size && !pic.includes(true)) return [a, b];
+    const near = (i, d) => { do i += d; while (i >= 0 && i < T.length && !T[i].trim()); return i; }, at = i => tab.has(i) || pic[i], cap = new Set();
+    T.forEach((l, i) => { if (!l.trim() || at(i) || /^#/.test(l) || !/\d/.test(l) || !(at(near(i, 1)) || at(near(i, -1))) || !Links.capOf(l, true)) return; cap.add(i); a.add(i); b.add(i); });
+    pic.forEach((x, i) => { if (!x) return; const was = i > 0 && !!T[i - 1].trim() && !pic[i - 1], is = i + 1 < T.length && !!T[i + 1].trim() && !pic[i + 1], f = flt(T[i]); if (was && (!f || cap.has(i - 1))) a.add(i); if (is && (!f || cap.has(i + 1))) b.add(i); });
+    return [a, b];
+  }
   // spaces: the documents show the spaces as they were typed: the empty lines after the first one, the indentation, the levels of a list
   function md(src, {spaces = false, mathml = false} = {}) {
     if (mathml) { const was = mathOut; mathOut = Maths.mathml; try { return md(src, {spaces}); } finally { mathOut = was; } }
     const src0 = String(src || '').replace(/\r\n/g, '\n'), boxes = new Map(src0.includes('<!-- box: ') ? boxLines(src0.split('\n')).flatMap(b => [[b.a, `<div class="dx-box ${boxCls(b.spec)}">`], [b.b, '</div>']]) : []);
     for (const [a, b] of landLines(src0.split('\n'))) { boxes.set(a, '<div class="dx-land">'); boxes.set(b, '</div>'); }
     const lines = src0.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split('\n');
+    const [ownA, ownB] = spaces ? ownLines(src0.split('\n')) : [new Set(), new Set()];
     const cont = spaces ? contLines(src0.split('\n')) : [];
     const out = []; let para = [], pAl = '', list = null, quote = [], inCode = false, code = [], empty = 0;
     const line = t => { const n = spaces ? /^\s*/.exec(t)[0].length : 0; return (n ? `<span class="dx-ind">${t.slice(0, n)}</span>` : '') + inline(t.slice(n)); };
@@ -306,7 +318,9 @@ const Notes = (() => {
       }
       fList(); const [al, pt] = alOf(ln);
       if (al) { fPara(); pAl = al; if (!pt.trim()) continue; }      // a mark starts a paragraph; alone on its line it aligns the lines below
+      if (ownA.has(i)) { const was = pAl; fPara(); pAl = was; }
       para.push(pt);
+      if (ownB.has(i)) { const was = pAl; fPara(); pAl = was; }
     }
     if (inCode) out.push('<pre><code>' + code.join('\n') + '</code></pre>');
     fPara(); fList(); fQuote();

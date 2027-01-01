@@ -165,7 +165,7 @@ def index(lines: list, groups: list | None = None, title: bool = True, tabs: lis
                 out["other"].append((give(i, k), f"Equation {tag}", ""))
             continue
         h = re.match(r"^(#{1,6})\s+(.*)$", l)
-        starts = h or i == 0 or blank(i - 1) or (i - 1) in table or picture(i - 1) or re.match(r"^#{1,6}\s", lines[i - 1]) or _AL.match(l) or lines[i - 1] in ("\x0c", "\x0c\x0c")
+        starts = h or i == 0 or blank(i - 1) or (i - 1) in table or picture(i - 1) or re.match(r"^#{1,6}\s", lines[i - 1]) or _AL.match(l) or lines[i - 1] in ("\x0c", "\x0c\x0c") or any(x is not None and (x in table or picture(x)) for x in (near(i, -1), near(i, 1)))
         if not starts or (not h and re.match(r"^\s*(?:[-*+]|\d+[.)])\s|^<!--", l)):
             continue
         im = None if h else re.match(rf"^\s*(?:{_AL.pattern[1:]})?{_IMG.pattern}", l)
