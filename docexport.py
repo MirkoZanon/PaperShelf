@@ -557,7 +557,7 @@ def tabs_text(text: str, only=None, heads: bool = False, breaks: bool = False, r
         body, head = body.strip("\n"), ""
         if heads and name and not same_title(name, next((l for l in body.split("\n") if l.strip() and not PN_RE.match(l)), "")):          # not over the same title
             top, rest = body.split("\n", 1) if "\n" in body else (body, "")
-            head = doclinks.TAB_HEAD
+            head = doclinks.REFS_HEAD if _refs_title(name) else doclinks.TAB_HEAD
             body = f"{top}\n\n# {name}\n\n{rest.lstrip()}" if PN_RE.match(top) else f"# {name}\n\n{body}"
         if body.strip():
             sep = NEW_NUMBERS if again else PAGE_BREAK if breaks else ""
@@ -623,7 +623,13 @@ def markdown(title: str, text: str, items: dict, by: str = "", date: str = "", i
             lines[-1] += "\u2065E\u2065"
         last = next((x for x in reversed(body.split("\n")) if x.strip() and not x.startswith(doclinks.IN_TAB)), "")
         lv = [len(m) for m in re.findall(r"^(#{1,6})\s", body, re.M)]          # a title as the main ones
-        L += ([] if _refs_title(last) or (place and re.match(r"#{1,6}\s", last)) else ["#" * min(lv or [2]) + " References", ""]) + lines + [""]          # under a title of the writer's own, no other title
+        own = _refs_title(last) or bool(place and re.match(r"#{1,6}\s", last))
+        T, RH, TH = doclinks.IN_TAB, doclinks.IN_TAB + doclinks.REFS_HEAD, doclinks.IN_TAB + doclinks.TAB_HEAD          # which name of a tab is the title of the bibliography (doclinks.py)
+        if own:
+            L[-2] = re.sub(rf"{TH}([^{T}\n]*{T}\n\s*(?:<!--[^\n]*-->\s*)?# [^\n]*\s*)\Z", lambda m: RH + m.group(1), L[-2])
+        else:
+            L[-2] = L[-2].replace(RH, TH)
+        L += ([] if own else ["#" * min(lv or [2]) + " References", ""]) + lines + [""]          # under a title of the writer's own, no other title
     if place and after.strip():
         L += [after.strip("\n"), ""]
     if word is None:

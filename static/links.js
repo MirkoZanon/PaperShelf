@@ -34,11 +34,12 @@ const Links = (() => {
   // the names of the tabs left out of a list, as they are in its mark ('': the first tab, when it has no name)
   const offTabs = s => s ? s.split('|').map(x => { try { return decodeURIComponent(x.trim()).trim(); } catch (e) { return x.trim(); } }) : [];
   const offText = names => names.length ? ' without: ' + names.map(n => n ? n.replace(/[^\p{L}\p{N} _.\-]/gu, c => /[!'()*]/.test(c) ? '%' + c.charCodeAt(0).toString(16) : encodeURIComponent(c)) : '%20').join(' | ') : '';
-  const NO_NAMES = '*tab names';      // among the tabs left out: the names of the tabs themselves, only the headings written in the text stay
+  const REFS = /^(?:(?:list of |cited )?references?(?: list| cited)?|bibliograph(?:y|ies)|works cited|cited (?:works|literature)|literature(?: cited)?|riferimenti(?: bibliografici)?|bibliografia|referenze)$/;      // the titles of a bibliography
+  const NO_NAMES = '*tab names';      // among the tabs left out: the names of the tabs themselves, only the headings written in the text stay (and the name that is the title of the bibliography: x.refs)
   // the entries of a list: n: how many levels (contents), off: the tabs left out. The first level is that of the headings that are in it
   function list(I, k, n, off) {
-    const out = new Set(offTabs(off)), L = (k === 'contents' ? I.toc : k === 'list of figures' ? I.fig : I.tab).filter(x => !out.size || (!out.has(I.tabs[I.at.get(x.id)]) && !(x.tab && out.has(NO_NAMES)))); if (k !== 'contents') return L;
-    const lo = Math.min(...L.map(x => x.lvl)); return L.map(x => ({...x, lvl: x.lvl - lo})).filter(x => x.lvl < (+n || 3));
+    const out = new Set(offTabs(off)), L = (k === 'contents' ? I.toc : k === 'list of figures' ? I.fig : I.tab).filter(x => !out.size || (!out.has(I.tabs[I.at.get(x.id)]) && !(x.tab && !x.refs && out.has(NO_NAMES)))); if (k !== 'contents') return L;
+    const bare = out.has(NO_NAMES), own = L.filter(x => !(bare && x.tab)), lo = Math.min(...(own.length ? own : L).map(x => x.lvl)); return L.map(x => ({...x, lvl: Math.max(0, x.lvl - lo)})).filter(x => x.lvl < (+n || 3));
   }
   const cut = (t, n = 180) => t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + '…' : t;
   const strip = s => s.replace(/\ue010\d+\ue011/g, '').replace(/[\ue010-\ue012]/g, ''), clean = strip;
@@ -154,6 +155,8 @@ const Links = (() => {
     art.querySelectorAll('.dx-refs > li').forEach(li => { if (li.dataset.ref) give(li, 'ref-' + li.dataset.ref); });
     const title = art.firstElementChild?.matches('h1') ? art.firstElementChild : null;
     const ixs = [...art.querySelectorAll('.dx-ix')], ixHead = new Set(ixs.map(x => near(x, 'previousElementSibling')).filter(e => e && e !== title && (/^H[1-6]$/.test(e.tagName) || e.matches('.dx-tabh'))));
+    // the name of a tab that is the title of the bibliography, or of the references written there by hand
+    const isRefs = (e, t) => !!near(e, 'nextElementSibling')?.matches('.dx-refs') || (REFS.test(t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^\d+(?: \d+)* (?=\D)/, '')) && !e.parentElement.querySelector('.dx-refs'));
     // headings and captions, in the order of the text
     const seen = new Set(), heads = [];
     for (const e of art.querySelectorAll('h1, h2, h3, h4, h5, h6, p, .dx-tabh')) {
@@ -171,7 +174,7 @@ const Links = (() => {
         } else if (!H) continue;
       }
       if (!H && !T) continue; const t = cut(clean(wordsOf(e)).replace(/\s+/g, ' ').trim()); if (!t || ixHead.has(e)) continue;
-      const id = e.id ? e.id.slice(ID.length) : give(e, 'sec-' + slug(cut(clean(wordsOf(e, true)).replace(/\s+/g, ' ').trim()))), lvl = T ? 0 : e.tagName === 'H2' ? 9 : Math.max(1, +e.tagName[1] - 2); I.toc.push({id, lvl, text: t, ...(T ? {tab: true} : {})}); heads.push(e);
+      const id = e.id ? e.id.slice(ID.length) : give(e, 'sec-' + slug(cut(clean(wordsOf(e, true)).replace(/\s+/g, ' ').trim()))), lvl = T ? 0 : e.tagName === 'H2' ? 9 : Math.max(1, +e.tagName[1] - 2); I.toc.push({id, lvl, text: t, ...(T ? {tab: true, refs: isRefs(e, t)} : {})}); heads.push(e);
       const n = /^(\d{1,2}(?:\.\d{1,2})*)[.)]?\s/.exec(t); if (n && !secNum.has(n[1])) secNum.set(n[1], id);
       const nm = t.replace(/^[\d.]+\s+/, '').toLowerCase(); if (!secName.has(nm)) secName.set(nm, id);
     }
@@ -249,5 +252,5 @@ const Links = (() => {
 .dx-prev a.dx-ixe{color:inherit} .dx-ixe{display:flex;align-items:baseline;margin:.28em 0;text-indent:0;text-align:left;break-inside:avoid} .dx-ixe .t{flex:0 1 auto;min-width:0} .dx-ixe .t b{font-weight:bold} .dx-ixe .d{flex:1 1 1.5em;min-width:1.5em;margin:0 .4em;border-bottom:1.5px dotted #999} .dx-ixe .n{flex:none;min-width:1.7em;text-align:right}
 .dx-ixe.l1{padding-left:1.4em} .dx-ixe.l2{padding-left:2.8em} .dx-ixe.l3{padding-left:4.2em} .dx-ixe.l4{padding-left:5.6em}`;
   if (typeof document !== 'undefined') { const st = document.createElement('style'); st.textContent = CAP_CSS; document.head.appendChild(st); }      // for Preview without pages
-  return {ID, IX_SRC, IX_NAME, NO_NAMES, offTabs, offText, list, capOf, captions, mentions, NOTED, abbrIn, named, typing, apply, fill, urls, CSS, slug};
+  return {ID, IX_SRC, IX_NAME, NO_NAMES, REFS, offTabs, offText, list, capOf, captions, mentions, NOTED, abbrIn, named, typing, apply, fill, urls, CSS, slug};
 })();

@@ -1436,7 +1436,7 @@ const Docs = (() => {
   // the formatted text: the tab on screen, or (all) every tab one after the other. Citations are numbered over the whole document.
   // The links and the lists (contents, figures, tables) are made on the whole document (links.js), also when only one tab is shown.
   // a title is never written twice (the same rules are in docexport.py): the name of a tab over the same title, "References" under a title of the writer's own
-  const REFS_WORDS = /^(?:(?:list of |cited )?references?(?: list| cited)?|bibliograph(?:y|ies)|works cited|cited (?:works|literature)|literature(?: cited)?|riferimenti(?: bibliografici)?|bibliografia|referenze)$/;
+  const REFS_WORDS = Links.REFS;
   const titleKey = t => String(t || '').replace(/\ue044[^\ue045]*\ue045|\{[^{}\n]*\}|<[^<>\n]*>|[\ue040-\ue05f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^\d+(?: \d+)* (?=\D)/, '');
   const refsTitle = t => REFS_WORDS.test(titleKey(t)), sameTitle = (a, b) => !!titleKey(a) && (titleKey(a) === titleKey(b) || (refsTitle(a) && refsTitle(b)));
   const firstLine = t => t.split('\n').find(l => l.trim() && !Notes.PN_RE.test(l)) || '', noPn = t => t.split('\n').filter(l => !Notes.PN_RE.test(l)).join('\n');
@@ -1457,13 +1457,13 @@ const Docs = (() => {
     const src = multi ? autoRefs(only ? tabsOnly(TX, only) : TX) : rev ? TX : B.text;
     const res = resolveWith(oneRefs(src), citer(true)), tabH = (p, k) => (one ? tabHeads() : heads) && (p.name || (only ? only[k] : k)) && !sameTitle(p.name, firstLine(p.body)) ? `<div class="dx-tabh">${esc(p.name || 'Main')}</div>` : '';
     const body = multi ? splitTabsText(res.text).map((p, k) => `<section class="dx-tabpart" data-tab="${esc(p.name)}">${tabH(p, k)}${mdHtml(p.body)}</section>`).join('') : mdHtml(res.text);
-    const box = document.createElement('template'); box.innerHTML = prevWrap(title, body, res.used, true, src, sheet, multi && !one && heads);
+    const box = document.createElement('template'); box.innerHTML = prevWrap(title, body, res.used, true, src, sheet, multi && (one ? tabHeads() : heads));
     const art = box.content.firstElementChild, back = rev ? reviewDom(art, rev) : null, fns = footnotes(art), I = Links.apply(art, {auto: R.lay?.lnk !== 'off'}); if (back) back(); if (!only && !rev) D.linkIx = I;
     if (R.lay?.lnk === 'plain') art.classList.add('lnk-plain');
     if (fns) { fns.remove(); art.querySelectorAll('.dx-fnr > a').forEach(a => { a.textContent = a.parentNode.dataset.n; }); }
     if (one) {      // on pages, a later tab begins its page as in the PDF: without the title
       let k = 0; for (const c of [...art.children]) {
-        if (c.matches('.dx-tabpart')) { if (k++ === i) { const h = c.firstElementChild, x = h?.nextElementSibling; if (h?.matches('.dx-tabh')) { h.remove(); if (x?.matches('.dx-ix') && !x.querySelector('.dx-ixh')) x.insertAdjacentHTML('afterbegin', `<div class="dx-ixh">${Links.IX_NAME[x.dataset.ix]}</div>`); } c.replaceWith(...c.childNodes); } else c.remove(); }
+        if (c.matches('.dx-tabpart')) { if (k++ === i) { const h = c.firstElementChild, x = h?.nextElementSibling; if (h?.matches('.dx-tabh')) { h.remove(); if (x?.matches('.dx-refs')) { const t = document.createElement('h2'); t.id = h.id; t.textContent = 'References'; x.before(t); } if (x?.matches('.dx-ix') && !x.querySelector('.dx-ixh')) x.insertAdjacentHTML('afterbegin', `<div class="dx-ixh">${Links.IX_NAME[x.dataset.ix]}</div>`); } c.replaceWith(...c.childNodes); } else c.remove(); }
         else if (k ? !lastTab() : sheet && i) c.remove();
       }
     }

@@ -2,6 +2,10 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.12 – 2027-01-01
+- **Fixed: References missing from the contents** when *Show tab names* is off and the title of the bibliography is the name of its tab. It is now listed like the main headings, with its link and page number, in Edit, Preview, PDF and Word. A title of your own over the bibliography is listed once, as before.
+- In the Preview of a single tab, References is no longer listed twice, once without its page number.
+
 ## 5.11 – 2027-01-01
 - **Contents without the names of the tabs**: when the names of the tabs are written as headings, the box of the contents has a new check mark, **Show tab names**. Take it away and the list has only the headings written in the text, in Edit, Preview, PDF, Word and Markdown. The names stay over each tab in the document.
 

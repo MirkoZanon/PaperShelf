@@ -14,11 +14,13 @@ from urllib.parse import unquote
 IX_RE = re.compile(r"^<!-- (contents|list of figures|list of tables|list of abbreviations)(?: ([1-4]))?(?: without: ([^\n>]+?))? -->[ \t]*$")
 IN_TAB = "\ue030"          # before the text of a tab, between two of these: its name (docexport.tabs_text), when a list leaves some tabs out
 TAB_HEAD = "\ue031"          # before that name: the text begins with the name of the tab, written as a heading by tabs_text
+REFS_HEAD = "\ue032"          # the same, and that heading is the title of the bibliography: it stays in a list without the names of the tabs
 NO_NAMES = "*tab names"          # among the tabs left out of a list: those headings
 
 
 class TabHead(str):
-    """The name of a tab, for the line that is that name written as a heading."""
+    """The name of a tab, for the line that is that name written as a heading. refs: it is the title of the bibliography."""
+    refs = False
 
 
 IX_NAME = {"contents": "Contents", "list of figures": "List of figures", "list of tables": "List of tables", "list of abbreviations": "Abbreviations"}
@@ -94,16 +96,17 @@ def _cut(t: str, n: int = 180) -> str:
 
 def untab(lines: list) -> tuple:
     """The lines without the names of the tabs that tabs_text put there -> (lines, the tab of each line; None: after the last tab)."""
-    out, tabs, tab, skip, head = [], [], None, False, False
+    out, tabs, tab, skip, head = [], [], None, False, ""
     for l in lines:
         if len(l) > 1 and l[0] == l[-1] == IN_TAB:
-            head = l[1] == TAB_HEAD
-            tab, skip = None if l[1:-1] == IN_TAB else l[1:-1].removeprefix(TAB_HEAD), True
+            head = l[1] if l[1] in (TAB_HEAD, REFS_HEAD) else ""
+            tab, skip = None if l[1:-1] == IN_TAB else l[1:-1].lstrip(TAB_HEAD + REFS_HEAD), True
         elif not (skip and not l.strip()):
             out.append(l)
             own = head and l.startswith("# ")
             tabs.append(TabHead(tab) if own else tab)
-            head = head and not own
+            if own:
+                tabs[-1].refs, head = head == REFS_HEAD, ""
             skip = False
         else:
             skip = False
@@ -193,6 +196,7 @@ def index(lines: list, groups: list | None = None, title: bool = True, tabs: lis
         out["toc"] = [(a, b - lo, c) for a, b, c in out["toc"]]
     out["tabs"] = {x: tabs[i] for i, x in out["at"].items() if tabs[i] is not None} if tabs else {}
     out["heads"] = {x for i, x in out["at"].items() if isinstance(tabs[i], TabHead)} if tabs else set()
+    out["refs"] = {x for i, x in out["at"].items() if isinstance(tabs[i], TabHead) and tabs[i].refs} if tabs else set()
     return out
 
 
@@ -250,9 +254,9 @@ def entries(ix: dict, m) -> list:
     if m.group(1) == "list of abbreviations":
         return []
     if m.group(1) == "contents":
-        toc = [x for x in ix["toc"] if keep(x) and not (NO_NAMES in off and x[0] in ix["heads"])]
-        lo = min([x[1] for x in toc] or [0])          # the first level is that of the headings that are in it
-        return [(a, b - lo, "", c) for a, b, c in toc if b - lo < int(m.group(2) or 3)]
+        toc = [x for x in ix["toc"] if keep(x) and not (NO_NAMES in off and x[0] in ix["heads"] - ix["refs"])]
+        lo = min([x[1] for x in toc if not (NO_NAMES in off and x[0] in ix["refs"])] or [x[1] for x in toc] or [0])          # the first level is that of the headings that are in it
+        return [(a, max(0, b - lo), "", c) for a, b, c in toc if b - lo < int(m.group(2) or 3)]
     return [(a, 0, b, c) for a, b, c in ix["fig" if m.group(1) == "list of figures" else "tab"] if keep((a,))]
 
 
