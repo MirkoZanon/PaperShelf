@@ -2,6 +2,11 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.19 – 2027-01-02
+- **Enlarge one picture of a figure and the whole figure grows with it**. When the figure is already as wide as the page, the other pictures get smaller in proportion to make room. They are never cut any more.
+- **A picture made smaller leaves no dashed + panels around it**, only blank space that goes away by itself when you enlarge something. You can still drag another picture there. Dashed panels are only the ones you add with *+ Panel*.
+- Figures changed with 5.18 lose their extra + panels when you open them, and pictures that were cut are whole again the next time you resize one. **Reset sizes** (before: *Own shapes*) does it with one click.
+
 ## 5.18 – 2027-01-02
 - **A collage stays in separate pictures**: what you make with *Insert ▸ Collage* can now be changed in the document. Click one of its pictures to resize, crop, swap, remove or download only that one. If you prefer one single picture, as before, choose it in the same window.
 - **Resize one picture of a figure by itself**: click it and drag one of its corners. It keeps its shape and the others stay as they are; the space it leaves is blank in Preview, PDF and Word, and you can put another picture there. Drag a side instead, and the others make room.

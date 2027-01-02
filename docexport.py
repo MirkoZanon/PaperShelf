@@ -260,7 +260,7 @@ SEP_RE = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 # ---- layout: {center} (left, right, justify) at the start of a paragraph, heading, list item or quote aligns it; ![name](img:id){50%} is the
 # width of a picture; a line with only <!-- page break --> starts a new page (see docs.js). The layout of the whole document is d["lay"].
 ALIGN_RE = re.compile(r"^((?:#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\{list:\w+\}[ \t]*)?|>\s?)?)\s*\{(left|center|right|justify)\}(?: (?![ \t]))?")
-PAN_MARK = re.compile(r"[ \t]*\{panels:(A|a|none)(?: ([1-6]|[hv][hvpoew\d]{1,150}))?(?: (\d{2,3})%)?(?: c([0-9a-f]{6}))?\}")          # a figure with panels: some pictures in one line, then this mark (notes.js)
+PAN_MARK = re.compile(r"[ \t]*\{panels:(A|a|none)(?: ([1-6]|[hv][hvpoew\d]{1,600}))?(?: (\d{2,3})%)?(?: c([0-9a-f]{6}))?\}")          # a figure with panels: some pictures in one line, then this mark (notes.js)
 WIDTH_RE = re.compile(r"(!\[[^\]\n]*\]\(img:[0-9a-f]{16}\))\{(\d{1,3})%([^{}\n]{0,60})\}")
 _PIC_OPT = re.compile(r"(?: (left|right|in))?(?: crop:([\d.]+),([\d.]+),([\d.]+),([\d.]+))?")
 _PIC = re.compile(IMG_RE.pattern + r"(?:\{(\d{1,3})%([^{}\n]{0,60})\})?")
@@ -1333,8 +1333,9 @@ def _panel_tree(s: str, asp: list, letter: int, gap: int) -> dict:
 
     def fit(t):
         if "c" not in t:
+            t["blank"] = bool(t["k"] == "o" and t["a"] and t["w"])          # only space: no letter, no distance from the others
             t["as"] = t["a"] or (asp[t["i"]] if t["k"] == "p" else t.get("as", 1.4))
-            t["A"], t["B"] = 1 / t["as"], letter
+            t["A"], t["B"] = 1 / t["as"], 0 if t["blank"] else letter
             return t
         blank = lambda y: y["k"] == "o" and not y["a"]
         near = next((fit(y) for y in t["c"] if not blank(y)), None)
@@ -1342,7 +1343,7 @@ def _panel_tree(s: str, asp: list, letter: int, gap: int) -> dict:
             if blank(y):
                 y["as"] = min(2.5, max(.5, 1 / near["A"])) if near else 1.4
             fit(y)
-        g = gap * (len(t["c"]) - 1)
+        g = gap * max(0, sum(not y.get("blank") for y in t["c"]) - 1)
         if t["k"] == "v":
             t["A"], t["B"] = sum(y["A"] for y in t["c"]), sum(y["B"] for y in t["c"]) + g
         else:
@@ -1409,12 +1410,13 @@ def _panels(pics: list, letters: str, n, al: str, width: int, room: int, add, bg
 
         def piece(t, wide):
             high = t["A"] * wide + t["B"]
+            full = [k for k, y in enumerate(t.get("c", [])) if not y.get("blank")]          # those with a distance between them
             if t.get("c") and t["k"] == "v":
-                return thin(gap).join(piece(y, wide) for y in t["c"])
+                return "".join((thin(gap) if k in full[1:] else "") + piece(y, wide) for k, y in enumerate(t["c"]))
             if t.get("c"):
                 W = [(high - y["B"]) / y["A"] for y in t["c"]]
                 cells = [piece(y, w) for y, w in zip(t["c"], W)]
-                return table([c + (thin(20) if c.endswith("</w:tbl>") else "") for c in cells], [int(w) + (gap if k < len(W) - 1 else 0) for k, w in enumerate(W)]) + thin(20)
+                return table([c + (thin(20) if c.endswith("</w:tbl>") else "") for c in cells], [int(w) + (gap if k in full[:-1] else 0) for k, w in enumerate(W)]) + thin(20)
             if t["k"] == "o":
                 return thin(high)
             alt, p, crop = pics[t["i"]]
