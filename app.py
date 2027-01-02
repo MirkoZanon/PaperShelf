@@ -18,6 +18,7 @@ import hashlib
 import io
 import unicodedata
 import re
+import secrets
 import requests
 import shutil
 import socket
@@ -2031,6 +2032,7 @@ def scholar_remove(pid):
 import cv as cvmod  # noqa: E402
 
 CV_FILES = HOME / "cv-files"
+ORIGINALS = HOME / "originals"          # the pictures of the documents as they were added here (_original)
 _CV_IMPORTS: dict = {}   # token -> parsed file, kept until the CV is created (this run only)
 
 
@@ -6171,7 +6173,53 @@ def doc_image_del(sid, did, iid):
     except sharing.ShareError as e:
         return error(str(e), 403)
     _doc_saved(db, sid, st)
+    _forget_original(db, iid)
     return _doc_payload(db, sid, did, {a: 10 ** 9 for a in (st["docs"][did].get("ops") or {})}, st=st)
+
+
+def _original(iid) -> Path:
+    """The file a picture was made from, as the person added it. It stays on this computer: the group gets only the smaller copy inside the document."""
+    return ORIGINALS / iid
+
+
+def _forget_original(db, iid):
+    """The picture was deleted: its original too, unless another document still has it."""
+    f = _original(iid)
+    if not re.fullmatch(r"[0-9a-f]{16}", iid) or not f.exists():
+        return
+    for row in db.execute("SELECT state FROM shares WHERE instr(state, ?)", (iid,)):
+        if any(iid in sharing.live_images(d) for d in (json.loads(row["state"]).get("docs") or {}).values()):
+            return
+    f.unlink(missing_ok=True)
+
+
+@app.post("/api/shares/<sid>/docs/<did>/images/<iid>/original")
+def doc_original_add(sid, did, iid):
+    _row, st = _load_share(get_db(), sid)
+    if not st or not (st.get("docs") or {}).get(did) or not sharing.doc_image(st, did, iid):
+        return error("Picture not found.", 404)
+    raw = request.get_data(cache=False) if (request.content_length or 0) <= 80_000_000 else b""
+    if not raw or not sharing.img_mime(raw):
+        return error("The picture is empty or too big.", 413)
+    ORIGINALS.mkdir(parents=True, exist_ok=True)
+    tmp = ORIGINALS / f"{iid}.{secrets.token_hex(4)}.tmp"
+    tmp.write_bytes(raw)
+    tmp.replace(_original(iid))
+    return jsonify(ok=True)
+
+
+@app.get("/api/shares/<sid>/docs/<did>/images/<iid>/original")
+def doc_original_get(sid, did, iid):
+    """The original when this computer has it, or the copy inside the document. X-Original says which."""
+    _row, st = _load_share(get_db(), sid)
+    got = sharing.doc_image(st, did, iid) if st and (st.get("docs") or {}).get(did) else None
+    if not got:
+        return error("Picture not found.", 404)
+    f = _original(iid)
+    raw = f.read_bytes() if f.is_file() else b""
+    mime = sharing.img_mime(raw) if raw else None
+    return Response(raw if mime else got[1], mimetype=mime or got[0], headers={"Cache-Control": "no-store", "X-Original": "1" if mime else "0", "X-Content-Type-Options": "nosniff",
+                                                                               "Content-Security-Policy": "default-src 'none'; sandbox"})
 
 
 @app.get("/api/shares/<sid>/docs/<did>/images/<iid>")

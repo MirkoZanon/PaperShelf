@@ -679,7 +679,7 @@ const Docs = (() => {
     align: () => ALIGNS.map(([k, l]) => [`data-al="${k}"`, alIcon(k), l]),
     list: () => [['', '', 'Bulleted list', '-'], ...LISTS.filter(x => x[0].startsWith('ul')), ['', '', 'Numbered list', '1.'], ...LISTS.filter(x => x[0].startsWith('ol')), ['data-lt="task"', '☐', 'Checklist', '- [ ]']].map(x => /^(ul|ol):/.test(x[0]) ? [`data-lt="${x[0]}" aria-label="${x[2]}"`, x[1], '', '', x[2]] : x),
     // what goes in the text; the pages and the lists made from the document have menus of their own
-    insert: () => [['', '', 'Pictures'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-dx="panels"', '<b>AB</b>', 'Figure with panels…', '', 'Choose two or more pictures: they go side by side, as A, B, C, with one caption'], ['data-dx="collage"', '<b>▦</b>', 'Collage of pictures…', '', 'Several pictures put together in one, each with its own shape. It counts as one of the pictures of the document'], ['data-fmt="diagram"', DG_ICON, 'Diagram…', '', 'Draw a flowchart or a scheme with shapes and arrows. It goes in the document as a picture, and can be opened again and changed'],
+    insert: () => [['', '', 'Pictures'], ['data-fmt="image"', ic('image'), 'Picture…', 'or paste it'], ['data-dx="panels"', '<b>AB</b>', 'Figure with panels…', '', 'Choose two or more pictures: they go side by side, as A, B, C, with one caption'], ['data-dx="collage"', '<b>▦</b>', 'Collage of pictures…', '', 'Several pictures put together, each with its own shape. Then each one can be resized by itself'], ['data-fmt="diagram"', DG_ICON, 'Diagram…', '', 'Draw a flowchart or a scheme with shapes and arrows. It goes in the document as a picture, and can be opened again and changed'],
       ['', '', 'Tables'], ['data-fmt="table"', ic('table'), 'Table'], ['data-dx="blocks"', ic('table'), 'Tables for a proposal…', '', 'Work packages, deliverables, milestones, risks, person-months, budget with its totals, time plan: ready to fill in'],
       ['', '', 'In the text'], ['data-fmt="math"', '<i class="mx-ic">∑</i>', 'Formula…', MOD + '+Alt+E', 'A mathematical formula: with buttons, or written in LaTeX. Click one in the text to change it'], ['data-fmt="link"', ic('link'), 'Link…', '', 'To a figure, a table, a section or something supplementary of this document, or to a web address'], ['data-dx="footnote"', '<b>a<sup>1</sup></b>', 'Footnote…', MOD + '+Alt+F', 'A note at the foot of the page, with its number']],
     pages: () => [['data-dx="page-break"', PB_ICON, 'Page break'], ['data-dx="page-nums"', '<b>i·1</b>', 'Page numbers from here…', '', 'Begin a new page with other numbers: from 1 again, or as i, ii, iii'], ['data-dx="landscape"', LD_ICON, 'Landscape page', '', 'Turns the table or the figure with the cursor, or the selected text, on a page on its side: more room for something wide. Again: back upright'], ...(!D.R.gone && !hasTabs(D.R) ? [['data-dx="tab-add"', TAB_ICON, 'New tab', '', TAB_TIP]] : []),
@@ -3270,9 +3270,9 @@ ${Links.CSS}`;
     const b = (at, h, l, wide = false) => `<button ${at} class="st${wide ? ' wide' : ''}" title="${l}" aria-label="${l}">${h}</button>`, sep = '<span class="dx-selsep"></span>', als = (n, w) => ['left', 'center', 'right'].map(k => b(`data-oa="${k}"`, alIcon(k), `${n} ${w[k]}`)).join('');
     const dg = tab || pan != null ? '' : x.pic?.id || ''; el.innerHTML = (isDg(dg) ? b('data-o="dg"', `${DG_ICON}<span>Edit diagram</span>`, 'Open the diagram and change it (or double-click it)', true) : '') + b('data-o="cap"', `${ic('pen')}<span></span>`, 'The name, the title and the explanation', true) + sep
       + (tab ? b('data-o="all"', 'Select all', 'Select the whole table, to change the size, the font or the style of all its text', true) + sep + b('data-ot="addrow"', '+ Row', 'A new row under this one', true) + b('data-ot="delrow"', '− Row', 'Delete this row', true) + (sug ? '' : b('data-ot="addcol"', '+ Column', 'A new column after this one', true) + b('data-ot="delcol"', '− Column', 'Delete this column', true)) + (sug ? '' : sep + TPLACES.map(([k, l]) => b(`data-tp="${k}"`, placeIcon(k), l)).join('') + [25, 50, 75, 100].map(w => b(`data-ow="${w}"`, w + '%', `The whole table: ${w}% of the width of the text. Or drag a corner`, true)).join('')) + sep + als('This column:', {left: 'left', center: 'centred', right: 'right'}) + b('data-oa="dec"', '1.0', 'This column: numbers lined up on the decimal point') + sep + (sug ? '' : b('data-ot="merge-right"', 'Merge →', 'One cell with the one on its right', true) + b('data-ot="merge-down"', 'Merge ↓', 'One cell with the one below', true) + b('data-ot="split"', 'Split', 'Make single cells again', true)) + b('data-ot="sum"', 'Σ', 'In this cell: the sum of the numbers above, always up to date') + b('data-o="note"', '+ Note', 'A small note under the table: abbreviations, what the asterisks mean…', true) + b('data-ot="auto"', '↔', 'Automatic sizes of the columns and of the rows')
-        : many ? [['A', 'A B'], ['a', 'a b'], ['none', 'No letters']].map(([k, h]) => b(`data-pl="${k}"`, h, 'The letters of the panels', true)).join('') + sep + b('data-pn="-1"', '−', 'Fewer panels in a row') + b('data-pn="1"', '+', 'More panels in a row') + sep + (pan != null ? b('data-pm="-1"', '◀', 'Move this panel before the one on its left') + b('data-pm="1"', '▶', 'Move this panel after the one on its right') + b('data-o="crop"', CROP_ICON, 'Crop this panel') + b('data-pm="0"', 'Remove', 'Take this picture out of the figure', true) + sep : '') + b('data-pf="fit"', 'Arrange', 'The arrangements that fit these pictures best, with no empty space', true) + b('data-pf="bg"', 'Background', 'The color of the space that stays empty', true) + b('data-pf="all"', 'Show all', 'All of the picture, or as much as fills its panel', true) + b('data-pf="own"', 'Own shapes', 'Each picture has its own shape again', true) + b('data-pm="add"', '+ Panel', 'An empty panel where you want it, to fill with a picture', true) + sep + [50, 75, 100].map(w => b(`data-ow="${w}"`, w + '%', `${w}% of the width of the text`, true)).join('') + sep + als('Figure', {left: 'on the left', center: 'in the middle', right: 'on the right'})
+        : many ? [['A', 'A B'], ['a', 'a b'], ['none', 'No letters']].map(([k, h]) => b(`data-pl="${k}"`, h, 'The letters of the panels', true)).join('') + sep + b('data-pn="-1"', '−', 'Fewer panels in a row') + b('data-pn="1"', '+', 'More panels in a row') + sep + (pan != null ? b('data-pm="-1"', '◀', 'Move this panel before the one on its left') + b('data-pm="1"', '▶', 'Move this panel after the one on its right') + b('data-o="crop"', CROP_ICON, 'Crop this panel') + b('data-pm="0"', 'Remove', 'Take this picture out of the figure', true) + sep : '') + b('data-pf="fit"', 'Collage', 'Put these pictures together as a collage: choose how. Then click one and drag its corners to resize only that one', true) + b('data-pf="bg"', 'Background', 'The color of the space that stays empty', true) + b('data-pf="all"', 'Show all', 'All of the picture, or as much as fills its panel', true) + b('data-pf="own"', 'Own shapes', 'Each picture has its own shape again', true) + b('data-pm="add"', '+ Panel', 'An empty panel where you want it, to fill with a picture', true) + sep + [50, 75, 100].map(w => b(`data-ow="${w}"`, w + '%', `${w}% of the width of the text`, true)).join('') + sep + als('Figure', {left: 'on the left', center: 'in the middle', right: 'on the right'})
         : b('data-o="crop"', `${CROP_ICON}<span>Crop</span>`, 'Show only a part of the picture. The rest is kept, and can come back', true) + sep + PLACES.map(([k, l]) => b(`data-pp="${k}"`, placeIcon(k), l)).join('') + sep + [25, 50, 75, 100].map(w => b(`data-ow="${w}"`, w + '%', `${w}% of the width of the text. Or drag a corner`, true)).join('') + b('data-ow="0"', 'Own size', 'As large as the picture is', true) + sep + b('data-pm="add"', '+ Panel', 'An empty panel at a side of this picture, to fill with another one: A and B, with one caption', true))
-      + sep + b('data-o="del"', ic('trash'), tab ? 'Delete the table' : 'Delete the picture');
+      + sep + (tab ? '' : b('data-o="save"', ic('download'), many ? 'Download this picture, or the whole figure, in the best quality' : 'Download the picture in the best quality')) + b('data-o="del"', ic('trash'), tab ? 'Delete the table' : 'Delete the picture');
     document.body.appendChild(el); if (!tab || !sug) picHandles(ta, many && pan != null); if (!tab) $$('.dx-r-img', ta).forEach(e => { const p = ta.placeOf(e.closest('.dx-r-pans') || e); if ((x.pic ? p === x.pic.f : p >= x.f && p <= x.t) && (pan == null || +e.dataset.pan === pan)) e.classList.add('picked'); }); objMark(); objPlace();
     if (window.ResizeObserver) { const ro = new ResizeObserver(() => el.isConnected ? objSoon() : ro.disconnect()), c = $('.cm-content', ta); if (c) ro.observe(c); $$('.dx-r-img.picked', ta).forEach(e => ro.observe(e)); }      // a crop, or a picture that arrives late, changes its size
     el.addEventListener('mousedown', e => e.preventDefault());
@@ -3280,7 +3280,7 @@ ${Links.CSS}`;
       const t = e.target.closest('button'), y = objNow(ta); if (!t || !ta.isConnected || !y) return; const {o, ot, ow, oa} = t.dataset; if (o === 'cap') { objOff(); return y.cap ? editCaption(ta, y) : capForm(ta, y, {keep: ta.selectionStart}); }
       if (o === 'all') return tabSelect(ta, y.f);
       if (o === 'note') { objOff(); return tableNote(ta, y); }
-      if (o === 'dg') return editDiagram(y.pic.id, y.pic.f); if (o === 'crop') return picCropNow(); if (t.dataset.pp) return picPlace(ta, y, t.dataset.pp); if (t.dataset.tp) return tabPlace(ta, y, t.dataset.tp); if (tab && ow != null) return tabWidth(ta, y, +ow); if (o === 'del') { objOff(); return y.loose ? delLoose(ta, y.pic) : delThing(ta, y); } if (!(y.f <= ta.selectionStart && ta.selectionStart <= y.t)) { const p = tab ? ta.value.indexOf('|', y.f) + 2 : y.t; ta.setSelectionRange(p, p); } if (y.pic) ta.setSelectionRange(y.pic.t, y.pic.t);
+      if (o === 'dg') return editDiagram(y.pic.id, y.pic.f); if (o === 'crop') return picCropNow(); if (o === 'save') return picDownload(ta, y, t); if (t.dataset.pp) return picPlace(ta, y, t.dataset.pp); if (t.dataset.tp) return tabPlace(ta, y, t.dataset.tp); if (tab && ow != null) return tabWidth(ta, y, +ow); if (o === 'del') { objOff(); return y.loose ? delLoose(ta, y.pic) : delThing(ta, y); } if (!(y.f <= ta.selectionStart && ta.selectionStart <= y.t)) { const p = tab ? ta.value.indexOf('|', y.f) + 2 : y.t; ta.setSelectionRange(p, p); } if (y.pic) ta.setSelectionRange(y.pic.t, y.pic.t);
       const {pl, pn, pm} = t.dataset; if (pm === 'add') return panMenu(ta, y, t); if (t.dataset.pf === 'fit') return panArrange(ta, y, t); if (t.dataset.pf === 'bg') return panPaint(ta, y, t);
       if (pl || pn || pm || t.dataset.pf) {
         const p = panRead(ta, y), i = objP.pan; if (!p) return; if (pl) p.let = pl; if (pn) { const now = p.T ? (p.T.k === 'h' ? p.T.c.length : Math.max(1, ...p.T.c.map(z => z.k === 'h' ? z.c.length : 1))) : p.n || Notes.perRow(p.P.length); p.n = Math.max(1, Math.min(6, p.P.length, now + +pn)); p.T = null; }
@@ -3352,21 +3352,35 @@ ${Links.CSS}`;
 
   /* ---- the sides of a panel: the border with the panel next to it, or the height and the width of all of them */
   function panSides(ta, box) {
-    const G = document.createElement('div'); G.className = 'dx-pg'; G.innerHTML = ['left', 'right', 'up', 'down'].map(s => `<i data-g="${s}" title="Drag to resize this panel"></i>`).join(''); box.appendChild(G);
+    const G = document.createElement('div'); G.className = 'dx-pg'; G.innerHTML = ['left', 'right', 'up', 'down'].map(s => `<i data-g="${s}" title="Drag this side: the other pictures make room"></i>`).join('') + ['nw', 'ne', 'sw', 'se'].map(s => `<i class="c" data-g="${s}" title="Drag to resize only this picture"></i>`).join(''); box.appendChild(G);
     G.addEventListener('pointerdown', e => {
       const g = e.target.closest('[data-g]')?.dataset.g, x = objNow(ta), p = g && x && panRead(ta, x); if (!p || e.button || objP.pan == null) return; e.preventDefault(); e.stopPropagation(); const host_ = $$('.dx-r-pans', ta).find(n => { const q0 = ta.placeOf(n); return q0 === p.f; }), pans = host_?.querySelector('.dx-pans'); if (!pans) return;
-      const hand = !!p.T, base0 = ta.value.slice(p.f, p.t), i = objP.pan, H0 = host_.innerHTML, L = p.let === 'none' ? 0 : Notes.PAN_LET, flat = g === 'left' || g === 'right', d = g === 'right' || g === 'down' ? 1 : -1, W = pans.offsetWidth, z = pans.getBoundingClientRect().width / (W || 1) || 1, full = lineOfPic(pans).css, mid = getComputedStyle(host_.closest('.cm-line')).textAlign === 'center' ? 2 : 1, tag = $('b', box);
-      const plan = by => {      // the figure as it would be
-        const q1 = panRead(ta, x); panHand(q1); Notes.panBoxes(panFit(q1), W); const MIN = 36 + L; let a = panHas(q1)[i], u = null, nx = null; while (a) { u = panUp(q1.T, a); if (!u) break; const k = u.c.indexOf(a) + d; if (u.k === (flat ? 'h' : 'v') && u.c[k]) { nx = u.c[k]; break; } a = u; }
+      const hand = !!p.T, corner = g.length === 2, base0 = ta.value.slice(p.f, p.t), i = objP.pan, H0 = host_.innerHTML, L = p.let === 'none' ? 0 : Notes.PAN_LET, flat = g === 'left' || g === 'right', d = g === 'right' || g === 'down' ? 1 : -1, W = pans.offsetWidth, z = pans.getBoundingClientRect().width / (W || 1) || 1, full = lineOfPic(pans).css, mid = getComputedStyle(host_.closest('.cm-line')).textAlign === 'center' ? 2 : 1, tag = $('b', box);
+      // only this picture, with its shape: what it leaves is empty space next to it and above or below, and it can take it back. Larger than that, the others make room
+      const alone = (dx, dy) => {
+        const q1 = panRead(ta, x); panHand(q1); Notes.panBoxes(panFit(q1), W); const a = panHas(q1)[i], X = g[1] === 'e' ? 1 : 0, Y = g[0] === 's' ? 1 : 0, w0 = a.W, h0 = a.H - L, ox = (X ? dx : -dx) / w0, oy = (Y ? dy : -dy) / h0, k = 1 + (Math.abs(ox) > Math.abs(oy) ? ox : oy);
+        const row = panUp(q1.T, a), side = row?.k === 'h' && row.c.length === 2 && row.c[X] !== a && !row.c[X].c && row.c[X].k === 'o' ? row.c[X] : null, col = side && panUp(q1.T, row), next = col?.k === 'v' ? col.c[col.c.indexOf(row) + (Y ? 1 : -1)] : null, under = next && !next.c && next.k === 'o' ? next : null, B = under ? {W: row.W, H: row.H + under.H + Notes.PAN_GAP} : {W: a.W, H: a.H};
+        if (!under && k >= 1) return null; const G = Notes.PAN_GAP, most = Math.min((B.W - G - 8) / (1 + .05 * h0 / w0), (B.H - 2 * L - G - Math.max(8, B.W * .05)) * w0 / h0), want = Math.max(36, w0 * k), room = most >= 36 && want <= (most + B.W) / 2, w = Math.min(want, most), h = h0 * w / w0, sw = B.W - w - G, oh = B.H - h - 2 * L - G;      // an empty space can't be too thin: near all of its place, it takes it all
+        if (!room) {      // all of its place again
+          if (!under) return 'same'; const r = B.W / (B.H - L), as = panAsp(q1)[i]; a.a = Math.abs(r / as - 1) < .01 ? 0 : r; col.c.splice(Math.min(col.c.indexOf(row), col.c.indexOf(under)), 2, a); return q1;
+        }
+        const S = side || {k: 'o'}, U = under || {k: 'o'}; S.a = sw / h; U.a = B.W / oh; if (a.a) a.a = w0 / h0;
+        if (!under) { const line = {k: 'h', c: X ? [a, S] : [S, a]}, box = {k: 'v', c: Y ? [line, U] : [U, line]}; if (row) row.c[row.c.indexOf(a)] = box; else q1.T = box; } return q1;
+      };
+      const both = (dx, dy) => {      // a corner that goes out: the two sides one after the other, with the shape of the picture
+        const q1 = panRead(ta, x); panHand(q1); Notes.panBoxes(panFit(q1), W); const a = panHas(q1)[i], ox = (g[1] === 'e' ? dx : -dx) / a.W, oy = (g[0] === 's' ? dy : -dy) / (a.H - L), k = Math.max(ox, oy); return plan((a.H - L) * k, g[0] === 's' ? 'down' : 'up', plan(a.W * k, g[1] === 'e' ? 'right' : 'left'));
+      };
+      const plan = (by, g1 = g, q0 = null) => {      // the figure as it would be
+        const flat = g1 === 'left' || g1 === 'right', d = g1 === 'right' || g1 === 'down' ? 1 : -1, q1 = q0 || panRead(ta, x); panHand(q1); Notes.panBoxes(panFit(q1), q0 ? full * (q0.w || 100) / 100 : W); const MIN = 36 + L; let a = panHas(q1)[i], u = null, nx = null; while (a) { u = panUp(q1.T, a); if (!u) break; const k = u.c.indexOf(a) + d; if (u.k === (flat ? 'h' : 'v') && u.c[k]) { nx = u.c[k]; break; } a = u; }
         const low = t => !t.c ? (flat ? 36 : MIN) : t.k === (flat ? 'h' : 'v') ? t.c.reduce((s, y) => s + low(y), Notes.PAN_GAP * (t.c.length - 1)) : Math.max(...t.c.map(low));
         if (nx) { const S = flat ? 'W' : 'H', m = Math.max(low(a) - a[S], Math.min(nx[S] - low(nx), by)); for (const [t, k] of [[a, m], [nx, -m]]) panSize(t, t.W + (flat ? k : 0), t.H + (flat ? 0 : k), L); }
         else if (flat) { const w = Math.max(full * .2, low(q1.T), Math.min(full, q1.T.W + by * mid)); panSize(q1.T, w, q1.T.H, L); q1.w = Math.round(100 * w / full); if (q1.w >= 100) q1.w = 0; } else panSize(q1.T, q1.T.W, Math.max(low(q1.T), Math.min(1600, q1.T.H + by)), L); return q1;
       };
       let now = null;
       const show = s => { const m = new RegExp(Notes.PAN_SRC).exec(s), t = document.createElement('span'); if (!m) return; t.innerHTML = Notes.panelHtml(m[1], m[2], m[3], m[4], (id, alt, k) => `<img class="dx-r-img" data-pan="${k}" data-id="${id}">`, () => SLOT_IN, m[5]); const old = $$('img', host_); $$('img', t).forEach((n, k) => { const o = old[k]; if (!o) return; o.style.cssText = n.style.cssText; n.replaceWith(o); }); host_.replaceChildren(...t.childNodes); };
-      const move = ev => { const by = ((flat ? ev.clientX - e.clientX : ev.clientY - e.clientY) * d) / z; if (!now && Math.abs(by) < 3) return; now = plan(by); show(panText(now)); ta.view.requestMeasure(); objPlace(); const n = $(`[data-pan="${i}"]`, host_), r = (n?.closest('.dx-crp, .dx-fit') || n)?.getBoundingClientRect(); if (r) tag.textContent = `${Math.round(r.width / z)} × ${Math.round(r.height / z)}`; };
+      const move = ev => { const dx = (ev.clientX - e.clientX) / z, dy = (ev.clientY - e.clientY) / z, by = (flat ? dx : dy) * d; if (!now && (corner ? Math.hypot(dx, dy) : Math.abs(by)) < 3) return; now = corner ? alone(dx, dy) || both(dx, dy) : plan(by); if (now === 'same') { now = null; show(base0); ta.view.requestMeasure(); tag.textContent = ''; return objPlace(); } show(panText(now)); ta.view.requestMeasure(); objPlace(); const n = $(`[data-pan="${i}"]`, host_), r = (n?.closest('.dx-crp, .dx-fit') || n)?.getBoundingClientRect(); if (r) tag.textContent = `${Math.round(r.width / z)} × ${Math.round(r.height / z)}`; };
       const end = ok => { G.removeEventListener('pointermove', move); G.removeEventListener('pointerup', up); G.removeEventListener('pointercancel', no); window.removeEventListener('keydown', esc_, true); tag.textContent = ''; if (!now) return; const cur = panRead(ta, x); if (!ok || !cur || ta.value.slice(p.f, p.t) !== base0) { show(base0); return objSoon(); }
-        const first = !hand || !Notes.panLeaves(p.T).some(y => y.a); panWrite(ta, now, true); const y = figAt(ta, p.f); if (y) { objPop(ta, y, i); setTimeout(objSoon, 120); } if (first) toast('Each picture fills its panel, so its edges can be cut. “Show all” in the bar shows all of it.', 'info', 7000); };
+        const first = !hand || !Notes.panLeaves(p.T).some(y => y.a); panWrite(ta, now, true); const y = figAt(ta, p.f); if (y) { objPop(ta, y, i); setTimeout(objSoon, 120); } if (corner && /o/.test(Notes.panStr(now.T)) && !localStorage.getItem('papershelf-slot')) { localStorage.setItem('papershelf-slot', '1'); toast('The dashed space is empty: it is not seen in Preview, PDF and Word. Click it to put a picture there.', 'info', 8000); } if (first && !corner) toast('Each picture fills its panel, so its edges can be cut. “Show all” in the bar shows all of it.', 'info', 7000); };
       const up = () => end(true), no = () => end(false), esc_ = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); end(false); } }; G.setPointerCapture(e.pointerId); G.addEventListener('pointermove', move); G.addEventListener('pointerup', up); G.addEventListener('pointercancel', no); window.addEventListener('keydown', esc_, true);
     });
   }
@@ -3377,7 +3391,7 @@ ${Links.CSS}`;
   const panAgain = (ta, f, i) => { const z = figAt(ta, f); if (z) { objPop(ta, z, i); setTimeout(objSoon, 120); } else objOff(); };
   function panArrange(ta, y, btn) {      // the best ways to put these pictures together (collage.js), from their shapes and how large they are
     const p = panRead(ta, y); if (!p || p.P.length < 2) return toast('With two or more pictures, this shows how they fit best.', 'info'); const as = panAsp(p), host_ = $$('.dx-r-pans', ta).find(n => { const q0 = ta.placeOf(n); return y.f <= q0 && q0 <= y.t; }), px = p.P.map((_, i) => { const g = host_ && $(`img[data-pan="${i}"]`, host_), c = Notes.picCrop(p.P[i]); return (g?.naturalWidth * g?.naturalHeight || 5e5) * (c ? c[2] * c[3] / 1e4 : 1); }), mean = px.reduce((s, x) => s + Math.log(x), 0) / px.length, ws = px.map(x => Math.min(1.7, Math.max(.6, Math.exp((Math.log(x) - mean) / 3))));
-    const src = s => `${base()}/${q(D.id)}/images/${/img:(\w+)/.exec(s)[1]}`, T = Collage.best(as, ws, 0, false, .02).slice(0, 8), m = panPop(btn, 'Arrangements', `<div class="arr"><small>The best fits first. Then drag the sides to change them.</small><div>${T.map((t, k) => { const {h, at} = Collage.solve(t, as, .02), W = Math.min(104, 78 / h); return `<button type="button" data-k="${k}" title="Arrangement ${k + 1}" aria-label="Arrangement ${k + 1}"><span style="width:${W}px;height:${W * h}px">${at.map((r, i) => { const c = Notes.picCrop(p.P[i]); return `<span style="left:${r.x * 100}%;top:${r.y / h * 100}%;width:${r.w * 100}%;height:${r.h / h * 100}%"><img alt="" src="${src(p.P[i])}"${c ? ` style="${Notes.cropCss(c)};position:absolute;max-width:none"` : ''}></span>`; }).join('')}</span></button>`; }).join('')}</div></div>`); if (!m) return;
+    const src = s => `${base()}/${q(D.id)}/images/${/img:(\w+)/.exec(s)[1]}`, T = Collage.best(as, ws, 0, false, .02).slice(0, 8), m = panPop(btn, 'Collage', `<div class="arr"><small>The best fits first. Then click a picture: its corners resize only that one, its sides make the others follow.</small><div>${T.map((t, k) => { const {h, at} = Collage.solve(t, as, .02), W = Math.min(104, 78 / h); return `<button type="button" data-k="${k}" title="Arrangement ${k + 1}" aria-label="Arrangement ${k + 1}"><span style="width:${W}px;height:${W * h}px">${at.map((r, i) => { const c = Notes.picCrop(p.P[i]); return `<span style="left:${r.x * 100}%;top:${r.y / h * 100}%;width:${r.w * 100}%;height:${r.h / h * 100}%"><img alt="" src="${src(p.P[i])}"${c ? ` style="${Notes.cropCss(c)};position:absolute;max-width:none"` : ''}></span>`; }).join('')}</span></button>`; }).join('')}</div></div>`); if (!m) return;
     m.addEventListener('click', e => { const b = e.target.closest('[data-k]'), z = objNow(ta), p1 = b && z && panRead(ta, z); if (!p1) return; if (p1.P.join() !== p.P.join()) return objOff(); const tree = t => typeof t === 'number' ? {k: 'p', a: 0, s: p.P[t]} : {k: t.d, c: t.c.map(tree)}; p1.T = tree(T[+b.dataset.k]); p1.n = 0; panWrite(ta, p1, true); panAgain(ta, p1.f, 0); });
   }
   const PAN_COLORS = [['', 'None (the page)'], ['ffffff', 'White'], ['f4f4f4', 'Light grey'], ['d9d9d9', 'Grey'], ['000000', 'Black'], ['fdf6e3', 'Cream'], ['e8f1fb', 'Light blue'], ['e6f4ea', 'Light green']];
@@ -4061,18 +4075,18 @@ ${Links.CSS}`;
     setText(ta, out, from, to); paintSide();
   }
   // a picture: shrunk here (max 1200 px, about 200 KB), stored inside the group's document, shown as ![name](img:id)
-  async function shrink(file) {
+  async function shrink(file, most = 230000) {
     if (!/^image\/(jpeg|png|gif|webp)$/.test(file.type)) throw new Error('Only JPEG, PNG, GIF and WebP pictures can be inserted.');
     if (file.type === 'image/png' && file.size <= 240000 && Diagram.read(await file.arrayBuffer())) return file;      // a diagram stays as it is, so that it can be opened again
     const bmp = await createImageBitmap(file).catch(() => null);
     if (!bmp) throw new Error('This picture could not be read.');
-    if (file.size <= 200000 && bmp.width <= 1600 && bmp.height <= 1600) return file;
+    if (file.size <= Math.min(200000, most) && bmp.width <= 1600 && bmp.height <= 1600) return file;
     let k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height)), qv = 0.85, blob;
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 12; i++) {
       const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
       const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
       blob = await new Promise(r => c.toBlob(r, 'image/jpeg', qv));
-      if (blob && blob.size <= 230000) return blob;
+      if (blob && blob.size <= most) return blob;
       if (qv > 0.55) qv -= 0.1; else k *= 0.8;
     }
     throw new Error('This picture is too detailed to fit. Try a smaller one.');
@@ -4085,6 +4099,35 @@ ${Links.CSS}`;
     for (;;) { try { return await send(); } catch (err) { const o = /as many pictures/.test(err.message) ? oldDiagrams(but)[0] : null; if (!o) throw err; absorb(await api(`${base()}/${q(D.id)}/images/${o.id}`, {method: 'DELETE'})); } }
   }
   async function dropOldDiagrams() { try { for (const o of oldDiagrams()) absorb(await api(`${base()}/${q(D.id)}/images/${o.id}`, {method: 'DELETE'})); } catch (err) { toast(err.message, 'error'); } paintSide(); }
+  /* the picture as it was added stays on this computer (app.py: _original), to download it again as good as it was. The document has a smaller copy, for everybody */
+  const keepOriginal = (id, file) => { fetch(`${base()}/${q(D.id)}/images/${id}/original`, {method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: file}).catch(() => {}); };
+  async function original(id) { const r = await fetch(`${base()}/${q(D.id)}/images/${id}/original`); if (!r.ok) throw new Error('This picture could not be read.'); const blob = await r.blob(); return {blob, own: r.headers.get('X-Original') === '1', i: await createImageBitmap(blob)}; }
+  const saveAs = (blob, name) => { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = ((name || '').replace(/[\\/:*?"<>|\n]+/g, ' ').trim().slice(0, 80) || 'picture') + '.' + ({'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp'}[blob.type] || 'png'); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); };
+  const toBlob = (c, type) => new Promise(ok => c.toBlob(ok, type, .95));
+  const saidSize = (w, h, own, id) => toast(own || isDg(id) ? `Downloaded, ${w} × ${h} pixels${isDg(id) ? '' : ': the original quality'}.` : `Downloaded, ${w} × ${h} pixels. This is the copy inside the document: the original is not on this computer.`, 'info', own ? 4000 : 8000);
+  async function picSave(id, name, crop) {      // the original file; cropped: only the part that is shown, with all its pixels
+    try {
+      const o = await original(id); let b = o.blob, w = o.i.width, h = o.i.height;
+      if (crop) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * crop[2] / 100)); c.height = Math.max(1, Math.round(h * crop[3] / 100)); c.getContext('2d').drawImage(o.i, w * crop[0] / 100, h * crop[1] / 100, c.width, c.height, 0, 0, c.width, c.height); b = await toBlob(c, b.type === 'image/jpeg' ? 'image/jpeg' : 'image/png'); if (!b) throw new Error('This picture is too large to be cropped here. Download the whole one.'); w = c.width; h = c.height; }
+      saveAs(b, name); saidSize(w, h, o.own, id);
+    } catch (err) { toast(err.message, 'error'); }
+  }
+  async function figSave(p, name) {      // all the panels as one picture, as large as their originals allow
+    try {
+      const O = await Promise.all(p.P.map(s => original(/img:(\w+)/.exec(s)[1]))), L = p.let === 'none' ? 0 : Notes.PAN_LET, W = Math.round(6.4 * (p.w || 100)); panHand(p); const as = panAsp(p), T = Notes.panBoxes(panFit(p), W);
+      const at = panHas(p).map((z, i) => { const c = Notes.picCrop(p.P[i]), w = z.W, h = z.H - L, b = w / h, a = as[i]; let src = c || [0, 0, 100, 100], r = [z.x, z.y + L, w, h]; if (z.a && Math.abs(b / a - 1) > .004) { if (z.w) { const k = Math.min(1, a / b), w1 = w * k, h1 = w1 / a; r = [z.x + (w - w1) / 2, z.y + L + (h - h1) / 2, w1, h1]; } else src = Notes.panCover(c, a, b); } return {src, r, k: O[i].i.width * src[2] / 100 / r[2]}; });
+      const k = Math.min(Math.max(1, ...at.map(x => x.k)), 9000 / Math.max(T.W, T.H), Math.sqrt(6e7 / (T.W * T.H))), c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.round(T.W * k); c.height = Math.round(T.H * k); g.fillStyle = '#' + (p.bg || 'ffffff'); g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';
+      at.forEach(({src, r}, i) => { const o = O[i].i; g.drawImage(o, o.width * src[0] / 100, o.height * src[1] / 100, o.width * src[2] / 100, o.height * src[3] / 100, ...r.map(v => v * k)); });
+      if (L) { g.fillStyle = p.bg ? Notes.panInk(p.bg) : '#111'; g.font = `bold ${14.67 * k}px Arial, Helvetica, sans-serif`; g.textBaseline = 'middle'; panHas(p).forEach((z, i) => g.fillText(String.fromCharCode((p.let === 'a' ? 97 : 65) + i % 26), z.x * k, (z.y + L / 2) * k)); }
+      let b = await toBlob(c, 'image/png'); if (!b || b.size > 3e7) b = await toBlob(c, 'image/jpeg'); if (!b) throw new Error('This figure is too large to be made here.'); saveAs(b, name);
+      const miss = O.filter((o, i) => !o.own && !isDg(/img:(\w+)/.exec(p.P[i])[1])).length; toast(`Downloaded, ${c.width} × ${c.height} pixels.${miss ? ` For ${miss === O.length ? 'these pictures' : miss === 1 ? 'one picture' : miss + ' pictures'} the original is not on this computer: the copy inside the document was used.` : ''}`, 'info', miss ? 8000 : 4000);
+    } catch (err) { toast(err.message, 'error'); }
+  }
+  function picDownload(ta, y, btn) {      // from the bar of a picture or of a figure
+    const p = panRead(ta, y); if (!p) return; const info = s => { const m = new RegExp(Notes.PIC_G.source).exec(s); return {name: m[1], id: m[2], crop: Notes.picCrop(s)}; }, lab = y.cap ? Links.capOf(ta.value.slice(...y.cap).replace(AL_MARK, ''), true)?.label : '', many = isPan(p), i = many ? objP.pan : 0, one = i == null ? null : info(y.pic ? ta.value.slice(y.pic.f, y.pic.t) : p.P[i]);
+    const opt = [...(one ? [[`${many ? 'This picture' : 'The picture'}${one.crop ? ', whole' : ''}`, 'The original file, if it is on this computer', () => picSave(one.id, one.name)]] : []), ...(one?.crop ? [[`${many ? 'This picture' : 'The picture'}, as it is cropped`, 'Only the part that is shown', () => picSave(one.id, one.name, one.crop)]] : []), ...(many ? [['The whole figure', 'All the panels in one picture, as large as it can be', () => figSave(p, lab || 'Figure')]] : [])];
+    if (opt.length === 1) return opt[0][2](); const m = panPop(btn, 'Download', `<div class="dl">${opt.map(([l, d], k) => `<button type="button" data-k="${k}"><b>${l}</b><small>${d}</small></button>`).join('')}</div>`); m?.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) { m.remove(); opt[+b.dataset.k][2](); } });
+  }
   const toText = () => $('#dx-text', D.host)?.focus({preventScroll: true});
   function newDiagram(cap = {}) {
     if (!D.can) return; if (!edMode()) return toast('Switch to Edit to add a diagram.'); objOff(); closePop(); const doc = D.id;
@@ -4103,7 +4146,11 @@ ${Links.CSS}`;
   }
   function newCollage() {
     if (!D.can) return; if (!edMode()) return toast('Switch to Edit to add a collage.'); objOff(); closePop(); const doc = D.id;
-    Collage.open({save: async (blob, name) => { if (D.id !== doc || !$('#dx-text', D.host)) throw new Error('The document was closed: open it again to add the collage.'); await insertImage(new File([blob], name + '.jpg', {type: 'image/jpeg'}), {raw: true, said: 'Collage added.'}); }});
+    const there = () => { if (D.id !== doc || !$('#dx-text', D.host)) throw new Error('The document was closed: open it again to add the collage.'); };
+    Collage.open({pieces: async (F, tree, let_) => {
+      there(); const P = []; for (const f of F) P.push(await picFile(f, Math.max(60000, Math.min(230000, Math.round(800000 / F.length))))); there(); const mk = t => typeof t === 'number' ? {k: 'p', a: 0, s: P[t]} : {k: t.d, c: t.c.map(mk)};
+      figInsert('{center}' + panText({P, let: let_, n: 0, w: 0, bg: '', T: mk(tree)}), 'Collage added. Click a picture in it to resize it by itself.');
+    }, save: async (blob, name, big) => { there(); await insertImage(new File([blob], name + '.jpg', {type: 'image/jpeg'}), {raw: true, said: 'Collage added.', big}); }});
   }
   async function insertImage(file, cap = {}) {
     if (!D.can) return;
@@ -4112,7 +4159,7 @@ ${Links.CSS}`;
       const blob = cap.raw ? file : await shrink(file); if (!cap.raw && blob === file && /png/.test(file.type)) { const x = Diagram.read(await file.arrayBuffer()); if (x) cap = {...cap, pc: Diagram.percent(Diagram.svg(x).w)}; }
       const name = (file.name || 'picture').replace(/\.[^.]+$/, '').replace(/[\[\]()\n]/g, ' ').trim().slice(0, 60) || 'picture';
       const r = await postImage(name, blob);
-      absorb(r); paintSide();
+      absorb(r); if (!cap.raw || cap.big) keepOriginal(r.image, cap.big || file); paintSide();
       const ta = $('#dx-text', D.host); let e = ta.selectionEnd; if (ta.selectionStart === e) { const t = ta.value; let nl = t.indexOf('\n', e); e = nl < 0 ? t.length : nl; while (t.slice(t.lastIndexOf('\n', e - 1) + 1, e).includes('|') && e < t.length) { nl = t.indexOf('\n', e + 1); e = nl < 0 ? t.length : nl; } ta.setSelectionRange(e, e); }   // a picture goes on its own line, after the current one
       const v = ta.value, s = ta.selectionStart, pre = s && v[s - 1] !== '\n' ? '\n\n' : '', md = `${pre}{center}![${name}](img:${r.image})${cap.pc ? `{${cap.pc}%}` : ''}${cap.keep != null && (e = v.slice(ta.selectionEnd), !e.trim() || e.startsWith('\n\n')) ? '' : '\n\n'}`;
       const back = cap.keep != null && ta.rich ? s : null; insertAtCursor(md); toast(cap.said || (cap.raw ? 'Diagram added.' : 'Picture added.'));
@@ -4174,7 +4221,7 @@ ${Links.CSS}`;
     if (w0) { const w = Math.min(100, side === 'left' || side === 'right' ? w0 * 2 : w0); p.w = w >= 100 ? 0 : Math.max(20, w); } panAdd(p, whole ? null : panHas(p)[i] || p.T, side, {k: 'o', a: 0}); objOff(); panWrite(ta, p, true); const z = figAt(ta, p.f); if (z) { objPop(ta, z, null); setTimeout(objSoon, 120); }
   }
   const figAt = (ta, f) => ta.things().find(z => z.kind === 'fig' && z.f <= f && f <= z.t) || null;
-  const picFile = async f => { const name = (f.name || 'picture').replace(/\.[^.]+$/, '').replace(/[\[\]()\n]/g, ' ').trim().slice(0, 60) || 'picture', r = await postImage(name, await shrink(f)); absorb(r); return `![${name}](img:${r.image})`; };
+  const picFile = async (f, most) => { const name = (f.name || 'picture').replace(/\.[^.]+$/, '').replace(/[\[\]()\n]/g, ' ').trim().slice(0, 60) || 'picture', r = await postImage(name, await shrink(f, most)); absorb(r); keepOriginal(r.image, f); return `![${name}](img:${r.image})`; };
   function slotOf(ta, n) { const x = figAt(ta, ta.placeOf(n.closest('.dx-r-pans'))), p = x && panRead(ta, x), z = p?.T && Notes.panLeaves(p.T).filter(y => y.k === 'o')[+n.dataset.slot]; return z ? {x, p, z} : null; }
   async function slotFill(ta, n, files) {      // more pictures than one: the next empty panels too, and then new ones after them
     const F = [...files].filter(f => f.type.startsWith('image/')), s = slotOf(ta, n); if (!F.length || !s) return; const was = ta.value.slice(s.p.f, s.p.t), k = +n.dataset.slot, doc = D.id, at = s.p.f; n.classList.add('busy');
@@ -4224,12 +4271,15 @@ ${Links.CSS}`;
       F.sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
       try {
         const P = []; for (const f of F) P.push(await picFile(f));
-        const ta2 = $('#dx-text', D.host); if (!ta2?.isConnected) return;
-        let e = ta2.selectionEnd; const T = Clip.tableAt(ta2.value, e); if (T) e = T.end; else { const nl = ta2.value.indexOf('\n', e); e = nl < 0 ? ta2.value.length : nl; }
-        const v = ta2.value, pre = !v.slice(0, e).trim() || v.slice(0, e).endsWith('\n\n') ? '' : v[e - 1] === '\n' ? '\n' : '\n\n', post = /^\n[ \t]*(\n|$)/.test(v.slice(e)) ? '' : '\n\n', s = '{center}' + P.join(' ') + ' {panels:A}'; put(ta2, [{at: e, del: 0, ins: pre + s + post}], e + pre.length + s.length); paintSide(); toast('Figure added.');
-        if (ta2.rich) { const x = ta2.things().find(y => y.kind === 'fig' && y.f === e + pre.length); if (x) capForm(ta2, x, {keep: ta2.selectionStart, auto: true}); }
+        figInsert('{center}' + P.join(' ') + ' {panels:A}', 'Figure added.');
       } catch (err) { toast(err.message, 'error'); }
     }; i.click();
+  }
+  function figInsert(s, said) {      // a figure with panels, after the line of the cursor, and the box for its caption
+    const ta2 = $('#dx-text', D.host); if (!ta2?.isConnected) return;
+    let e = ta2.selectionEnd; const T = Clip.tableAt(ta2.value, e); if (T) e = T.end; else { const nl = ta2.value.indexOf('\n', e); e = nl < 0 ? ta2.value.length : nl; }
+    const v = ta2.value, pre = !v.slice(0, e).trim() || v.slice(0, e).endsWith('\n\n') ? '' : v[e - 1] === '\n' ? '\n' : '\n\n', post = /^\n[ \t]*(\n|$)/.test(v.slice(e)) ? '' : '\n\n'; put(ta2, [{at: e, del: 0, ins: pre + s + post}], e + pre.length + s.length); paintSide(); toast(said, 'info', 6000);
+    if (ta2.rich) { const x = ta2.things().find(y => y.kind === 'fig' && y.f === e + pre.length); if (x) capForm(ta2, x, {keep: ta2.selectionStart, auto: true}); }
   }
   function pickImage(cap) {
     const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/jpeg,image/png,image/gif,image/webp';
@@ -4237,10 +4287,10 @@ ${Links.CSS}`;
   }
   function mediaHtml() {
     const R = D.R, used = id => R.F.text.includes(`img:${id}`), old = D.can && D.mode === 'write' ? oldDiagrams() : [], hid = new Set(old.map(i => i.id));
-    return `<p class="muted small">Pictures are stored inside the document, so everybody in the group sees them (12 pictures, 2 MB at most). Use <b>Insert ▸ Picture</b> in the toolbar, or paste or drop an image into the text. <b>Insert ▸ Collage</b> puts several together in one, <b>Insert ▸ Diagram</b> draws a flowchart or a scheme.</p>
+    return `<p class="muted small">Pictures are stored inside the document, so everybody in the group sees them (24 pictures, 2 MB at most). Use <b>Insert ▸ Picture</b> in the toolbar, or paste or drop an image into the text. <b>Insert ▸ Collage</b> puts several together, <b>Insert ▸ Diagram</b> draws a flowchart or a scheme.</p>
       ${old.length ? `<p class="small">${old.length === 1 ? 'One earlier version of a diagram is' : old.length + ' earlier versions of diagrams are'} kept for Undo, until the room is needed. <button class="btn small" data-dx="dg-old">Delete ${old.length === 1 ? 'it' : 'them'}</button></p>` : ''}
       ${(R.images || []).filter(i => !hid.has(i.id)).map(i => `<div class="dx-media"><img src="${base()}/${q(D.id)}/images/${i.id}" alt=""><div><b>${esc(i.name || 'picture')}</b><small>${Math.round(i.n / 1024)} KB${used(i.id) ? ' · used in the text' : ' · not used in the text'}</small>
-        <div class="dx-row">${D.can && D.mode === 'write' ? `<button class="btn small" data-dx-imgins="${i.id}|${esc(i.name || 'picture')}">Insert again</button>${i.dg ? `<button class="btn small" data-dx-dg="${i.id}">${ic('pen')}Edit diagram</button>` : ''}` : ''}${D.can ? `<button class="btn small" data-dx-imgdel="${i.id}" title="Delete this picture${used(i.id) ? ' (it is also removed from the text)' : ''}">${ic('trash')}Delete</button>` : ''}</div></div></div>`).join('') || '<p class="muted small dx-none">No pictures yet.</p>'}`;
+        <div class="dx-row"><button class="btn small" data-dx-imgsave="${i.id}" title="In the best quality there is on this computer">${ic('download')}Download</button>${D.can && D.mode === 'write' ? `<button class="btn small" data-dx-imgins="${i.id}|${esc(i.name || 'picture')}">Insert again</button>${i.dg ? `<button class="btn small" data-dx-dg="${i.id}">${ic('pen')}Edit diagram</button>` : ''}` : ''}${D.can ? `<button class="btn small" data-dx-imgdel="${i.id}" title="Delete this picture${used(i.id) ? ' (it is also removed from the text)' : ''}">${ic('trash')}Delete</button>` : ''}</div></div></div>`).join('') || '<p class="muted small dx-none">No pictures yet.</p>'}`;
   }
   async function deletePicture(id) {
     const ta = $('#dx-text', D.host), re = new RegExp(`(?:^[ \\t]*\\{(?:left|center|right|justify)\\}[ \\t]*(?=!\\[[^\\]\\n]*\\]\\(img:${id}\\)(?:\\{[^{}\\n]*\\})?[ \\t]*$))?!\\[[^\\]\\n]*\\]\\(img:${id}\\)(?:\\{\\d{1,3}%[^{}\\n]*\\})?\\n{0,2}`, 'gm'), inUse = D.R.F.text.includes(`img:${id}`);
@@ -5560,6 +5610,7 @@ ${Links.CSS}`;
       const lt = t.closest('[data-lt]')?.dataset.lt; if (lt) return listType(lt);
       const fmt = t.closest('[data-fmt]')?.dataset.fmt;
       if (fmt) { if (fmt === 'comment') return newBox('comment'); if (fmt === 'cite') return openCiteTab(); if (fmt === 'image') return pickImage(); if (fmt === 'diagram') { tmOff(); return newDiagram(); } return wrap(fmt); }
+      const ims = t.closest('[data-dx-imgsave]')?.dataset.dxImgsave; if (ims) return void picSave(ims, (D.R.images || []).find(i => i.id === ims)?.name);
       const imi = t.closest('[data-dx-imgins]')?.dataset.dxImgins; if (imi) { const [id, nm] = imi.split('|'); const ta = $('#dx-text', host); if (ta) { const v = ta.value, s2 = ta.selectionStart; insertAtCursor(`${s2 && v[s2 - 1] !== '\n' ? '\n\n' : ''}![${nm}](img:${id})\n\n`); } return; }
       if (t.closest('[data-dx="refcheck-online"]')) return checkOnline();
       const rtg = t.closest('[data-dx-rtoggle]')?.dataset.dxRtoggle; if (rtg) { D.rcOpen = D.rcOpen || new Set(); D.rcOpen.has(rtg) ? D.rcOpen.delete(rtg) : D.rcOpen.add(rtg); paintSide(); return; }

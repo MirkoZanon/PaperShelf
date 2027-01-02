@@ -2,6 +2,13 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.18 – 2027-01-02
+- **A collage stays in separate pictures**: what you make with *Insert ▸ Collage* can now be changed in the document. Click one of its pictures to resize, crop, swap, remove or download only that one. If you prefer one single picture, as before, choose it in the same window.
+- **Resize one picture of a figure by itself**: click it and drag one of its corners. It keeps its shape and the others stay as they are; the space it leaves is blank in Preview, PDF and Word, and you can put another picture there. Drag a side instead, and the others make room.
+- **Collage** in the bar of a figure with panels (before: *Arrange*) turns its pictures into a collage: choose how they fit together.
+- **Download a picture**: the arrow in the bar of a picture, or in the *Pictures* tab. Pictures added from this version on are downloaded as the original files, on the computer where they were added. For the others you get the copy inside the document, which is smaller. You can also download only the cropped part, or a whole figure as one large picture.
+- A document can have 24 pictures (before: 12), still 2 MB in all.
+
 ## 5.17 – 2027-01-01
 - **A figure or a table is always on the same page as its caption**, in Preview, PDF and Word, with the caption above or below. Before, a caption could stay alone at the foot of a page, with its table on the next one, or a table could be split just before its caption. The note under a table stays with it too.
 - **A table with a caption is no longer split between two pages** when it fits in one: it goes whole on the next page. A table longer than a page still goes on, and its caption is always next to its first rows, or to the last ones if it is below.

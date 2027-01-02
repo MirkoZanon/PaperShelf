@@ -40,32 +40,32 @@ const Collage = (() => {
     return pick;
   }
 
-  const load = f => new Promise((ok, no) => { const url = URL.createObjectURL(f), i = new Image(); i.onload = () => ok({i, url, a: Math.min(8, Math.max(.12, i.naturalWidth / Math.max(1, i.naturalHeight))), w: 1}); i.onerror = () => { URL.revokeObjectURL(url); no(new Error(`“${f.name || 'A picture'}” could not be read.`)); }; i.src = url; });
+  const load = f => new Promise((ok, no) => { const url = URL.createObjectURL(f), i = new Image(); i.onload = () => ok({f, i, url, a: Math.min(8, Math.max(.12, i.naturalWidth / Math.max(1, i.naturalHeight))), w: 1}); i.onerror = () => { URL.revokeObjectURL(url); no(new Error(`“${f.name || 'A picture'}” could not be read.`)); }; i.src = url; });
   const letter = (k, l) => String.fromCharCode((l === 'a' ? 97 : 65) + k);
-  async function draw(P, tree, gap, let_) {      // -> a JPEG that a document can hold
-    const {h, at} = solve(tree, P.map(p => p.a), gap), no = leaves(tree); let w = Math.min(W, Math.sqrt(4.5e6 / h)), qv = .92;
+  async function draw(P, tree, gap, let_, big) {      // -> a JPEG that a document can hold
+    const {h, at} = solve(tree, P.map(p => p.a), gap), no = leaves(tree); let w = big ? Math.min(7000, Math.sqrt(4e7 / h), Math.max(W, ...at.map((r, i) => P[i].i.naturalWidth / r.w))) : Math.min(W, Math.sqrt(4.5e6 / h)), qv = big ? .95 : .92;      // big: as good as the pictures are, to download it
     for (let k = 0; k < 16; k++) {
       const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.round(w); c.height = Math.max(1, Math.round(w * h)); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';
       at.forEach((r, i) => g.drawImage(P[i].i, r.x * w, r.y * w, r.w * w, r.h * w));
       if (let_ !== 'none') no.forEach((i, k2) => { const z = w * .026, r = at[i]; g.fillStyle = '#fff'; g.fillRect(r.x * w, r.y * w, z * 1.45, z * 1.45); g.fillStyle = '#111'; g.font = `bold ${z}px Arial, Helvetica, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(letter(k2, let_), r.x * w + z * .72, r.y * w + z * .78); });
-      const b = await new Promise(r => c.toBlob(r, 'image/jpeg', qv)); if (b && b.size <= 235000) return b; if (qv > .72) qv -= .08; else w *= .86;
+      const b = await new Promise(r => c.toBlob(r, 'image/jpeg', qv)); if (b && (big || b.size <= 235000)) return b; if (qv > .72) qv -= .08; else w *= .86;
     }
     throw new Error('These pictures are too detailed to fit in one. Try with fewer.');
   }
 
-  function open({files = [], save}) {
-    const P = []; let L = [], k = 0, tree = null, ordered = false, shape = 0, gap = .008, let_ = 'none', busy = false;
+  function open({files = [], save, pieces}) {
+    const P = []; let L = [], k = 0, tree = null, ordered = false, shape = 0, gap = .008, let_ = 'none', busy = false, apart = !!pieces; const space = () => apart ? .019 : gap;
     const seg = (n, list, now) => `<span class="cl-seg" role="group" aria-label="${n}"><small>${n}</small>${list.map(([l, v]) => `<button type="button" class="btn small${v === now ? ' on' : ''}" data-${n.split(' ')[0].toLowerCase()}="${v}">${l}</button>`).join('')}</span>`;
-    const m = modal(`<div class="cl"><h3>Collage of pictures</h3><p class="muted small">They become one picture in the document. Each keeps its shape; the sizes follow from how they fit together. Drag one onto another to swap them.</p>
+    const m = modal(`<div class="cl"><h3>Collage of pictures</h3><p class="muted small">Each keeps its shape; the sizes follow from how they fit together. Drag one onto another to swap them.</p>
       <div class="cl-v" aria-live="polite"></div><div class="cl-o"></div><input type="file" multiple hidden accept="image/jpeg,image/png,image/gif,image/webp">
       <div class="modal-actions"><span class="cl-m muted small"></span><button class="btn" data-close>Cancel</button><button class="btn primary" data-ok>Add to the document</button></div></div>`, {wide: true, nofocus: true});
     const V = $('.cl-v', m.el), O = $('.cl-o', m.el), inp = $('input[type=file]', m.el), msg = t => { $('.cl-m', m.el).textContent = t || ''; }; m.onclose = () => P.forEach(p => URL.revokeObjectURL(p.url));
-    const again = () => { L = P.length ? best(P.map(p => p.a), P.map(p => p.w), shape, ordered, gap) : []; k = 0; tree = L[0] ?? null; paint(); };
+    const again = () => { L = P.length ? best(P.map(p => p.a), P.map(p => p.w), shape, ordered, space()) : []; k = 0; tree = L[0] ?? null; paint(); };
     function paint() {
       O.innerHTML = `<button type="button" class="btn small" data-add>+ Pictures</button>${P.length > 1 ? `<button type="button" class="btn small" data-next ${L.length < 2 ? 'disabled' : ''} title="The next best way to put them together">Another arrangement${L.length > 1 ? ` (${k + 1} of ${L.length})` : ''}</button>` : ''}
-        ${seg('Order', [['Best fit', 0], ['As I chose them', 1]], +ordered)}${seg('Shape', SHAPES, shape)}${seg('Space between', GAPS, gap)}${seg('Letters', [['None', 'none'], ['A B', 'A'], ['a b', 'a']], let_)}`;
+        ${seg('Order', [['Best fit', 0], ['As I chose them', 1]], +ordered)}${seg('Shape', SHAPES, shape)}${apart ? '' : seg('Space between', GAPS, gap)}${seg('Letters', [['None', 'none'], ['A B', 'A'], ['a b', 'a']], let_)}${pieces ? seg('In the document', [['Separate pictures', 1], ['One single picture', 0]], +apart) + `<small class="muted cl-h">${apart ? 'You can still resize, crop, swap or download each one later.' : 'It takes less room in the document, but the pictures can’t be changed one by one any more.'}</small>` : ''}`;
       $('[data-ok]', m.el).disabled = P.length < 2 || busy; if (tree == null) { V.style.cssText = ''; V.innerHTML = '<button type="button" class="cl-e" data-add>Choose the pictures, or drop them here</button>'; return; }
-      const {h, at} = solve(tree, P.map(p => p.a), gap), no = leaves(tree); V.style.cssText = `aspect-ratio:${(1 / h).toFixed(4)};width:min(100%,calc(52vh * ${(1 / h).toFixed(4)}))`;
+      const {h, at} = solve(tree, P.map(p => p.a), space()), no = leaves(tree); V.style.cssText = `aspect-ratio:${(1 / h).toFixed(4)};width:min(100%,calc(52vh * ${(1 / h).toFixed(4)}))`;
       V.innerHTML = at.map((r, i) => `<div class="cl-p" data-i="${i}" style="left:${r.x * 100}%;top:${r.y / h * 100}%;width:${r.w * 100}%;height:${r.h / h * 100}%"><img src="${P[i].url}" alt="Picture ${i + 1}" draggable="false">${let_ === 'none' ? '' : `<b>${letter(no.indexOf(i), let_)}</b>`}<span><button type="button" data-w="-1" title="Smaller than the others" aria-label="Smaller">−</button><button type="button" data-w="1" title="Larger than the others" aria-label="Larger">+</button><button type="button" data-rm title="Take it out" aria-label="Take it out">×</button></span></div>`).join('');
     }
     async function add(F) {
@@ -76,9 +76,9 @@ const Collage = (() => {
     m.el.addEventListener('dragover', e => e.preventDefault()); m.el.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); add(e.dataTransfer.files); });
     m.el.addEventListener('click', async e => {
       const b = e.target.closest('button'); if (!b) return; const d = b.dataset, i = +b.closest('.cl-p')?.dataset.i;
-      if ('add' in d) inp.click(); else if ('next' in d) { k = (k + 1) % L.length; tree = L[k]; paint(); $('[data-next]', O)?.focus(); } else if (d.order) { ordered = d.order === '1'; again(); } else if (d.shape) { shape = +d.shape; again(); } else if (d.space) { gap = +d.space; again(); } else if (d.letters) { let_ = d.letters; paint(); }
+      if ('add' in d) inp.click(); else if ('next' in d) { k = (k + 1) % L.length; tree = L[k]; paint(); $('[data-next]', O)?.focus(); } else if (d.order) { ordered = d.order === '1'; again(); } else if (d.shape) { shape = +d.shape; again(); } else if (d.space) { gap = +d.space; again(); } else if (d.in) { apart = d.in === '1'; again(); } else if (d.letters) { let_ = d.letters; paint(); }
       else if (d.w) { P[i].w = Math.min(6, Math.max(.2, P[i].w * (d.w > 0 ? 1.6 : 1 / 1.6))); again(); } else if ('rm' in d) { URL.revokeObjectURL(P[i].url); P.splice(i, 1); again(); }
-      else if ('ok' in d && !busy) { busy = true; b.disabled = true; msg('Putting them together…'); try { await save(await draw(P, tree, gap, let_), 'Collage'); m.close(true); } catch (err) { busy = false; b.disabled = false; msg(err.message); } }
+      else if ('ok' in d && !busy) { busy = true; b.disabled = true; msg('Putting them together…'); try { if (apart) { const no = leaves(tree), ix = t => typeof t === 'number' ? no.indexOf(t) : {d: t.d, c: t.c.map(ix)}; await pieces(no.map(i => P[i].f), ix(tree), let_); } else await save(await draw(P, tree, gap, let_), 'Collage', await draw(P, tree, gap, let_, true).catch(() => null)); m.close(true); } catch (err) { busy = false; b.disabled = false; msg(err.message); } }
     });
     let dr = null; V.addEventListener('pointerdown', e => { const p = e.target.closest('.cl-p'); if (!p || e.button || e.target.closest('button')) return; e.preventDefault(); dr = {p, x: e.clientX, y: e.clientY}; V.setPointerCapture(e.pointerId); });
     const over = e => document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest?.('.cl-p')).find(x => x && V.contains(x) && x !== dr.p), off = () => { $$('.cl-p.to', V).forEach(x => x.classList.remove('to')); if (dr) { dr.p.style.transform = ''; dr.p.classList.remove('mv'); } dr = null; };

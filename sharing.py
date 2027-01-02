@@ -884,7 +884,7 @@ def trust_author_copy(st: dict, owner: str, copy: dict, logs=True):
 # nobody else's, so two people typing at the same time never overwrite each other: the text is rebuilt from
 # all the logs, always in the same order, whatever the order in which copies are merged. Comments,
 # suggestions and named versions are entries owned by their author, like the notes.
-DOC_LIMITS = {"docs": 300, "ops": 30000, "insert": 20000, "chars": 2_000_000, "comments": 3000, "body": 5000, "title": 150, "ranges": 400, "img_bytes": 250_000, "imgs": 12, "img_total": 2_000_000}
+DOC_LIMITS = {"docs": 300, "ops": 30000, "insert": 20000, "chars": 2_000_000, "comments": 3000, "body": 5000, "title": 150, "ranges": 400, "img_bytes": 250_000, "imgs": 24, "img_total": 2_000_000}
 DOC_KINDS = ("c", "res", "snap", "asg")
 RES_STATES = ("resolved", "open", "accepted", "rejected")
 # Every computer writes its OWN log: "name~<computer tag>" (the same person on a Mac and on a PC must never share
@@ -1006,7 +1006,7 @@ def _tail(log) -> int:
 _IMG_MAGIC = ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG\r\n\x1a\n", "image/png"), (b"GIF87a", "image/gif"), (b"GIF89a", "image/gif"))
 
 
-def _img_mime(raw: bytes):
+def img_mime(raw: bytes):
     for m, mime in _IMG_MAGIC:
         if raw.startswith(m):
             return mime
@@ -1022,7 +1022,7 @@ def add_doc_image(st, author, did, raw: bytes, name="") -> str:
     d = doc_of(st, did)
     if is_gone(d):
         raise ShareError("This document was deleted by its creator.")
-    mime = _img_mime(raw)
+    mime = img_mime(raw)
     if not mime:
         raise ShareError("Only JPEG, PNG, GIF and WebP pictures can be inserted.")
     if len(raw) > DOC_LIMITS["img_bytes"]:
@@ -1033,7 +1033,7 @@ def add_doc_image(st, author, did, raw: bytes, name="") -> str:
     if iid in live:
         return iid
     if len(live) >= DOC_LIMITS["imgs"] or sum(i["n"] for i in live.values()) + len(raw) > DOC_LIMITS["img_total"]:
-        raise ShareError("This document already has as many pictures as it can hold (12, 2 MB in all). Remove unused ones first.")
+        raise ShareError("This document already has as many pictures as it can hold (24, 2 MB in all). Remove unused ones first.")
     imgs[iid] = {"mime": mime, "b64": base64.b64encode(raw).decode(), "n": len(raw), "by": author, "at": _now(),
                  "name": " ".join(str(name or "").split())[:80]}
     return iid
@@ -1082,7 +1082,7 @@ def _validate_imgs(raw) -> dict:
             data = base64.b64decode(str(i.get("b64") or ""), validate=True)
         except Exception:
             continue
-        if not data or len(data) > DOC_LIMITS["img_bytes"] or _img_id(data) != iid or _img_mime(data) != i.get("mime"):
+        if not data or len(data) > DOC_LIMITS["img_bytes"] or _img_id(data) != iid or img_mime(data) != i.get("mime"):
             continue
         by = str(i.get("by") or "")
         if not (NAME_RE.match(by) or by.startswith("local-")):
