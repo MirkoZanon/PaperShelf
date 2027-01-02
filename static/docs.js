@@ -26,30 +26,76 @@ const Docs = (() => {
   const cmpId = (a, b) => (a.c - b.c) || (a.a < b.a ? -1 : a.a > b.a ? 1 : 0);
   const opEnd = op => op.k === 'i' ? op.c + Array.from(op.t).length - 1 : op.c;
   function replay(ops, upto) {
-    const all = [];
+    const all = [], miss = new Set(); let odd = false, made = 0;      // miss: characters that are spoken of but are not there (yet); odd: a text that grow() must not touch
     for (const a of Object.keys(ops)) ops[a].forEach((op, i) => { if (upto == null || op.c <= upto) all.push({c: op.c, a, i, op}); });
     all.sort((x, y) => (x.c - y.c) || (x.a < y.a ? -1 : x.a > y.a ? 1 : 0) || (x.i - y.i));
     const head = {c: 0, a: '', ch: '', next: null, dead: false}, byId = new Map([['0|', head]]);
     for (const {c, a, op} of all) {
       if (op.k !== 'i') continue;
       const anchor = op.a ? byId.get(op.a[0] + '|' + op.a[1]) : head;
-      if (!anchor || byId.has(c + '|' + a)) continue;
-      let p = anchor; const me = {c, a};
+      if (!anchor) { miss.add(op.a[0] + '|' + op.a[1]); continue; } if (byId.has(c + '|' + a)) { odd = true; continue; }
+      let p = anchor; const me = {c, a}; if (cmpId(anchor, me) >= 0) odd = true;
       while (p.next && cmpId(p.next, me) > 0) p = p.next;
       const after = p.next; let prev = p;
-      Array.from(op.t).forEach((ch, j) => { const n = {c: c + j, a, ch, next: null, dead: false}; prev.next = n; byId.set(n.c + '|' + a, n); prev = n; });
+      Array.from(op.t).forEach((ch, j) => { const n = {c: c + j, a, ch, next: null, dead: false, i: 0}; prev.next = n; byId.set(n.c + '|' + a, n); prev = n; made++; });
       prev.next = after;
     }
-    for (const {op} of all) if (op.k === 'd') for (const [c0, a0, n] of op.r) for (let k = 0; k < n; k++) { const x = byId.get((c0 + k) + '|' + a0); if (x) x.dead = true; }
-    const nodes = []; for (let p = head.next; p; p = p.next) nodes.push(p);
-    return nodes;
+    for (const {op} of all) if (op.k === 'd') for (const [c0, a0, n] of op.r) for (let k = 0; k < n; k++) { const x = byId.get((c0 + k) + '|' + a0); if (x) x.dead = true; else if (miss.size < 1e5) miss.add((c0 + k) + '|' + a0); else odd = true; }
+    const nodes = []; for (let p = head.next; p; p = p.next) { p.i = nodes.length; nodes.push(p); }
+    for (const n of nodes) n.next = null; byId.delete('0|');
+    return {nodes, byId, miss, odd: odd || made !== byId.size};
   }
+  // where a character is: its place in `nodes`. All the states of one text share the same characters, so only the newest state may be asked
+  const idxOf = (byId, from, n) => ({get: k => { const x = byId.get(k), i = x ? x.i - from : -1; return i >= 0 && i < n ? i : undefined; }, has(k) { return this.get(k) !== undefined; }});
   // everything the editor needs about one state of the text
   function build(ops, upto) {
-    const nodes = replay(ops, upto), vis = [], pref = new Array(nodes.length), idx = new Map(), off = [0];
-    let text = '';
-    nodes.forEach((n, i) => { idx.set(n.c + '|' + n.a, i); if (!n.dead) { vis.push(n); text += n.ch; off.push(text.length); } pref[i] = vis.length; });
-    return {nodes, vis, pref, idx, off, text};
+    const {nodes, byId, miss, odd} = replay(ops, upto), vis = [], pref = new Int32Array(nodes.length), ch = [];
+    nodes.forEach((n, i) => { if (!n.dead) { vis.push(n); ch.push(n.ch); } pref[i] = vis.length; });
+    const off = new Int32Array(vis.length + 1); for (let i = 0; i < ch.length; i++) off[i + 1] = off[i] + ch[i].length;
+    return {nodes, vis, pref, idx: idxOf(byId, 0, nodes.length), off, text: ch.join(''), byId, miss, odd, done: odd ? null : doneOf(ops)};
+  }
+  /* ---- the same after a few more words: only what is new is added to the state before, so a letter costs the same in a page and in a book.
+     build() from nothing and grow() give the same text whatever the order in which the operations arrive: a character always has a larger number than the one it
+     follows, so the text is a tree, read with the larger numbers first. Where that is not so (odd), or what was there has changed, grow() gives null. */
+  const sizeOf = op => { if (op.k === 'i') return {op, n: op.t.length, m: Array.from(op.t).length}; const l = op.r[op.r.length - 1]; return {op, n: op.r.length, m: l ? l[2] : 0}; };
+  const doneOf = ops => { const M = new Map(); for (const a of Object.keys(ops)) { const l = ops[a]; M.set(a, {ops: l.slice(), last: l.length ? sizeOf(l[l.length - 1]) : null}); } return M; };
+  const sameId = (x, y) => x === y || (!x && !y) || (!!x && !!y && x[0] === y[0] && x[1] === y[1]);
+  const sameOp = (x, y) => x === y || (x.k === y.k && x.c === y.c && (x.k === 'i' ? x.t === y.t && sameId(x.a, y.a) : JSON.stringify(x.r) === JSON.stringify(y.r)));
+  function news1(done, ops) {      // what is new: [{a, op, n, m}], n and m: how much of the operation is already in the text. null: something else has changed
+    const out = []; for (const a of done.keys()) if (!ops[a]) return null;
+    for (const a of Object.keys(ops)) {
+      const l = ops[a], d = done.get(a) || {ops: [], last: null}, k = d.ops.length; if (l.length < k || l.length - k > 150) return null;
+      for (let i = 0; i < k - 1; i++) if (l[i] !== d.ops[i] && !sameOp(l[i], d.ops[i])) return null;
+      if (k) {      // the last one may have grown
+        const op = l[k - 1], s = d.last, was = d.ops[k - 1]; if (op.k !== was.k || op.c !== was.c) return null;
+        if (op.k === 'i') { if (op.t.length < s.n || !sameId(op.a, was.a) || (op !== was && op.t.slice(0, s.n) !== was.t.slice(0, s.n))) return null; if (op.t.length > s.n) { if (/[\udc00-\udfff]/.test(op.t[s.n])) return null; out.push({a, op, n: s.n, m: s.m}); } }
+        else { const R = op.r, e = R[s.n - 1]; if (R.length < s.n || (e && e[2] < s.m) || (op !== was && JSON.stringify(R.slice(0, s.n - 1)) !== JSON.stringify(was.r.slice(0, s.n - 1))) || (op !== was && e && !sameId(e, was.r[s.n - 1]))) return null; if (R.length > s.n || (e && e[2] > s.m)) out.push({a, op, n: s.n, m: s.m}); }
+      }
+      for (let i = k; i < l.length; i++) out.push({a, op: l[i], n: 0, m: 0});
+    }
+    return out.length > 150 ? null : out.sort((x, y) => (x.op.c - y.op.c) || (x.a < y.a ? -1 : x.a > y.a ? 1 : 0));
+  }
+  function grow(F, ops) {
+    const N = F && F.done && news1(F.done, ops); if (!N) return null; if (!N.length) return F;
+    const {byId, miss} = F, nodes = F.nodes.slice(), n0 = nodes.length; let lo = n0, tail = n0; const touch = i => { if (i < lo) lo = i; const r = nodes.length - 1 - i; if (r < tail) tail = r; };
+    for (const {a, op, n, m} of N) if (op.k === 'i') {
+      const c = op.c + m, at = m ? [c - 1, a] : op.a, p = at ? byId.get(at[0] + '|' + at[1]) : null; if (at && !p) { if (m) return null; miss.add(at[0] + '|' + at[1]); continue; }
+      const me = {c, a}; if (p && cmpId(p, me) >= 0) return null; let k = p ? p.i + 1 : 0; while (k < nodes.length && cmpId(nodes[k], me) > 0) k++;
+      const run = Array.from(op.t.slice(n)).map((ch, j) => ({c: c + j, a, ch, next: null, dead: false, i: k + j}));
+      for (const x of run) { const id = x.c + '|' + a; if (byId.has(id) || miss.has(id)) return null; } for (const x of run) byId.set(x.c + '|' + a, x);
+      if (run.length < 5000) nodes.splice(k, 0, ...run); else { const z = nodes.splice(k); for (const x of run) nodes.push(x); for (const x of z) nodes.push(x); }
+      for (let i = k + run.length; i < nodes.length; i++) nodes[i].i = i;
+      if (k < lo) lo = k; tail = Math.min(tail, nodes.length - k - run.length);
+    }
+    for (const {op, n, m} of N) if (op.k === 'd') for (let q = Math.max(0, n - 1); q < op.r.length; q++) { const [c0, a0, cnt] = op.r[q]; for (let k = n && q === n - 1 ? m : 0; k < cnt; k++) { const id = (c0 + k) + '|' + a0, x = byId.get(id); if (!x) { if (miss.size > 1e5) return null; miss.add(id); } else if (!x.dead) { x.dead = true; touch(x.i); } } }
+    const done = doneOf(ops); if (lo >= nodes.length && nodes.length === n0) return {...F, done};
+    // before `lo` and in the last `tail` characters nothing has changed
+    const hi = nodes.length - tail, oh = n0 - tail, v0 = lo ? F.pref[lo - 1] : 0, v1 = oh ? F.pref[oh - 1] : 0, mid = [], pref = new Int32Array(nodes.length);
+    pref.set(F.pref.subarray(0, lo)); for (let i = lo; i < hi; i++) { if (!nodes[i].dead) mid.push(nodes[i]); pref[i] = v0 + mid.length; }
+    const dv = v0 + mid.length - v1; for (let i = hi, j = oh; j < n0; i++, j++) pref[i] = F.pref[j] + dv;
+    const vis = F.vis.slice(0, v0).concat(mid, F.vis.slice(v1)), off = new Int32Array(vis.length + 1); off.set(F.off.subarray(0, v0 + 1)); let t = '';
+    mid.forEach((x, i) => { t += x.ch; off[v0 + i + 1] = off[v0 + i] + x.ch.length; }); const u1 = F.off[v1], du = off[v0 + mid.length] - u1; for (let i = v0 + mid.length + 1, j = v1 + 1; j < F.off.length; i++, j++) off[i] = F.off[j] + du;
+    return {nodes, vis, pref, idx: idxOf(byId, 0, nodes.length), off, text: F.text.slice(0, F.off[v0]) + t + F.text.slice(u1), byId, miss, odd: false, done};
   }
   const maxCtr = ops => { let m = 0; for (const a of Object.keys(ops)) { const l = ops[a]; for (let i = l.length - 1; i >= Math.max(0, l.length - 3); i--) m = Math.max(m, opEnd(l[i])); } return m; };
   // UTF-16 offset <-> index among the visible characters
@@ -96,9 +142,9 @@ const Docs = (() => {
   function sliceB(F, t) {
     const vs = offToIdx(F, t.s), ve = t.bad ? vs : offToIdx(F, t.e), key = n => n.c + '|' + n.a;
     const ns = vs > 0 ? F.idx.get(key(F.vis[vs - 1])) + 1 : 0, ne = ve < F.vis.length ? F.idx.get(key(F.vis[ve])) : F.nodes.length;
-    const nodes = F.nodes.slice(ns, Math.max(ns, ne)), vis = [], pref = new Array(nodes.length), idx = new Map(), off = [0];
-    let text = '';
-    nodes.forEach((n, i) => { idx.set(key(n), i); if (!n.dead) { vis.push(n); text += n.ch; off.push(text.length); } pref[i] = vis.length; });
+    const nodes = F.nodes.slice(ns, Math.max(ns, ne)), vis = F.vis.slice(vs, Math.max(vs, ve)), pref = new Int32Array(nodes.length), off = new Int32Array(vis.length + 1), o0 = F.off[vs];
+    for (let i = 0; i < pref.length; i++) pref[i] = F.pref[ns + i] - vs; for (let i = 0; i < off.length; i++) off[i] = F.off[vs + i] - o0;
+    const text = F.text.slice(o0, o0 + off[vis.length]), idx = idxOf(F.byId, ns, nodes.length);
     const h = vs > 0 ? F.vis[vs - 1] : null;
     return {nodes, vis, pref, idx, off, text, head: h ? [h.c, h.a] : null, headKey: h ? key(h) : null, tab: t.key, bad: t.bad};
   }
@@ -228,12 +274,20 @@ const Docs = (() => {
     if (caret != null) ta.setSelectionRange(caret, caret); ta.focus({preventScroll: true});
     paintSide(); remoteSoon(); updUndoBtns(); D.sel = selection();
   }
-  function rebuild(upto) { const R = D.R; R.F = build(R.ops, upto); R.B = viewOf(R.F); R.max = Math.max(R.max || 0, maxCtr(R.ops)); if (D.auth) paintMirror(); }
+  function rebuild(upto) { const R = D.R; R.F = (upto == null && grow(R.F, R.ops)) || build(R.ops, upto); R.B = viewOf(R.F); R.max = Math.max(R.max || 0, maxCtr(R.ops)); if (D.auth) paintMirror(); }
   // a change to the whole text (all the tabs): grant and journal sections, restoring a version, adding or moving tabs
   function editFull(next, pasted) { const R = D.R; R.B = R.F; const ok = editTo(next, pasted); if (!ok) R.B = viewOf(R.F); return ok; }
 
   /* ------------------------------------------------------------- talking to the server */
   const setStatus = s => { D.status = s; const el = $('#dx-status', D.host); if (el) { el.textContent = {saved: 'Saved', saving: 'Saving…', offline: 'Not saved yet, retrying…', read: 'Read only'}[s] || ''; el.className = 'dx-status ' + s; } };
+  // the words reach the others late (live.py says so): it is written next to "Saved" for as long as it lasts. Typing never waits for any of this
+  function late(x) {
+    const now = Date.now(); if (x) { D.lateX = x; D.lateT = now; } else if (D.lateX && now - D.lateT > 3000) D.lateX = null;      // (it does not come and go)
+    const el = $('#dx-late', D.host), y = D.lateX; if (!el) return; el.hidden = !y; if (!y) return;
+    const s = y.s < 60 ? `${y.s < 10 ? y.s : 5 * Math.round(y.s / 5)} s` : `${Math.round(y.s / 60)} min`, why = {off: 'No internet', limit: 'GitHub is busy', net: 'Slow internet'}[y.why] || 'Slow sync', t = `${why}: live sync ${y.why === 'off' ? 'paused' : `about ${s} late`}`;
+    if (el._t === t) return; el._t = t; $('span', el).textContent = t;
+    el.title = (y.why === 'off' ? 'The others will see your latest words, and you theirs, when the connection is back.' : y.why === 'limit' ? `GitHub, which brings the words from one computer to the other, accepts fewer changes at the moment: the others see yours about ${s} after you write them. It gets faster by itself.` : `The connection is slow: the others see your words about ${s} after you write them.`) + ' Your text is saved on this computer, and you can keep writing as usual.';
+  }
   function schedule() {
     setStatus('saving'); clearTimeout(D.flushT);
     const wait = D.R ? activeAuthors() : [], far = wait.some(a => !Direct.linked(a));      // somebody who gets the words through GitHub: sooner
@@ -328,7 +382,8 @@ const Docs = (() => {
     if (!any) return;
     applyRemote(true);
     // a very long document, or a page that must be drawn again as a whole: fewer, larger steps
-    D.playGap = Math.max(edMode() ? 33 : 400, Math.min(600, (performance.now() - t0) * 2.5));
+    const cost = performance.now() - t0; D.playGap = Math.max(edMode() ? 33 : 400, Math.min(600, cost * 2.5));
+    if (cost > 8 && Date.now() - (D.typedAt || 0) < 700) D.playGap = Math.max(D.playGap, Math.min(1000, cost * 8));      // while I type, my letters come first: theirs arrive in fewer steps
     if (more) playT = setTimeout(playStep, D.playGap);
   }
 
@@ -762,7 +817,7 @@ const Docs = (() => {
      Only in a very small one the groups go on a second line, each in one piece. */
   let toolsRO = null, toolsW = 0;
   function fitBar() {      // the bar with the title: the names next to the icons go before a button falls on a second line
-    const el = D.host && $('.dx-bar', D.host); if (!el || !el.offsetWidth) return; const A = [...el.children].filter(x => x.offsetWidth && !x.matches('.grow, .dx-now, .dx-status'));
+    const el = D.host && $('.dx-bar', D.host); if (!el || !el.offsetWidth) return; const A = [...el.children].filter(x => x.offsetWidth && !x.matches('.grow, .dx-now, .dx-status, .dx-late'));
     for (let n = 0; n <= 3; n++) { el.className = 'dx-bar' + [1, 2, 3].filter(x => x <= n).map(x => ' fit' + x).join(''); if (A[A.length - 1].getBoundingClientRect().top - A[0].getBoundingClientRect().top < 12) break; }
   }
   function fitTools() {
@@ -783,6 +838,7 @@ const Docs = (() => {
         ${D.standalone ? '' : `<button class="btn small" data-dx="back" title="All documents">${ic('caret')}<span>Documents</span></button>`}
         <input class="dx-title" id="dx-title" value="${esc(R.title)}" maxlength="150" ${W ? '' : 'readonly'} aria-label="Title">
         <span class="dx-status ${D.status}" id="dx-status">${W ? 'Saved' : 'Read only'}</span>
+        <span class="dx-late" id="dx-late" role="status" hidden>${ic('alert')}<span></span></span>
         <span class="dx-now" id="dx-now"></span>
         <span class="grow"></span>
         ${D.standalone ? '' : `<button class="btn small dx-ibtn" id="dx-libbtn" data-dx="split" title="Your library next to the text, in the same panel as Comments and Cite">${ic('books')}<span>Library</span></button><button class="btn small dx-ibtn" data-dx="window" title="Open this document in its own window, to keep the library in the main one">${ic('export')}<span>New window</span></button>`}
@@ -3054,7 +3110,9 @@ ${Links.CSS}`;
     return I;
   }
   // what is written as "Fig. 1" is colored as a link when there is a Figure 1: read again a moment after the last change
-  const namedIn = (s, cap) => { const I = D.ixAuto; if (!I || I.id !== D.id || D.R?.lay?.lnk === 'off') return []; const n = /^\u0001*/.exec(s)[0].length, c = Links.capOf(s, cap); return Links.named(s, I, c ? Math.max(n, s.search(/\d/) + 1) : 0); };
+  const namedIn = (s, cap) => { const I = D.ixAuto; if (!I || I.id !== D.id || D.R?.lay?.lnk === 'off') return [];
+    const M = I.seen || (I.seen = new Map()), key = (cap ? '1' : '0') + s; let L = M.get(key); if (!L) { if (M.size > 20000) M.clear(); M.set(key, L = namedNow(s, cap, I)); } return L; };      // (only the line that changes is read again)
+  const namedNow = (s, cap, I) => { const n = /^\u0001*/.exec(s)[0].length, c = Links.capOf(s, cap); return Links.named(s, I, c ? Math.max(n, s.search(/\d/) + 1) : 0); };
   function autoSoon(ms = 400) {
     clearTimeout(autoT); autoT = setTimeout(() => {
       const ta = D.host && $('#dx-text', D.host); if (!ta?.rich || !D.R || D.view) return; if (D.composing) return autoSoon();
@@ -5469,7 +5527,7 @@ ${Links.CSS}`;
     }});
     host.addEventListener('input', e => {
       if (inTx(e.target)) {
-        if (D.composing) return; if (!D.can) return;
+        if (D.composing) return; if (!D.can) return; D.typedAt = Date.now();
         const ch = e.dxChanges; if (D.mode === 'suggest') { const tb = theTx(e.target); sugInput(tb, ch, e.dxEvent); citePopup(tb, /^input\.type/.test(e.dxEvent || '')); autoSoon(); refsSoon(); return; }
         if (ch?.length > 1) { editMany(ch); if (D.R.B.text !== e.target.value) editTo(e.target.value); } else editTo(e.target.value, /^insertFrom(Paste|Drop)/.test(e.inputType || ''));
         autosize(e.target); paintNow(); D.sel = selection(); citePopup(theTx(e.target), /^input\.type/.test(e.dxEvent || '')); refsSoon(); linkTipOff(); if (/^(input\.type|delete)/.test(e.dxEvent || '')) objOff();
@@ -5729,5 +5787,5 @@ ${Links.CSS}`;
     if (ta && p.sel) { const n = ta.value.length; try { ta.setSelectionRange(Math.min(p.sel[0], n), Math.min(p.sel[1], n)); if (D.can) ta.focus({preventScroll: true}); } catch (e) { /* ignore */ } }
     const go = () => { if (D.R && D.id === p.did) scroller().scrollTop = p.top || 0; }; go(); setTimeout(go, 250);
   }
-  return {mount, busy, leave, pull, news, here, save, spot, toSpot, unsaved: () => !!(D.R && D.sdDirty), count: () => (D.list || []).filter(d => !d.arch && !d.gone).length};
+  return {mount, busy, leave, pull, news, late, here, save, spot, toSpot, unsaved: () => !!(D.R && D.sdDirty), count: () => (D.list || []).filter(d => !d.arch && !d.gone).length};
 })();

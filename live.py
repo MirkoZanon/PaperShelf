@@ -28,6 +28,7 @@ import logging
 import re
 import threading
 import time
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 
 import sharing
@@ -37,6 +38,7 @@ DESCRIPTION = "PaperShelf online (managed by the PaperShelf app – who is onlin
 FRESH = 300            # seconds after which somebody who says nothing is no longer online
 HEARTBEAT = 110
 DIRECT_EVERY = 15      # seconds between two writes of the small file when everybody who is in the document gets the words directly
+LATE = 6               # seconds after which words that have not reached the others yet are late, and the window says so
 MAX_TAIL = 250_000     # characters of recent edits in the small file; what is longer travels with the complete copy
 TAG_RE = re.compile(r"^[a-z0-9]{3,12}$")
 FILE_RE = re.compile(r"^live-([a-z0-9]{3,12})\.json$")
@@ -124,6 +126,10 @@ class Live:
         self.cache, self.cache_t = None, -1e9
         self.polled = {}
         self.mine = None                   # (user, tag) of this computer
+        self.waiting, self.took = {}, {}   # my log -> since when something in it waits to be sent; group -> (how long the last words took, when)
+        self.calls, self.bad, self.why = {}, None, ""      # the requests to GitHub going on now; since when none gets an answer, and the reason
+        self.reads = 0.0                   # seconds of the last looks at the others
+        self.since = {}                    # (group, document) -> since when somebody else is in it
 
     # ------------------------------------------------------------- what the windows tell
     def ping(self, win, vis, sid=None, did=None, a=None, at="", rtc=None, direct=()):
@@ -173,6 +179,7 @@ class Live:
             if k not in self.edited:
                 self.edited[k] = min(frm, self.pub.get(k, (frm, frm))[0])
             self.cur[k] = n
+            self.waiting.setdefault(k, time.monotonic())
         self.wake.set()
 
     def published(self, sid, lens, news=True):
@@ -183,6 +190,11 @@ class Live:
                 k = (sid, did, key)
                 before = self.pub.get(k, (0, self.edited.get(k, n)))[1]
                 self.pub[k] = (before, n)
+                if k in self.waiting:
+                    if n >= self.cur.get(k, n):
+                        self.waiting.pop(k)
+                    else:
+                        self.waiting[k] = time.monotonic()
                 if k in self.edited:
                     if before >= self.cur.get(k, n):
                         self.edited.pop(k)
@@ -232,6 +244,52 @@ class Live:
     def known(self, user) -> bool:
         with self.lock:
             return any(k[0] == user for k in self.recs)
+
+    # ------------------------------------------------------------- is it late?
+    @contextmanager
+    def _call(self, read=False):
+        """Around a request to GitHub: how long it takes, and whether there is an answer at all."""
+        me, t = object(), time.monotonic()
+        self.calls[me] = t
+        try:
+            yield
+        except sharing.RateLimited:
+            self.bad, self.why = self.bad or t, "limit"
+            raise
+        except sharing.Unreachable:
+            self.bad, self.why = self.bad or t, "off"
+            raise
+        else:
+            self.bad = None
+            if read:
+                self.reads = (self.reads + time.monotonic() - t) / 2
+        finally:
+            self.calls.pop(me, None)
+
+    def late(self, sid, did):
+        """Do the words in this document reach the others later than they should? {"s": seconds, "why": "off" no connection, "limit" GitHub
+        asks to slow down, "net" a slow connection}, or None. Who has a direct line gets them at once, whatever GitHub does."""
+        g = next((x for x in self.groups() if x["sid"] == sid), None)
+        if not g or not g["others"] or not self.h.identity():
+            return None
+        t, h = time.monotonic(), self.here()
+        direct = h["direct"] if h and h["did"] == did else set()
+        there = [p["k"] for p in self.peers(sid, did) if p["k"].split("~")[0] != g["me"]]
+        if there and direct.issuperset(there):
+            return None
+        with self.lock:
+            came = self.since.setdefault((sid, did), t) if there else self.since.pop((sid, did), t)      # (before that, nobody was waiting)
+            wait = max([t - max(x, came) if there else t - x for k, x in self.waiting.items() if k[0] == sid and k[1] == did] or [0])
+            took, when = self.took.get(sid, (0, -1e9))
+            hang = max([t - x for x in list(self.calls.values())] or [0])
+        if self.bad is not None and t - self.bad > 4:
+            return {"s": round(max(wait, t - self.bad)), "why": self.why}
+        if not there or t - came < 8:
+            return None                      # nobody is waiting for the words, or they have just arrived
+        s = max(wait, took if t - when < 20 else 0, hang, self.reads)
+        if s < LATE:
+            return None
+        return {"s": round(s), "why": "limit" if max(hang, self.reads) < 4 and (sharing.BUDGET.gap() >= 4 or self.hold > t) else "net"}
 
     # ------------------------------------------------------------- telling the others
     def _due(self, on, where, groups, h=None):
@@ -288,7 +346,7 @@ class Live:
                 self.h.tell(g, ident["user"], gid)
         with self.lock:
             want, rev = {}, dict(self.rev)
-            cur = dict(self.cur)
+            cur, asked = dict(self.cur), time.monotonic()
             for (sid, did, key), base in self.edited.items():
                 want.setdefault(sid, {})[(did, key)] = base
         docs, size, short = {}, 0, []
@@ -319,7 +377,8 @@ class Live:
             body["name"] = ""
         text = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
         self.last_write = time.monotonic()
-        r = gh._req("PATCH", f"{sharing.API}/gists/{gid}", headers=gh._headers(), json={"files": {f"live-{ident['tag']}.json": {"content": text}}})
+        with self._call():
+            r = gh._req("PATCH", f"{sharing.API}/gists/{gid}", headers=gh._headers(), json={"files": {f"live-{ident['tag']}.json": {"content": text}}})
         self.last_write = time.monotonic()
         if r.status_code == 404:
             self.h.save_gist(ident["user"], "")          # deleted on GitHub: a new one next time
@@ -335,6 +394,15 @@ class Live:
             for k in cur:
                 if k not in self.edited:
                     self.sent[k] = max(self.sent.get(k, 0), cur[k])
+            for k, since in list(self.waiting.items()):
+                if self.sent.get(k, 0) >= cur.get(k, 1 << 60):
+                    came = self.since.get(k[:2])         # (who was not there did not wait)
+                    if came is not None:
+                        self.took[k[0]] = (time.monotonic() - max(since, came), time.monotonic())
+                    if self.cur.get(k, 0) > self.sent[k]:
+                        self.waiting[k] = max(since, asked)      # written while this was on its way
+                    else:
+                        self.waiting.pop(k)
 
     def write_loop(self):
         while not self.stop.is_set():
@@ -424,7 +492,8 @@ class Live:
 
         def one(x):
             try:
-                files = gh._gist_get(x[1])
+                with self._call(read=True):
+                    files = gh._gist_get(x[1])
             except sharing.ShareError:
                 self.polled[x] = time.monotonic() + 8     # not now: a little later
                 return x, None

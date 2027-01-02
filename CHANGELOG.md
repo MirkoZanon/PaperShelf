@@ -2,6 +2,11 @@
 
 Each section's text is used as the release notes shown in the app's Update window.
 
+## 5.20 – 2027-01-02
+- **Letters appear at once while you type**, also in long documents. Before, the whole document was put together again at every letter, so in a long one, or one with many changes, the text could appear seconds later. Now only what you type is added. Undo, tabs, suggestions and writing together work as before.
+- **Your typing comes first** when others write at the same time: on a slow computer their words arrive in fewer, larger steps, and yours never wait.
+- **A notice when live sync is late**: next to *Saved* you see, for as long as it lasts, *Slow internet: live sync about 9 s late*, *No internet: live sync paused* or *GitHub is busy*. Keep writing: your text is saved on your computer and reaches the others as soon as possible.
+
 ## 5.19 – 2027-01-02
 - **Enlarge one picture of a figure and the whole figure grows with it**. When the figure is already as wide as the page, the other pictures get smaller in proportion to make room. They are never cut any more.
 - **A picture made smaller leaves no dashed + panels around it**, only blank space that goes away by itself when you enlarge something. You can still drag another picture there. Dashed panels are only the ones you add with *+ Panel*.

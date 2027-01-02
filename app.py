@@ -6837,7 +6837,7 @@ def live_ping():
               livemod.clean_rtc(b.get("rtc")), direct)
     if b.get("one") and sid:       # a document: also who can be reached directly
         ident = LIVE.h.identity()
-        more = {"me": f"{ident['user']}~{ident['tag']}" if ident else "", "peers": LIVE.peers(sid, did) if ident else []}
+        more = {"me": f"{ident['user']}~{ident['tag']}" if ident else "", "peers": LIVE.peers(sid, did) if ident else [], "late": LIVE.late(sid, did)}
     else:
         more = {}
     ids = [sid] if b.get("one") and sid else [x["sid"] for x in LIVE.groups()]

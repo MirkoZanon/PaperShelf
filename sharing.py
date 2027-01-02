@@ -1853,6 +1853,10 @@ class RateLimited(ShareError):
     """GitHub asked to slow down: nothing is lost, the work goes on when the pause is over."""
 
 
+class Unreachable(ShareError):
+    """GitHub did not answer: no internet connection, or a very slow one."""
+
+
 class WriteBudget:
     """GitHub accepts about 500 writes an hour from one account (and 80 a minute). Writes are quick as long as there are few of
     them and get slower while somebody writes without a break, so that GitHub never has to stop them."""
@@ -1925,9 +1929,9 @@ class GitHub:
                 break
             except requests.exceptions.ConnectionError as exc:
                 if attempt or method == "POST" or isinstance(exc, requests.exceptions.ConnectTimeout):       # (a connection kept open may have been closed by the other side: once more)
-                    raise ShareError(f"Could not reach GitHub ({exc.__class__.__name__}). Check your internet connection.") from exc
+                    raise Unreachable(f"Could not reach GitHub ({exc.__class__.__name__}). Check your internet connection.") from exc
             except requests.exceptions.RequestException as exc:
-                raise ShareError(f"Could not reach GitHub ({exc.__class__.__name__}). Check your internet connection.") from exc
+                raise Unreachable(f"Could not reach GitHub ({exc.__class__.__name__}). Check your internet connection.") from exc
         try:
             _CLOCK["off"] = parsedate_to_datetime(r.headers["Date"]).timestamp() - time.time() if abs(
                 parsedate_to_datetime(r.headers["Date"]).timestamp() - time.time()) > 3 else 0.0

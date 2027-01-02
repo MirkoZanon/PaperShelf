@@ -47,7 +47,7 @@ const Live = (() => {
         Object.assign(S.v, r.v); Object.assign(S.online, r.online);
         for (const [sid, n] of Object.entries(r.g)) { if (first && sid in first && first[sid] !== n) S.late.add(sid); if (!d || !(sid in S.g)) S.g[sid] = n; }
         paint();
-        if (d && doc()?.did === d.did) { Direct.peers(r.me, r.peers || [], !!r.me); Docs.news(S.v[d.sid]); }
+        if (d && doc()?.did === d.did) { Direct.peers(r.me, r.peers || [], !!r.me); Docs.late(r.late); Docs.news(S.v[d.sid]); }
       } catch (e) { /* PaperShelf stopped, or is busy: ask again later */ }
       S.busy = false;
       if (S.late.size) spread();
